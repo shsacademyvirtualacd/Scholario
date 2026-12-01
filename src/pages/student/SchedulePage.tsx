@@ -244,10 +244,10 @@ export const SchedulePage: React.FC = () => {
             <StudentEmptyState
               icon={<Calendar size={28} />}
               title={`No classes on ${activeDayName}`}
-              description="You have no scheduled lectures for this day. You can review past notes or practice in Self Testing."
+              description="You have no scheduled lectures for this day. You can review past chapter notes or prepare for upcoming class tests."
               action={{
-                label: 'Practice in Self Testing',
-                onClick: () => window.location.assign('/student/self-testing'),
+                label: 'Browse Study Notes',
+                onClick: () => window.location.assign('/student/notes'),
               }}
             />
           ) : (

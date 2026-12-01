@@ -15,7 +15,7 @@ import type {
   Enrollment, Attendance, AttendanceStatus, Note, RosterEntry,
   BoardEntry, ClassEntry, StreamEntry, SubjectEntry, Announcement,
   TeacherAttendanceRating, TeacherAttendanceRatingVote,
-  TestPaper, TestSubmission, StudentMCQAttempt, NoteFileType,
+  TestPaper, TestSubmission, NoteFileType,
   SiteAnnouncement, SiteAnnouncementType,
 } from '../types';
 import { triggerLiveSession, endLiveSession } from './liveSessionService';
@@ -2119,8 +2119,9 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
 
     const rows = (data as TestPaper[]) || [];
     
-    // Strict scoping: visibility is intersection of board, grade AND stream
+    // Strict scoping: visibility is intersection of board, grade AND stream (excluding legacy MCQ rows)
     const filtered = rows.filter((t) => {
+      if ((t as any).file_type === 'mcq_proctored') return false;
       const testBoard = (t.board || t.board_id || 'fbise').toLowerCase();
       if (isIelts) {
         if (testBoard !== 'ielts') return false;
@@ -2180,14 +2181,16 @@ export async function getAllTests(): Promise<TestPaper[]> {
       });
     }
 
-    const tests = (testsData || []).map((t: any) => {
-      const counts = subsByTest.get(t.id) || { total: 0, graded: 0 };
-      return {
-        ...t,
-        submissions_count: counts.total,
-        graded_count: counts.graded,
-      };
-    });
+    const tests = (testsData || [])
+      .filter((t: any) => t.file_type !== 'mcq_proctored')
+      .map((t: any) => {
+        const counts = subsByTest.get(t.id) || { total: 0, graded: 0 };
+        return {
+          ...t,
+          submissions_count: counts.total,
+          graded_count: counts.graded,
+        };
+      });
 
     return enrichTestsUrls(tests);
   } catch (err) {
@@ -2763,191 +2766,6 @@ export async function downloadSubmissionBlob(sub: TestSubmission, onProgress?: (
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(objectUrl);
-}
-
-// =============================================================================
-// STUDENT MCQ ATTEMPTS & TEST RESULTS
-// =============================================================================
-
-const MCQ_ATTEMPTS_LOCAL_KEY = 'scholario_student_mcq_attempts_v1';
-
-function getStoredLocalMCQAttempts(): StudentMCQAttempt[] {
-  try {
-    const raw = localStorage.getItem(MCQ_ATTEMPTS_LOCAL_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    // Purge any legacy mock/seed items
-    const clean = parsed.filter(
-      (item: any) =>
-        !item?.id?.startsWith('mcq_seed_') &&
-        !item?.student_id?.startsWith('std_seed_') &&
-        !item?.student_email?.includes('@scholario.app')
-    );
-    if (clean.length !== parsed.length) {
-      localStorage.setItem(MCQ_ATTEMPTS_LOCAL_KEY, JSON.stringify(clean));
-    }
-    return clean;
-  } catch {
-    return [];
-  }
-}
-
-function saveStoredLocalMCQAttempt(attempt: StudentMCQAttempt): void {
-  // Discard any mock records
-  if (
-    attempt.id?.startsWith('mcq_seed_') ||
-    attempt.student_id?.startsWith('std_seed_') ||
-    attempt.student_email?.includes('@scholario.app')
-  ) {
-    return;
-  }
-  try {
-    const existing = getStoredLocalMCQAttempts();
-    const updated = [attempt, ...existing.filter((a) => a.id !== attempt.id)].slice(0, 500);
-    localStorage.setItem(MCQ_ATTEMPTS_LOCAL_KEY, JSON.stringify(updated));
-  } catch (err) {
-    console.warn('[db:saveStoredLocalMCQAttempt] error:', err);
-  }
-}
-
-/** Save real student MCQ test attempt to Supabase student_mcq_attempts table */
-export async function saveStudentMCQAttempt(attempt: StudentMCQAttempt): Promise<void> {
-  // Reject mock records
-  if (
-    attempt.id?.startsWith('mcq_seed_') ||
-    attempt.student_id?.startsWith('std_seed_') ||
-    attempt.student_email?.includes('@scholario.app')
-  ) {
-    return;
-  }
-
-  saveStoredLocalMCQAttempt(attempt);
-
-  try {
-    const { error } = await (supabase as any)
-      .from('student_mcq_attempts')
-      .upsert({
-        id: attempt.id,
-        student_id: attempt.student_id,
-        student_name: attempt.student_name,
-        student_email: attempt.student_email || null,
-        board: attempt.board || 'fbise',
-        grade: String(attempt.grade || '9'),
-        stream: attempt.stream || null,
-        subject: attempt.subject,
-        topic: attempt.topic,
-        chapters: attempt.chapters || (attempt.topic ? [attempt.topic] : []),
-        score: attempt.score,
-        total_questions: attempt.total_questions,
-        percentage: attempt.percentage,
-        time_spent_seconds: attempt.time_spent_seconds,
-        exam_mode: attempt.exam_mode || 'chapter',
-        difficulty: attempt.difficulty || 'medium',
-        created_at: attempt.created_at || new Date().toISOString(),
-        user_answers: attempt.user_answers || null,
-      }, { onConflict: 'id' });
-
-    if (error) {
-      console.warn('[db:saveStudentMCQAttempt] Supabase table error:', error.message || error);
-    }
-  } catch (err) {
-    console.warn('[db:saveStudentMCQAttempt] catch error:', err);
-  }
-}
-
-/** Admin: Fetch all real student MCQ attempts from Supabase student_mcq_attempts cross-referenced with profiles */
-export async function getAllStudentMCQAttempts(): Promise<StudentMCQAttempt[]> {
-  try {
-    // 1. Fetch real student profiles from Supabase to enrich student metadata
-    const { data: profilesData } = await supabase
-      .from('profiles')
-      .select('id, full_name, email:phone, phone, board_id, class_id, stream, role, class:classes(grade, board:boards(name, code))')
-      .eq('role', 'student');
-
-    const profileMap = new Map<string, any>();
-    if (Array.isArray(profilesData)) {
-      profilesData.forEach((p: any) => {
-        profileMap.set(p.id, p);
-      });
-    }
-
-    // 2. Fetch real test attempts from Supabase student_mcq_attempts table
-    const { data: attemptsData, error } = await (supabase as any)
-      .from('student_mcq_attempts')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    let supabaseAttempts: StudentMCQAttempt[] = [];
-    if (!error && Array.isArray(attemptsData)) {
-      // Filter out any mock/seed entries
-      supabaseAttempts = attemptsData
-        .filter(
-          (d: any) =>
-            !d.id?.startsWith('mcq_seed_') &&
-            !d.student_id?.startsWith('std_seed_') &&
-            !d.student_email?.includes('@scholario.app')
-        )
-        .map((d: any) => {
-          const prof = profileMap.get(d.student_id);
-          return {
-            ...d,
-            student_name: prof?.full_name || d.student_name || 'Enrolled Student',
-            student_email: prof?.email || d.student_email || null,
-            grade: String(d.grade || prof?.class?.grade || '9'),
-            board: d.board || prof?.class?.board?.code || prof?.board_id || 'fbise',
-            stream: d.stream || prof?.stream || null,
-          };
-        });
-    }
-
-    // 3. Merge with clean local attempts saved during the active real session (zero mock items)
-    const local = getStoredLocalMCQAttempts();
-    const existingIds = new Set(supabaseAttempts.map((a) => a.id));
-    const combined = [...supabaseAttempts, ...local.filter((l) => !existingIds.has(l.id))];
-
-    return combined.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  } catch (err) {
-    console.warn('[db:getAllStudentMCQAttempts] query error:', err);
-    return getStoredLocalMCQAttempts();
-  }
-}
-
-/** Teacher: Fetch student MCQ attempts STRICTLY scoped to the teacher's assigned subjects and classes */
-export async function getStudentMCQAttemptsForTeacher(
-  teacherId?: string,
-  teacherEmail?: string,
-  teacherName?: string
-): Promise<StudentMCQAttempt[]> {
-  if (!teacherId && !teacherEmail && !teacherName) return [];
-  try {
-    const [scope, allAttempts] = await Promise.all([
-      getTeacherAssignedScope(teacherId, teacherEmail, teacherName),
-      getAllStudentMCQAttempts(),
-    ]);
-
-    // If teacher has NO assigned offerings, they must see NO results (strict zero-trust scoping)
-    if (!scope.isAssigned || allAttempts.length === 0) {
-      return [];
-    }
-
-    // Strict filtering: attempt MUST match one of the teacher's assigned subjects
-    const filtered = allAttempts.filter((att) => {
-      return isSubjectAuthorizedForTeacher(att.subject, scope, att.board, att.grade);
-    });
-
-    return filtered;
-  } catch (err) {
-    console.warn('[db:getStudentMCQAttemptsForTeacher] error:', err);
-    return [];
-  }
-}
-
-/** Student: Fetch MCQ attempts for a specific student */
-export async function getStudentMCQAttemptsForStudent(studentId: string): Promise<StudentMCQAttempt[]> {
-  if (!studentId) return [];
-  const all = await getAllStudentMCQAttempts();
-  return all.filter((a) => a.student_id === studentId);
 }
 
 // =============================================================================

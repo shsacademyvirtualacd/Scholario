@@ -12,7 +12,7 @@ Admissions are officially open for **FBISE Grades 9, 10, 11 (FSc Pre-Medical, Pr
 
 - **Daily Live HD Classes**: Interactive lectures with subject-specialist faculty.
 - **Subject Note Vault**: Solved numericals, chapter notes, and past paper mark schemes.
-- **Testing Center**: Bi-weekly timed practice tests and AI-powered question banks.
+- **Testing Center**: Bi-weekly scheduled class tests, written assessments, and detailed teacher grading.
 - **Merit Scholarships**: Up to 100% fee waiver based on previous board results.
 
 Seats are limited per subject stream to guarantee small-batch teacher interaction.`,
@@ -38,7 +38,7 @@ Welcome to your learning dashboard! Here is how to navigate your daily academic 
 
 1. **Live Timetable & Join Button**: Check your active schedule on the dashboard. When a class is scheduled, click the **Join Now** button to enter the live session with your teacher.
 2. **Subject Note Vault**: Visit the Notes section to download curated chapter slides, formula cheat sheets, and board revision notes.
-3. **Testing Center**: Practice with timed online quizzes, past-paper assessments, and generate custom AI practice sets.
+3. **Testing Center**: Complete scheduled class tests, upload handwritten answer sheets, and review detailed teacher feedback.
 4. **Sage AI Academic Companion**: Have a question about a tricky numerical or syllabus concept? Chat with Sage 24/7 for instant explanations grounded in your curriculum.
 5. **Attendance & Streaks**: Your attendance is automatically verified when you join live lectures. Keep your streak alive to stay on top of your studies!
 
@@ -66,7 +66,7 @@ Your teacher portal is engineered to streamline class management, attendance, an
 2. **Attendance Verification**: Easily record and verify student attendance during or immediately after live lecture periods.
 3. **Curriculum Vault**: Upload lecture slides, PDF assignments, and chapter notes to your assigned subject streams.
 4. **Testing Center**: Create assessments, review student submissions, and release grades with detailed feedback.
-5. **Sage AI for Educators**: Leverage Sage to outline lesson plans, generate MCQ options, and summarize complex syllabus topics.
+5. **Sage AI for Educators**: Leverage Sage to outline lesson plans, draft revision worksheets, and summarize complex syllabus topics.
 
 Review your assigned classes on the schedule page to get started with your teaching term.`,
   announcement_type: 'dashboard',

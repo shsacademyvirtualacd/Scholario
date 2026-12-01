@@ -11,7 +11,6 @@ import {
   Send,
   UserCheck,
   ChevronRight,
-  ChevronLeft,
   Upload,
   Layers,
   Eye,
@@ -21,10 +20,11 @@ import { toast } from 'sonner';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { MathText } from '../common/MathText';
-import { verifyStudentId, type VerifiedStudentInfo } from '../../lib/proctoredMcqService';
 import {
+  verifyStudentId,
   uploadExamQuestionPhoto,
   submitWrittenTest,
+  type VerifiedStudentInfo,
 } from '../../lib/writtenTestService';
 import type {
   WrittenTest,
@@ -357,7 +357,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
     }, 1500);
   };
 
-  // Core Submit Handler (bundles both MCQs & Written Questions together)
+  // Core Submit Handler (bundles all Written Questions together)
   const executeSubmission = useCallback(
     async (violationReason?: string) => {
       if (hasAutoSubmittedRef.current || submitting || !test) return;
@@ -370,57 +370,25 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
       const sName = verifiedStudent?.name || profile?.full_name || 'Student';
 
       try {
-        // Build answers list for all questions in test
-        let totalMCQEarned = 0;
-        let totalMCQMarks = 0;
+        const writtenQuestions = test.questions.filter((q) => (q.type as string) !== 'mcq');
         let totalWrittenMarks = 0;
 
-        const answersList: WrittenQuestionAnswer[] = test.questions.map((q, idx) => {
+        const answersList: WrittenQuestionAnswer[] = writtenQuestions.map((q, idx) => {
           const existing = answersMap[q.id];
-          const isMCQ = q.type === 'mcq';
-
-          if (isMCQ) {
-            totalMCQMarks += q.marks;
-            const selectedOpt = existing?.selected_option ?? null;
-            const correctOpt = q.correctAnswer ?? q.correct_option_index ?? 0;
-            const isCorrect = selectedOpt !== null && selectedOpt === correctOpt;
-            const awarded = isCorrect ? q.marks : 0;
-            totalMCQEarned += awarded;
-
-            return {
-              question_id: q.id,
-              question_type: 'mcq',
-              question_text: q.question,
-              question_order: idx + 1,
-              max_marks: q.marks,
-              selected_option: selectedOpt,
-              correct_option: correctOpt,
-              is_correct: isCorrect,
-              marks_awarded: awarded,
-              photo_url: '',
-              r2_key: '',
-              captured_at: existing?.captured_at || new Date().toISOString(),
-            };
-          } else {
-            totalWrittenMarks += q.marks;
-            return {
-              question_id: q.id,
-              question_type: q.type || 'short_question',
-              question_text: q.question,
-              question_order: idx + 1,
-              max_marks: q.marks,
-              photo_url: existing?.photo_url || '',
-              photo_data_url: existing?.photo_data_url,
-              r2_key: existing?.r2_key || '',
-              captured_at: existing?.captured_at || new Date().toISOString(),
-              marks_awarded: null, // to be manually graded by teacher
-            };
-          }
+          totalWrittenMarks += q.marks;
+          return {
+            question_id: q.id,
+            question_type: q.type || 'short_question',
+            question_text: q.question,
+            question_order: idx + 1,
+            max_marks: q.marks,
+            photo_url: existing?.photo_url || '',
+            photo_data_url: existing?.photo_data_url,
+            r2_key: existing?.r2_key || '',
+            captured_at: existing?.captured_at || new Date().toISOString(),
+            marks_awarded: null, // to be manually graded by teacher
+          };
         });
-
-        const hasWrittenQuestions = test.questions.some((q) => q.type !== 'mcq');
-        const submissionStatus = hasWrittenQuestions ? 'submitted' : 'graded';
-        const initialFinalScore = hasWrittenQuestions ? null : totalMCQEarned;
 
         const sub: WrittenSubmission = {
           id: `wsub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -436,15 +404,10 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
           submitted_at: new Date().toISOString(),
           time_spent_seconds: timeSpent,
           answers: answersList,
-          mcq_score: totalMCQEarned,
-          mcq_total: totalMCQMarks,
           written_total: totalWrittenMarks,
-          final_score: initialFinalScore,
+          final_score: null,
           total_marks: test.total_marks,
-          percentage: !hasWrittenQuestions && test.total_marks > 0
-            ? Math.round((totalMCQEarned / test.total_marks) * 100)
-            : undefined,
-          status: submissionStatus,
+          status: 'submitted',
           violation_reason: violationReason || null,
         };
 
@@ -530,44 +493,14 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
     setPhase('in_exam');
     startTimeRef.current = Date.now();
     setCurrentQuestionIndex(0);
-
-    // If first question is written, start camera
-    if (test && test.questions[0]?.type !== 'mcq') {
-      startCamera();
-    }
-  };
-
-  // MCQ Selection Handler
-  const handleSelectMCQOption = (optionIndex: number) => {
-    if (!test) return;
-    const currentQ = test.questions[currentQuestionIndex];
-    if (!currentQ) return;
-
-    const corrOpt = currentQ.correctAnswer ?? currentQ.correct_option_index ?? 0;
-    const isCorrect = optionIndex === corrOpt;
-
-    setAnswersMap((prev) => ({
-      ...prev,
-      [currentQ.id]: {
-        question_id: currentQ.id,
-        question_type: 'mcq',
-        question_text: currentQ.question,
-        question_order: currentQuestionIndex + 1,
-        max_marks: currentQ.marks,
-        selected_option: optionIndex,
-        correct_option: corrOpt,
-        is_correct: isCorrect,
-        marks_awarded: isCorrect ? currentQ.marks : 0,
-        photo_url: '',
-        r2_key: '',
-        captured_at: new Date().toISOString(),
-      },
-    }));
+    startCamera();
   };
 
   // Navigate to Question
   const handleGoToQuestion = (targetIndex: number) => {
-    if (!test || targetIndex < 0 || targetIndex >= test.questions.length) return;
+    if (!test) return;
+    const activeQuestions = test.questions.filter((q) => (q.type as string) !== 'mcq');
+    if (targetIndex < 0 || targetIndex >= activeQuestions.length) return;
 
     stopCameraStream();
     setCapturedPhotoUrl(null);
@@ -575,15 +508,12 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
 
     setCurrentQuestionIndex(targetIndex);
 
-    const targetQ = test.questions[targetIndex];
-    // If target question is a written question, check if already answered or start camera
-    if (targetQ.type !== 'mcq') {
-      const existing = answersMap[targetQ.id];
-      if (existing && (existing.photo_url || existing.photo_data_url)) {
-        setCapturedPhotoUrl(existing.photo_url || existing.photo_data_url || null);
-      } else {
-        setTimeout(() => startCamera(), 200);
-      }
+    const targetQ = activeQuestions[targetIndex];
+    const existing = answersMap[targetQ.id];
+    if (existing && (existing.photo_url || existing.photo_data_url)) {
+      setCapturedPhotoUrl(existing.photo_url || existing.photo_data_url || null);
+    } else {
+      setTimeout(() => startCamera(), 200);
     }
   };
 
@@ -598,11 +528,10 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
 
   if (!isOpen || !test) return null;
 
-  const currentQuestion = test.questions[currentQuestionIndex];
-  const totalQuestions = test.questions.length;
+  const activeQuestions = test.questions.filter((q) => (q.type as string) !== 'mcq');
+  const currentQuestion = activeQuestions[currentQuestionIndex];
+  const totalQuestions = activeQuestions.length;
   const isLastQuestion = currentQuestionIndex === totalQuestions - 1;
-  const isCurrentMCQ = currentQuestion?.type === 'mcq';
-  const currentMCQAnswer = answersMap[currentQuestion?.id]?.selected_option;
 
   // Handle Photo Attachment for Short/Long Written Questions
   const handleAttachAndProceed = async () => {
@@ -895,11 +824,10 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                  {test.questions.map((q, qIdx) => {
+                  {activeQuestions.map((q, qIdx) => {
                     const isAnswered = !!answersMap[q.id];
                     const isCurrent = qIdx === currentQuestionIndex;
-                    const qTypeTag =
-                      q.type === 'mcq' ? 'MCQ' : q.type === 'short_question' ? 'Short' : 'Long';
+                    const qTypeTag = q.type === 'short_question' ? 'Short' : 'Long';
 
                     return (
                       <button
@@ -930,11 +858,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
                       Question {currentQuestionIndex + 1} of {totalQuestions}
                     </span>
                     <span className="text-[11px] font-bold text-[#737373]">
-                      {currentQuestion.type === 'mcq'
-                        ? 'Multiple Choice'
-                        : currentQuestion.type === 'short_question'
-                        ? 'Short Answer'
-                        : 'Long Answer'}
+                      {currentQuestion.type === 'short_question' ? 'Short Answer' : 'Long Answer'}
                     </span>
                   </div>
                   <div className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-black">
@@ -947,92 +871,8 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
                 </div>
               </div>
 
-              {/* ───────────────────────────────────────────────────────────── */}
-              {/* SECTION A: MCQ CHOICE OPTIONS                                */}
-              {/* ───────────────────────────────────────────────────────────── */}
-              {isCurrentMCQ ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#737373] uppercase tracking-wider">
-                      Select One Correct Answer:
-                    </span>
-                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg">
-                      Auto-Graded
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {currentQuestion.options?.map((optText, optIdx) => {
-                      const isSelected = currentMCQAnswer === optIdx;
-                      const label = ['A', 'B', 'C', 'D'][optIdx];
-
-                      return (
-                        <div
-                          key={optIdx}
-                          onClick={() => handleSelectMCQOption(optIdx)}
-                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-center gap-3 ${
-                            isSelected
-                              ? 'border-[#111111] bg-amber-50/70 shadow-xs scale-[1.01]'
-                              : 'border-[#E5E5E5] bg-white hover:border-[#CCCCCC]'
-                          }`}
-                        >
-                          <div
-                            className={`w-7 h-7 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
-                              isSelected
-                                ? 'bg-[#111111] text-[#F4C430]'
-                                : 'bg-[#FAFAFA] border border-[#E5E5E5] text-[#737373]'
-                            }`}
-                          >
-                            {label}
-                          </div>
-                          <div className="flex-1 text-xs font-bold text-[#111111]">
-                            <MathText text={optText} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Navigation Bar for MCQ */}
-                  <div className="flex items-center justify-between pt-4 border-t border-[#F0F0F0]">
-                    {currentQuestionIndex > 0 ? (
-                      <button
-                        onClick={() => handleGoToQuestion(currentQuestionIndex - 1)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#E5E5E5] bg-white text-xs font-bold text-[#111111] cursor-pointer hover:bg-[#F5F5F5]"
-                      >
-                        <ChevronLeft size={14} />
-                        <span>Previous Question</span>
-                      </button>
-                    ) : (
-                      <div />
-                    )}
-
-                    <div className="flex items-center gap-2">
-                      {!isLastQuestion ? (
-                        <button
-                          onClick={() => handleGoToQuestion(currentQuestionIndex + 1)}
-                          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#111111] hover:bg-black text-[#F4C430] text-xs font-black cursor-pointer shadow-xs active:scale-95 transition-all"
-                        >
-                          <span>Next Question</span>
-                          <ChevronRight size={14} />
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => executeSubmission()}
-                          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer shadow-xs active:scale-95 transition-all"
-                        >
-                          <span>Review & Submit Assessment</span>
-                          <Send size={14} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                /* ───────────────────────────────────────────────────────────── */
-                /* SECTION B: WRITTEN CAMERA CAPTURE (SHRUNK TO ~40% HEIGHT)    */
-                /* ───────────────────────────────────────────────────────────── */
-                <div className="p-3 sm:p-3.5 rounded-xl border border-amber-200 bg-amber-50/25 space-y-2.5">
+              {/* WRITTEN CAMERA CAPTURE (SHRUNK TO ~40% HEIGHT) */}
+              <div className="p-3 sm:p-3.5 rounded-xl border border-amber-200 bg-amber-50/25 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <Camera className="w-4 h-4 text-amber-700" />
@@ -1249,7 +1089,6 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
                     </div>
                   </div>
                 </div>
-              )}
             </div>
           )}
 
@@ -1289,15 +1128,6 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
                   <span className="font-bold text-[#111111]">{test.title}</span>
                 </div>
 
-                {submissionResult?.mcq_total !== undefined && submissionResult.mcq_total > 0 && (
-                  <div className="flex justify-between items-center pt-1 border-t border-[#F0F0F0]">
-                    <span className="text-[#737373]">MCQ Auto-Score:</span>
-                    <span className="font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                      {submissionResult.mcq_score} / {submissionResult.mcq_total} Marks
-                    </span>
-                  </div>
-                )}
-
                 {submissionResult?.written_total !== undefined && submissionResult.written_total > 0 && (
                   <div className="flex justify-between items-center pt-1 border-t border-[#F0F0F0]">
                     <span className="text-[#737373]">Written Answers:</span>
@@ -1310,7 +1140,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
                 <div className="flex justify-between items-center pt-1 border-t border-[#F0F0F0]">
                   <span className="text-[#737373]">Total Questions:</span>
                   <span className="font-bold text-[#111111]">
-                    {submissionResult?.answers.length || 0} / {test.questions.length}
+                    {submissionResult?.answers.length || 0} / {totalQuestions}
                   </span>
                 </div>
               </div>

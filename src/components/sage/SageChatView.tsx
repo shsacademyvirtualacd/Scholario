@@ -13,7 +13,6 @@ import {
   RotateCcw,
   BookOpen,
   Lightbulb,
-  FileQuestion,
   Square,
   AlertTriangle,
   Smile,
@@ -715,9 +714,9 @@ const STARTER_PROMPTS: Record<'student' | 'teacher' | 'admin', Array<{ label: st
   ],
   teacher: [
     {
-      label: 'Biology Chapter 3 Quiz (PDF)',
-      text: 'Create a 5-question MCQ quiz on Biology Chapter 3 for Grade 9 with answer key and make this a PDF.',
-      icon: FileQuestion,
+      label: 'Biology Chapter 3 Summary (PDF)',
+      text: 'Create a structured revision summary and short-answer worksheet on Biology Chapter 3 for Grade 9 and make this a PDF.',
+      icon: FileText,
       tone: 'neutral',
     },
     {
@@ -784,7 +783,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
         role: 'assistant',
         content:
           role === 'teacher'
-            ? `Hello **${profile?.full_name || 'Professor'}**! I am **Sage**, your faculty assistant. Ask me for lesson preparation, quiz questions, syllabus breakdowns, voice notes, or export quizzes and notes directly into formatted printable PDFs!`
+            ? `Hello **${profile?.full_name || 'Professor'}**! I am **Sage**, your faculty assistant. Ask me for lesson preparation, written assessment prompts, syllabus breakdowns, voice notes, or export study guides and notes directly into formatted printable PDFs!`
             : role === 'admin'
             ? `Greetings **${profile?.full_name || 'Administrator'}**! I am **Sage**, your administrative AI assistant with real-time live database access. Ask me about live student counts, board/grade distributions, faculty rosters, active offerings, test submissions, fee configurations, or drafting academic notices!`
             : `Assalam-o-Alaikum **${profile?.full_name || 'Student'}**! I'm **Sage**, your AI study companion for SHS Virtual Academy. Ask me anything about your FBISE subjects (Math, Physics, Chemistry, Biology, CS, English, Urdu, etc.), formula derivations, or note summaries!`,
@@ -954,7 +953,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
           ...m,
           content:
             role === 'teacher'
-              ? `Hello **${profile?.full_name || 'Professor'}**! I am **${nameLabel}**, your faculty assistant. Ask me for lesson preparation, quiz questions, syllabus breakdowns, voice notes, or export quizzes and notes directly into formatted printable PDFs!`
+              ? `Hello **${profile?.full_name || 'Professor'}**! I am **${nameLabel}**, your faculty assistant. Ask me for lesson preparation, written assessment prompts, syllabus breakdowns, voice notes, or export study guides and notes directly into formatted printable PDFs!`
               : role === 'admin'
               ? `Greetings **${profile?.full_name || 'Administrator'}**! I am **${nameLabel}**, your administrative AI assistant with real-time live database access. Ask me about live student counts, board/grade distributions, faculty rosters, active offerings, test submissions, fee configurations, or drafting academic notices!`
               : `Assalam-o-Alaikum **${profile?.full_name || 'Student'}**! I'm **${nameLabel}**, your AI study companion for SHS Virtual Academy. Ask me anything about your FBISE subjects (Math, Physics, Chemistry, Biology, CS, English, Urdu, etc.), formula derivations, or note summaries!`,
@@ -2912,7 +2911,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
                 role === 'student'
                   ? 'Ask Sage any subject question, formula derivation, or study tip... (Press Enter to send)'
                   : role === 'teacher'
-                  ? 'Ask Sage for lesson preparation, quiz questions, or explanations... (Press Enter to send)'
+                  ? 'Ask Sage for lesson preparation, written assessment prompts, or explanations... (Press Enter to send)'
                   : 'Ask Sage for announcement drafts, policy summaries, or schedules... (Press Enter to send)'
               }
               rows={1}

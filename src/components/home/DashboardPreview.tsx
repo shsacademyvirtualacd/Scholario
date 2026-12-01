@@ -74,7 +74,7 @@ const CLASS_DASHBOARD_DATA: Record<string, DashboardClassData> = {
     topic: 'Ch 10: Chemical Equilibrium & Reversible Systems',
     recentNoteTitle: 'Chapter 10 — Law of Mass Action Vault',
     recentNoteSubject: 'Chemistry',
-    recentNoteSubtitle: 'FBISE SLOs Question Bank & Key Equilibrium Solutions',
+    recentNoteSubtitle: 'FBISE SLOs Revision Guide & Key Equilibrium Solutions',
     streak: 9,
     classesLeft: 32,
     classesTotal: 48,

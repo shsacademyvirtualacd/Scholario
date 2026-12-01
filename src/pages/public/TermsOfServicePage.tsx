@@ -123,7 +123,7 @@ export const TermsOfServicePage: React.FC = () => {
               <section id="description" className="scroll-mt-32 space-y-3">
                 <h2 className="text-xl font-bold text-[#111111] dark:text-white">2. Educational Service Scope</h2>
                 <p>
-                  Scholario provides academic services exclusively for enrolled students, guardians, and faculty of SHS Virtual Academy. This includes digital live timetable distribution, proctored examinations (MCQ testing center and written question submissions), syllabus notes vaults, teacher announcements, and educational messaging.
+                  Scholario provides academic services exclusively for enrolled students, guardians, and faculty of SHS Virtual Academy. This includes digital live timetable distribution, proctored examinations and written question submissions, syllabus notes vaults, teacher announcements, and educational messaging.
                 </p>
               </section>
 
@@ -158,7 +158,7 @@ export const TermsOfServicePage: React.FC = () => {
                     <ul className="text-xs text-[#525252] dark:text-[#A3A3A3] space-y-1 list-disc pl-4">
                       <li>Free account creation with zero payment details required.</li>
                       <li>Browse curriculum structures, subject catalogs, and sample notes.</li>
-                      <li>Attempt self-testing practice questions in the open bank.</li>
+                      <li>Preview academic schedules and platform features.</li>
                       <li>No automatic credit card renewals or forced continuity.</li>
                     </ul>
                   </div>

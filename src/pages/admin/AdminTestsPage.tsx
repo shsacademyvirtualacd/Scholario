@@ -29,7 +29,6 @@ import TeacherSubmissionsPanel from '../../components/teacher/TeacherSubmissions
 import TestUploadModal from '../../components/teacher/TestUploadModal';
 import TestViewerModal from '../../components/common/TestViewerModal';
 import StudentResultsView from '../../components/tests/StudentResultsView';
-import AdminCreateTestModal from '../../components/admin/tests/AdminCreateTestModal';
 import AdminCreateUnifiedTestModal from '../../components/admin/tests/AdminCreateUnifiedTestModal';
 import { WrittenTestSubmissionsList } from '../../components/teacher/WrittenTestSubmissionsList';
 import ConfirmModal from '../../components/admin/ConfirmModal';
@@ -38,17 +37,11 @@ import { getGradesForBoard, BOARDS } from '../../lib/taxonomy';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import {
-  getProctoredMCQTests,
-  publishProctoredMCQTest,
-  deleteProctoredMCQTest,
-} from '../../lib/proctoredMcqService';
-import {
   getWrittenTests,
   publishWrittenTest,
   deleteWrittenTest,
 } from '../../lib/writtenTestService';
 import type { TestPaper, TestSubmission } from '../../types';
-import type { ProctoredMCQTest } from '../../types/proctoredMcq';
 import type { WrittenTest } from '../../types/writtenTest';
 
 const SHORT_BOARD_NAMES: Record<string, string> = Object.fromEntries(
@@ -76,22 +69,19 @@ export const AdminTestsPage: React.FC = () => {
   };
 
   const [tests, setTests] = useState<TestPaper[]>([]);
-  const [proctoredTests, setProctoredTests] = useState<ProctoredMCQTest[]>([]);
   const [writtenTests, setWrittenTests] = useState<WrittenTest[]>([]);
   const [testTypeFilter, setTestTypeFilter] = useState<
-    'all' | 'unified' | 'proctored' | 'short_question' | 'long_question' | 'standard'
+    'all' | 'unified' | 'short_question' | 'long_question' | 'standard'
   >('all');
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null);
   const [selectedWrittenTestId, setSelectedWrittenTestId] = useState<string | null>(null);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
   const [isCreateUnifiedModalOpen, setIsCreateUnifiedModalOpen] = useState<boolean>(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
   const [showActionDropdown, setShowActionDropdown] = useState<boolean>(false);
   const actionDropdownRef = useRef<HTMLDivElement>(null);
   const [viewingTest, setViewingTest] = useState<TestPaper | null>(null);
   const [viewingSubmission, setViewingSubmission] = useState<TestSubmission | null>(null);
-  const [viewingMCQTest, setViewingMCQTest] = useState<ProctoredMCQTest | null>(null);
   const [viewingWrittenTest, setViewingWrittenTest] = useState<WrittenTest | null>(null);
 
   // Active (...) card dropdown menu ID
@@ -103,11 +93,11 @@ export const AdminTestsPage: React.FC = () => {
   const [itemToDelete, setItemToDelete] = useState<{
     id: string;
     title: string;
-    type: 'mcq' | 'written' | 'standard';
+    type: 'written' | 'standard';
   } | null>(null);
 
   // Lock background scroll for modals
-  const isAnyInspectionModalOpen = Boolean(viewingMCQTest) || Boolean(viewingWrittenTest);
+  const isAnyInspectionModalOpen = Boolean(viewingWrittenTest);
   useModalScrollLock(isAnyInspectionModalOpen);
 
   // Close dropdowns on outside click
@@ -136,13 +126,11 @@ export const AdminTestsPage: React.FC = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [allTests, allMCQTests, allWrittenTests] = await Promise.all([
+      const [allTests, allWrittenTests] = await Promise.all([
         getAllTests(),
-        getProctoredMCQTests('admin').catch(() => []),
         getWrittenTests().catch(() => []),
       ]);
       setTests(allTests);
-      setProctoredTests(allMCQTests);
       setWrittenTests(allWrittenTests);
       if (!selectedTestId && allTests.length > 0) {
         setSelectedTestId(allTests[0].id);
@@ -151,16 +139,6 @@ export const AdminTestsPage: React.FC = () => {
       console.error('Error fetching tests for admin:', err);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handlePublishMCQ = async (testId: string) => {
-    try {
-      const updated = await publishProctoredMCQTest(testId, 'admin');
-      toast.success('Test published! Students can now access this test with their Student ID.');
-      setProctoredTests((prev) => prev.map((t) => (t.id === testId ? updated : t)));
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to publish test.');
     }
   };
 
@@ -175,7 +153,7 @@ export const AdminTestsPage: React.FC = () => {
   };
 
   // Safe delete flow with ConfirmModal
-  const triggerDelete = (id: string, title: string, type: 'mcq' | 'written' | 'standard') => {
+  const triggerDelete = (id: string, title: string, type: 'written' | 'standard') => {
     setActiveMenuId(null);
     setItemToDelete({ id, title, type });
     setConfirmDeleteOpen(true);
@@ -184,11 +162,7 @@ export const AdminTestsPage: React.FC = () => {
   const executeDelete = async () => {
     if (!itemToDelete) return;
     try {
-      if (itemToDelete.type === 'mcq') {
-        await deleteProctoredMCQTest(itemToDelete.id, 'admin');
-        setProctoredTests((prev) => prev.filter((t) => t.id !== itemToDelete.id));
-        toast.success(`MCQ test "${itemToDelete.title}" deleted.`);
-      } else if (itemToDelete.type === 'written') {
+      if (itemToDelete.type === 'written') {
         await deleteWrittenTest(itemToDelete.id);
         setWrittenTests((prev) => prev.filter((t) => t.id !== itemToDelete.id));
         if (selectedWrittenTestId === itemToDelete.id) {
@@ -247,22 +221,6 @@ export const AdminTestsPage: React.FC = () => {
     });
   }, [tests, selectedBoard, gradeFilter, subjectFilter, searchTerm]);
 
-  const filteredProctoredTests = useMemo(() => {
-    return proctoredTests.filter((t) => {
-      const matchesBoard = !selectedBoard || selectedBoard === 'all' || (t.board || 'fbise') === selectedBoard;
-      const matchesGrade = gradeFilter === 'all' || String(t.grade) === gradeFilter;
-      const matchesSubject = subjectFilter === 'all' || t.subject.toLowerCase() === subjectFilter.toLowerCase();
-      const q = searchTerm.toLowerCase();
-      const matchesSearch =
-        !q ||
-        t.title.toLowerCase().includes(q) ||
-        t.subject.toLowerCase().includes(q) ||
-        (t.instructions || '').toLowerCase().includes(q);
-
-      return matchesBoard && matchesGrade && matchesSubject && matchesSearch;
-    });
-  }, [proctoredTests, selectedBoard, gradeFilter, subjectFilter, searchTerm]);
-
   const filteredWrittenTests = useMemo(() => {
     return writtenTests.filter((t) => {
       const matchesBoard = !selectedBoard || selectedBoard === 'all' || (t.board || 'fbise') === selectedBoard;
@@ -300,7 +258,7 @@ export const AdminTestsPage: React.FC = () => {
     setSelectedTestId(newTest.id);
   };
 
-  const totalAssessmentsCount = tests.length + proctoredTests.length + writtenTests.length;
+  const totalAssessmentsCount = tests.length + writtenTests.length;
 
   return (
     <AdminShell>
@@ -367,39 +325,12 @@ export const AdminTestsPage: React.FC = () => {
                           Create Online Test
                         </p>
                         <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
-                          MCQs, short and long questions with digital submissions and student camera proctoring.
+                          Short and long written questions with digital submissions and student camera proctoring.
                         </p>
                       </div>
                     </button>
 
-                    {/* Option 2: AI & Question Bank */}
-                    <button
-                      id="admin-menu-create-bank-btn"
-                      onClick={() => {
-                        setShowActionDropdown(false);
-                        setIsCreateModalOpen(true);
-                      }}
-                      className="w-full text-left p-2.5 rounded-xl hover:bg-neutral-50 dark:hover:bg-neutral-700/60 transition-colors flex items-start gap-2.5 group cursor-pointer mt-1"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 flex items-center justify-center shrink-0">
-                        <FileCheck2 className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
-                            Create from Question Bank
-                          </p>
-                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200">
-                            Bank
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-snug">
-                          Select from verified curriculum questions or auto-generate with exam layout.
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* Option 3: Manual PDF Upload */}
+                    {/* Option 2: Manual PDF Upload */}
                     <button
                       id="admin-menu-upload-pdf-btn"
                       onClick={() => {
@@ -581,10 +512,9 @@ export const AdminTestsPage: React.FC = () => {
                   <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
                     <span>Assessments & Exam Papers</span>
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
-                      {(testTypeFilter === 'all' || testTypeFilter === 'proctored' ? filteredProctoredTests.length : 0) +
-                        (testTypeFilter === 'all' || testTypeFilter === 'unified'
-                          ? filteredWrittenTests.filter((w) => w.test_type === 'unified').length
-                          : 0) +
+                      {(testTypeFilter === 'all' || testTypeFilter === 'unified'
+                        ? filteredWrittenTests.filter((w) => w.test_type === 'unified').length
+                        : 0) +
                         (testTypeFilter === 'all' || testTypeFilter === 'short_question'
                           ? filteredWrittenTests.filter((w) => w.test_type === 'short_question').length
                           : 0) +
@@ -607,155 +537,6 @@ export const AdminTestsPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="space-y-3 w-full">
-                    {/* Proctored MCQ Tests */}
-                    {testTypeFilter !== 'standard' &&
-                      filteredProctoredTests.map((test) => {
-                        const isPublished = test.status === 'published';
-                        return (
-                          <div
-                            key={test.id}
-                            className="w-full bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700 p-4 shadow-2xs transition-all text-left flex flex-col justify-between space-y-3"
-                          >
-                            <div className="space-y-2">
-                              {/* Title + (...) Safe Menu */}
-                              <div className="flex items-start justify-between gap-2">
-                                <h4 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 line-clamp-2 leading-snug break-words flex-1">
-                                  {test.title}
-                                </h4>
-
-                                <div className="relative shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setActiveMenuId(activeMenuId === test.id ? null : test.id)
-                                    }
-                                    className="w-11 h-11 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-neutral-50 hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors border border-neutral-200 dark:border-neutral-700 cursor-pointer"
-                                    aria-label="Test options"
-                                  >
-                                    <MoreVertical className="w-4 h-4" />
-                                  </button>
-
-                                  {activeMenuId === test.id && (
-                                    <div
-                                      ref={cardMenuRef}
-                                      className="absolute right-0 top-full mt-1 w-44 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-xl z-30 py-1"
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setActiveMenuId(null);
-                                          setViewingMCQTest(test);
-                                        }}
-                                        className="w-full text-left px-3 py-2 text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-700/60 flex items-center gap-2"
-                                      >
-                                        <Eye className="w-3.5 h-3.5 text-neutral-400" />
-                                        <span>Preview Test</span>
-                                      </button>
-
-                                      {!isPublished && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setActiveMenuId(null);
-                                            handlePublishMCQ(test.id);
-                                          }}
-                                          className="w-full text-left px-3 py-2 text-xs font-medium text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center gap-2"
-                                        >
-                                          <Send className="w-3.5 h-3.5" />
-                                          <span>Publish Test</span>
-                                        </button>
-                                      )}
-
-                                      <div className="border-t border-neutral-100 dark:border-neutral-700 my-1 pt-1">
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            triggerDelete(test.id, test.title, 'mcq')
-                                          }
-                                          className="w-full text-left px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                          <span>Delete Test...</span>
-                                        </button>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Subtitle */}
-                              <p className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
-                                {test.subject} • Grade {test.grade} • {test.total_marks} Marks
-                              </p>
-
-                              {/* Duration & Qs breakdown */}
-                              <div className="flex items-center gap-3 text-xs text-neutral-500 dark:text-neutral-400">
-                                <span className="inline-flex items-center gap-1">
-                                  <Clock className="w-3.5 h-3.5" />
-                                  <span>{test.duration_minutes}m</span>
-                                </span>
-                                <span>•</span>
-                                <span className="inline-flex items-center gap-1">
-                                  <PenTool className="w-3.5 h-3.5" />
-                                  <span>{test.questions.length} MCQs</span>
-                                </span>
-                              </div>
-
-                              {/* Status Tag */}
-                              <div className="flex items-center justify-between gap-2 pt-1">
-                                <div className="flex items-center gap-2">
-                                  {isPublished ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                      Published
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                                      <FileEdit className="w-3 h-3 text-amber-600" />
-                                      Draft
-                                    </span>
-                                  )}
-                                  <span className="text-[11px] text-neutral-400">
-                                    Camera Proctored
-                                  </span>
-                                </div>
-
-                                {!isPublished && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handlePublishMCQ(test.id)}
-                                    className="px-2.5 py-1 min-h-[44px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
-                                  >
-                                    <Send className="w-3.5 h-3.5" /> Publish
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Action Buttons */}
-                            <div className="pt-2.5 border-t border-neutral-100 dark:border-neutral-800 grid grid-cols-2 gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setActiveTab('student-results')}
-                                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 transition-colors"
-                              >
-                                <Award className="w-3.5 h-3.5" />
-                                <span>Results</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => setViewingMCQTest(test)}
-                                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 transition-colors"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>View Paper</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-
                     {/* Written & Unified Tests */}
                     {(testTypeFilter === 'all' ||
                       testTypeFilter === 'unified' ||
@@ -777,9 +558,6 @@ export const AdminTestsPage: React.FC = () => {
                           const isShort = test.test_type === 'short_question';
                           const isSelected = selectedWrittenTestId === test.id;
 
-                          const mcqCount =
-                            test.mcq_count ??
-                            test.questions.filter((q) => q.type === 'mcq').length;
                           const shortCount =
                             test.short_count ??
                             test.questions.filter((q) => q.type === 'short_question').length;
@@ -790,7 +568,6 @@ export const AdminTestsPage: React.FC = () => {
                           let questionBreakdown = '';
                           if (isUnified) {
                             const parts: string[] = [];
-                            if (mcqCount > 0) parts.push(`${mcqCount} MCQ`);
                             if (shortCount > 0) parts.push(`${shortCount} Short`);
                             if (longCount > 0) parts.push(`${longCount} Long`);
                             questionBreakdown =
@@ -975,7 +752,6 @@ export const AdminTestsPage: React.FC = () => {
 
                     {/* Friendly Empty State */}
                     {filteredTests.length === 0 &&
-                      filteredProctoredTests.length === 0 &&
                       filteredWrittenTests.length === 0 && (
                         <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 p-8 text-center space-y-3">
                           <BookOpen className="w-8 h-8 mx-auto text-neutral-400 animate-pulse" />
@@ -1067,15 +843,6 @@ export const AdminTestsPage: React.FC = () => {
         )}
 
         {/* ── CREATE / UPLOAD MODALS ── */}
-        <AdminCreateTestModal
-          isOpen={isCreateModalOpen}
-          onClose={() => setIsCreateModalOpen(false)}
-          onTestCreated={() => {
-            setIsCreateModalOpen(false);
-            fetchData();
-          }}
-        />
-
         <AdminCreateUnifiedTestModal
           isOpen={isCreateUnifiedModalOpen}
           onClose={() => setIsCreateUnifiedModalOpen(false)}
@@ -1109,25 +876,6 @@ export const AdminTestsPage: React.FC = () => {
           <TestViewerModal
             submission={viewingSubmission}
             onClose={() => setViewingSubmission(null)}
-          />
-        )}
-
-        {viewingMCQTest && (
-          <TestViewerModal
-            onClose={() => setViewingMCQTest(null)}
-            test={{
-              id: viewingMCQTest.id,
-              title: viewingMCQTest.title,
-              subject: viewingMCQTest.subject,
-              grade: String(viewingMCQTest.grade),
-              board_id: viewingMCQTest.board || 'fbise',
-              total_marks: viewingMCQTest.total_marks,
-              duration_minutes: viewingMCQTest.duration_minutes,
-              instructions: viewingMCQTest.instructions,
-              due_date: new Date().toISOString(),
-              created_at: viewingMCQTest.created_at,
-              file_url: null,
-            } as any}
           />
         )}
 

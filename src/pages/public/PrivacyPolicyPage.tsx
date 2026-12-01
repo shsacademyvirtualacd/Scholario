@@ -155,7 +155,7 @@ export const PrivacyPolicyPage: React.FC = () => {
                 <div className="space-y-2">
                   <h3 className="text-base font-bold text-[#111111] dark:text-white">3.3 Academic Performance & Assessment Records</h3>
                   <ul className="list-disc pl-5 space-y-1">
-                    <li><strong>Examination Results:</strong> Multiple-choice question (MCQ) answers, timestamps, proctored attempt histories, scores, and teacher evaluations.</li>
+                    <li><strong>Examination Results:</strong> Written assessment responses, timestamps, proctored attempt histories, scores, and teacher evaluations.</li>
                     <li><strong>Written Submissions & Answer Sheets:</strong> Uploaded photographs or PDF scans of handwritten examination answer booklets.</li>
                     <li><strong>Attendance Logs:</strong> Daily class attendance per subject slot, entry timestamps, and monthly attendance percentage metrics.</li>
                   </ul>

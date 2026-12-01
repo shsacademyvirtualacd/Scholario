@@ -41,7 +41,6 @@ const AdminDashboardPage   = lazyWithRetry(() => import('../pages/admin/AdminDas
 // ─── Student sub-pages (lazy) ────────────────
 const NotesPage      = lazyWithRetry(() => import('../pages/student/NotesPage'), 'NotesPage');
 const StudentTestsPage = lazyWithRetry(() => import('../pages/student/TestsPage'), 'StudentTestsPage');
-const StudentSelfTestingPage = lazyWithRetry(() => import('../pages/student/SelfTestingPage'), 'StudentSelfTestingPage');
 const SchedulePage   = lazyWithRetry(() => import('../pages/student/SchedulePage'), 'SchedulePage');
 const AttendancePage = lazyWithRetry(() => import('../pages/student/AttendancePage'), 'AttendancePage');
 const ProfilePage    = lazyWithRetry(() => import('../pages/student/ProfilePage'), 'StudentProfilePage');
@@ -74,7 +73,6 @@ const TeachersPage         = lazyWithRetry(() => import('../pages/admin/Teachers
 const StudentsAdminPage    = lazyWithRetry(() => import('../pages/admin/StudentsAdminPage'), 'StudentsAdminPage');
 const NotesManagerPage     = lazyWithRetry(() => import('../pages/admin/NotesManagerPage'), 'NotesManagerPage');
 const AdminTestsPage       = lazyWithRetry(() => import('../pages/admin/AdminTestsPage'), 'AdminTestsPage');
-const AdminQuestionBankPage = lazyWithRetry(() => import('../pages/admin/AdminQuestionBankPage'), 'AdminQuestionBankPage');
 const AttendanceAdminPage  = lazyWithRetry(() => import('../pages/admin/AttendanceAdminPage'), 'AttendanceAdminPage');
 const AdminAnnouncementsPage = lazyWithRetry(() => import('../pages/admin/AdminAnnouncementsPage'), 'AdminAnnouncementsPage');
 const SiteAnnouncementsPage = lazyWithRetry(() => import('../pages/admin/SiteAnnouncementsPage'), 'SiteAnnouncementsPage');
@@ -174,7 +172,15 @@ const AppRouter: React.FC = () => (
           />
           <Route
             path="/student/self-testing"
-            element={<ProtectedRoute requiredRole="student"><StudentSelfTestingPage /></ProtectedRoute>}
+            element={<Navigate to="/student" replace />}
+          />
+          <Route
+            path="/student/mcqs"
+            element={<Navigate to="/student" replace />}
+          />
+          <Route
+            path="/mcqs"
+            element={<Navigate to="/student" replace />}
           />
           <Route
             path="/student/schedule"
@@ -244,7 +250,11 @@ const AppRouter: React.FC = () => (
           />
           <Route
             path="/admin/question-bank"
-            element={<ProtectedRoute requiredRole="admin"><AdminQuestionBankPage /></ProtectedRoute>}
+            element={<Navigate to="/admin" replace />}
+          />
+          <Route
+            path="/admin/mcqs"
+            element={<Navigate to="/admin" replace />}
           />
           <Route
             path="/admin/attendance"

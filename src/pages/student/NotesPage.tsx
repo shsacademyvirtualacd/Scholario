@@ -211,10 +211,6 @@ export const NotesPage: React.FC = () => {
             title="No notes for your class yet"
             description="Your teachers will upload chapter notes, formulas, and past paper answers here as classes progress."
             action={{
-              label: 'Practice in Self Testing',
-              onClick: () => navigate('/student/self-testing'),
-            }}
-            secondaryAction={{
               label: 'Message your teacher',
               onClick: () => navigate('/student/chat'),
             }}
@@ -235,10 +231,6 @@ export const NotesPage: React.FC = () => {
                 setActiveSubject('All');
                 setSearchTerm('');
               },
-            }}
-            secondaryAction={{
-              label: 'Practice in Self Testing',
-              onClick: () => navigate('/student/self-testing'),
             }}
           />
         ) : (

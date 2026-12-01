@@ -625,7 +625,7 @@ const LoginPage: React.FC = () => {
               A private learning hub for serious academic success.
             </h2>
             <p className="text-sm xl:text-base text-[#A3A3A3] mt-3 leading-relaxed">
-              Every class, lecture note, auto-evaluated test assessment, and attendance token is verified in real time.
+              Every class, lecture note, teacher-graded test assessment, and attendance token is verified in real time.
             </p>
           </div>
 
@@ -645,7 +645,7 @@ const LoginPage: React.FC = () => {
               {
                 icon: CheckCircle2,
                 title: 'Rigorous Testing Center',
-                desc: 'Automated MCQ grading with instant solutions and parent-monitored performance.'
+                desc: 'Proctored written assessments, PDF test papers, and teacher-graded performance feedback.'
               },
               {
                 icon: Bot,

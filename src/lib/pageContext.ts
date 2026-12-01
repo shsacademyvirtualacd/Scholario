@@ -36,13 +36,6 @@ export function resolvePageContext(pathname: string, _search = ''): PageContextI
       summary: 'Browsing subject lecture notes, chapter formula summaries, and PDF download materials.',
     };
   }
-  if (cleanPath.startsWith('/student/self-test')) {
-    return {
-      path: cleanPath,
-      title: 'AI Self-Testing Quiz Hub',
-      summary: 'Practicing interactive MCQ quizzes and self-assessment test sessions.',
-    };
-  }
   if (cleanPath.startsWith('/student/tests')) {
     return {
       path: cleanPath,
@@ -171,13 +164,6 @@ export function resolvePageContext(pathname: string, _search = ''): PageContextI
       path: cleanPath,
       title: 'Academy Assessment Control',
       summary: 'Overseeing all published test papers, exam schedules, and grading progress across all classes.',
-    };
-  }
-  if (cleanPath.startsWith('/admin/question-bank')) {
-    return {
-      path: cleanPath,
-      title: 'Question Bank & Exam Generator',
-      summary: 'Creating and curating multi-choice, short, and long questions categorized by subject, chapter, and difficulty.',
     };
   }
   if (cleanPath.startsWith('/admin/attendance')) {

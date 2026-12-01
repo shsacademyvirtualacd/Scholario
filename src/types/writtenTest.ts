@@ -1,6 +1,6 @@
-export type WrittenTestType = 'short_question' | 'long_question' | 'unified' | 'mcq';
+export type WrittenTestType = 'short_question' | 'long_question' | 'unified';
 
-export type UnifiedQuestionType = 'mcq' | 'short_question' | 'long_question';
+export type UnifiedQuestionType = 'short_question' | 'long_question';
 
 export interface WrittenQuestionItem {
   id: string;
@@ -9,11 +9,6 @@ export interface WrittenQuestionItem {
   question_text?: string;
   marks: number;
   guidelines?: string;
-  // Multiple Choice specific fields
-  options?: [string, string, string, string] | string[];
-  correctAnswer?: number;
-  correct_option_index?: number;
-  explanation?: string;
 }
 
 export interface WrittenTest {
@@ -22,7 +17,6 @@ export interface WrittenTest {
   type: WrittenTestType;
   test_type?: WrittenTestType;
   question_types?: UnifiedQuestionType[];
-  mcq_count?: number;
   short_count?: number;
   long_count?: number;
   instructions?: string;
@@ -51,10 +45,6 @@ export interface WrittenQuestionAnswer {
   question_text: string;
   question_order?: number;
   max_marks: number;
-  // MCQ specific
-  selected_option?: number | null;
-  correct_option?: number;
-  is_correct?: boolean;
   // Written specific (Short & Long questions)
   photo_url?: string;
   photo_data_url?: string;
@@ -80,8 +70,6 @@ export interface WrittenSubmission {
   submitted_at: string;
   time_spent_seconds: number;
   answers: WrittenQuestionAnswer[];
-  mcq_score?: number;
-  mcq_total?: number;
   written_score?: number;
   written_total?: number;
   final_score?: number | null;

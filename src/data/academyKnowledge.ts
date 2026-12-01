@@ -121,10 +121,10 @@ export const ACADEMY_KNOWLEDGE_BASE = {
     },
   ],
   coreFeatures: [
-    'Sage AI Academic Assistant (in-portal study assistant for enrolled students): 24/7 curriculum-aligned AI study companion inside the logged-in LMS with multimodal image/document analysis, RAG Subject Note Vault search, voice notes, text-to-speech in English & Urdu, and printable A4 PDF quiz/note generation.',
+    'Sage AI Academic Assistant (in-portal study assistant for enrolled students): 24/7 curriculum-aligned AI study companion inside the logged-in LMS with multimodal image/document analysis, RAG Subject Note Vault search, voice notes, text-to-speech in English & Urdu, and printable A4 PDF study note generation.',
     'Live Interactive Classes: Scheduled daily and weekly live sessions launched directly from the student dashboard via Zoom or Google Meet.',
     'Subject Note Vault: 24/7 organized access to chapter notes, formula sheets, and past papers uploaded by faculty.',
-    'Online Testing & Assessments: Timed MCQ exams and written tests with handwritten answer photo uploads, teacher grading, and detailed feedback.',
+    'Online Testing & Assessments: Timed written tests and PDF assessments with handwritten answer photo uploads, teacher grading, and detailed feedback.',
     'Real-Time Attendance Tracking: Automated session attendance logs with a 75% minimum attendance requirement for final exam clearance.',
     'Dedicated Parent Portal: Read-only guardian dashboard showing live attendance percentages, upcoming deadlines, test grades, and official academy announcements.',
     'Manual Fee Verification: Simple fee voucher generation and bank/mobile wallet receipt upload verified by administration within 24 business hours.',
@@ -361,7 +361,7 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
 
   // 4. Full feature overview (only when asking what we offer / features / programs)
   if (/\b(what do you offer|features|programs|what is scholario|about shs|overview|everything you offer)\b/.test(q)) {
-    return `SHS Virtual Academy on Scholario offers a complete online learning portal for Grade 9–12, Cambridge O/A Levels, and IELTS students 🎓:\n- Live interactive classes via Zoom and Google Meet\n- 24/7 Subject Note Vault and online MCQ & written assessments\n- In-portal Sage AI study assistant with voice notes and printable A4 PDFs\n- Dedicated read-only Parent Portal for real-time attendance and grade tracking\nWould you like details on a specific board, fee structure, or how to enroll?`;
+    return `SHS Virtual Academy on Scholario offers a complete online learning portal for Grade 9–12, Cambridge O/A Levels, and IELTS students 🎓:\n- Live interactive classes via Zoom and Google Meet\n- 24/7 Subject Note Vault and online written assessments\n- In-portal Sage AI study assistant with voice notes and printable A4 PDFs\n- Dedicated read-only Parent Portal for real-time attendance and grade tracking\nWould you like details on a specific board, fee structure, or how to enroll?`;
   }
 
   // 5. Boards / grades / subjects

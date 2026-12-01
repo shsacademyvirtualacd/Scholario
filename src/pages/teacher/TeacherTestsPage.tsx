@@ -156,7 +156,7 @@ export const TeacherTestsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-[#111111] dark:text-zinc-100 tracking-tight">Testing Center</h1>
           <p className="text-xs text-[#737373] dark:text-zinc-400 mt-1">
-            Evaluate assigned class tests and review student MCQ practice & exam performance across your assigned classes.
+            Evaluate assigned class tests and review student written exam performance across your assigned classes.
           </p>
         </div>
       </div>
@@ -193,7 +193,7 @@ export const TeacherTestsPage: React.FC = () => {
           <GraduationCap size={15} className={activeTab === 'student-results' ? 'text-[#F4C430] dark:text-[#111111]' : 'text-[#475569] dark:text-zinc-300'} />
           <span>Student Results</span>
           <span className="badge badge-gold text-[10px] font-extrabold px-1.5 py-0.5 whitespace-nowrap">
-            MCQ
+            Grading
           </span>
         </button>
 

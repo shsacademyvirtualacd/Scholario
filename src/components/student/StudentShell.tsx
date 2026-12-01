@@ -10,7 +10,6 @@ import {
   CreditCard,
   Bot,
   ClipboardCheck,
-  Target,
   PanelLeftClose,
   PanelLeft,
   HelpCircle,
@@ -123,7 +122,6 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
         { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
-        { icon: Target, label: 'Self Testing', path: '/student/self-testing' },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
     },

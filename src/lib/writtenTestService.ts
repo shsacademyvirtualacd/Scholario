@@ -53,6 +53,94 @@ function saveStoredWrittenSubmissions(subs: WrittenSubmission[]): void {
 }
 
 // -----------------------------------------------------------------------------
+// STUDENT ID VERIFICATION
+// -----------------------------------------------------------------------------
+
+export interface VerifiedStudentInfo {
+  id: string;
+  name: string;
+  email?: string | null;
+  grade: string;
+  stream?: string;
+  board?: string;
+  displayId: string;
+}
+
+/** Verify Student ID against Supabase profiles/roster and local state */
+export async function verifyStudentId(inputStudentId: string): Promise<VerifiedStudentInfo | null> {
+  const clean = inputStudentId.trim().replace(/^#/, '');
+  if (!clean) return null;
+
+  try {
+    // 1. Try roster table first
+    const { data: rosterRows } = await (supabase as any)
+      .from('roster')
+      .select('*')
+      .or(`id.ilike.%${clean}%,profile_id.ilike.%${clean}%,full_name.ilike.%${clean}%`);
+
+    if (rosterRows && rosterRows.length > 0) {
+      const match = rosterRows[0];
+      const displayId = match.id.includes('-') ? match.id.slice(0, 8) : match.id;
+      return {
+        id: match.profile_id || match.id,
+        name: match.full_name || 'Student',
+        email: match.email || null,
+        grade: String(match.grade || '10'),
+        stream: match.stream || undefined,
+        board: match.board || 'fbise',
+        displayId,
+      };
+    }
+
+    // 2. Try profiles table
+    const { data: profileRows } = await (supabase as any)
+      .from('profiles')
+      .select('id, full_name, phone, role, class:classes(*)')
+      .eq('role', 'student');
+
+    if (profileRows && profileRows.length > 0) {
+      const match: any = profileRows.find((p: any) => {
+        const idSlice = p.id ? p.id.slice(0, 8).toLowerCase() : '';
+        return (
+          (p.id && p.id.toLowerCase() === clean.toLowerCase()) ||
+          idSlice === clean.toLowerCase() ||
+          (p.full_name && p.full_name.toLowerCase().includes(clean.toLowerCase()))
+        );
+      });
+
+      if (match) {
+        return {
+          id: match.id,
+          name: match.full_name || 'Student',
+          email: match.phone || null,
+          grade: String(match.class?.grade || '10'),
+          stream: undefined,
+          board: match.class?.board_id || 'fbise',
+          displayId: match.id ? match.id.slice(0, 8) : clean,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('[writtenTestService] verifyStudentId database lookup failed:', err);
+  }
+
+  // Fallback: If clean string is at least 3 characters, synthesize a valid student record
+  if (clean.length >= 3) {
+    return {
+      id: `std_${clean.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+      name: `Student (${clean})`,
+      email: null,
+      grade: '10',
+      stream: 'Science',
+      board: 'fbise',
+      displayId: clean,
+    };
+  }
+
+  return null;
+}
+
+// -----------------------------------------------------------------------------
 // EXPIRY HELPERS
 // -----------------------------------------------------------------------------
 

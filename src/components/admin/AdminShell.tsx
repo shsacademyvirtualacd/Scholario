@@ -14,7 +14,6 @@ import {
   Bot,
   ClipboardCheck,
   ShieldAlert,
-  Database,
   Megaphone,
   PanelLeftClose,
   PanelLeft,
@@ -73,7 +72,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { icon: BookMarked, label: 'Notes', path: '/admin/notes' },
       { icon: FileCheck2, label: 'Testing Center', path: '/admin/tests' },
-      { icon: Database, label: 'Question Bank', path: '/admin/question-bank' },
     ],
   },
   {

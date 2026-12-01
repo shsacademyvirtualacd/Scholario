@@ -124,7 +124,6 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
       if (pathname.startsWith('/admin/students')) return 'Students';
       if (pathname.startsWith('/admin/notes')) return 'Notes';
       if (pathname.startsWith('/admin/tests')) return 'Testing Center';
-      if (pathname.startsWith('/admin/question-bank')) return 'Question Bank';
       if (pathname.startsWith('/admin/announcements')) return 'Announcements';
       if (pathname.startsWith('/admin/chat')) return 'Chat';
       if (pathname.startsWith('/admin/visibility-requests')) return 'Visibility Requests';
@@ -154,7 +153,6 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
     if (pathname.startsWith('/student/attendance')) return 'Attendance';
     if (pathname.startsWith('/student/notes')) return 'Study Notes';
     if (pathname.startsWith('/student/tests')) return 'Testing Center';
-    if (pathname.startsWith('/student/self-testing')) return 'Self Testing';
     if (pathname.startsWith('/student/sage')) return 'Sage Tutor';
     if (pathname.startsWith('/student/chat')) return 'Class Chat';
     if (pathname.startsWith('/student/announcements')) return 'Announcements';

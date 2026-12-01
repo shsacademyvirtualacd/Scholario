@@ -47,11 +47,11 @@ const STUDENT_GUIDE_STEPS = [
   },
   {
     step: 3,
-    title: 'Testing Center & Practice',
+    title: 'Testing Center',
     icon: FileCheck2,
-    subtitle: 'Class Assessments & Instant Quizzes',
+    subtitle: 'Class Assessments & Written Tests',
     description:
-      'Complete tests assigned by your teachers, upload handwritten answer sheets directly from your phone, and practice with timed self-testing quizzes anytime.',
+      'Complete tests assigned by your teachers, upload handwritten answer sheets directly from your phone, and review teacher marks and feedback.',
     tip: 'Check due dates to submit your work before the deadline.',
   },
   {

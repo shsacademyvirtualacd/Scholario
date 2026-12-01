@@ -476,14 +476,14 @@ export const StudentDashboardPage: React.FC = () => {
                     No more classes scheduled for today
                   </h3>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto">
-                    Enjoy your study break or practice your syllabus topics in Self Testing!
+                    Enjoy your study break or review your syllabus chapters in Study Notes!
                   </p>
                   <button
                     type="button"
-                    onClick={() => navigate('/student/self-testing')}
+                    onClick={() => navigate('/student/notes')}
                     className="min-h-[44px] min-w-[44px] mt-2 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl transition-all cursor-pointer"
                   >
-                    Practice in Self Testing
+                    Browse Study Notes
                   </button>
                 </div>
               ) : remainingTodayClasses.length === 0 && activeOrNextSlot ? (

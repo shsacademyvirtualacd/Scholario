@@ -35,10 +35,10 @@ const STEPS = [
   },
   {
     icon: <FileCheck2 size={28} className="text-emerald-500" />,
-    title: '3. Testing Center & Self-Practice',
-    subtitle: 'Class Tests & Instant Quizzes',
+    title: '3. Testing Center',
+    subtitle: 'Class Tests & Assessments',
     description:
-      'View assigned class tests, download question papers, and upload answer sheets before deadlines. Practice anytime with syllabus-aligned AI quizzes in Self Testing.',
+      'View assigned class tests, download question papers, and upload handwritten answer sheets before deadlines for teacher evaluation and feedback.',
     tip: 'Always check submission due dates to avoid overdue penalties.',
   },
   {

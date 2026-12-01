@@ -38,10 +38,7 @@ export const UpdatePrompt: React.FC = () => {
         return;
       }
 
-      // 3. Safety check: Never interrupt student during active quiz, exam or upload
-      const isTakingQuiz =
-        window.location.pathname.includes('/student/self-testing') &&
-        Boolean(document.querySelector('[data-quiz-active="true"], [data-exam-active="true"]'));
+      // 3. Safety check: Never interrupt student during active exam or upload
       const isUploading = Boolean(
         document.querySelector('[data-is-uploading="true"], input[type="file"]:disabled')
       );
@@ -49,7 +46,7 @@ export const UpdatePrompt: React.FC = () => {
         document.querySelector('.proctored-exam-container, [data-exam-modal="true"]')
       );
 
-      if (isTakingQuiz || isUploading || isProctoredExam) {
+      if (isUploading || isProctoredExam) {
         return;
       }
 

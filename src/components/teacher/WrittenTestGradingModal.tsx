@@ -71,21 +71,15 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
 
     // Initialize grades map with existing answers
     const initMap: Record<string, { marks: number; remarks: string }> = {};
-    submission.answers.forEach((ans) => {
-      let defMarks = ans.marks_awarded;
-      if (defMarks === null || defMarks === undefined) {
-        if (ans.question_type === 'mcq') {
-          defMarks = ans.is_correct ? ans.max_marks : 0;
-        } else {
-          defMarks = 0;
-        }
-      }
-
-      initMap[ans.question_id] = {
-        marks: defMarks,
-        remarks: ans.remarks || (ans.question_type === 'mcq' ? (ans.is_correct ? 'Correct' : 'Incorrect') : ''),
-      };
-    });
+    submission.answers
+      .filter((ans) => (ans.question_type as string) !== 'mcq')
+      .forEach((ans) => {
+        const defMarks = ans.marks_awarded ?? 0;
+        initMap[ans.question_id] = {
+          marks: defMarks,
+          remarks: ans.remarks || '',
+        };
+      });
     setGradesMap(initMap);
     setOverallFeedback(submission.teacher_feedback || '');
 
@@ -113,14 +107,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
     0
   );
 
-  const mcqAnswers = submission.answers.filter((a) => a.question_type === 'mcq');
-  const writtenAnswers = submission.answers.filter((a) => a.question_type !== 'mcq');
-
-  const mcqCalculatedScore = mcqAnswers.reduce(
-    (sum, a) => sum + (gradesMap[a.question_id]?.marks || 0),
-    0
-  );
-  const mcqTotalMax = mcqAnswers.reduce((sum, a) => sum + (a.max_marks || 0), 0);
+  const writtenAnswers = submission.answers.filter((a) => (a.question_type as string) !== 'mcq');
 
   const writtenCalculatedScore = writtenAnswers.reduce(
     (sum, a) => sum + (gradesMap[a.question_id]?.marks || 0),
@@ -351,126 +338,14 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
             </div>
           ) : (
             <div className="space-y-5">
-              {/* ───────────────────────────────────────────────────────── */}
-              {/* SECTION A: MCQs (COMPACT TABLE FORMAT - ONE-SCROLL VIEW)   */}
-              {/* ───────────────────────────────────────────────────────── */}
-              {mcqAnswers.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between pb-1 border-b border-[#F0F0F0]">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      <h4 className="text-xs font-black uppercase tracking-wider text-[#111111]">
-                        Section A: Multiple Choice Questions (Auto-Graded)
-                      </h4>
-                    </div>
-                    <span className="text-xs font-black text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200">
-                      Score: {mcqCalculatedScore} / {mcqTotalMax} Marks
-                    </span>
-                  </div>
-
-                  {/* Compact Table View */}
-                  <div className="overflow-x-auto rounded-xl border border-[#E5E5E5] bg-white shadow-xs">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="border-b border-[#E5E5E5] bg-[#F7F7F7] text-[#737373] text-[10px] font-black uppercase tracking-wider">
-                          <th className="py-2 px-3 w-12 text-center">#</th>
-                          <th className="py-2 px-3 min-w-[260px]">Question Prompt</th>
-                          <th className="py-2 px-3 w-28 text-center">Student Choice</th>
-                          <th className="py-2 px-3 w-28 text-center">Correct Answer</th>
-                          <th className="py-2 px-3 w-24 text-center">Auto-Result</th>
-                          <th className="py-2 px-3 w-32 text-right">Award Marks</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#F0F0F0]">
-                        {mcqAnswers.map((ans, idx) => {
-                          const currentGrade = gradesMap[ans.question_id] || { marks: 0, remarks: '' };
-                          const optLabels = ['A', 'B', 'C', 'D'];
-                          const studentChosen =
-                            ans.selected_option !== null && ans.selected_option !== undefined
-                              ? optLabels[ans.selected_option]
-                              : 'None';
-                          const correctChosen =
-                            ans.correct_option !== null && ans.correct_option !== undefined
-                              ? optLabels[ans.correct_option]
-                              : 'A';
-
-                          return (
-                            <tr key={ans.question_id} className="hover:bg-[#FAFAFA] transition-colors">
-                              <td className="py-2 px-3 text-center font-mono font-black text-neutral-600 text-xs">
-                                Q{idx + 1}
-                              </td>
-                              <td className="py-2 px-3 font-semibold text-[#111111] leading-snug">
-                                <MathText text={ans.question_text} />
-                              </td>
-                              <td className="py-2 px-3 text-center">
-                                <span
-                                  className={`inline-block px-2 py-0.5 rounded font-black text-[11px] ${
-                                    ans.is_correct
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-red-100 text-red-800'
-                                  }`}
-                                >
-                                  {studentChosen === 'None' ? 'None' : `Option ${studentChosen}`}
-                                </span>
-                              </td>
-                              <td className="py-2 px-3 text-center">
-                                <span className="inline-block px-2 py-0.5 rounded font-black text-[11px] bg-blue-100 text-blue-800">
-                                  Option {correctChosen}
-                                </span>
-                              </td>
-                              <td className="py-2 px-3 text-center">
-                                {ans.is_correct ? (
-                                  <span className="inline-flex items-center gap-1 text-emerald-700 font-extrabold text-[11px]">
-                                    <CheckCircle2 size={12} />
-                                    Correct
-                                  </span>
-                                ) : (
-                                  <span className="text-red-600 font-extrabold text-[11px]">
-                                    Incorrect
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-2 px-3 text-right">
-                                {isArchived ? (
-                                  <span className="font-mono font-extrabold text-xs text-[#111111]">
-                                    {currentGrade.marks} / {ans.max_marks}
-                                  </span>
-                                ) : (
-                                  <div className="inline-flex items-center gap-1 justify-end">
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      max={ans.max_marks}
-                                      step={0.5}
-                                      value={currentGrade.marks}
-                                      onChange={(e) =>
-                                        handleMarksChange(ans.question_id, ans.max_marks, e.target.value)
-                                      }
-                                      className="w-13 h-6 text-center rounded border border-[#D4D4D4] font-extrabold text-xs text-[#111111] bg-white focus:ring-2 focus:ring-[#111111]"
-                                    />
-                                    <span className="text-[11px] text-[#737373]">/ {ans.max_marks}</span>
-                                  </div>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* ───────────────────────────────────────────────────────── */}
-              {/* SECTION B: WRITTEN QUESTIONS (COMPACT, NO EMPTY BOXES)    */}
-              {/* ───────────────────────────────────────────────────────── */}
+              {/* WRITTEN QUESTIONS (COMPACT, NO EMPTY BOXES) */}
               {writtenAnswers.length > 0 && (
                 <div className="space-y-3 pt-1">
                   <div className="flex items-center justify-between pb-1 border-b border-[#F0F0F0]">
                     <div className="flex items-center gap-2">
                       <span className="w-2 h-2 rounded-full bg-amber-500" />
                       <h4 className="text-xs font-black uppercase tracking-wider text-[#111111]">
-                        Section B: Short & Long Answer Questions (Teacher Evaluation)
+                        Short & Long Answer Questions (Teacher Evaluation)
                       </h4>
                     </div>
                     <span className="text-xs font-black text-amber-900 bg-amber-50 px-2.5 py-0.5 rounded-lg border border-amber-200">
@@ -677,11 +552,6 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
             <span className="text-xs font-black text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200">
               ({Math.round((totalCalculatedScore / (submission.total_marks || 1)) * 100)}%)
             </span>
-            {mcqAnswers.length > 0 && writtenAnswers.length > 0 && (
-              <div className="text-[11px] text-[#737373] hidden md:block">
-                MCQs: {mcqCalculatedScore}/{mcqTotalMax} • Written: {writtenCalculatedScore}/{writtenTotalMax}
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">

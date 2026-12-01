@@ -5,40 +5,27 @@ import {
   BookOpen,
   FileCheck2,
   Filter,
-  ShieldAlert,
-  Award,
-  ArrowRight,
-  Eye,
-  Clock,
+  Headphones,
   PenTool,
   X,
-  ArrowLeft,
-  Calendar,
-  AlertCircle,
-  RotateCcw,
 } from 'lucide-react';
 import StudentShell from '../../components/student/StudentShell';
 import { StudentPageHeader } from '../../components/student/shared/StudentPageHeader';
 import { StudentBottomSheet } from '../../components/student/shared/StudentBottomSheet';
-import { StudentEmptyState } from '../../components/student/shared/StudentEmptyState';
 import { StudentListSkeleton } from '../../components/student/shared/StudentSkeleton';
 import StudentTestCard from '../../components/student/StudentTestCard';
 import StudentSubmissionPanel from '../../components/student/StudentSubmissionPanel';
 import TestViewerModal from '../../components/common/TestViewerModal';
 import PdfViewer from '../../components/ui/PdfViewer';
-import ProctoredMCQAccessModal from '../../components/student/ProctoredMCQAccessModal';
-import { ProctoredMCQExamModal } from '../../components/student/ProctoredMCQExamModal';
-import ProctoredMCQResultModal from '../../components/student/ProctoredMCQResultModal';
 import { WrittenTestExamModal } from '../../components/student/WrittenTestExamModal';
+import { IELTSListeningCenter } from '../../components/ielts/IELTSListeningCenter';
+import { IELTSReadingCenter } from '../../components/ielts/IELTSReadingCenter';
+import { IELTSWritingCenter } from '../../components/ielts/IELTSWritingCenter';
 import {
   getTestsForStudent,
   getSubmissionsForStudent,
   getOfferingsForStudent,
 } from '../../lib/db';
-import {
-  getProctoredMCQTests,
-  getProctoredMCQSubmissions,
-} from '../../lib/proctoredMcqService';
 import {
   getWrittenTests,
   getWrittenSubmissions,
@@ -47,15 +34,14 @@ import { getEnrolledSubjectsForStudent } from '../../lib/taxonomy';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import type { TestPaper, TestSubmission } from '../../types';
-import type { ProctoredMCQTest, ProctoredMCQSubmission } from '../../types/proctoredMcq';
 import type { WrittenTest, WrittenSubmission } from '../../types/writtenTest';
-import { formatProperName, formatTitleCase } from '../../utils/studentFormatting';
 
 type StatusTab = 'todo' | 'submitted' | 'graded' | 'overdue';
+type IeltsSectionTab = 'tests' | 'listening' | 'reading' | 'writing';
 
 export const TestsPage: React.FC = () => {
   const { profile } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const studentId = profile?.id || '';
   const studentGrade = profile?.class?.grade || (profile as any)?.grade || '10';
   const studentStream = profile?.stream_obj?.name || (profile as any)?.stream || '';
@@ -64,6 +50,21 @@ export const TestsPage: React.FC = () => {
     (typeof profile?.board === 'string' ? profile.board : profile?.board?.id) ||
     profile?.class?.board_id ||
     'fbise';
+
+  const isIelts = useMemo(() => {
+    const b = String(studentBoardId || '').toLowerCase();
+    const g = String(studentGrade || '').toLowerCase();
+    const s = String(studentStream || '').toLowerCase();
+    return (
+      b === 'ielts' ||
+      g === 'ielts' ||
+      s.includes('ielts') ||
+      s === 'general training' ||
+      s === 'academic'
+    );
+  }, [studentBoardId, studentGrade, studentStream]);
+
+  const [ieltsTab, setIeltsTab] = useState<IeltsSectionTab>('tests');
 
   const [tests, setTests] = useState<TestPaper[]>([]);
   const [submissions, setSubmissions] = useState<TestSubmission[]>([]);
@@ -81,25 +82,16 @@ export const TestsPage: React.FC = () => {
   // Filters
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const [activeSubject, setActiveSubject] = useState<string>('All');
-  const [testTypeFilter, setTestTypeFilter] = useState<'all' | 'mcq' | 'written' | 'standard'>('all');
+  const [testTypeFilter, setTestTypeFilter] = useState<'all' | 'written' | 'standard'>('all');
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
 
   // Modals & Viewers
   const [viewingTest, setViewingTest] = useState<TestPaper | null>(null);
   const [viewingSubmission, setViewingSubmission] = useState<TestSubmission | null>(null);
 
-  // Proctored MCQ state
-  const [proctoredTests, setProctoredTests] = useState<ProctoredMCQTest[]>([]);
-  const [proctoredSubmissions, setProctoredSubmissions] = useState<ProctoredMCQSubmission[]>([]);
-  const [accessModalTest, setAccessModalTest] = useState<ProctoredMCQTest | null>(null);
-  const [activeExamTest, setActiveExamTest] = useState<ProctoredMCQTest | null>(null);
-  const [examVerifiedStudentId, setExamVerifiedStudentId] = useState('');
-  const [examVerifiedStudentName, setExamVerifiedStudentName] = useState('');
-  const [viewingGradedMCQSub, setViewingGradedMCQSub] = useState<ProctoredMCQSubmission | null>(null);
-
   // Written tests
   const [writtenTests, setWrittenTests] = useState<WrittenTest[]>([]);
-  const [writtenSubmissions, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
+  const [, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
   const [activeWrittenExamTest, setActiveWrittenExamTest] = useState<WrittenTest | null>(null);
 
   const fetchData = async () => {
@@ -110,16 +102,12 @@ export const TestsPage: React.FC = () => {
         fetchedTests,
         fetchedSubs,
         fetchedOffs,
-        fetchedMcqTests,
-        fetchedMcqSubs,
         fetchedWrittenTests,
         fetchedWrittenSubs,
       ] = await Promise.all([
         getTestsForStudent(studentGrade, studentStream, studentBoardId),
         getSubmissionsForStudent(studentId),
         getOfferingsForStudent(studentId).catch(() => []),
-        getProctoredMCQTests('student').catch(() => []),
-        getProctoredMCQSubmissions({ studentId }).catch(() => []),
         getWrittenTests({ status: 'published' }).catch(() => []),
         getWrittenSubmissions({ studentId }).catch(() => []),
       ]);
@@ -127,8 +115,6 @@ export const TestsPage: React.FC = () => {
       setTests(fetchedTests || []);
       setSubmissions(fetchedSubs || []);
       setOfferings(fetchedOffs || []);
-      setProctoredTests(fetchedMcqTests || []);
-      setProctoredSubmissions(fetchedMcqSubs || []);
       setWrittenTests(fetchedWrittenTests || []);
       setWrittenSubmissions(fetchedWrittenSubs || []);
 
@@ -164,12 +150,6 @@ export const TestsPage: React.FC = () => {
     return map;
   }, [submissions]);
 
-  const proctoredSubByTestId = useMemo(() => {
-    const map = new Map<string, ProctoredMCQSubmission>();
-    proctoredSubmissions.forEach((s) => map.set(s.test_id, s));
-    return map;
-  }, [proctoredSubmissions]);
-
   const enrolledSubjects = useMemo(() => {
     return getEnrolledSubjectsForStudent(profile, offerings);
   }, [profile, offerings]);
@@ -177,10 +157,9 @@ export const TestsPage: React.FC = () => {
   const subjectOptions = useMemo(() => {
     const set = new Set<string>(['All', ...enrolledSubjects]);
     tests.forEach((t) => t.subject && set.add(t.subject));
-    proctoredTests.forEach((t) => t.subject && set.add(t.subject));
     writtenTests.forEach((t) => t.subject && set.add(t.subject));
     return Array.from(set);
-  }, [enrolledSubjects, tests, proctoredTests, writtenTests]);
+  }, [enrolledSubjects, tests, writtenTests]);
 
   // Standard Test categorized lists
   const categorizedTests = useMemo(() => {
@@ -281,6 +260,44 @@ export const TestsPage: React.FC = () => {
           description="Access assigned class tests, view question papers, submit answer sheets, and review teacher grading feedback."
         />
 
+        {/* IELTS Practice Studios Bar (shown only for IELTS students) */}
+        {isIelts && (
+          <div className="flex items-center gap-2 p-1.5 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
+            {[
+              { id: 'tests' as const, label: 'Class Tests', icon: FileCheck2 },
+              { id: 'listening' as const, label: 'Listening Studio', icon: Headphones },
+              { id: 'reading' as const, label: 'Reading Center', icon: BookOpen },
+              { id: 'writing' as const, label: 'Writing Studio', icon: PenTool },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = ieltsTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setIeltsTab(item.id)}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+                    isActive
+                      ? 'bg-neutral-950 text-white dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
+                      : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-neutral-800'
+                  }`}
+                >
+                  <Icon size={14} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {isIelts && ieltsTab === 'listening' ? (
+          <IELTSListeningCenter />
+        ) : isIelts && ieltsTab === 'reading' ? (
+          <IELTSReadingCenter />
+        ) : isIelts && ieltsTab === 'writing' ? (
+          <IELTSWritingCenter />
+        ) : (
+        <>
         {/* ── Toolbar: Search + Single "Filters" Button + Active Filter Chips ── */}
         <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-3">
           <div className="flex items-center gap-3">
@@ -455,6 +472,8 @@ export const TestsPage: React.FC = () => {
             />
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {/* ── Filters Bottom Sheet Modal ── */}
@@ -493,11 +512,10 @@ export const TestsPage: React.FC = () => {
             <label className="text-xs font-bold text-neutral-900 dark:text-white block">
               Assessment Format
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {[
                 { id: 'all', label: 'All Formats' },
                 { id: 'standard', label: 'PDF Papers' },
-                { id: 'mcq', label: 'Online MCQs' },
                 { id: 'written', label: 'Short & Long Qs' },
               ].map((fmt) => (
                 <button
@@ -575,41 +593,6 @@ export const TestsPage: React.FC = () => {
           </div>
         </StudentBottomSheet>
       )}
-
-      {/* Proctored Exam Modals */}
-      <ProctoredMCQAccessModal
-        isOpen={Boolean(accessModalTest)}
-        test={accessModalTest}
-        defaultStudentId={studentId}
-        defaultStudentName={profile?.full_name || 'Student'}
-        onClose={() => setAccessModalTest(null)}
-        onVerified={(verifiedId, verifiedName) => {
-          setExamVerifiedStudentId(verifiedId);
-          setExamVerifiedStudentName(verifiedName);
-          setActiveExamTest(accessModalTest);
-          setAccessModalTest(null);
-        }}
-      />
-
-      {activeExamTest && (
-        <ProctoredMCQExamModal
-          isOpen={Boolean(activeExamTest)}
-          test={activeExamTest}
-          studentId={studentId}
-          studentName={examVerifiedStudentName || profile?.full_name || 'Student'}
-          onClose={() => setActiveExamTest(null)}
-          onSubmitted={() => {
-            setActiveExamTest(null);
-            fetchData();
-          }}
-        />
-      )}
-
-      <ProctoredMCQResultModal
-        isOpen={Boolean(viewingGradedMCQSub)}
-        submission={viewingGradedMCQSub}
-        onClose={() => setViewingGradedMCQSub(null)}
-      />
 
       {/* Written Exam Modal */}
       {activeWrittenExamTest && (

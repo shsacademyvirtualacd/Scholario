@@ -11,7 +11,6 @@ import {
   Save,
   Send,
   FileText,
-  CheckCircle2,
   Layers,
   Edit2,
 } from 'lucide-react';
@@ -51,15 +50,12 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
   // ---------------------------------------------------------------------------
   // STEP 1: Question Mix & Counts
   // ---------------------------------------------------------------------------
-  const [includeMCQ, setIncludeMCQ] = useState<boolean>(true);
   const [includeShort, setIncludeShort] = useState<boolean>(true);
   const [includeLong, setIncludeLong] = useState<boolean>(true);
 
-  const [targetMCQCount, setTargetMCQCount] = useState<number>(5);
   const [targetShortCount, setTargetShortCount] = useState<number>(3);
   const [targetLongCount, setTargetLongCount] = useState<number>(2);
 
-  const [marksPerMCQ, setMarksPerMCQ] = useState<number>(1);
   const [marksPerShort, setMarksPerShort] = useState<number>(4);
   const [marksPerLong, setMarksPerLong] = useState<number>(8);
 
@@ -75,29 +71,16 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
     new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
   );
   const [durationMinutes, setDurationMinutes] = useState<number>(60);
-  const [passMarks, setPassMarks] = useState<number>(14);
+  const [passMarks, setPassMarks] = useState<number>(12);
   const [instructions, setInstructions] = useState<string>(
-    'Complete the Multiple Choice Questions online. For Short and Long answer questions, write your solutions neatly on blank paper and use the in-app camera to submit a photo for each question. Browser tab switching and screenshots are strictly monitored.'
+    'For Short and Long answer questions, write your solutions neatly on blank paper and use the in-app camera to submit a photo for each question. Browser tab switching and screenshots are strictly monitored.'
   );
 
   // ---------------------------------------------------------------------------
   // STEP 3: Question Authoring State
   // ---------------------------------------------------------------------------
-  const [activeAuthoringTab, setActiveAuthoringTab] = useState<UnifiedQuestionType>('mcq');
+  const [activeAuthoringTab, setActiveAuthoringTab] = useState<UnifiedQuestionType>('short_question');
   const [questions, setQuestions] = useState<WrittenQuestionItem[]>([]);
-
-  // Current MCQ Form
-  const [currentMCQText, setCurrentMCQText] = useState<string>('');
-  const [currentMCQOptions, setCurrentMCQOptions] = useState<[string, string, string, string]>([
-    '',
-    '',
-    '',
-    '',
-  ]);
-  const [currentMCQCorrect, setCurrentMCQCorrect] = useState<number>(0);
-  const [currentMCQExplanation, setCurrentMCQExplanation] = useState<string>('');
-  const [currentMCQMarks, setCurrentMCQMarks] = useState<number>(1);
-  const [editingMCQId, setEditingMCQId] = useState<string | null>(null);
 
   // Current Short Question Form
   const [currentShortText, setCurrentShortText] = useState<string>('');
@@ -151,13 +134,10 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
   useEffect(() => {
     if (isOpen) {
       setStep(1);
-      setIncludeMCQ(true);
       setIncludeShort(true);
       setIncludeLong(true);
-      setTargetMCQCount(5);
       setTargetShortCount(3);
       setTargetLongCount(2);
-      setMarksPerMCQ(1);
       setMarksPerShort(4);
       setMarksPerLong(8);
       setTitle('Mid-Term Assessment & Exam');
@@ -168,54 +148,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
   // Initialize Starter Questions when transitioning from Step 2 to Step 3
   const generateStarterQuestions = () => {
     const starters: WrittenQuestionItem[] = [];
-
-    if (includeMCQ) {
-      const mcqDefaults = [
-        {
-          q: 'Which of the following is an SI base unit?',
-          opts: ['Kilogram', 'Newton', 'Joule', 'Volt'],
-          corr: 0,
-          exp: 'Kilogram is the SI base unit of mass.',
-        },
-        {
-          q: 'The rate of change of momentum of a body is directly proportional to:',
-          opts: ['Applied force', 'Displacement', 'Velocity', 'Inertia'],
-          corr: 0,
-          exp: "Newton's second law: F = dp/dt.",
-        },
-        {
-          q: 'Which of the following quantities is a scalar quantity?',
-          opts: ['Velocity', 'Work', 'Force', 'Acceleration'],
-          corr: 1,
-          exp: 'Work is a scalar quantity defined as the dot product of force and displacement.',
-        },
-        {
-          q: 'The value of acceleration due to gravity (g) at the surface of Earth is approximately:',
-          opts: ['8.9 m/s²', '9.8 m/s²', '10.8 m/s²', '11.2 m/s²'],
-          corr: 1,
-          exp: 'Standard gravitational acceleration is 9.8 m/s².',
-        },
-        {
-          q: 'The formula for kinetic energy of a body of mass m moving with velocity v is:',
-          opts: ['mgh', '½ mv²', 'mv', '½ m²v'],
-          corr: 1,
-          exp: 'Kinetic energy = ½ mv².',
-        },
-      ];
-
-      for (let i = 0; i < targetMCQCount; i++) {
-        const item = mcqDefaults[i % mcqDefaults.length];
-        starters.push({
-          id: `mcq_${Date.now()}_${i + 1}`,
-          type: 'mcq',
-          question: item.q,
-          options: item.opts,
-          correctAnswer: item.corr,
-          explanation: item.exp,
-          marks: marksPerMCQ,
-        });
-      }
-    }
 
     if (includeShort) {
       const shortDefaults = [
@@ -280,19 +212,14 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
     setQuestions(starters);
 
     // Set first active authoring tab
-    if (includeMCQ) setActiveAuthoringTab('mcq');
-    else if (includeShort) setActiveAuthoringTab('short_question');
+    if (includeShort) setActiveAuthoringTab('short_question');
     else setActiveAuthoringTab('long_question');
   };
 
   // Synchronize suggested duration and pass marks based on mix
   const handleProceedFromStep1 = () => {
-    if (!includeMCQ && !includeShort && !includeLong) {
+    if (!includeShort && !includeLong) {
       toast.error('Please select at least one question type for the test.');
-      return;
-    }
-    if (includeMCQ && targetMCQCount <= 0) {
-      toast.error('Number of MCQs must be at least 1.');
       return;
     }
     if (includeShort && targetShortCount <= 0) {
@@ -304,9 +231,8 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
       return;
     }
 
-    // Auto-calculate suggested duration (1.5 min per MCQ, 6 min per Short, 15 min per Long)
+    // Auto-calculate suggested duration (6 min per Short, 15 min per Long)
     const estMinutes =
-      (includeMCQ ? targetMCQCount * 1.5 : 0) +
       (includeShort ? targetShortCount * 6 : 0) +
       (includeLong ? targetLongCount * 15 : 0);
     const suggestedDuration = Math.max(20, Math.round(estMinutes / 5) * 5);
@@ -314,7 +240,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
 
     // Auto-calculate total marks & pass marks (40%)
     const estTotalMarks =
-      (includeMCQ ? targetMCQCount * marksPerMCQ : 0) +
       (includeShort ? targetShortCount * marksPerShort : 0) +
       (includeLong ? targetLongCount * marksPerLong : 0);
     setPassMarks(Math.round(estTotalMarks * 0.4));
@@ -340,7 +265,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
   };
 
   // Question counts added so far
-  const addedMCQs = questions.filter((q) => q.type === 'mcq');
   const addedShorts = questions.filter((q) => q.type === 'short_question');
   const addedLongs = questions.filter((q) => q.type === 'long_question');
 
@@ -349,65 +273,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
   // ---------------------------------------------------------------------------
   // Question Form Handlers
   // ---------------------------------------------------------------------------
-
-  // MCQ Handlers
-  const handleSaveMCQ = () => {
-    if (!currentMCQText.trim()) {
-      toast.error('Please enter question text.');
-      return;
-    }
-    if (currentMCQOptions.some((opt) => !opt.trim())) {
-      toast.error('Please fill in all 4 option choices.');
-      return;
-    }
-
-    if (editingMCQId) {
-      setQuestions((prev) =>
-        prev.map((q) =>
-          q.id === editingMCQId
-            ? {
-                ...q,
-                question: currentMCQText.trim(),
-                options: [...currentMCQOptions] as [string, string, string, string],
-                correctAnswer: currentMCQCorrect,
-                explanation: currentMCQExplanation.trim(),
-                marks: currentMCQMarks || 1,
-              }
-            : q
-        )
-      );
-      toast.success('MCQ updated successfully');
-      setEditingMCQId(null);
-    } else {
-      const newMCQ: WrittenQuestionItem = {
-        id: `mcq_${Date.now()}`,
-        type: 'mcq',
-        question: currentMCQText.trim(),
-        options: [...currentMCQOptions] as [string, string, string, string],
-        correctAnswer: currentMCQCorrect,
-        explanation: currentMCQExplanation.trim(),
-        marks: currentMCQMarks || 1,
-      };
-      setQuestions((prev) => [...prev, newMCQ]);
-      toast.success('MCQ added to test');
-    }
-
-    // Reset Form
-    setCurrentMCQText('');
-    setCurrentMCQOptions(['', '', '', '']);
-    setCurrentMCQCorrect(0);
-    setCurrentMCQExplanation('');
-    setCurrentMCQMarks(marksPerMCQ);
-  };
-
-  const handleEditMCQ = (item: WrittenQuestionItem) => {
-    setEditingMCQId(item.id);
-    setCurrentMCQText(item.question);
-    setCurrentMCQOptions((item.options as [string, string, string, string]) || ['', '', '', '']);
-    setCurrentMCQCorrect(item.correctAnswer ?? 0);
-    setCurrentMCQExplanation(item.explanation || '');
-    setCurrentMCQMarks(item.marks || 1);
-  };
 
   // Short Question Handlers
   const handleSaveShort = () => {
@@ -518,7 +383,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
     setSaving(true);
     try {
       const selectedTypes: UnifiedQuestionType[] = [];
-      if (includeMCQ) selectedTypes.push('mcq');
       if (includeShort) selectedTypes.push('short_question');
       if (includeLong) selectedTypes.push('long_question');
 
@@ -528,7 +392,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
         type: 'unified',
         test_type: 'unified',
         question_types: selectedTypes,
-        mcq_count: addedMCQs.length,
         short_count: addedShorts.length,
         long_count: addedLongs.length,
         instructions: instructions.trim(),
@@ -594,7 +457,7 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
               <p className="text-xs text-[#737373]">
                 {step === 1 && 'Choose question types and quantities upfront'}
                 {step === 2 && 'Set grade, subject, duration & exam instructions'}
-                {step === 3 && 'Author multiple choice, short, and long answer questions'}
+                {step === 3 && 'Author short and long answer written questions'}
                 {step === 4 && 'Review questions layout, mark distribution, and publish'}
               </p>
             </div>
@@ -642,68 +505,8 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* 1. MCQ Card */}
-                <div
-                  className={`rounded-2xl p-4 border-2 transition-all cursor-pointer flex flex-col justify-between ${
-                    includeMCQ
-                      ? 'border-[#111111] bg-[#FAFAFA] shadow-xs'
-                      : 'border-[#E5E5E5] bg-white opacity-80 hover:border-[#CCCCCC]'
-                  }`}
-                  onClick={() => setIncludeMCQ(!includeMCQ)}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="w-8 h-8 rounded-xl bg-[#111111] text-[#F4C430] flex items-center justify-center font-bold">
-                        <CheckCircle2 size={16} />
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={includeMCQ}
-                        onChange={(e) => setIncludeMCQ(e.target.checked)}
-                        className="w-4 h-4 rounded text-[#111111] focus:ring-0 cursor-pointer"
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black text-[#111111]">Multiple Choice (MCQs)</h4>
-                      <p className="text-[11px] text-[#737373] mt-1 leading-snug">
-                        Single-correct choice options. Auto-graded instantly upon student submission.
-                      </p>
-                    </div>
-                  </div>
-
-                  {includeMCQ && (
-                    <div className="mt-4 pt-3 border-t border-[#E5E5E5] space-y-2" onClick={(e) => e.stopPropagation()}>
-                      <div>
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-[#737373] block mb-1">
-                          Number of Questions
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={50}
-                          value={targetMCQCount}
-                          onChange={(e) => setTargetMCQCount(Math.max(1, parseInt(e.target.value) || 1))}
-                          className="w-full h-9 px-3 rounded-xl border border-[#E5E5E5] text-xs font-black bg-white focus:outline-hidden focus:ring-2 focus:ring-[#111111]"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] text-[#737373]">
-                        <span>Marks per MCQ:</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          value={marksPerMCQ}
-                          onChange={(e) => setMarksPerMCQ(Math.max(1, parseInt(e.target.value) || 1))}
-                          className="w-14 h-7 text-center rounded-lg border border-[#E5E5E5] text-xs font-bold"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. Short Question Card */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* 1. Short Question Card */}
                 <div
                   className={`rounded-2xl p-4 border-2 transition-all cursor-pointer flex flex-col justify-between ${
                     includeShort
@@ -829,7 +632,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
                 <div className="text-xs text-[#525252]">
                   <span className="font-black text-[#111111]">Current Test Structure: </span>
                   {[
-                    includeMCQ ? `${targetMCQCount} MCQs (${targetMCQCount * marksPerMCQ} marks)` : null,
                     includeShort ? `${targetShortCount} Short Answers (${targetShortCount * marksPerShort} marks)` : null,
                     includeLong ? `${targetLongCount} Long Answers (${targetLongCount * marksPerLong} marks)` : null,
                   ]
@@ -837,9 +639,8 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
                     .join(' + ') || 'No question types selected'}
                 </div>
                 <div className="text-xs font-black text-amber-700 bg-amber-100 px-3 py-1 rounded-xl">
-                  Total: {(includeMCQ ? targetMCQCount : 0) + (includeShort ? targetShortCount : 0) + (includeLong ? targetLongCount : 0)} Questions •{' '}
-                  {(includeMCQ ? targetMCQCount * marksPerMCQ : 0) +
-                    (includeShort ? targetShortCount * marksPerShort : 0) +
+                  Total: {(includeShort ? targetShortCount : 0) + (includeLong ? targetLongCount : 0)} Questions •{' '}
+                  {(includeShort ? targetShortCount * marksPerShort : 0) +
                     (includeLong ? targetLongCount * marksPerLong : 0)}{' '}
                   Total Marks
                 </div>
@@ -1004,20 +805,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
             <div className="space-y-6 animate-in fade-in duration-150">
               {/* Type Switcher Tabs */}
               <div className="flex items-center gap-2 p-1.5 bg-[#EBEBEB] rounded-2xl w-fit flex-wrap">
-                {includeMCQ && (
-                  <button
-                    onClick={() => setActiveAuthoringTab('mcq')}
-                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      activeAuthoringTab === 'mcq'
-                        ? 'bg-[#111111] text-white shadow-xs'
-                        : 'text-[#525252] hover:text-[#111111]'
-                    }`}
-                  >
-                    <CheckCircle2 size={14} className={activeAuthoringTab === 'mcq' ? 'text-[#F4C430]' : 'text-[#737373]'} />
-                    <span>Multiple Choice ({addedMCQs.length}/{targetMCQCount})</span>
-                  </button>
-                )}
-
                 {includeShort && (
                   <button
                     onClick={() => setActiveAuthoringTab('short_question')}
@@ -1048,178 +835,7 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
               </div>
 
               {/* ───────────────────────────────────────────────────────────── */}
-              {/* TAB 1: MCQ AUTHORING                                         */}
-              {/* ───────────────────────────────────────────────────────────── */}
-              {activeAuthoringTab === 'mcq' && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-[#111111]">
-                        {editingMCQId ? 'Edit MCQ Question' : 'Add Multiple Choice Question'}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-[#737373]">Marks:</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          value={currentMCQMarks}
-                          onChange={(e) => setCurrentMCQMarks(Math.max(1, parseInt(e.target.value) || 1))}
-                          className="w-14 h-8 text-center rounded-lg border border-[#E5E5E5] text-xs font-bold"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-[#737373] block mb-1">
-                        Question Statement (LaTeX supported, e.g. $F = ma$)
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={currentMCQText}
-                        onChange={(e) => setCurrentMCQText(e.target.value)}
-                        placeholder="e.g. Which law explains the relation $F = dp/dt$?"
-                        className="w-full p-2.5 rounded-xl border border-[#E5E5E5] text-xs font-semibold focus:outline-hidden focus:ring-1 focus:ring-[#111111]"
-                      />
-                      {currentMCQText && (
-                        <div className="mt-1 p-2 rounded-lg bg-white border border-[#E5E5E5] text-xs">
-                          <span className="text-[10px] font-bold text-[#737373] block">Live Preview:</span>
-                          <MathText text={currentMCQText} />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 4 Options */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {['A', 'B', 'C', 'D'].map((label, optIdx) => (
-                        <div
-                          key={label}
-                          className={`p-2.5 rounded-xl border flex items-center gap-2 ${
-                            currentMCQCorrect === optIdx
-                              ? 'border-emerald-500 bg-emerald-50/50'
-                              : 'border-[#E5E5E5] bg-white'
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="mcq_correct_option"
-                            checked={currentMCQCorrect === optIdx}
-                            onChange={() => setCurrentMCQCorrect(optIdx)}
-                            className="w-4 h-4 text-emerald-600 focus:ring-0 cursor-pointer"
-                          />
-                          <span className="text-xs font-black text-[#111111]">{label}:</span>
-                          <input
-                            type="text"
-                            value={currentMCQOptions[optIdx] || ''}
-                            onChange={(e) => {
-                              const next = [...currentMCQOptions] as [string, string, string, string];
-                              next[optIdx] = e.target.value;
-                              setCurrentMCQOptions(next);
-                            }}
-                            placeholder={`Option ${label}`}
-                            className="flex-1 h-7 px-2 rounded-lg border border-[#E5E5E5] text-xs font-medium"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Explanation */}
-                    <div>
-                      <label className="text-[11px] font-bold text-[#737373] block mb-1">
-                        Explanation (Shown to students after test is graded)
-                      </label>
-                      <input
-                        type="text"
-                        value={currentMCQExplanation}
-                        onChange={(e) => setCurrentMCQExplanation(e.target.value)}
-                        placeholder="e.g. By Newton's second law, rate of change of momentum is force."
-                        className="w-full h-8 px-3 rounded-lg border border-[#E5E5E5] text-xs"
-                      />
-                    </div>
-
-                    <div className="flex justify-end gap-2">
-                      {editingMCQId && (
-                        <button
-                          onClick={() => {
-                            setEditingMCQId(null);
-                            setCurrentMCQText('');
-                            setCurrentMCQOptions(['', '', '', '']);
-                          }}
-                          className="px-3 py-1.5 rounded-xl border border-[#E5E5E5] text-xs font-bold"
-                        >
-                          Cancel Edit
-                        </button>
-                      )}
-                      <button
-                        onClick={handleSaveMCQ}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#111111] text-[#F4C430] font-black text-xs cursor-pointer hover:bg-black shadow-xs"
-                      >
-                        <Plus size={14} />
-                        <span>{editingMCQId ? 'Update MCQ' : 'Add MCQ to Test'}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* List of Added MCQs */}
-                  <div className="space-y-2">
-                    <h4 className="text-xs font-black text-[#111111]">
-                      MCQ Section ({addedMCQs.length} Questions Added)
-                    </h4>
-                    {addedMCQs.map((q, idx) => (
-                      <div
-                        key={q.id}
-                        className="p-3 rounded-xl bg-white border border-[#E5E5E5] flex items-start justify-between gap-3 shadow-2xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="px-2 py-0.5 rounded-md bg-[#111111] text-white text-[10px] font-bold">
-                              MCQ #{idx + 1}
-                            </span>
-                            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
-                              {q.marks} Mark
-                            </span>
-                          </div>
-                          <p className="text-xs font-bold text-[#111111]">{q.question}</p>
-                          <div className="grid grid-cols-2 gap-1.5 mt-2">
-                            {q.options?.map((opt, oIdx) => (
-                              <div
-                                key={oIdx}
-                                className={`text-[11px] px-2 py-1 rounded-md border ${
-                                  q.correctAnswer === oIdx
-                                    ? 'border-emerald-400 bg-emerald-50 text-emerald-900 font-bold'
-                                    : 'border-[#F0F0F0] text-[#737373]'
-                                }`}
-                              >
-                                {['A', 'B', 'C', 'D'][oIdx]}: {opt}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            onClick={() => handleEditMCQ(q)}
-                            className="p-1.5 rounded-lg text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5]"
-                            title="Edit MCQ"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteQuestion(q.id)}
-                            className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                            title="Delete MCQ"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* ───────────────────────────────────────────────────────────── */}
-              {/* TAB 2: SHORT QUESTION AUTHORING                               */}
+              {/* TAB 1: SHORT QUESTION AUTHORING                               */}
               {/* ───────────────────────────────────────────────────────────── */}
               {activeAuthoringTab === 'short_question' && (
                 <div className="space-y-4">
@@ -1527,11 +1143,6 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
                 </div>
 
                 <div className="flex items-center gap-2 pt-2 border-t border-white/10 flex-wrap">
-                  {addedMCQs.length > 0 && (
-                    <span className="px-2.5 py-1 rounded-xl bg-white/10 text-xs font-bold text-[#F4C430]">
-                      {addedMCQs.length} MCQs ({addedMCQs.reduce((s, q) => s + q.marks, 0)} Marks)
-                    </span>
-                  )}
                   {addedShorts.length > 0 && (
                     <span className="px-2.5 py-1 rounded-xl bg-white/10 text-xs font-bold text-amber-300">
                       {addedShorts.length} Short Answers ({addedShorts.reduce((s, q) => s + q.marks, 0)} Marks)
@@ -1547,56 +1158,13 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
 
               {/* Questions Section Preview */}
               <div className="space-y-4">
-                {/* Section A: MCQs */}
-                {addedMCQs.length > 0 && (
+                {/* Section A: Short Questions */}
+                {addedShorts.length > 0 && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-black uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
-                        <CheckCircle2 size={14} className="text-[#F4C430]" />
-                        <span>Section A: Multiple Choice Questions ({addedMCQs.length})</span>
-                      </h4>
-                      <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">
-                        Auto-Graded
-                      </span>
-                    </div>
-
-                    <div className="space-y-2">
-                      {addedMCQs.map((q, idx) => (
-                        <div key={q.id} className="p-3.5 rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] space-y-2">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-black text-[#111111]">Q{idx + 1}.</span>
-                            <span className="font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded text-[10px]">
-                              {q.marks} Mark
-                            </span>
-                          </div>
-                          <p className="text-xs font-bold text-[#111111]">{q.question}</p>
-                          <div className="grid grid-cols-2 gap-1.5 pt-1">
-                            {q.options?.map((opt, oIdx) => (
-                              <div
-                                key={oIdx}
-                                className={`text-[11px] p-2 rounded-xl border ${
-                                  q.correctAnswer === oIdx
-                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-950 font-bold'
-                                    : 'border-[#E5E5E5] bg-white text-[#525252]'
-                                }`}
-                              >
-                                {['A', 'B', 'C', 'D'][oIdx]}: {opt}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Section B: Short Questions */}
-                {addedShorts.length > 0 && (
-                  <div className="space-y-3 pt-4 border-t border-[#E5E5E5]">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-black uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
                         <FileText size={14} className="text-amber-500" />
-                        <span>Section B: Short Answer Questions ({addedShorts.length})</span>
+                        <span>Section A: Short Answer Questions ({addedShorts.length})</span>
                       </h4>
                       <span className="text-xs font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded">
                         Camera Photo Answer • 24h Cloud
@@ -1630,7 +1198,7 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-black uppercase tracking-wider text-[#111111] flex items-center gap-1.5">
                         <BookOpen size={14} className="text-blue-500" />
-                        <span>Section C: Long Answer Questions ({addedLongs.length})</span>
+                        <span>Section B: Long Answer Questions ({addedLongs.length})</span>
                       </h4>
                       <span className="text-xs font-bold text-blue-900 bg-blue-100 px-2 py-0.5 rounded">
                         Camera Photo Answer • 24h Cloud
