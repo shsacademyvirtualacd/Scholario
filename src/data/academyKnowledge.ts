@@ -2,11 +2,18 @@
  * Official Verified Knowledge Base for SHS Virtual Academy & Scholario LMS
  *
  * IMPORTANT:
- * Every single fact in this file is sourced directly from the project codebase
- * (`HeroSection.tsx`, `FeaturesSection.tsx`, `HowItWorksSection.tsx`, `ComparisonSection.tsx`,
- * `PricingSection.tsx`, `FAQSection.tsx`, and `src/constants/taxonomy.ts`).
+ * Board lists, grades, streams, and default fees are pulled dynamically from the
+ * shared `src/lib/taxonomy.ts` (`BOARDS`, `getGradesForBoard`, `getDefaultPrice`)
+ * so Tango never drifts out of sync with Scholario's live board configuration.
  * Zero invented fees, zero fake student counts, zero fabricated teacher names, and zero unverified claims.
  */
+
+import {
+  BOARDS,
+  getGradesForBoard,
+  getDefaultPrice,
+  type BoardDef,
+} from '../lib/taxonomy';
 
 export interface PublicGuideQuickChip {
   id: string;
@@ -21,105 +28,145 @@ export interface RoamingSectionBubble {
   topicPrompt: string;
 }
 
+export interface BoardKnowledgeEntry {
+  id: string;
+  name: string;
+  shortName: string;
+  grades: string[];
+  streams: string[];
+  subjects?: string[];
+  feeStructure: string;
+  aliases?: string[];
+}
+
+export const STANDARD_BOARD_PER_SUBJECT_FEE = 1000;
+
+function formatBoardKnowledgeName(board: BoardDef): string {
+  if (board.id === 'balochistan') {
+    return 'Balochistan Board (BISE Balochistan / BISE Quetta)';
+  }
+  return board.name;
+}
+
+function buildBoardKnowledgeEntry(board: BoardDef): BoardKnowledgeEntry {
+  const gradeDefs = getGradesForBoard(board.id);
+  const grades = gradeDefs.map((g) => {
+    if (board.id === 'olevel' || board.id === 'alevel' || board.id === 'ielts') {
+      return g.displayName;
+    }
+    if (g.grade === '9') return '9th Grade (Matric / SSC-I)';
+    if (g.grade === '10') return '10th Grade (Matric / SSC-II)';
+    if (g.grade === '11') return '11th Grade (FSc / HSSC-I)';
+    if (g.grade === '12') return '12th Grade (FSc / HSSC-II)';
+    return g.displayName;
+  });
+
+  const streamSet = new Set<string>();
+  const subjectSet = new Set<string>();
+  for (const g of gradeDefs) {
+    for (const s of g.streams) {
+      streamSet.add(s.name);
+      for (const sub of s.subjects) subjectSet.add(sub);
+    }
+  }
+  const streams = Array.from(streamSet);
+
+  if (board.id === 'olevel') {
+    const perSub = getDefaultPrice('O1', 'olevel');
+    return {
+      id: board.id,
+      name: formatBoardKnowledgeName(board),
+      shortName: board.shortName,
+      grades,
+      streams,
+      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per term, with a flat 5% discount when enrolling in 2 or more subjects.`,
+    };
+  }
+
+  if (board.id === 'alevel') {
+    const perSub = getDefaultPrice('AS', 'alevel');
+    return {
+      id: board.id,
+      name: formatBoardKnowledgeName(board),
+      shortName: board.shortName,
+      grades,
+      streams,
+      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per term, with a flat 5% discount when enrolling in 2 or more subjects.`,
+    };
+  }
+
+  if (board.id === 'ielts') {
+    const academicFee = getDefaultPrice('IELTS', 'ielts', 'IELTS Academic');
+    const gtFee = getDefaultPrice('IELTS', 'ielts', 'IELTS General Training');
+    return {
+      id: board.id,
+      name: formatBoardKnowledgeName(board),
+      shortName: board.shortName,
+      grades: ['Band 5.0–6.5 Foundation', 'Band 7.0+ Intensive', 'Crash Course (4 Weeks)', 'Executive / Weekend Batch'],
+      streams: streams.length > 0 ? streams : ['IELTS Academic (University & Study Abroad)', 'IELTS General Training (Immigration & Work)'],
+      subjects: Array.from(subjectSet),
+      feeStructure: `Default term tuition is PKR ${academicFee.toLocaleString()} per term for IELTS Academic and PKR ${gtFee.toLocaleString()} per term for IELTS General Training.`,
+    };
+  }
+
+  // Standard Pakistani Matric & FSc/Intermediate Boards (FBISE, Punjab, Sindh, KPK, Balochistan, etc.)
+  const hasMatric = gradeDefs.some((g) => g.grade === '9' || g.grade === '10');
+  const hasFsc = gradeDefs.some((g) => g.grade === '11' || g.grade === '12');
+  const matricFee = getDefaultPrice('9', board.id);
+  const fscFee = getDefaultPrice('11', board.id);
+  const perSubFee = STANDARD_BOARD_PER_SUBJECT_FEE;
+
+  const feeParts: string[] = [];
+  if (hasMatric) {
+    feeParts.push(
+      `Matric (Grades 9–10): all subjects PKR ${matricFee.toLocaleString()}/term (PKR ${perSubFee.toLocaleString()} per subject)`
+    );
+  }
+  if (hasFsc) {
+    feeParts.push(
+      `FSc / Intermediate (Grades 11–12): all subjects PKR ${fscFee.toLocaleString()}/term (PKR ${perSubFee.toLocaleString()} per subject)`
+    );
+  }
+
+  return {
+    id: board.id,
+    name: formatBoardKnowledgeName(board),
+    shortName: board.shortName,
+    grades,
+    streams,
+    feeStructure: `${feeParts.join('; ')}. Exact fee vouchers are generated in the student portal based on enrolled board, grade, and stream.`,
+    aliases:
+      board.id === 'balochistan'
+        ? ['Balochistan Board', 'Baluchistan Board', 'BISE Balochistan', 'BISE Quetta', 'Quetta Board']
+        : undefined,
+  };
+}
+
+const DYNAMIC_BOARDS_AND_PROGRAMS: BoardKnowledgeEntry[] = BOARDS.map(buildBoardKnowledgeEntry);
+
+/** Standard Pakistani Matric/FSc boards derived dynamically from shared BOARDS config */
+const STANDARD_PAKISTANI_BOARDS = DYNAMIC_BOARDS_AND_PROGRAMS.filter(
+  (b) => b.id !== 'olevel' && b.id !== 'alevel' && b.id !== 'ielts'
+);
+
+/** Human-readable inline list derived dynamically from shared BOARDS config (used in welcome greeting & join steps) */
+export const TANGO_SUPPORTED_BOARDS_INLINE_LIST = BOARDS.map((b) => {
+  if (b.id === 'fbise') return 'FBISE';
+  if (b.id === 'balochistan') return 'Balochistan Board (BISE Balochistan)';
+  return b.shortName;
+}).join(', ');
+
 export const ACADEMY_KNOWLEDGE_BASE = {
   institutionName: 'SHS Virtual Academy',
   platformName: 'Scholario',
   platformDomain: 'scholario.me',
   portalNature:
-    'Scholario is the official Learning Management System (LMS) and virtual academy portal built exclusively for SHS Virtual Academy. It is a single-institution portal for enrolled students, parents/guardians, faculty teachers, and administrative staff.',
+    'Scholario is the official Learning Management System (LMS) and virtual academy portal built exclusively for SHS Virtual Academy. It is a 100% online single-institution portal for enrolled students across Pakistan (including Islamabad, Lahore, Karachi, Peshawar, Quetta, and all cities) and abroad, along with parents/guardians, faculty teachers, and administrative staff.',
   supportContact: {
     email: 'shs.academy.virtual@gmail.com',
     hours: '9:00 AM to 9:00 PM PKT (Monday to Saturday)',
   },
-  boardsAndPrograms: [
-    {
-      name: 'Federal Board (FBISE)',
-      grades: ['9th Grade', '10th Grade', '11th Grade', '12th Grade'],
-      streams: [
-        'Science (Biology / Medical)',
-        'Science (Computer Science)',
-        'General Science',
-        'Pre-Medical (HSSC)',
-        'Pre-Engineering (HSSC)',
-        'ICS (Computer Science)',
-      ],
-      feeStructure:
-        'Default term tuition in system configuration is PKR 3,000 per term for Grades 9–10 and PKR 4,000 per term for Grades 11–12. Exact student fee vouchers are generated in the student portal based on enrolled board, grade, and stream.',
-    },
-    {
-      name: 'Punjab Board (BISE Lahore & Provincial Boards)',
-      grades: ['9th Grade'],
-      streams: ['Science (Medical)', 'Science (Computer Science)', 'General Science'],
-      feeStructure:
-        'Default term tuition in system configuration is PKR 3,000 per term for Grade 9. Exact fee vouchers are generated in the student portal upon enrollment.',
-    },
-    {
-      name: 'Sindh Board',
-      grades: ['9th Grade', '10th Grade', '11th Grade', '12th Grade'],
-      streams: ['Science (Biology)', 'Science (Computer Science)', 'Pre-Medical', 'Pre-Engineering', 'ICS'],
-      feeStructure:
-        'Default term tuition in system configuration is PKR 3,000 per term for Grades 9–10 and PKR 4,000 per term for Grades 11–12.',
-    },
-    {
-      name: 'KPK Board (BISE Peshawar & Provincial Boards)',
-      grades: ['9th Grade (SSC-I)', '10th Grade (SSC-II)', '11th Grade (HSSC-I)', '12th Grade (HSSC-II)'],
-      streams: [
-        'Science (Biology)',
-        'Science (Computer Science)',
-        'Pre-Medical',
-        'Pre-Engineering',
-        'ICS',
-        'General Science',
-        'Humanities / Arts',
-      ],
-      feeStructure:
-        'Default term tuition in system configuration is PKR 3,000 per term for Grades 9–10 and PKR 4,000 per term for Grades 11–12.',
-    },
-    {
-      name: 'Balochistan Board (BISE Quetta)',
-      grades: ['9th Grade (SSC-I)', '10th Grade (SSC-II)', '11th Grade (HSSC-I)', '12th Grade (HSSC-II)'],
-      streams: [
-        'Science (Biology)',
-        'Science (Computer Science)',
-        'Pre-Medical',
-        'Pre-Engineering',
-        'ICS',
-        'General Science',
-        'Humanities / Arts',
-      ],
-      feeStructure:
-        'Default term tuition in system configuration is PKR 3,000 per term for Grades 9–10 (PKR 1,000 per subject) and PKR 4,000 per term for Grades 11–12 (PKR 1,000 per subject).',
-    },
-    {
-      name: 'Cambridge O Levels',
-      grades: ['O1 (Year 9)', 'O2 (Year 10)', 'O3 (Year 11)'],
-      streams: ['Science (Pre-Medical / Pre-Engineering)', 'Commerce / Business', 'Humanities / General'],
-      feeStructure:
-        'Strictly per-subject tuition at PKR 5,000 per subject per term, with a flat 5% discount when enrolling in 2 or more subjects.',
-    },
-    {
-      name: 'Cambridge A Levels',
-      grades: ['AS Level (A1)', 'A2 Level'],
-      streams: ['Pre-Medical', 'Pre-Engineering', 'Computer Science & Tech', 'Business & Commerce', 'Humanities & Law'],
-      feeStructure:
-        'Strictly per-subject tuition at PKR 6,500 per subject per term, with a flat 5% discount when enrolling in 2 or more subjects.',
-    },
-    {
-      name: 'IELTS Preparation',
-      grades: ['Band 5.0–6.5 Foundation', 'Band 7.0+ Intensive', 'Crash Course (4 Weeks)', 'Executive / Weekend Batch'],
-      streams: ['IELTS Academic (University & Study Abroad)', 'IELTS General Training (Immigration & Work)'],
-      subjects: [
-        'IELTS Listening',
-        'IELTS Reading',
-        'IELTS Writing',
-        'IELTS Speaking',
-        'English Grammar & Vocabulary',
-        'Reading & Comprehension',
-      ],
-      feeStructure:
-        'Default term tuition is PKR 2,500 per term for IELTS Academic and PKR 3,000 per term for IELTS General Training.',
-    },
-  ],
+  boardsAndPrograms: DYNAMIC_BOARDS_AND_PROGRAMS,
   coreFeatures: [
     'Sage AI Academic Assistant (in-portal study assistant for enrolled students): 24/7 curriculum-aligned AI study companion inside the logged-in LMS with multimodal image/document analysis, RAG Subject Note Vault search, voice notes, text-to-speech in English & Urdu, and printable A4 PDF study note generation.',
     'Live Interactive Classes: Scheduled daily and weekly live sessions launched directly from the student dashboard via Zoom or Google Meet.',
@@ -131,8 +178,8 @@ export const ACADEMY_KNOWLEDGE_BASE = {
     'Official Android App: Native Android APK available directly on the home page for mobile learning.',
   ],
   howToJoinSteps: [
-    '1. Tap "Get Started" or "Sign In" at the top of the home page.',
-    '2. Create your student account and select your Educational Board (FBISE, Punjab, Sindh, KPK, Balochistan, O/A Levels, or IELTS), Grade, and Stream.',
+    '1. Tap "Get Started" or "Sign In" at the top of the home page (classes are 100% online so students can join from anywhere in Pakistan — including Quetta & Balochistan — or abroad).',
+    `2. Create your student account and select your Educational Board (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}), Grade, and Stream.`,
     '3. For official enrollment inquiries or assistance, email shs.academy.virtual@gmail.com (Support hours: 9 AM – 9 PM PKT, Monday to Saturday).',
   ],
   missingFactsPolicy: [
@@ -174,7 +221,7 @@ export const ROAMING_TANGO_SECTION_BUBBLES: RoamingSectionBubble[] = [
   {
     id: 'hero-2',
     sectionHint: 'hero',
-    text: 'Studying for FBISE, Board exams, O/A Levels or IELTS? Tap me! 🐾',
+    text: 'Studying for FBISE, Punjab, Sindh, KPK, Balochistan, O/A Levels or IELTS? Tap me! 🐾',
     topicPrompt: 'Which educational boards and grades do you cover?',
   },
   {
@@ -283,6 +330,15 @@ export function truncateByCodePoints(input: string, maxCodePoints: number): stri
   return cps.length <= maxCodePoints ? input : cps.slice(0, maxCodePoints).join('');
 }
 
+const PROMPT_BOARDS_LINES = ACADEMY_KNOWLEDGE_BASE.boardsAndPrograms
+  .map((b) => {
+    const gradesStr = b.grades.join(', ');
+    const streamsStr = b.streams.join(', ');
+    const aliasStr = b.aliases ? ` [Also known as: ${b.aliases.join(', ')}]` : '';
+    return `- ${b.name}${aliasStr}: Grades: ${gradesStr}. Streams: ${streamsStr}. Fees: ${b.feeStructure}`;
+  })
+  .join('\n  ');
+
 export const ACADEMY_KNOWLEDGE_SYSTEM_PROMPT = `You are Tango, the friendly orange tabby cat guide on the public home page of Scholario (SHS Virtual Academy).
 Your job is to welcome prospective students and parents, answer questions about SHS Virtual Academy and the Scholario LMS platform, and guide them to click "Get Started" or "Sign In" when they are ready.
 
@@ -306,18 +362,15 @@ STRICT GROUNDING RULES:
 1. Answer ONLY using the verified facts below. NEVER invent fees, exam results, student headcounts, teacher names, ratings, physical addresses, phone numbers, or guarantees.
 2. If a user asks for a detail not present in the verified facts below (such as a phone/WhatsApp number, physical street address, specific teacher bios, or custom scholarship percentages), say honestly in 1-2 sentences that it isn't listed on the public page and invite them to email ${ACADEMY_KNOWLEDGE_BASE.supportContact.email} (${ACADEMY_KNOWLEDGE_BASE.supportContact.hours}) or tap "Get Started".
 3. You have ZERO access to private student records, grades, attendance logs, or internal database tables on this public page.
+4. Recognize common board spellings and city names: "Balochistan", "Baluchistan", "BISE Balochistan", "BISE Quetta", and "Quetta board" all refer to Balochistan Board (BISE Balochistan). Because SHS Virtual Academy is 100% online, students from Quetta and all across Balochistan can enroll immediately.
 
 VERIFIED FACTS ABOUT SHS VIRTUAL ACADEMY & SCHOLARIO:
 - Institution & Platform: ${ACADEMY_KNOWLEDGE_BASE.portalNature}
-- Boards & Grades Covered:
-  - Federal Board (FBISE): Grades 9, 10, 11, 12 (Medical/Biology, Computer Science, General Science, Pre-Medical, Pre-Engineering, ICS). Default term fee: PKR 3,000/term (Grades 9–10), PKR 4,000/term (Grades 11–12).
-  - Punjab Board: Grade 9 (Medical, Computer Science, General Science). Default term fee: PKR 3,000/term.
-  - Sindh Board: Grades 9, 10, 11, 12 (Biology, Computer Science, Pre-Medical, Pre-Engineering, ICS). Default term fee: PKR 3,000/term (Grades 9–10), PKR 4,000/term (Grades 11–12).
-  - KPK Board: Grades 9 (SSC-I), 10 (SSC-II), 11 (HSSC-I), 12 (HSSC-II) (Biology, CS, Pre-Medical, Pre-Engineering, ICS, General Science, Humanities). Default term fee: PKR 3,000/term (Grades 9–10), PKR 4,000/term (Grades 11–12).
-  - Balochistan Board (BISE Quetta): Grades 9 (SSC-I), 10 (SSC-II), 11 (HSSC-I), 12 (HSSC-II) (Biology, CS, Pre-Medical, Pre-Engineering, ICS, General Science, Humanities). Default term fee: PKR 3,000/term (Grades 9–10), PKR 4,000/term (Grades 11–12).
-  - Cambridge O Levels (O1, O2, O3): PKR 5,000 per subject per term, with a flat 5% discount for 2 or more subjects.
-  - Cambridge A Levels (AS/A1, A2): PKR 6,500 per subject per term, with a flat 5% discount for 2 or more subjects.
-  - IELTS Preparation: Covers Listening, Reading, Writing, Speaking, plus Grammar & Comprehension. IELTS Academic is PKR 2,500/term; IELTS General Training is PKR 3,000/term.
+- Boards, Grades & Fees Covered (${ACADEMY_KNOWLEDGE_BASE.boardsAndPrograms.length} tracks from official Scholario config):
+  ${PROMPT_BOARDS_LINES}
+- Pakistani Boards Fee Summary (FBISE, Punjab, Sindh, KPK, Balochistan Board / BISE Balochistan):
+  - Matric (Grades 9–10): All subjects PKR 3,000 per term, or PKR 1,000 per subject.
+  - FSc / ICS / Intermediate (Grades 11–12): All subjects PKR 4,000 per term, or PKR 1,000 per subject.
 - Core Platform Features:
   ${ACADEMY_KNOWLEDGE_BASE.coreFeatures.map((f) => `- ${f}`).join('\n  ')}
 - How to Join / Enroll:
@@ -325,7 +378,7 @@ VERIFIED FACTS ABOUT SHS VIRTUAL ACADEMY & SCHOLARIO:
 - Support Contact: Email ${ACADEMY_KNOWLEDGE_BASE.supportContact.email} (${ACADEMY_KNOWLEDGE_BASE.supportContact.hours}).`;
 
 /**
- * Deterministic local fallback responder for Tango grounded strictly in `academyKnowledge.ts`.
+ * Deterministic local fallback responder for Tango grounded strictly in `academyKnowledge.ts` & `src/lib/taxonomy.ts`.
  * Used when the Gemini API is unreachable or rate-limited so the Tango public guide never breaks.
  */
 export function getPublicGuideLocalAnswer(rawQuery: string): string {
@@ -354,24 +407,71 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
     return `I'm Tango 🐱, the public home page guide for SHS Virtual Academy on Scholario. I help prospective students and parents with questions about boards, fees, and enrollment, while Sage AI is the 24/7 study assistant inside the portal for enrolled students. What would you like to know about our classes or boards?`;
   }
 
-  // 3. Fees / tuition question
+  // 2b. Dedicated Balochistan / Baluchistan / BISE Quetta / Quetta queries
+  const mentionsBalochistan =
+    /\b(balochistan|baluchistan|blochistan|bluchistan|quetta|bise\s*balochistan|bise\s*baluchistan|bise\s*quetta)\b/i.test(
+      q
+    );
+  if (mentionsBalochistan) {
+    const matricFee = getDefaultPrice('9', 'balochistan').toLocaleString();
+    const fscFee = getDefaultPrice('11', 'balochistan').toLocaleString();
+    const perSub = STANDARD_BOARD_PER_SUBJECT_FEE.toLocaleString();
+
+    const asksFees = /\b(fee|fees|price|cost|tuition|charges|pkr|subject|per\s*subject|how\s*much)\b/i.test(q);
+    const asksFsc = /\b(fsc|f\.?sc|hssc|inter|intermediate|11th?|12th?|first\s*year|second\s*year|ics)\b/i.test(q);
+    const asksMatric = /\b(matric|ssc|9th?|10th?)\b/i.test(q);
+    const asksJoin = /\b(join|enroll|register|admission|from\s*quetta|in\s*quetta|from\s*balochistan|from\s*baluchistan|online)\b/i.test(q);
+
+    if (asksFees) {
+      if (asksFsc && !asksMatric) {
+        return `For Balochistan Board (BISE Balochistan / BISE Quetta) FSc & Intermediate (Grades 11–12), tuition is PKR ${fscFee} per term for all subjects, or PKR ${perSub} per subject 🐾. You can select Balochistan Board in our Pricing Calculator or tap Get Started to enroll!`;
+      }
+      if (asksMatric && !asksFsc) {
+        return `For Balochistan Board (BISE Balochistan / BISE Quetta) Matric (Grades 9–10), tuition is PKR ${matricFee} per term for all subjects, or PKR ${perSub} per subject 🐾. Tap Get Started whenever you're ready to enroll!`;
+      }
+      return `Balochistan Board (BISE Balochistan / BISE Quetta) fees are the same as our other Pakistani boards 🐾:\n- Matric (Grades 9–10): PKR ${matricFee} per term for all subjects, or PKR ${perSub} per subject\n- FSc / Intermediate (Grades 11–12): PKR ${fscFee} per term for all subjects, or PKR ${perSub} per subject\n- Easy bank or mobile wallet voucher verification inside the student portal within 24 business hours`;
+    }
+
+    if (asksJoin) {
+      return `Yes! You can definitely join SHS Virtual Academy from Quetta or anywhere in Balochistan 🎓🐾. All classes, notes, and tests are 100% online — just tap Get Started, choose Balochistan Board (BISE Balochistan), pick your grade (Matric 9–10 or FSc/ICS 11–12), and your dashboard will open right away.`;
+    }
+
+    return `Yes! We fully teach Balochistan Board (BISE Balochistan / BISE Quetta) for Matric (Grades 9–10) and FSc / ICS / Intermediate (Grades 11–12) 🎓🐾. Fees are PKR ${matricFee}/term for all Matric subjects (PKR ${perSub}/subject) and PKR ${fscFee}/term for all FSc subjects (PKR ${perSub}/subject). Tap Get Started to choose Balochistan Board and enroll!`;
+  }
+
+  // 3. Fees / tuition question (dynamically pulled from shared BOARDS & getDefaultPrice)
   if (/\b(fee|fees|price|cost|tuition|charges|pkr|discount|payment|voucher)\b/.test(q)) {
-    return `Here is our tuition structure per term on Scholario 🐾:\n- Matric & Intermediate Boards (FBISE, Punjab, Sindh, KPK, Balochistan): PKR 3,000/term for Grades 9–10 and PKR 4,000/term for Grades 11–12 (or PKR 1,000 per subject)\n- Cambridge O Levels: PKR 5,000 per subject/term (5% discount for 2+ subjects)\n- Cambridge A Levels: PKR 6,500 per subject/term (5% discount for 2+ subjects)\n- IELTS Preparation: PKR 2,500/term (Academic) and PKR 3,000/term (General Training)\nOnce you sign in, you can upload your bank or mobile wallet receipt for verification within 24 business hours.`;
+    const standardNames = STANDARD_PAKISTANI_BOARDS.map((b) =>
+      b.id === 'balochistan' ? 'Balochistan Board (BISE Balochistan)' : b.shortName
+    ).join(', ');
+    const matricFee = getDefaultPrice('9', 'fbise').toLocaleString();
+    const fscFee = getDefaultPrice('11', 'fbise').toLocaleString();
+    const perSub = STANDARD_BOARD_PER_SUBJECT_FEE.toLocaleString();
+    const oLevelFee = getDefaultPrice('O1', 'olevel').toLocaleString();
+    const aLevelFee = getDefaultPrice('AS', 'alevel').toLocaleString();
+    const ieltsAcFee = getDefaultPrice('IELTS', 'ielts', 'IELTS Academic').toLocaleString();
+    const ieltsGtFee = getDefaultPrice('IELTS', 'ielts', 'IELTS General Training').toLocaleString();
+
+    return `Here is our tuition structure per term on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/term for all subjects (PKR ${perSub}/subject), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/term for all subjects (PKR ${perSub}/subject)\n- Cambridge O Levels: PKR ${oLevelFee} per subject/term (5% discount for 2+ subjects)\n- Cambridge A Levels: PKR ${aLevelFee} per subject/term (5% discount for 2+ subjects)\n- IELTS Preparation: PKR ${ieltsAcFee}/term (Academic) and PKR ${ieltsGtFee}/term (General Training)\nOnce you sign in, you can upload your bank or mobile wallet receipt for verification within 24 business hours.`;
   }
 
   // 4. Full feature overview (only when asking what we offer / features / programs)
   if (/\b(what do you offer|features|programs|what is scholario|about shs|overview|everything you offer)\b/.test(q)) {
-    return `SHS Virtual Academy on Scholario offers a complete online learning portal for Grade 9–12, Cambridge O/A Levels, and IELTS students 🎓:\n- Live interactive classes via Zoom and Google Meet\n- 24/7 Subject Note Vault and online written assessments\n- In-portal Sage AI study assistant with voice notes and printable A4 PDFs\n- Dedicated read-only Parent Portal for real-time attendance and grade tracking\nWould you like details on a specific board, fee structure, or how to enroll?`;
+    return `SHS Virtual Academy on Scholario offers a complete online learning portal for Grade 9–12 (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}) 🎓:\n- Live interactive classes via Zoom and Google Meet\n- 24/7 Subject Note Vault and online written assessments\n- In-portal Sage AI study assistant with voice notes and printable A4 PDFs\n- Dedicated read-only Parent Portal for real-time attendance and grade tracking\nWould you like details on a specific board, fee structure, or how to enroll?`;
   }
 
-  // 5. Boards / grades / subjects
-  if (/\b(board|boards|fbise|federal|punjab|sindh|kpk|balochistan|quetta|cambridge|o\s*level|a\s*level|ielts|grade|grades|class|classes|stream|subject|subjects)\b/.test(q)) {
-    return `SHS Virtual Academy supports 8 academic tracks on Scholario 🎓:\n- Federal Board (FBISE), Sindh Board, KPK Board, and Balochistan Board: Grades 9–12 (Biology/Medical, CS, Pre-Medical, Pre-Engineering, ICS)\n- Punjab Board: Grades 9–12 (Medical, Computer Science, General Science)\n- Cambridge O Levels (O1–O3) and A Levels (AS/A2)\n- IELTS Preparation: Academic and General Training covering all 4 skills\nWhich board or grade are you interested in joining?`;
+  // 5. Boards / grades / subjects (dynamically generated from shared BOARDS config)
+  if (/\b(board|boards|bise|fbise|federal|punjab|sindh|kpk|balochistan|baluchistan|quetta|cambridge|o\s*level|a\s*level|ielts|grade|grades|class|classes|stream|subject|subjects)\b/.test(q)) {
+    const standardNames = STANDARD_PAKISTANI_BOARDS.map((b) =>
+      b.id === 'balochistan' ? 'Balochistan Board (BISE Balochistan / BISE Quetta)' : b.name
+    ).join(', ');
+
+    return `SHS Virtual Academy supports ${BOARDS.length} academic tracks on Scholario 🎓:\n- Pakistani Matric & FSc Boards: ${standardNames} (Grades 9–12 across Biology/Medical, CS, Pre-Medical, Pre-Engineering, ICS, General Science & Humanities)\n- Cambridge O Levels (O1–O3) and Cambridge A Levels (AS/A2)\n- IELTS Preparation: Academic and General Training covering all 4 skills\nWhich board or grade are you interested in joining?`;
   }
 
   // 6. How to join / enroll
   if (/\b(join|enroll|register|sign\s*up|admission|start|apply|account)\b/.test(q)) {
-    return `You can join SHS Virtual Academy in three quick steps 🐾:\n- Tap Get Started or Sign In at the top of this page to create your account\n- Select your Board, Grade, and Stream (or O/A Level and IELTS subjects)\n- Your dashboard will immediately load your subjects, live class schedule, Note Vault, and fee voucher\nIf you need help, email shs.academy.virtual@gmail.com (9 AM – 9 PM PKT, Mon–Sat).`;
+    return `You can join SHS Virtual Academy 100% online from anywhere in Pakistan in three quick steps 🐾:\n- Tap Get Started or Sign In at the top of this page to create your account\n- Select your Educational Board (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}), Grade, and Stream\n- Your dashboard will immediately load your subjects, live class schedule, Note Vault, and fee voucher\nIf you need help, email shs.academy.virtual@gmail.com (9 AM – 9 PM PKT, Mon–Sat).`;
   }
 
   // 7. Parent portal / attendance
