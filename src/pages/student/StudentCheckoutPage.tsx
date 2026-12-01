@@ -23,7 +23,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import StudentShell from '../../components/student/StudentShell';
 import SectionHeader from '../../components/ui/SectionHeader';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -926,6 +926,24 @@ export const StudentCheckoutPage: React.FC = () => {
                             </>
                           )}
                         </button>
+
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center leading-relaxed pt-1">
+                          By submitting payment proof, you acknowledge our{' '}
+                          <Link
+                            to="/policies/fees"
+                            className="font-bold text-[#C78F00] dark:text-[#F2C230] hover:underline"
+                          >
+                            Fee &amp; Payment Policy
+                          </Link>{' '}
+                          and{' '}
+                          <Link
+                            to="/refund"
+                            className="font-bold text-[#C78F00] dark:text-[#F2C230] hover:underline"
+                          >
+                            Refund Policy
+                          </Link>
+                          .
+                        </p>
                       </div>
                     </div>
                   </div>

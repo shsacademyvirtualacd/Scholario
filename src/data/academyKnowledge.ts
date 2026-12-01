@@ -14,6 +14,7 @@ import {
   getDefaultPrice,
   type BoardDef,
 } from '../lib/taxonomy';
+import { ACADEMY_POLICIES, POLICY_CONTACTS } from '../config/policies';
 
 export interface PublicGuideQuickChip {
   id: string;
@@ -163,9 +164,16 @@ export const ACADEMY_KNOWLEDGE_BASE = {
   portalNature:
     'Scholario is the official Learning Management System (LMS) and virtual academy portal built exclusively for SHS Virtual Academy. It is a 100% online single-institution portal for enrolled students across Pakistan (including Islamabad, Lahore, Karachi, Peshawar, Quetta, and all cities) and abroad, along with parents/guardians, faculty teachers, and administrative staff.',
   supportContact: {
-    email: 'shs.academy.virtual@gmail.com',
-    hours: '9:00 AM to 9:00 PM PKT (Monday to Saturday)',
+    email: POLICY_CONTACTS.academyEmail,
+    adminEmail: POLICY_CONTACTS.adminEmail,
+    whatsapp: POLICY_CONTACTS.whatsappRaw,
+    hours: POLICY_CONTACTS.supportHours,
   },
+  policyLinks: ACADEMY_POLICIES.map((p) => ({
+    id: p.id,
+    title: p.title,
+    path: p.path,
+  })),
   boardsAndPrograms: DYNAMIC_BOARDS_AND_PROGRAMS,
   coreFeatures: [
     'Sage AI Academic Assistant (in-portal study assistant for enrolled students): 24/7 curriculum-aligned AI study companion inside the logged-in LMS with multimodal image/document analysis, RAG Subject Note Vault search, voice notes, text-to-speech in English & Urdu, and printable A4 PDF study note generation.',
@@ -375,7 +383,18 @@ VERIFIED FACTS ABOUT SHS VIRTUAL ACADEMY & SCHOLARIO:
   ${ACADEMY_KNOWLEDGE_BASE.coreFeatures.map((f) => `- ${f}`).join('\n  ')}
 - How to Join / Enroll:
   ${ACADEMY_KNOWLEDGE_BASE.howToJoinSteps.join('\n  ')}
-- Support Contact: Email ${ACADEMY_KNOWLEDGE_BASE.supportContact.email} (${ACADEMY_KNOWLEDGE_BASE.supportContact.hours}).`;
+- Official Academy Policies (share relevant short answers AND include clickable markdown links using exact paths below when asked about policies, refunds, fees, privacy, recordings, rules, AI, safety, or complaints):
+  - Refund & Cancellation Policy ([Refund Policy](/refund)): Refunds can be requested before first class / paid portal access is granted. Once paid access is activated for the month, fees are non-refundable. Wrong or duplicate payments are refunded after verification.
+  - Fee & Payment Policy ([Fee & Payment Policy](/policies/fees)): Matric all subjects PKR 3,000 (PKR 1,000/subject); FSc all subjects PKR 4,000 (PKR 1,000/subject); O Levels PKR 5,000/subject; A Levels PKR 6,500/subject; 5% monthly discount for 2+ subjects. Paid via Easypaisa, JazzCash, or bank transfer with manual verification (pending, approved, rejected).
+  - Privacy Policy ([Privacy Policy](/privacy)): We collect only name, email (Google/Supabase auth), board, class, phone, payment proofs, and test/attendance data. Stored securely on Supabase, never sold, and students/parents can request access, correction, or deletion anytime.
+  - Live Class & Recording Policy ([Live Class & Recording Policy](/policies/live-classes)): Classes may be recorded by the academy for student revision; students must never record or share live classes or recordings. Join on time (PKT); missed classes can be reviewed via notes and official recordings.
+  - Student Code of Conduct ([Code of Conduct](/policies/conduct)) & Account Sharing ([Account Sharing & Fair Use](/policies/fair-use)) & Copyright ([Content & Copyright Policy](/policies/copyright)): Respect teachers and classmates, no abuse/harassment/cheating/spam, strictly one account per student (no sharing logins), and no redistributing/reselling academy notes, lectures, or tests.
+  - Attendance & Test Policy ([Attendance & Test Policy](/policies/attendance-tests)): 75% minimum attendance expectation, weekly tests, and free tier limit of 2 free tests per month.
+  - AI Usage Policy ([AI Usage Policy](/policies/ai-usage)): Tango and Sage AI help with information and study, may make mistakes, never replace teachers, and students must not share sensitive personal info.
+  - Child Safety & Parental Consent ([Child Safety & Parental Consent](/policies/child-safety)): Many learners are under 18; parental awareness is encouraged and communication stays strictly academic on official channels.
+  - Complaints & Support ([Complaints & Support Policy](/policies/grievance)): Report issues to ${POLICY_CONTACTS.adminEmail}, ${POLICY_CONTACTS.academyEmail}, or WhatsApp ${POLICY_CONTACTS.whatsappRaw}.
+  - Terms of Service ([Terms of Service](/terms)), Cookies Notice ([Cookies Notice](/cookies)), and full directory at [All Academy Policies](/policies).
+- Support Contact: Email ${ACADEMY_KNOWLEDGE_BASE.supportContact.email} or ${ACADEMY_KNOWLEDGE_BASE.supportContact.adminEmail}, or WhatsApp ${ACADEMY_KNOWLEDGE_BASE.supportContact.whatsapp} (${ACADEMY_KNOWLEDGE_BASE.supportContact.hours}).`;
 
 /**
  * Deterministic local fallback responder for Tango grounded strictly in `academyKnowledge.ts` & `src/lib/taxonomy.ts`.
@@ -439,6 +458,47 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
     return `Yes! We fully teach Balochistan Board (BISE Balochistan / BISE Quetta) for Matric (Grades 9–10) and FSc / ICS / Intermediate (Grades 11–12) 🎓🐾. Fees are PKR ${matricFee}/term for all Matric subjects (PKR ${perSub}/subject) and PKR ${fscFee}/term for all FSc subjects (PKR ${perSub}/subject). Tap Get Started to choose Balochistan Board and enroll!`;
   }
 
+  // 2c. Policy-specific grounded answers (Refunds, Privacy, Recordings, Rules/Conduct, AI, Child Safety, Complaints, All Policies)
+  if (/\b(refund|refunds|cancel|cancellation|money\s*back|duplicate\s*payment|wrong\s*payment)\b/.test(q)) {
+    return `You can request a refund before your first live class or paid portal access is granted. Once paid monthly access is activated, tuition fees are non-refundable, though verified duplicate or wrong payments are refunded in full. Read the full details in our [Refund & Cancellation Policy](/refund).`;
+  }
+
+  if (/\b(privacy|personal\s*data|my\s*data|delete\s*account|delete\s*my\s*data|sell\s*data|supabase)\b/.test(q)) {
+    return `We only collect information needed for classes and verification (name, email, board, class, phone, payment proofs, tests, and attendance). Data is stored securely on Supabase, never sold to third parties, and students or parents can request access, correction, or deletion anytime. See our [Privacy Policy](/privacy).`;
+  }
+
+  if (/\b(record|recording|recordings|screen\s*record|missed\s*class|late\s*join|live\s*class\s*policy)\b/.test(q)) {
+    return `Live classes may be recorded by SHS Virtual Academy so enrolled students can revise or catch up on missed classes, while students are strictly prohibited from recording or sharing classes or links. Please join on time (PKT) as late joins affect attendance. Read our [Live Class & Recording Policy](/policies/live-classes).`;
+  }
+
+  if (/\b(rule|rules|conduct|harass|abuse|cheat|cheating|spam|share\s*account|sharing\s*login|account\s*sharing|fair\s*use|copyright|resell|redistribute)\b/.test(q)) {
+    return `All students must stay respectful in classes and chats (no abuse, cheating, or spam), keep strictly one account per student with no login sharing, and never copy, resell, or repost academy notes, tests, or recordings. View our [Code of Conduct](/policies/conduct), [Account Sharing & Fair Use Policy](/policies/fair-use), and [Content & Copyright Policy](/policies/copyright).`;
+  }
+
+  if (/\b(free\s*test|free\s*tier|weekly\s*test|attendance\s*policy)\b/.test(q)) {
+    return `Students are expected to maintain at least 75% live class attendance and take weekly tests; free-tier accounts can attempt up to 2 free tests per month. Read full details in our [Attendance & Test Policy](/policies/attendance-tests).`;
+  }
+
+  if (/\b(ai\s*policy|ai\s*usage|ai\s*rules|tango\s*policy|sage\s*policy|mistake|sensitive\s*info)\b/.test(q)) {
+    return `Tango and Sage AI provide helpful guidance and study support, but AI can make mistakes and never replaces our teachers — and please never type passwords, CNICs, or bank PINs into AI chats. See our [AI Usage Policy](/policies/ai-usage).`;
+  }
+
+  if (/\b(child\s*safety|minor|under\s*18|parental\s*consent|safe\s*communication)\b/.test(q)) {
+    return `Student safety comes first — many learners are under 18, parental awareness is encouraged, and all teacher-student communication stays strictly academic on official channels. Read our [Child Safety & Parental Consent Policy](/policies/child-safety).`;
+  }
+
+  if (/\b(complaint|grievance|report\s*a\s*problem|file\s*a\s*complaint|dispute)\b/.test(q)) {
+    return `You can report any issue or formal complaint to ${POLICY_CONTACTS.adminEmail}, ${POLICY_CONTACTS.academyEmail}, or WhatsApp ${POLICY_CONTACTS.whatsappRaw} (${POLICY_CONTACTS.supportHours}). See expected response times in our [Complaints & Support Policy](/policies/grievance).`;
+  }
+
+  if (/\b(cookie|cookies|local\s*storage)\b/.test(q)) {
+    return `Scholario only uses essential cookies and browser storage for login security and interface preferences, with no third-party ad tracking. Read our short [Cookies & Local Storage Notice](/cookies).`;
+  }
+
+  if (/\b(policy|policies|terms|terms\s*of\s*service|terms\s*and\s*conditions|legal)\b/.test(q)) {
+    return `You can browse all 13 SHS Virtual Academy policies anytime — including [Terms of Service](/terms), [Privacy Policy](/privacy), [Fee & Payment Policy](/policies/fees), [Refund Policy](/refund), and [Code of Conduct](/policies/conduct) — on our [All Academy Policies](/policies) page.`;
+  }
+
   // 3. Fees / tuition question (dynamically pulled from shared BOARDS & getDefaultPrice)
   if (/\b(fee|fees|price|cost|tuition|charges|pkr|discount|payment|voucher)\b/.test(q)) {
     const standardNames = STANDARD_PAKISTANI_BOARDS.map((b) =>
@@ -452,7 +512,7 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
     const ieltsAcFee = getDefaultPrice('IELTS', 'ielts', 'IELTS Academic').toLocaleString();
     const ieltsGtFee = getDefaultPrice('IELTS', 'ielts', 'IELTS General Training').toLocaleString();
 
-    return `Here is our tuition structure per term on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/term for all subjects (PKR ${perSub}/subject), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/term for all subjects (PKR ${perSub}/subject)\n- Cambridge O Levels: PKR ${oLevelFee} per subject/term (5% discount for 2+ subjects)\n- Cambridge A Levels: PKR ${aLevelFee} per subject/term (5% discount for 2+ subjects)\n- IELTS Preparation: PKR ${ieltsAcFee}/term (Academic) and PKR ${ieltsGtFee}/term (General Training)\nOnce you sign in, you can upload your bank or mobile wallet receipt for verification within 24 business hours.`;
+    return `Here is our tuition structure on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/month for all subjects (PKR ${perSub}/subject), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/month for all subjects (PKR ${perSub}/subject)\n- Cambridge O Levels: PKR ${oLevelFee} per subject (5% discount per month for 2+ subjects)\n- Cambridge A Levels: PKR ${aLevelFee} per subject (5% discount per month for 2+ subjects)\n- IELTS Preparation: PKR ${ieltsAcFee} (Academic) and PKR ${ieltsGtFee} (General Training)\nPay via Easypaisa, JazzCash, or bank transfer — see our [Fee & Payment Policy](/policies/fees) and [Refund Policy](/refund).`;
   }
 
   // 4. Full feature overview (only when asking what we offer / features / programs)
@@ -471,12 +531,12 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
 
   // 6. How to join / enroll
   if (/\b(join|enroll|register|sign\s*up|admission|start|apply|account)\b/.test(q)) {
-    return `You can join SHS Virtual Academy 100% online from anywhere in Pakistan in three quick steps 🐾:\n- Tap Get Started or Sign In at the top of this page to create your account\n- Select your Educational Board (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}), Grade, and Stream\n- Your dashboard will immediately load your subjects, live class schedule, Note Vault, and fee voucher\nIf you need help, email shs.academy.virtual@gmail.com (9 AM – 9 PM PKT, Mon–Sat).`;
+    return `You can join SHS Virtual Academy 100% online from anywhere in Pakistan in three quick steps 🐾:\n- Tap Get Started or Sign In at the top of this page to create your account\n- Select your Educational Board (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}), Grade, and Stream\n- Your dashboard will immediately load your subjects, live class schedule, Note Vault, and fee voucher\nIf you need help, email ${POLICY_CONTACTS.academyEmail} (${POLICY_CONTACTS.supportHours}).`;
   }
 
   // 7. Parent portal / attendance
   if (/\b(parent|guardian|attendance|track)\b/.test(q)) {
-    return `Parents and guardians get a dedicated read-only Parent Portal 👨‍👩‍👧 to check real-time class attendance (75% minimum required for exam clearance), upcoming assignment deadlines, and test grades. Would you like to know how to set up a student and parent account?`;
+    return `Parents and guardians get a dedicated read-only Parent Portal 👨‍👩‍👧 to check real-time class attendance (75% minimum required), upcoming deadlines, and test grades. You can also review our [Attendance & Test Policy](/policies/attendance-tests) or [Child Safety & Parental Consent Policy](/policies/child-safety).`;
   }
 
   // 8. Android app / mobile
@@ -486,9 +546,9 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
 
   // 9. Contact / support
   if (/\b(contact|email|phone|whatsapp|address|location|support|help)\b/.test(q)) {
-    return `You can reach the SHS Virtual Academy support team at shs.academy.virtual@gmail.com 📧 from 9:00 AM to 9:00 PM PKT (Monday to Saturday). A public phone number or physical address isn't listed on the page, so email or tapping Get Started is the quickest way to connect!`;
+    return `You can reach SHS Virtual Academy at ${POLICY_CONTACTS.academyEmail}, ${POLICY_CONTACTS.adminEmail}, or WhatsApp ${POLICY_CONTACTS.whatsappRaw} (${POLICY_CONTACTS.supportHours}). For formal complaints, see our [Complaints & Support Policy](/policies/grievance).`;
   }
 
   // Default concise reply for short or unrecognized messages
-  return `I'm here to help with any questions about SHS Virtual Academy! 🐾 What would you like to know about boards, fees, or live classes?`;
+  return `I'm here to help with any questions about SHS Virtual Academy! 🐾 What would you like to know about boards, fees, policies, or live classes?`;
 }

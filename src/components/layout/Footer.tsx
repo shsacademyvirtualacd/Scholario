@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AboutModal } from '../ui/AboutModal';
 import { ContactModal } from '../ui/ContactModal';
 import { useLatestApk } from '../../hooks/useLatestApk';
+import { ACADEMY_POLICIES } from '../../config/policies';
 
 const SocialIcon: React.FC<{ name: string }> = ({ name }) => {
   const icons: Record<string, React.ReactNode> = {
@@ -195,6 +196,16 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
                   </Link>
                 </li>
                 <li>
+                  <Link
+                    id="footer-all-policies-link"
+                    to="/policies"
+                    className="text-base sm:text-lg font-bold text-[#111111] hover:text-black/70 transition-colors inline-flex items-center gap-1.5 py-1 group"
+                  >
+                    <span>All Policies</span>
+                    <span className="group-hover:translate-x-1 transition-transform">→</span>
+                  </Link>
+                </li>
+                <li>
                   <button
                     type="button"
                     onClick={handleOpenAbout}
@@ -269,8 +280,34 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
             </div>
           </div>
 
+          {/* ── Dedicated Policies Section (All 13 Academy Policy Pages) ── */}
+          <div className="border-t border-black/15 mt-8 sm:mt-10 pt-6 sm:pt-7">
+            <div className="flex items-center justify-between gap-4 mb-3.5">
+              <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-black/85">
+                Policies
+              </h4>
+              <Link
+                to="/policies"
+                className="text-xs font-extrabold text-[#111111] underline underline-offset-2 hover:opacity-75 transition-opacity"
+              >
+                View All Policies →
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-4 gap-y-2">
+              {ACADEMY_POLICIES.map((policy) => (
+                <Link
+                  key={policy.id}
+                  to={policy.path}
+                  className="text-xs sm:text-[13px] font-bold text-[#111111]/90 hover:text-black hover:underline underline-offset-2 transition-colors py-0.5 truncate"
+                >
+                  {policy.shortTitle}
+                </Link>
+              ))}
+            </div>
+          </div>
+
           {/* ── Thin Divider Line ── */}
-          <div className="border-t border-black/15 my-8 sm:my-10" />
+          <div className="border-t border-black/15 my-7 sm:my-8" />
 
           {/* ── Mobile/Tablet Bottom Bar (<lg) ── */}
           <div className="block lg:hidden text-center pb-2">

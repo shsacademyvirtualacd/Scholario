@@ -252,6 +252,21 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               >
                 Contact
               </button>
+              <Link
+                id="nav-policies-desktop-link"
+                to="/policies"
+                className={`text-[14px] font-bold transition-all pb-1 border-b-2 ${
+                  location.pathname.startsWith('/policies') ||
+                  location.pathname === '/privacy' ||
+                  location.pathname === '/terms' ||
+                  location.pathname === '/refund' ||
+                  location.pathname === '/cookies'
+                    ? 'text-[#111111] dark:text-white border-[#F2C230]'
+                    : 'text-[#666666] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white border-transparent'
+                }`}
+              >
+                Policies
+              </Link>
             </div>
 
             {/* Desktop Right: Theme Toggle, Sign in, Register & Apply */}
@@ -465,6 +480,43 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                     →
                   </span>
                 </button>
+              </div>
+
+              {/* Policies */}
+              <div
+                className={`transition-all duration-300 ease-out ${
+                  menuOpen ? 'opacity-100 translate-y-0 delay-[165ms]' : 'opacity-0 translate-y-2'
+                }`}
+              >
+                <Link
+                  id="nav-policies-link"
+                  to="/policies"
+                  onClick={() => setMenuOpen(false)}
+                  className={`w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight group active:scale-[0.98] transition-colors nav-card-link-item ${
+                    location.pathname.startsWith('/policies') ||
+                    location.pathname === '/privacy' ||
+                    location.pathname === '/terms' ||
+                    location.pathname === '/refund' ||
+                    location.pathname === '/cookies'
+                      ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
+                      : 'text-[#111111] dark:text-white/95 hover:text-[#D4A017] dark:hover:text-[#F2C230]'
+                  }`}
+                >
+                  <span>Policies</span>
+                  <span
+                    className={`text-xl sm:text-2xl group-hover:translate-x-1 transition-all nav-card-arrow ${
+                      location.pathname.startsWith('/policies') ||
+                      location.pathname === '/privacy' ||
+                      location.pathname === '/terms' ||
+                      location.pathname === '/refund' ||
+                      location.pathname === '/cookies'
+                        ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
+                        : 'text-[#A3A3A3] dark:text-white/60 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230]'
+                    }`}
+                  >
+                    →
+                  </span>
+                </Link>
               </div>
             </nav>
 

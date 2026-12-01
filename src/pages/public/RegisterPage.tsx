@@ -314,15 +314,15 @@ export const RegisterPage: React.FC = () => {
                     className="mt-0.5 w-4 h-4 rounded text-[#D4A017] focus:ring-[#D4A017] border-[#D4D4D4] dark:border-[#525252] cursor-pointer"
                   />
                   <span className="text-xs text-[#525252] dark:text-[#A3A3A3] leading-relaxed">
-                    I have read and explicitly agree to the{' '}
+                    I agree to the{' '}
                     <Link id="register-terms-link" to="/terms" target="_blank" className="font-bold text-[#D4A017] dark:text-[#F4C430] hover:underline">
-                      Terms of Service
+                      Terms
                     </Link>
                     ,{' '}
                     <Link id="register-privacy-link" to="/privacy" target="_blank" className="font-bold text-[#D4A017] dark:text-[#F4C430] hover:underline">
                       Privacy Policy
-                    </Link>
-                    , and{' '}
+                    </Link>{' '}
+                    and{' '}
                     <Link id="register-refund-link" to="/refund" target="_blank" className="font-bold text-[#D4A017] dark:text-[#F4C430] hover:underline">
                       Refund Policy
                     </Link>

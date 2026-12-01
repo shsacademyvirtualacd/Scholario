@@ -20,6 +20,7 @@ import {
   ChevronDown,
   ChevronRight,
   Smartphone,
+  ShieldCheck,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -31,6 +32,7 @@ import { APP_VERSION } from '../../utils/version';
 import PortalHeader from '../common/PortalHeader';
 import PortalDrawer from '../common/PortalDrawer';
 import GlobalSearchModal from '../common/GlobalSearchModal';
+import { PortalPolicyFooter } from '../common/PortalPolicyFooter';
 
 interface AdminShellProps {
   children: React.ReactNode;
@@ -92,6 +94,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'App',
     items: [
       { icon: Smartphone, label: 'Android App', path: '/admin/android-app' },
+      { icon: ShieldCheck, label: 'Policies', path: '/policies' },
     ],
   },
 ];
@@ -380,6 +383,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
         <main className="flex-1 p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overflow-x-hidden admin-page max-w-full">
           {children}
         </main>
+
+        <PortalPolicyFooter />
       </div>
 
       {/* ── Global Search Modal ── */}

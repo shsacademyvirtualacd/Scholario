@@ -13,6 +13,7 @@ import {
   PanelLeft,
   ChevronDown,
   ChevronRight,
+  ShieldCheck,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -22,6 +23,7 @@ import { AnnouncementBanner } from '../common/AnnouncementBanner';
 import PortalHeader from '../common/PortalHeader';
 import PortalDrawer from '../common/PortalDrawer';
 import GlobalSearchModal from '../common/GlobalSearchModal';
+import { PortalPolicyFooter } from '../common/PortalPolicyFooter';
 
 interface TeacherShellProps {
   children: React.ReactNode;
@@ -61,6 +63,7 @@ const NAV_GROUPS: NavGroup[] = [
       { icon: BookMarked, label: 'Notes Manager', path: '/teacher/notes' },
       { icon: FileCheck2, label: 'Testing Center', path: '/teacher/tests' },
       { icon: Bot, label: 'Sage', path: '/teacher/sage' },
+      { icon: ShieldCheck, label: 'Policies', path: '/policies' },
     ],
   },
 ];
@@ -288,6 +291,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
         <main className="flex-1 p-4 sm:p-6 space-y-3 sm:space-y-6 max-w-7xl mx-auto w-full overflow-x-hidden page-transition pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           {children}
         </main>
+
+        <PortalPolicyFooter />
       </div>
 
       {/* ── Global Search Modal ── */}

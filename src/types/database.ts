@@ -64,6 +64,9 @@ export interface Profile {
   /** Admission survey: why the student is joining Scholario (multi-select keys) */
   joining_goals?: string[] | null;
   joining_goals_other?: string | null;
+  /** Policy acceptance tracking (nullable for legacy students) */
+  terms_accepted_at?: string | null;
+  policy_version?: string | null;
   // joined
   board?: BoardEntry;
   class?: ClassEntry;

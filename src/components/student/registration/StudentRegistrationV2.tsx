@@ -23,7 +23,8 @@ import {
   MessageCircle,
   X,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { CURRENT_POLICY_VERSION } from '../../../config/policies';
 import { useAuth } from '../../../features/auth/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import {
@@ -579,29 +580,47 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
       }
 
       // 3. Upsert profiles table
-      const { error: profileUpsertErr } = await (supabase as any)
+      const baseProfilePayload = {
+        id: user.id,
+        role: 'student',
+        full_name: fullName.trim(),
+        avatar_url: user.user_metadata?.avatar_url ?? null,
+        phone: phoneValidation.normalized,
+        board_id: selectedBoardId,
+        class_id: cleanClassId,
+        stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
+        stream: selectedStreamName,
+        onboarding_complete: false,
+        referral_source: referralSource || null,
+        referral_source_other:
+          referralSource === SURVEY_OTHER_VALUE ? referralSourceOther.trim() || null : null,
+        joining_goals: joiningGoals.length > 0 ? joiningGoals : null,
+        joining_goals_other:
+          joiningGoals.includes(SURVEY_OTHER_VALUE) ? joiningGoalsOther.trim() || null : null,
+      };
+
+      let { error: profileUpsertErr } = await (supabase as any)
         .from('profiles')
         .upsert(
           {
-            id: user.id,
-            role: 'student',
-            full_name: fullName.trim(),
-            avatar_url: user.user_metadata?.avatar_url ?? null,
-            phone: phoneValidation.normalized,
-            board_id: selectedBoardId,
-            class_id: cleanClassId,
-            stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
-            stream: selectedStreamName,
-            onboarding_complete: false,
-            referral_source: referralSource || null,
-            referral_source_other:
-              referralSource === SURVEY_OTHER_VALUE ? referralSourceOther.trim() || null : null,
-            joining_goals: joiningGoals.length > 0 ? joiningGoals : null,
-            joining_goals_other:
-              joiningGoals.includes(SURVEY_OTHER_VALUE) ? joiningGoalsOther.trim() || null : null,
+            ...baseProfilePayload,
+            terms_accepted_at: policyConsent ? new Date().toISOString() : null,
+            policy_version: policyConsent ? CURRENT_POLICY_VERSION : null,
           },
           { onConflict: 'id' }
         );
+
+      // Safe fallback if terms_accepted_at / policy_version columns have not been migrated yet
+      if (
+        profileUpsertErr &&
+        /terms_accepted_at|policy_version/i.test(profileUpsertErr.message || '')
+      ) {
+        console.warn('[RegisterV2] Policy columns not yet migrated on profiles; retrying without them.');
+        const retryRes = await (supabase as any)
+          .from('profiles')
+          .upsert(baseProfilePayload, { onConflict: 'id' });
+        profileUpsertErr = retryRes.error;
+      }
 
       if (profileUpsertErr) throw new Error(profileUpsertErr.message || 'Profile creation failed.');
 
@@ -1561,29 +1580,37 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     className="mt-0.5 w-5 h-5 rounded text-[#E6A900] focus:ring-[#E6A900] cursor-pointer"
                   />
                   <span className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    I have reviewed my details and explicitly agree to the{' '}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setLegalModalType('terms');
-                      }}
-                      className="font-bold text-[#E6A900] underline cursor-pointer"
+                    I agree to the{' '}
+                    <Link
+                      to="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-bold text-[#E6A900] underline hover:opacity-80"
                     >
-                      Terms of Service
-                    </button>
+                      Terms
+                    </Link>
                     ,{' '}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setLegalModalType('privacy');
-                      }}
-                      className="font-bold text-[#E6A900] underline cursor-pointer"
+                    <Link
+                      to="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-bold text-[#E6A900] underline hover:opacity-80"
                     >
                       Privacy Policy
-                    </button>
-                    , and Refund Guidelines of SHS Virtual Academy.
+                    </Link>{' '}
+                    and{' '}
+                    <Link
+                      to="/refund"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-bold text-[#E6A900] underline hover:opacity-80"
+                    >
+                      Refund Policy
+                    </Link>
+                    . <span className="text-red-500">*</span>
                   </span>
                 </label>
               </div>

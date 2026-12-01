@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   X,
   Send,
@@ -1122,24 +1123,43 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
     }
   }, [speakerEnabled, chatOpen]);
 
-  // Safe React markdown renderer for Tango chat bubbles — UNCHANGED logic
+  // Safe React markdown renderer for Tango chat bubbles (supports bold + internal policy links)
   const renderTangoInline = (lineText: string, keyPrefix: string, isUserBubble: boolean): React.ReactNode[] => {
     const cleaned = stripTangoStarsUnicode(lineText);
     const nodes: React.ReactNode[] = [];
-    const boldRegex = /\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+    const inlineTokenRegex = /\[([^\]]+)\]\((\/[a-zA-Z0-9/_-]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     let partIdx = 0;
 
-    while ((match = boldRegex.exec(cleaned)) !== null) {
+    while ((match = inlineTokenRegex.exec(cleaned)) !== null) {
       if (match.index > lastIndex) {
         const plainBefore = cleaned.slice(lastIndex, match.index).replace(/\*/g, '');
         if (plainBefore) {
           nodes.push(<React.Fragment key={`${keyPrefix}-t-${partIdx++}`}>{plainBefore}</React.Fragment>);
         }
       }
-      const boldContent = (match[1] ?? match[2] ?? '').replace(/\*/g, '');
-      if (boldContent) {
+
+      const linkLabel = match[1];
+      const linkHref = match[2];
+      const boldContent = (match[3] ?? match[4] ?? '').replace(/\*/g, '');
+
+      if (linkLabel && linkHref) {
+        nodes.push(
+          <Link
+            key={`${keyPrefix}-a-${partIdx++}`}
+            to={linkHref}
+            onClick={() => setChatOpen(false)}
+            className={
+              isUserBubble
+                ? 'font-extrabold underline underline-offset-2 text-[#0B1528] hover:opacity-80'
+                : 'font-bold underline underline-offset-2 text-[#F7D154] hover:text-[#FFE58F] transition-colors'
+            }
+          >
+            {linkLabel}
+          </Link>
+        );
+      } else if (boldContent) {
         nodes.push(
           <strong
             key={`${keyPrefix}-b-${partIdx++}`}

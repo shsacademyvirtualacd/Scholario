@@ -34,6 +34,7 @@ import {
   SURVEY_OTHER_VALUE,
   SURVEY_OTHER_MAX_LENGTH,
 } from '../../config/registrationSurvey';
+import { CURRENT_POLICY_VERSION } from '../../config/policies';
 
 export const UnregisteredPage: React.FC = () => {
   const { signOut, user, profile, refreshProfile, suspended, isBillingSuspended, proceedToPaymentCheckout } = useAuth();
@@ -519,26 +520,47 @@ export const UnregisteredPage: React.FC = () => {
       }
 
       // 3. Ensure student profile exists in profiles table with clean columns
-      const { error: profileUpsertErr } = await (supabase as any)
+      const baseProfilePayload = {
+        id: user.id,
+        role: 'student',
+        full_name: fullName.trim(),
+        avatar_url: user.user_metadata?.avatar_url ?? null,
+        phone: phoneValidation.normalized,
+        board_id: selectedBoardId,
+        class_id: cleanClassId,
+        stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
+        stream: selectedStreamName,
+        onboarding_complete: false,
+        referral_source: referralSource || null,
+        referral_source_other:
+          referralSource === SURVEY_OTHER_VALUE ? referralSourceOther.trim() || null : null,
+        joining_goals: joiningGoals.length > 0 ? joiningGoals : null,
+        joining_goals_other:
+          joiningGoals.includes(SURVEY_OTHER_VALUE) ? joiningGoalsOther.trim() || null : null,
+      };
+
+      let { error: profileUpsertErr } = await (supabase as any)
         .from('profiles')
-        .upsert({
-          id: user.id,
-          role: 'student',
-          full_name: fullName.trim(),
-          avatar_url: user.user_metadata?.avatar_url ?? null,
-          phone: phoneValidation.normalized,
-          board_id: selectedBoardId,
-          class_id: cleanClassId,
-          stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
-          stream: selectedStreamName,
-          onboarding_complete: false,
-          referral_source: referralSource || null,
-          referral_source_other:
-            referralSource === SURVEY_OTHER_VALUE ? referralSourceOther.trim() || null : null,
-          joining_goals: joiningGoals.length > 0 ? joiningGoals : null,
-          joining_goals_other:
-            joiningGoals.includes(SURVEY_OTHER_VALUE) ? joiningGoalsOther.trim() || null : null,
-        }, { onConflict: 'id' });
+        .upsert(
+          {
+            ...baseProfilePayload,
+            terms_accepted_at: termsConsent ? new Date().toISOString() : null,
+            policy_version: termsConsent ? CURRENT_POLICY_VERSION : null,
+          },
+          { onConflict: 'id' }
+        );
+
+      // Safe fallback if terms_accepted_at / policy_version columns have not been migrated yet
+      if (
+        profileUpsertErr &&
+        /terms_accepted_at|policy_version/i.test(profileUpsertErr.message || '')
+      ) {
+        console.warn('[Register] Policy columns not yet migrated on profiles; retrying without them.');
+        const retryRes = await (supabase as any)
+          .from('profiles')
+          .upsert(baseProfilePayload, { onConflict: 'id' });
+        profileUpsertErr = retryRes.error;
+      }
 
       if (profileUpsertErr) {
         console.error('Profile upsert error:', profileUpsertErr);
@@ -1829,15 +1851,15 @@ export const UnregisteredPage: React.FC = () => {
                         className="mt-0.5 w-4 h-4 rounded text-[#D4A017] focus:ring-[#D4A017] border-[#D4D4D4] cursor-pointer shrink-0"
                       />
                       <span className="text-xs text-[#262626] font-semibold leading-relaxed">
-                        I confirm that I have reviewed, understood, and explicitly agree to the{' '}
+                        I agree to the{' '}
                         <Link to="/terms" target="_blank" className="font-extrabold text-[#D4A017] hover:underline">
-                          Terms of Service
+                          Terms
                         </Link>
                         ,{' '}
                         <Link to="/privacy" target="_blank" className="font-extrabold text-[#D4A017] hover:underline">
                           Privacy Policy
-                        </Link>
-                        , and{' '}
+                        </Link>{' '}
+                        and{' '}
                         <Link to="/refund" target="_blank" className="font-extrabold text-[#D4A017] hover:underline">
                           Refund Policy
                         </Link>

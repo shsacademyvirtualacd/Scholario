@@ -25,9 +25,12 @@ import NotFoundPage from '../pages/public/NotFoundPage';
 
 // ─── Legal Pages (lazy) ────────────────────────
 const NotificationsPage   = lazyWithRetry(() => import('../pages/common/NotificationsPage'), 'NotificationsPage');
+const PoliciesIndexPage = lazyWithRetry(() => import('../pages/public/PoliciesIndexPage'), 'PoliciesIndexPage');
+const PolicyDetailPage = lazyWithRetry(() => import('../pages/public/PolicyDetailPage'), 'PolicyDetailPage');
 const PrivacyPolicyPage = lazyWithRetry(() => import('../pages/public/PrivacyPolicyPage'), 'PrivacyPolicyPage');
 const TermsOfServicePage = lazyWithRetry(() => import('../pages/public/TermsOfServicePage'), 'TermsOfServicePage');
 const RefundPolicyPage = lazyWithRetry(() => import('../pages/public/RefundPolicyPage'), 'RefundPolicyPage');
+const CookiePolicyPage = lazyWithRetry(() => import('../pages/public/CookiePolicyPage'), 'CookiePolicyPage');
 const LeadershipPage = lazyWithRetry(() => import('../pages/public/LeadershipPage'), 'LeadershipPage');
 import { CookieConsentBanner } from '../components/common/CookieConsentBanner';
 
@@ -143,15 +146,32 @@ const AppRouter: React.FC = () => (
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/unregistered" element={<UnregisteredPage />} />
           <Route path="/enrollment/compare" element={<PlanComparisonPage />} />
+          <Route path="/policies" element={<PoliciesIndexPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+          <Route path="/policies/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsOfServicePage />} />
           <Route path="/terms-of-service" element={<TermsOfServicePage />} />
+          <Route path="/policies/terms" element={<TermsOfServicePage />} />
+          <Route path="/policies/fees" element={<PolicyDetailPage policyId="fees" />} />
+          <Route path="/fee-policy" element={<PolicyDetailPage policyId="fees" />} />
           <Route path="/refund" element={<RefundPolicyPage />} />
           <Route path="/refund-policy" element={<RefundPolicyPage />} />
+          <Route path="/policies/refund" element={<RefundPolicyPage />} />
+          <Route path="/policies/conduct" element={<PolicyDetailPage policyId="conduct" />} />
+          <Route path="/policies/live-classes" element={<PolicyDetailPage policyId="live-classes" />} />
+          <Route path="/policies/attendance-tests" element={<PolicyDetailPage policyId="attendance-tests" />} />
+          <Route path="/policies/fair-use" element={<PolicyDetailPage policyId="fair-use" />} />
+          <Route path="/policies/copyright" element={<PolicyDetailPage policyId="copyright" />} />
+          <Route path="/policies/ai-usage" element={<PolicyDetailPage policyId="ai-usage" />} />
+          <Route path="/policies/child-safety" element={<PolicyDetailPage policyId="child-safety" />} />
+          <Route path="/policies/grievance" element={<PolicyDetailPage policyId="grievance" />} />
+          <Route path="/policies/complaints" element={<PolicyDetailPage policyId="grievance" />} />
+          <Route path="/policies/support" element={<PolicyDetailPage policyId="grievance" />} />
+          <Route path="/cookies" element={<CookiePolicyPage />} />
+          <Route path="/cookie-policy" element={<CookiePolicyPage />} />
+          <Route path="/policies/cookies" element={<CookiePolicyPage />} />
           <Route path="/leadership" element={<LeadershipPage />} />
-          <Route path="/cookies" element={<Navigate to="/privacy" replace />} />
-          <Route path="/cookie-policy" element={<Navigate to="/privacy" replace />} />
 
           {/* Student Portal */}
           <Route

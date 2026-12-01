@@ -14,6 +14,7 @@ import {
   PanelLeft,
   HelpCircle,
   LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -25,6 +26,7 @@ import QuickStartModal from './QuickStartModal';
 import PortalHeader from '../common/PortalHeader';
 import PortalDrawer from '../common/PortalDrawer';
 import GlobalSearchModal from '../common/GlobalSearchModal';
+import { PortalPolicyFooter } from '../common/PortalPolicyFooter';
 
 interface StudentShellProps {
   children: React.ReactNode;
@@ -141,6 +143,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       title: 'ACCOUNT',
       items: [
         { icon: CreditCard, label: 'Tuition & Fees', path: '/student/checkout' },
+        { icon: ShieldCheck, label: 'Policies', path: '/policies' },
       ],
     },
   ], [unreadCount]);
@@ -149,7 +152,10 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
     return NAV_GROUPS.map((group) => ({
       title: group.title,
       items: group.items.map((item) => {
-        const isBlocked = feeStatus !== 'paid' && item.path !== '/student/checkout';
+        const isBlocked =
+          feeStatus !== 'paid' &&
+          item.path !== '/student/checkout' &&
+          item.path !== '/policies';
         return {
           icon: item.icon,
           label: item.label,
@@ -228,7 +234,10 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
               <div className="space-y-0.5">
                 {group.items.map(({ icon: Icon, label, path, badge, disabled }) => {
                   const isActive = isPathActive(path);
-                  const isBlocked = feeStatus !== 'paid' && path !== '/student/checkout';
+                  const isBlocked =
+                    feeStatus !== 'paid' &&
+                    path !== '/student/checkout' &&
+                    path !== '/policies';
                   const isDisabled = disabled || isBlocked;
 
                   return (
@@ -359,6 +368,8 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 bg-neutral-50 dark:bg-[#0E0E10] max-w-full">
           {children}
         </main>
+
+        <PortalPolicyFooter />
       </div>
 
       {/* Quick Start Walkthrough Modal */}
