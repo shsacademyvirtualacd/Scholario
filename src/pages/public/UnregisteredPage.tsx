@@ -28,6 +28,12 @@ import { ScholarshipTier } from '../../types/scholarship';
 import PlanComparisonPage from './PlanComparisonPage';
 import { StudentRegistrationV2 } from '../../components/student/registration/StudentRegistrationV2';
 import { isFeatureV2Enabled } from '../../lib/academicConfig';
+import {
+  REFERRAL_SOURCE_OPTIONS,
+  JOINING_GOAL_OPTIONS,
+  SURVEY_OTHER_VALUE,
+  SURVEY_OTHER_MAX_LENGTH,
+} from '../../config/registrationSurvey';
 
 export const UnregisteredPage: React.FC = () => {
   const { signOut, user, profile, refreshProfile, suspended, isBillingSuspended, proceedToPaymentCheckout } = useAuth();
@@ -51,6 +57,22 @@ export const UnregisteredPage: React.FC = () => {
   const [isMinor, setIsMinor] = useState<boolean>(false);
   const [parentEmail, setParentEmail] = useState<string>('');
   const [termsConsent, setTermsConsent] = useState<boolean>(false);
+
+  // Registration Survey Fields
+  const [referralSource, setReferralSource] = useState<string>('');
+  const [referralSourceOther, setReferralSourceOther] = useState<string>('');
+  const [joiningGoals, setJoiningGoals] = useState<string[]>([]);
+  const [joiningGoalsOther, setJoiningGoalsOther] = useState<string>('');
+
+  const toggleJoiningGoal = (value: string) => {
+    setJoiningGoals((prev) => {
+      if (prev.includes(value)) {
+        if (value === SURVEY_OTHER_VALUE) setJoiningGoalsOther('');
+        return prev.filter((item) => item !== value);
+      }
+      return [...prev, value];
+    });
+  };
 
   // Real-time phone input handler
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -355,6 +377,27 @@ export const UnregisteredPage: React.FC = () => {
       return;
     }
 
+    if (!referralSource) {
+      setError('Please select how you heard about Scholario.');
+      toast.error('Please select how you heard about us.');
+      return;
+    }
+    if (referralSource === SURVEY_OTHER_VALUE && !referralSourceOther.trim()) {
+      setError('Please specify how you heard about Scholario.');
+      toast.error('Please specify how you heard about us.');
+      return;
+    }
+    if (joiningGoals.length === 0) {
+      setError('Please select at least one reason you are joining Scholario.');
+      toast.error('Please select what you are joining Scholario for.');
+      return;
+    }
+    if (joiningGoals.includes(SURVEY_OTHER_VALUE) && !joiningGoalsOther.trim()) {
+      setError('Please specify what else you are joining Scholario for.');
+      toast.error('Please specify your reason for joining.');
+      return;
+    }
+
     if (!selectedStreamId) {
       setError('Please select an academic stream.');
       return;
@@ -488,7 +531,13 @@ export const UnregisteredPage: React.FC = () => {
           class_id: cleanClassId,
           stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
           stream: selectedStreamName,
-          onboarding_complete: false
+          onboarding_complete: false,
+          referral_source: referralSource || null,
+          referral_source_other:
+            referralSource === SURVEY_OTHER_VALUE ? referralSourceOther.trim() || null : null,
+          joining_goals: joiningGoals.length > 0 ? joiningGoals : null,
+          joining_goals_other:
+            joiningGoals.includes(SURVEY_OTHER_VALUE) ? joiningGoalsOther.trim() || null : null,
         }, { onConflict: 'id' });
 
       if (profileUpsertErr) {
@@ -951,6 +1000,88 @@ export const UnregisteredPage: React.FC = () => {
                         />
                       </div>
                     )}
+                  </div>
+
+                  {/* Registration Survey Questions */}
+                  <div className="space-y-4 pt-2">
+                    <div>
+                      <label
+                        htmlFor="v1-referral-source"
+                        className="label text-[10px] font-bold text-[#A3A3A3] uppercase tracking-wide mb-1 block"
+                      >
+                        How did you hear about us? <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        id="v1-referral-source"
+                        required
+                        value={referralSource}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setReferralSource(val);
+                          if (val !== SURVEY_OTHER_VALUE) setReferralSourceOther('');
+                        }}
+                        className="input text-xs py-2.5 bg-white font-semibold w-full"
+                      >
+                        <option value="">Select an option...</option>
+                        {REFERRAL_SOURCE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      {referralSource === SURVEY_OTHER_VALUE && (
+                        <input
+                          type="text"
+                          required
+                          maxLength={SURVEY_OTHER_MAX_LENGTH}
+                          value={referralSourceOther}
+                          onChange={(e) => setReferralSourceOther(e.target.value)}
+                          placeholder="Please specify how you heard about us..."
+                          className="input text-xs py-2 bg-white font-semibold w-full mt-2"
+                        />
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="label text-[10px] font-bold text-[#A3A3A3] uppercase tracking-wide">
+                          What are you joining Scholario for? <span className="text-red-500">*</span>
+                        </span>
+                        <span className="text-[10px] text-[#A3A3A3]">Select all that apply</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {JOINING_GOAL_OPTIONS.map((opt) => {
+                          const isSelected = joiningGoals.includes(opt.value);
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => toggleJoiningGoal(opt.value)}
+                              aria-pressed={isSelected}
+                              className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                                isSelected
+                                  ? 'border-[#F4C430] bg-amber-50 text-[#111111] ring-1 ring-[#F4C430]'
+                                  : 'border-[#E5E5E5] bg-white text-[#525252] hover:bg-[#FAFAFA]'
+                              }`}
+                            >
+                              {isSelected && <Check size={12} className="text-[#D4A017] shrink-0" />}
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {joiningGoals.includes(SURVEY_OTHER_VALUE) && (
+                        <input
+                          type="text"
+                          required
+                          maxLength={SURVEY_OTHER_MAX_LENGTH}
+                          value={joiningGoalsOther}
+                          onChange={(e) => setJoiningGoalsOther(e.target.value)}
+                          placeholder="Please specify what you are joining Scholario for..."
+                          className="input text-xs py-2 bg-white font-semibold w-full mt-1"
+                        />
+                      )}
+                    </div>
                   </div>
                 </div>
 

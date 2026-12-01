@@ -22,6 +22,7 @@ import AdminDrawer from '../../components/admin/AdminDrawer';
 import StudentDetailPanel, { capitalizeWords, formatPhoneDisplay } from '../../components/admin/students/StudentDetailPanel';
 import { getAllStudents, getAllEnrollments, getAllOfferings, getAllAttendance } from '../../lib/db';
 import { BOARDS, getStudentBoardLabel, getStudentGradeLabel, getStudentStreamLabel, formatShortClassAndBoard } from '../../lib/taxonomy';
+import { REFERRAL_SOURCE_OPTIONS, getReferralSourceLabel } from '../../config/registrationSurvey';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useMobile } from '../../hooks/useMobile';
 import type { Profile, Enrollment, ClassOffering, Attendance } from '../../types';
@@ -40,6 +41,7 @@ export const StudentsAdminPage: React.FC = () => {
   const [boardFilter, setBoardFilter] = useState<string>('all');
   const [gradeFilter, setGradeFilter] = useState<string>('all');
   const [streamFilter, setStreamFilter] = useState<string>('all');
+  const [referralFilter, setReferralFilter] = useState<string>('all');
   const [atRiskOnly, setAtRiskOnly] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<'name-asc' | 'name-desc' | 'attendance-low' | 'attendance-high' | 'newest'>('name-asc');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -163,6 +165,45 @@ export const StudentsAdminPage: React.FC = () => {
     };
   }, [students, attendanceRecords]);
 
+  // Compute referral source counts across all students
+  const referralSummary = useMemo(() => {
+    const counts = new Map<string, number>();
+    let unspecified = 0;
+
+    students.forEach((s) => {
+      const src = (s.referral_source || '').trim();
+      if (!src) {
+        unspecified += 1;
+      } else {
+        counts.set(src, (counts.get(src) || 0) + 1);
+      }
+    });
+
+    const knownKeys = new Set(REFERRAL_SOURCE_OPTIONS.map((o) => o.value));
+    const items = REFERRAL_SOURCE_OPTIONS.map((opt) => ({
+      value: opt.value,
+      label: opt.label,
+      count: counts.get(opt.value) || 0,
+    }));
+
+    // Include any legacy/custom stored values not in current config
+    counts.forEach((count, key) => {
+      if (!knownKeys.has(key)) {
+        items.push({ value: key, label: getReferralSourceLabel(key), count });
+      }
+    });
+
+    const nonZeroItems = items.filter((item) => item.count > 0).sort((a, b) => b.count - a.count);
+    const trackedTotal = students.length - unspecified;
+
+    return {
+      items,
+      nonZeroItems,
+      unspecified,
+      trackedTotal,
+    };
+  }, [students]);
+
   // Search, Filter & Sort execution
   const filteredStudents = useMemo(() => {
     let result = students.filter((s) => {
@@ -209,6 +250,16 @@ export const StudentsAdminPage: React.FC = () => {
         if (streamFilter === 'ielts' && !sBoard.includes('ielts') && !rawStream.includes('ielts')) return false;
       }
 
+      // Referral source filter ("How did you hear about us?")
+      if (referralFilter !== 'all') {
+        const src = (s.referral_source || '').trim();
+        if (referralFilter === 'unspecified') {
+          if (src) return false;
+        } else if (src !== referralFilter) {
+          return false;
+        }
+      }
+
       // At risk filter
       if (atRiskOnly) {
         const att = attendanceStats.studentMap.get(s.id);
@@ -242,7 +293,7 @@ export const StudentsAdminPage: React.FC = () => {
     });
 
     return result;
-  }, [students, enrollments, offerings, searchTerm, boardFilter, gradeFilter, streamFilter, atRiskOnly, sortBy, attendanceStats.studentMap]);
+  }, [students, enrollments, offerings, searchTerm, boardFilter, gradeFilter, streamFilter, referralFilter, atRiskOnly, sortBy, attendanceStats.studentMap]);
 
   // Action handlers
   const handleViewTrigger = (student: Profile) => {
@@ -459,6 +510,60 @@ export const StudentsAdminPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Source Count Summary (How Students Heard About Us) */}
+        {!loading && totalCount > 0 && (
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-3.5 shadow-xs space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[11px] font-black uppercase tracking-wider text-neutral-700 dark:text-neutral-300">
+                How Students Heard About Us
+              </span>
+              <span className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                {referralSummary.trackedTotal} of {totalCount} responded
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {referralSummary.nonZeroItems.map((item) => {
+                const isActive = referralFilter === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setReferralFilter(isActive ? 'all' : item.value)}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                      isActive
+                        ? 'bg-[#F4C430]/20 border-[#F4C430] text-neutral-900 dark:text-[#F4C430]'
+                        : 'bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:border-neutral-300 dark:hover:border-neutral-600'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 text-[10px] font-black border border-neutral-200 dark:border-neutral-700">
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+              {referralSummary.unspecified > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setReferralFilter(referralFilter === 'unspecified' ? 'all' : 'unspecified')
+                  }
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    referralFilter === 'unspecified'
+                      ? 'bg-[#F4C430]/20 border-[#F4C430] text-neutral-900 dark:text-[#F4C430]'
+                      : 'bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 hover:border-neutral-300 dark:hover:border-neutral-600'
+                  }`}
+                >
+                  <span>Not specified</span>
+                  <span className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 text-[10px] font-black border border-neutral-200 dark:border-neutral-700">
+                    {referralSummary.unspecified}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Toolbar: Search, Filters & Sorters */}
         <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-3.5 shadow-xs space-y-3">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
@@ -528,6 +633,24 @@ export const StudentsAdminPage: React.FC = () => {
                 </select>
               </div>
 
+              {/* Referral Source Dropdown */}
+              <div className="flex items-center gap-1.5 bg-neutral-50 dark:bg-neutral-800 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 min-h-[44px]">
+                <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Source:</span>
+                <select
+                  value={referralFilter}
+                  onChange={(e) => setReferralFilter(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-neutral-800 dark:text-neutral-200 cursor-pointer focus:outline-hidden pr-2 min-h-[36px]"
+                >
+                  <option value="all">All Sources</option>
+                  {REFERRAL_SOURCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  <option value="unspecified">Not specified</option>
+                </select>
+              </div>
+
               {/* At Risk Only Toggle */}
               <button
                 type="button"
@@ -572,7 +695,7 @@ export const StudentsAdminPage: React.FC = () => {
               >
                 <SlidersHorizontal size={14} className="text-amber-500" />
                 <span>Filter & Sort</span>
-                {(boardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || atRiskOnly) && (
+                {(boardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || referralFilter !== 'all' || atRiskOnly) && (
                   <span className="w-2 h-2 rounded-full bg-[#F4C430]" />
                 )}
               </button>
@@ -585,7 +708,7 @@ export const StudentsAdminPage: React.FC = () => {
               Showing {filteredStudents.length} of {totalCount} students
             </span>
 
-            {(boardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || atRiskOnly || searchTerm) && (
+            {(boardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || referralFilter !== 'all' || atRiskOnly || searchTerm) && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 {boardFilter !== 'all' && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold">
@@ -611,6 +734,14 @@ export const StudentsAdminPage: React.FC = () => {
                     </button>
                   </span>
                 )}
+                {referralFilter !== 'all' && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold">
+                    Source: {referralFilter === 'unspecified' ? 'Not specified' : getReferralSourceLabel(referralFilter)}
+                    <button onClick={() => setReferralFilter('all')} className="hover:text-neutral-900">
+                      <X size={10} />
+                    </button>
+                  </span>
+                )}
                 {atRiskOnly && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-bold border border-rose-200">
                     At Risk
@@ -625,6 +756,7 @@ export const StudentsAdminPage: React.FC = () => {
                     setBoardFilter('all');
                     setGradeFilter('all');
                     setStreamFilter('all');
+                    setReferralFilter('all');
                     setAtRiskOnly(false);
                   }}
                   className="text-[11px] text-[#D4A017] dark:text-[#F4C430] font-bold hover:underline cursor-pointer ml-1"
@@ -899,6 +1031,25 @@ export const StudentsAdminPage: React.FC = () => {
                 </div>
 
                 <div>
+                  <label className="block text-[11px] font-bold text-neutral-400 uppercase mb-1">
+                    How Did They Hear About Us
+                  </label>
+                  <select
+                    value={referralFilter}
+                    onChange={(e) => setReferralFilter(e.target.value)}
+                    className="w-full min-h-[44px] p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-bold text-neutral-900 dark:text-neutral-100"
+                  >
+                    <option value="all">All Sources</option>
+                    {REFERRAL_SOURCE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                    <option value="unspecified">Not specified</option>
+                  </select>
+                </div>
+
+                <div>
                   <label className="block text-[11px] font-bold text-neutral-400 uppercase mb-1">Sort By</label>
                   <select
                     value={sortBy}
@@ -933,6 +1084,7 @@ export const StudentsAdminPage: React.FC = () => {
                     setBoardFilter('all');
                     setGradeFilter('all');
                     setStreamFilter('all');
+                    setReferralFilter('all');
                     setAtRiskOnly(false);
                     setSortBy('name-asc');
                   }}

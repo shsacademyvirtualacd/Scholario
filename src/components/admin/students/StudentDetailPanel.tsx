@@ -11,12 +11,15 @@ import {
   ExternalLink,
   MessageCircle,
   UserCheck,
+  Megaphone,
+  Target,
 } from 'lucide-react';
 import type { Profile, Enrollment, ClassOffering, Teacher, RosterEntry, Attendance } from '../../../types';
 import { getEnrollmentsForStudent, getAllOfferings, getAllTeachers, getAllRoster, getAttendanceForStudent } from '../../../lib/db';
 import { getStudentBoardLabel, getStudentGradeLabel, getStudentStreamLabel } from '../../../lib/taxonomy';
 import { formatStudentId } from '../../../lib/studentId';
 import { getStudentSubjectPlanSync } from '../../../lib/subjectEnrollmentService';
+import { formatReferralSourceDisplay, formatJoiningGoalsDisplay } from '../../../config/registrationSurvey';
 
 interface StudentDetailPanelProps {
   student: Profile;
@@ -132,6 +135,15 @@ export const StudentDetailPanel: React.FC<StudentDetailPanelProps> = ({ student 
   const absentCount = attendanceRecords.filter((a) => a.status === 'absent').length;
   const attendedCount = presentCount + lateCount;
   const attendanceRate = totalSessions > 0 ? Math.round((attendedCount / totalSessions) * 100) : null;
+
+  const referralDisplay = formatReferralSourceDisplay(
+    student.referral_source,
+    student.referral_source_other
+  );
+  const joiningGoalsDisplay = formatJoiningGoalsDisplay(
+    student.joining_goals,
+    student.joining_goals_other
+  );
 
   if (loading) {
     return (
@@ -286,6 +298,53 @@ export const StudentDetailPanel: React.FC<StudentDetailPanelProps> = ({ student 
                   })
                 : 'N/A'}
             </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Admission Survey */}
+      <div className="space-y-3 w-full">
+        <h4 className="text-xs font-black text-neutral-900 dark:text-neutral-100 uppercase tracking-wider">
+          Admission Survey
+        </h4>
+        <div className="space-y-3 bg-neutral-50 dark:bg-neutral-800/50 border border-neutral-200 dark:border-neutral-800 rounded-xl p-3 sm:p-3.5 text-xs w-full overflow-hidden">
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+              <Megaphone size={12} className="text-neutral-400 shrink-0" />
+              <span>How they heard about us</span>
+            </div>
+            {referralDisplay ? (
+              <p className="font-bold text-neutral-900 dark:text-neutral-100 break-words">
+                {referralDisplay}
+              </p>
+            ) : (
+              <p className="text-neutral-400 dark:text-neutral-500 font-medium italic">
+                Not provided
+              </p>
+            )}
+          </div>
+
+          <div className="pt-2.5 border-t border-neutral-200/70 dark:border-neutral-700/70 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+              <Target size={12} className="text-neutral-400 shrink-0" />
+              <span>Joining Scholario for</span>
+            </div>
+            {joiningGoalsDisplay.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {joiningGoalsDisplay.map((goal) => (
+                  <span
+                    key={goal}
+                    className="inline-block px-2 py-0.5 rounded-md bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-[11px] font-semibold text-neutral-800 dark:text-neutral-200 break-words max-w-full"
+                  >
+                    {goal}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-neutral-400 dark:text-neutral-500 font-medium italic">
+                Not provided
+              </p>
+            )}
           </div>
         </div>
       </div>

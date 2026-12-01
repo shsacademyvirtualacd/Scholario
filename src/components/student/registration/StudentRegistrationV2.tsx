@@ -44,6 +44,14 @@ import {
 import { toast } from 'sonner';
 import Logo from '../../ui/Logo';
 import { LegalModal } from '../../ui/LegalModal';
+import {
+  REFERRAL_SOURCE_OPTIONS,
+  JOINING_GOAL_OPTIONS,
+  SURVEY_OTHER_VALUE,
+  SURVEY_OTHER_MAX_LENGTH,
+  formatReferralSourceDisplay,
+  formatJoiningGoalsDisplay,
+} from '../../../config/registrationSurvey';
 
 interface StudentRegistrationV2Props {
   taxonomy: any;
@@ -80,6 +88,21 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
   const [guardianName, setGuardianName] = useState<string>('');
   const [guardianPhone, setGuardianPhone] = useState<string>('');
   const [guardianEmail, setGuardianEmail] = useState<string>('');
+  const [referralSource, setReferralSource] = useState<string>('');
+  const [referralSourceOther, setReferralSourceOther] = useState<string>('');
+  const [joiningGoals, setJoiningGoals] = useState<string[]>([]);
+  const [joiningGoalsOther, setJoiningGoalsOther] = useState<string>('');
+
+  const toggleJoiningGoal = (value: string) => {
+    setJoiningGoals((prev) => {
+      const exists = prev.includes(value);
+      if (exists) {
+        if (value === SURVEY_OTHER_VALUE) setJoiningGoalsOther('');
+        return prev.filter((item) => item !== value);
+      }
+      return [...prev, value];
+    });
+  };
 
   // ─── Form State: Step 2 (Board & Grade) ───
   const [selectedBoardId, setSelectedBoardId] = useState<BoardId>(
@@ -152,6 +175,10 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
           if (draft.guardianName) setGuardianName(draft.guardianName);
           if (draft.guardianPhone) setGuardianPhone(draft.guardianPhone);
           if (draft.guardianEmail) setGuardianEmail(draft.guardianEmail);
+          if (typeof draft.referralSource === 'string') setReferralSource(draft.referralSource);
+          if (typeof draft.referralSourceOther === 'string') setReferralSourceOther(draft.referralSourceOther);
+          if (Array.isArray(draft.joiningGoals)) setJoiningGoals(draft.joiningGoals);
+          if (typeof draft.joiningGoalsOther === 'string') setJoiningGoalsOther(draft.joiningGoalsOther);
           if (draft.selectedBoardId) setSelectedBoardId(draft.selectedBoardId);
           if (draft.selectedClassId) setSelectedClassId(draft.selectedClassId);
           if (draft.selectedStreamId) setSelectedStreamId(draft.selectedStreamId);
@@ -178,6 +205,10 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
         guardianName,
         guardianPhone,
         guardianEmail,
+        referralSource,
+        referralSourceOther,
+        joiningGoals,
+        joiningGoalsOther,
         selectedBoardId,
         selectedClassId,
         selectedStreamId,
@@ -198,6 +229,10 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     guardianName,
     guardianPhone,
     guardianEmail,
+    referralSource,
+    referralSourceOther,
+    joiningGoals,
+    joiningGoalsOther,
     selectedBoardId,
     selectedClassId,
     selectedStreamId,
@@ -347,14 +382,32 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
   }, [baseTuitionFee, discountAmount]);
 
   // ─── Step Validation ───
+  const referralSourceValid = useMemo(() => {
+    if (!referralSource) return false;
+    if (referralSource === SURVEY_OTHER_VALUE) {
+      return referralSourceOther.trim().length > 0;
+    }
+    return true;
+  }, [referralSource, referralSourceOther]);
+
+  const joiningGoalsValid = useMemo(() => {
+    if (joiningGoals.length === 0) return false;
+    if (joiningGoals.includes(SURVEY_OTHER_VALUE)) {
+      return joiningGoalsOther.trim().length > 0;
+    }
+    return true;
+  }, [joiningGoals, joiningGoalsOther]);
+
   const step1Valid = useMemo(() => {
     return (
       fullName.trim().length >= 3 &&
       !isGenericName(fullName) &&
       phoneValidation.isValid &&
-      (!isMinor || guardianEmail.trim().length > 3)
+      (!isMinor || guardianEmail.trim().length > 3) &&
+      referralSourceValid &&
+      joiningGoalsValid
     );
-  }, [fullName, phoneValidation.isValid, isMinor, guardianEmail]);
+  }, [fullName, phoneValidation.isValid, isMinor, guardianEmail, referralSourceValid, joiningGoalsValid]);
 
   const step2Valid = useMemo(() => {
     if (selectedBoardId === 'ielts') return true;
@@ -376,18 +429,45 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     if (!fullName.trim() || isGenericName(fullName)) list.push('Full Legal Name');
     if (!phoneValidation.isValid) list.push('Valid 10-digit WhatsApp number');
     if (isMinor && !guardianEmail.trim()) list.push('Guardian email');
+    if (!referralSourceValid) list.push('How you heard about us');
+    if (!joiningGoalsValid) list.push('Why you are joining Scholario');
     if (selectedBoardId !== 'ielts' && !selectedClassId) list.push('Board & Grade');
     if (selectedSubjects.length === 0) list.push('At least one subject');
     if (!policyConsent) list.push('Terms & Privacy consent');
     return list;
-  }, [fullName, phoneValidation.isValid, isMinor, guardianEmail, selectedBoardId, selectedClassId, selectedSubjects.length, policyConsent]);
+  }, [
+    fullName,
+    phoneValidation.isValid,
+    isMinor,
+    guardianEmail,
+    referralSourceValid,
+    joiningGoalsValid,
+    selectedBoardId,
+    selectedClassId,
+    selectedSubjects.length,
+    policyConsent,
+  ]);
 
   // ─── Navigation Handlers ───
   const handleNextStep = () => {
     setError(null);
     if (currentStep === 1 && !step1Valid) {
       setPhoneTouched(true);
-      setError('Please provide your full legal name and a valid Pakistani mobile number.');
+      if (!fullName.trim() || fullName.trim().length < 3 || isGenericName(fullName) || !phoneValidation.isValid) {
+        setError('Please provide your full legal name and a valid Pakistani mobile number.');
+      } else if (isMinor && guardianEmail.trim().length <= 3) {
+        setError('Please provide a valid guardian email address.');
+      } else if (!referralSource) {
+        setError('Please select how you heard about Scholario.');
+      } else if (referralSource === SURVEY_OTHER_VALUE && !referralSourceOther.trim()) {
+        setError('Please specify how you heard about Scholario.');
+      } else if (joiningGoals.length === 0) {
+        setError('Please select at least one reason you are joining Scholario.');
+      } else if (joiningGoals.includes(SURVEY_OTHER_VALUE) && !joiningGoalsOther.trim()) {
+        setError('Please specify what else you are joining Scholario for.');
+      } else {
+        setError('Please complete all required fields to continue.');
+      }
       return;
     }
     if (currentStep === 2 && !step2Valid) {
@@ -513,6 +593,12 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
             stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
             stream: selectedStreamName,
             onboarding_complete: false,
+            referral_source: referralSource || null,
+            referral_source_other:
+              referralSource === SURVEY_OTHER_VALUE ? referralSourceOther.trim() || null : null,
+            joining_goals: joiningGoals.length > 0 ? joiningGoals : null,
+            joining_goals_other:
+              joiningGoals.includes(SURVEY_OTHER_VALUE) ? joiningGoalsOther.trim() || null : null,
           },
           { onConflict: 'id' }
         );
@@ -857,6 +943,98 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Quick Admission Questions */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-5">
+                {/* Q1: How did you hear about us? */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="reg-referral-source"
+                    className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide flex items-center justify-between"
+                  >
+                    <span>How did you hear about us? *</span>
+                  </label>
+                  <select
+                    id="reg-referral-source"
+                    required
+                    value={referralSource}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setReferralSource(val);
+                      if (val !== SURVEY_OTHER_VALUE) {
+                        setReferralSourceOther('');
+                      }
+                    }}
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20 transition-all cursor-pointer"
+                  >
+                    <option value="">Select an option...</option>
+                    {REFERRAL_SOURCE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {referralSource === SURVEY_OTHER_VALUE && (
+                    <div className="pt-1.5 animate-in fade-in duration-150">
+                      <input
+                        type="text"
+                        required
+                        maxLength={SURVEY_OTHER_MAX_LENGTH}
+                        placeholder="Please specify how you heard about us..."
+                        value={referralSourceOther}
+                        onChange={(e) => setReferralSourceOther(e.target.value)}
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20 transition-all"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Q2: What are you joining Scholario for? (Multi-select) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
+                      What are you joining Scholario for? *
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-normal">Select all that apply</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {JOINING_GOAL_OPTIONS.map((opt) => {
+                      const isSelected = joiningGoals.includes(opt.value);
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => toggleJoiningGoal(opt.value)}
+                          aria-pressed={isSelected}
+                          className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                            isSelected
+                              ? 'border-[#E6A900] bg-amber-50/80 dark:bg-amber-950/40 text-slate-900 dark:text-amber-200 ring-2 ring-[#E6A900]/30 shadow-xs'
+                              : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                          }`}
+                        >
+                          {isSelected && <Check size={13} className="text-[#E6A900] shrink-0" />}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {joiningGoals.includes(SURVEY_OTHER_VALUE) && (
+                    <div className="pt-1.5 animate-in fade-in duration-150">
+                      <input
+                        type="text"
+                        required
+                        maxLength={SURVEY_OTHER_MAX_LENGTH}
+                        placeholder="Please specify what you are joining Scholario for..."
+                        value={joiningGoalsOther}
+                        onChange={(e) => setJoiningGoalsOther(e.target.value)}
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20 transition-all"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             </section>
           )}
@@ -1291,6 +1469,18 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     {isMinor && guardianEmail && (
                       <div className="text-[11px] text-amber-800 dark:text-amber-300">
                         Guardian: {guardianEmail} {guardianPhone && `(${guardianPhone})`}
+                      </div>
+                    )}
+                    {referralSource && (
+                      <div>
+                        <strong>Heard via:</strong>{' '}
+                        {formatReferralSourceDisplay(referralSource, referralSourceOther)}
+                      </div>
+                    )}
+                    {joiningGoals.length > 0 && (
+                      <div>
+                        <strong>Joining for:</strong>{' '}
+                        {formatJoiningGoalsDisplay(joiningGoals, joiningGoalsOther).join(', ')}
                       </div>
                     )}
                   </div>

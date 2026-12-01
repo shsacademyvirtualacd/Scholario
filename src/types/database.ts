@@ -58,6 +58,12 @@ export interface Profile {
   subjects?: string[] | null;
   /** Subject enrollment plan type: 'custom' for 1-3 specific subjects, 'all' for all subjects */
   plan_type?: 'custom' | 'all' | null;
+  /** Admission survey: how the student heard about Scholario */
+  referral_source?: string | null;
+  referral_source_other?: string | null;
+  /** Admission survey: why the student is joining Scholario (multi-select keys) */
+  joining_goals?: string[] | null;
+  joining_goals_other?: string | null;
   // joined
   board?: BoardEntry;
   class?: ClassEntry;
