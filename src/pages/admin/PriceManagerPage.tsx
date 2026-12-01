@@ -19,16 +19,14 @@ import { syncPricingToFeeConfigs, getClassesWithFeeConfigs, ClassWithFeeConfig }
 import { BOARDS, BoardId } from '../../lib/taxonomy';
 import { toast } from 'sonner';
 
-// Canonical Short Labels for all 7 boards
+// Canonical Short Labels derived from shared BOARDS config
 const BOARD_TABS: { id: string; label: string; short: string }[] = [
   { id: 'all', label: 'All Boards', short: 'All' },
-  { id: 'fbise', label: 'Federal Board (FBISE)', short: 'FBISE' },
-  { id: 'punjab', label: 'Punjab Board', short: 'Punjab' },
-  { id: 'sindh', label: 'Sindh Board', short: 'Sindh' },
-  { id: 'kpk', label: 'KPK Board', short: 'KPK' },
-  { id: 'olevel', label: 'O Levels', short: 'O Levels' },
-  { id: 'alevel', label: 'A Levels', short: 'A Levels' },
-  { id: 'ielts', label: 'IELTS Preparation', short: 'IELTS' },
+  ...BOARDS.map((b) => ({
+    id: b.id,
+    label: b.name,
+    short: b.shortName.replace(/\s+Board$/i, ''),
+  })),
 ];
 
 export const PriceManagerPage: React.FC = () => {
@@ -172,7 +170,7 @@ export const PriceManagerPage: React.FC = () => {
   // Group filtered classes by Board
   const groupedClassesByBoard = useMemo(() => {
     const groups: { board: (typeof BOARDS)[0] | { id: string; name: string; shortName: string }; classes: ClassWithFeeConfig[] }[] = [];
-    const boardOrder: BoardId[] = ['fbise', 'punjab', 'sindh', 'kpk', 'olevel', 'alevel', 'ielts'];
+    const boardOrder: BoardId[] = BOARDS.map((b) => b.id);
 
     boardOrder.forEach((bId) => {
       const matchedBoard = BOARDS.find((b) => b.id === bId) || {
@@ -258,7 +256,7 @@ export const PriceManagerPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <SectionHeader
             title="Price & Fee Manager"
-            description="Configure official tuition pricing across all 7 academic boards (FBISE, Punjab Board, Sindh Board, KPK Board, O Levels, A Levels & IELTS Preparation)."
+            description="Configure official tuition pricing across all academic boards (FBISE, Punjab, Sindh, KPK, Balochistan, O Levels, A Levels & IELTS Preparation)."
           />
 
           {/* Quick Bulk Action Button */}

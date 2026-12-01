@@ -635,7 +635,7 @@ const LoginPage: React.FC = () => {
               {
                 icon: Calendar,
                 title: 'Live Structured Timetables',
-                desc: 'FBISE, Punjab Board, Cambridge O/A Levels, and IELTS live classroom links.'
+                desc: 'FBISE, Punjab, Sindh, KPK, Balochistan Board, Cambridge O/A Levels, and IELTS live classroom links.'
               },
               {
                 icon: BookOpen,

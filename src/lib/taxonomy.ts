@@ -18,7 +18,7 @@ export interface GradeDef {
   boardId?: string;
 }
 
-export type BoardId = 'fbise' | 'sindh' | 'ielts' | 'olevel' | 'alevel' | 'kpk' | 'punjab';
+export type BoardId = 'fbise' | 'punjab' | 'sindh' | 'kpk' | 'balochistan' | 'ielts' | 'olevel' | 'alevel';
 
 export interface BoardDef {
   id: BoardId;
@@ -53,6 +53,12 @@ export const BOARDS: BoardDef[] = [
     description: 'Khyber Pakhtunkhwa Boards (BISE Peshawar, Swat, Abbottabad, Mardan, etc.)',
   },
   {
+    id: 'balochistan',
+    name: 'Balochistan Board',
+    shortName: 'Balochistan',
+    description: 'Board of Intermediate & Secondary Education Balochistan (BISE Quetta — Matric 9–10 & FSc/ICS 11–12)',
+  },
+  {
     id: 'olevel',
     name: 'O Levels (Cambridge / Edexcel)',
     shortName: 'O Levels',
@@ -71,6 +77,8 @@ export const BOARDS: BoardDef[] = [
     description: 'Complete 4-skill preparation covering Listening, Reading, Writing, and Speaking.',
   },
 ];
+
+export const VALID_BOARD_IDS: BoardId[] = BOARDS.map((b) => b.id);
 
 export const BOARD = { id: 'fbise', name: 'FBISE' } as const;
 
@@ -472,6 +480,105 @@ export const PUNJAB_GRADES: GradeDef[] = [
   },
 ];
 
+export const BALOCHISTAN_GRADES: GradeDef[] = [
+  {
+    grade: '9',
+    displayName: '9th (SSC-I)',
+    boardId: 'balochistan',
+    commonSubjects: ['English', 'Urdu', 'Islamiat', 'Pakistan Studies', 'Mathematics'],
+    streams: [
+      {
+        name: 'Science (Biology)',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Islamiat', 'Pakistan Studies'],
+      },
+      {
+        name: 'Science (Computer Science)',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Physics', 'Chemistry', 'Computer Science', 'Islamiat', 'Pakistan Studies'],
+      },
+      {
+        name: 'General / Humanities',
+        subjects: ['English', 'Urdu', 'General Mathematics', 'General Science', 'Islamiat', 'Pakistan Studies', 'Civics'],
+      },
+    ],
+  },
+  {
+    grade: '10',
+    displayName: '10th (SSC-II)',
+    boardId: 'balochistan',
+    commonSubjects: ['English', 'Urdu', 'Islamiat', 'Pakistan Studies', 'Mathematics'],
+    streams: [
+      {
+        name: 'Science (Biology)',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Pakistan Studies', 'Islamiat'],
+      },
+      {
+        name: 'Science (Computer Science)',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Physics', 'Chemistry', 'Computer Science', 'Pakistan Studies', 'Islamiat'],
+      },
+      {
+        name: 'General / Humanities',
+        subjects: ['English', 'Urdu', 'General Mathematics', 'General Science', 'Pakistan Studies', 'Islamiat', 'Civics'],
+      },
+    ],
+  },
+  {
+    grade: '11',
+    displayName: '11th (HSSC-I)',
+    boardId: 'balochistan',
+    commonSubjects: ['English', 'Urdu', 'Islamiat'],
+    streams: [
+      {
+        name: 'Pre-Medical',
+        subjects: ['English', 'Urdu', 'Physics', 'Chemistry', 'Biology', 'Islamiat'],
+      },
+      {
+        name: 'Pre-Engineering',
+        subjects: ['English', 'Urdu', 'Physics', 'Chemistry', 'Mathematics', 'Islamiat'],
+      },
+      {
+        name: 'Computer Science (ICS)',
+        subjects: ['English', 'Urdu', 'Physics', 'Computer Science', 'Mathematics', 'Islamiat'],
+      },
+      {
+        name: 'General Science',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Statistics', 'Economics', 'Islamiat'],
+      },
+      {
+        name: 'Humanities',
+        subjects: ['English', 'Urdu', 'Civics', 'History of Pakistan', 'Economics', 'Islamiat'],
+      },
+    ],
+  },
+  {
+    grade: '12',
+    displayName: '12th (HSSC-II)',
+    boardId: 'balochistan',
+    commonSubjects: ['English', 'Urdu', 'Pakistan Studies'],
+    streams: [
+      {
+        name: 'Pre-Medical',
+        subjects: ['English', 'Urdu', 'Physics', 'Chemistry', 'Biology', 'Pakistan Studies'],
+      },
+      {
+        name: 'Pre-Engineering',
+        subjects: ['English', 'Urdu', 'Physics', 'Chemistry', 'Mathematics', 'Pakistan Studies'],
+      },
+      {
+        name: 'Computer Science (ICS)',
+        subjects: ['English', 'Urdu', 'Physics', 'Computer Science', 'Mathematics', 'Pakistan Studies'],
+      },
+      {
+        name: 'General Science',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Statistics', 'Economics', 'Pakistan Studies'],
+      },
+      {
+        name: 'Humanities',
+        subjects: ['English', 'Urdu', 'Civics', 'History of Pakistan', 'Economics', 'Pakistan Studies'],
+      },
+    ],
+  },
+];
+
 // GRADES default alias (FBISE for backward compatibility)
 export const GRADES: GradeDef[] = FBISE_GRADES;
 
@@ -484,6 +591,7 @@ export function getGradesForBoard(boardId: string): GradeDef[] {
   if (norm === 'olevel') return OLEVEL_GRADES;
   if (norm === 'alevel') return ALEVEL_GRADES;
   if (norm === 'kpk') return KPK_GRADES;
+  if (norm === 'balochistan') return BALOCHISTAN_GRADES;
   return FBISE_GRADES;
 }
 
@@ -501,7 +609,7 @@ export function getDefaultPrice(grade: string, boardId?: string, streamName?: st
   if (normBoard === 'olevel') {
     return 5000;
   }
-  if (normBoard === 'punjab' || normBoard === 'kpk') {
+  if (normBoard === 'punjab' || normBoard === 'kpk' || normBoard === 'balochistan') {
     return ['11', '12'].includes(grade) ? 4000 : 3000;
   }
   const isIelts =
@@ -525,7 +633,7 @@ export function getDefaultPrice(grade: string, boardId?: string, streamName?: st
 /** All unique subject names used across the entire taxonomy */
 export function getAllSubjectNames(): string[] {
   const set = new Set<string>();
-  const allGrades = [...FBISE_GRADES, ...PUNJAB_GRADES, ...SINDH_GRADES, ...KPK_GRADES, ...OLEVEL_GRADES, ...ALEVEL_GRADES, ...IELTS_GRADES];
+  const allGrades = [...FBISE_GRADES, ...PUNJAB_GRADES, ...SINDH_GRADES, ...KPK_GRADES, ...BALOCHISTAN_GRADES, ...OLEVEL_GRADES, ...ALEVEL_GRADES, ...IELTS_GRADES];
   for (const g of allGrades) {
     for (const s of g.streams) {
       for (const sub of s.subjects) {
@@ -542,7 +650,7 @@ export function getStreamsForGrade(grade: string, boardId?: string): StreamDef[]
   let rawBoard = String(boardId || '').trim();
 
   // Defensive swap if caller passes (boardId, grade) instead of (grade, boardId)
-  const knownBoards = ['fbise', 'punjab', 'sindh', 'ielts', 'olevel', 'alevel', 'kpk'];
+  const knownBoards: string[] = VALID_BOARD_IDS;
   if (
     rawGrade &&
     knownBoards.some((b) => rawGrade.toLowerCase().includes(b)) &&
@@ -770,12 +878,6 @@ export function getStudentBoardLabel(
 
   if (rawBoardId) {
     const bIdNorm = String(rawBoardId).trim().toLowerCase();
-    if (bIdNorm === 'sindh') return 'Sindh Board';
-    if (bIdNorm === 'fbise') return 'Federal Board (FBISE)';
-    if (bIdNorm === 'ielts') return 'IELTS Preparation';
-    if (bIdNorm === 'olevel') return 'O Levels (Cambridge / Edexcel)';
-    if (bIdNorm === 'alevel') return 'A Levels (Cambridge / Edexcel)';
-    if (bIdNorm === 'kpk') return 'KPK Board (BISE Peshawar & Provincial)';
     const bDef = BOARDS.find((b) => b.id.toLowerCase() === bIdNorm);
     if (bDef) return bDef.name;
   }
@@ -800,9 +902,6 @@ export function getStudentBoardLabel(
           (typeof off.class?.board === 'string' ? off.class.board : (off.class?.board as { id?: string })?.id);
         if (offBoard) {
           const offNorm = String(offBoard).trim().toLowerCase();
-          if (offNorm === 'sindh') return 'Sindh Board';
-          if (offNorm === 'fbise') return 'Federal Board (FBISE)';
-          if (offNorm === 'ielts') return 'IELTS Preparation';
           const bDef = BOARDS.find((b) => b.id.toLowerCase() === offNorm);
           if (bDef) return bDef.name;
         }
@@ -994,6 +1093,8 @@ export function formatShortClassAndBoard(params: {
     shortBoard = 'Punjab';
   } else if (b.toLowerCase().includes('sindh')) {
     shortBoard = 'Sindh';
+  } else if (b.toLowerCase().includes('balochistan') || b.toLowerCase().includes('quetta')) {
+    shortBoard = 'Balochistan';
   } else if (b.toLowerCase().includes('olevel') || b.toLowerCase().includes('o level')) {
     shortBoard = 'O Levels';
   } else if (b.toLowerCase().includes('alevel') || b.toLowerCase().includes('a level')) {

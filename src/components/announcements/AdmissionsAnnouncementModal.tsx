@@ -305,7 +305,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
             <p className="text-xs text-slate-200 mb-3 leading-relaxed">
               <span className="font-bold text-white">Live classes, notes, attendance and tests.</span> Enroll 100% online.
               <span className="block text-[11px] text-slate-400 mt-0.5">
-                Boards: FBISE, Punjab, Sindh, KPK, A/O Levels, IELTS prep.
+                Boards: FBISE, Punjab, Sindh, KPK, Balochistan, A/O Levels, IELTS prep.
               </span>
             </p>
 

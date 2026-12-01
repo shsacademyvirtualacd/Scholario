@@ -4,7 +4,7 @@ import type { ClassOffering } from '../../../types';
 import { getTaxonomy, uploadNoteFileToR2 } from '../../../lib/db';
 import { getSubjectsForStream } from '../../../lib/db';
 import { toast } from 'sonner';
-import { getStreamsForGrade, getGradesForBoard } from '../../../lib/taxonomy';
+import { BOARDS, getBoardDef, getStreamsForGrade, getGradesForBoard } from '../../../lib/taxonomy';
 import type { NoteFileType } from '../../../types';
 
 interface NoteUploadFormProps {
@@ -232,55 +232,26 @@ export const NoteUploadForm: React.FC<NoteUploadFormProps> = ({
         <span className="text-[10px] font-black text-[#A3A3A3] uppercase tracking-wide block mb-1.5">
           1. Board Curriculum:
         </span>
-        <div className="flex gap-4">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedBoard('fbise');
-              setSelectedStream('all');
-              setOfferingId('');
-            }}
-            disabled={loading}
-            className={`pb-1 text-xs font-black uppercase tracking-wider border-b-2 transition-all ${
-              selectedBoard === 'fbise'
-                ? 'border-[#F4C430] text-[#111111]'
-                : 'border-transparent text-[#737373] hover:text-[#111111]'
-            }`}
-          >
-            Federal Board (FBISE)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedBoard('sindh');
-              setSelectedStream('all');
-              setOfferingId('');
-            }}
-            disabled={loading}
-            className={`pb-1 text-xs font-black uppercase tracking-wider border-b-2 transition-all ${
-              selectedBoard === 'sindh'
-                ? 'border-[#F4C430] text-[#111111]'
-                : 'border-transparent text-[#737373] hover:text-[#111111]'
-            }`}
-          >
-            Sindh Board
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedBoard('ielts');
-              setSelectedStream('all');
-              setOfferingId('');
-            }}
-            disabled={loading}
-            className={`pb-1 text-xs font-black uppercase tracking-wider border-b-2 transition-all ${
-              selectedBoard === 'ielts'
-                ? 'border-[#F4C430] text-[#111111]'
-                : 'border-transparent text-[#737373] hover:text-[#111111]'
-            }`}
-          >
-            IELTS
-          </button>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {BOARDS.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => {
+                setSelectedBoard(b.id);
+                setSelectedStream('all');
+                setOfferingId('');
+              }}
+              disabled={loading}
+              className={`pb-1 text-xs font-black uppercase tracking-wider border-b-2 transition-all ${
+                selectedBoard === b.id
+                  ? 'border-[#F4C430] text-[#111111]'
+                  : 'border-transparent text-[#737373] hover:text-[#111111]'
+              }`}
+            >
+              {b.shortName}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -367,7 +338,8 @@ export const NoteUploadForm: React.FC<NoteUploadFormProps> = ({
             const subjName = offering.subject_name || (typeof offering.subject === 'string' ? offering.subject : offering.subject?.name) || 'Class';
             const gr = offering.grade || (offering as any).class?.grade || '10';
             const st = typeof offering.stream === 'string' ? offering.stream : offering.stream?.name || 'All Streams';
-            const offBoard = offering.board === 'sindh' || (offering as any).class?.board_id === 'sindh' ? 'Sindh' : offering.board === 'ielts' || (offering as any).class?.board_id === 'ielts' ? 'IELTS' : String(offering.board || (offering as any).class?.board?.name || (offering as any).class?.board_id || (offering as any).board_name || 'Curriculum').toUpperCase();
+            const rawBoardId = String(offering.board || (offering as any).class?.board_id || '').toLowerCase();
+            const offBoard = rawBoardId ? getBoardDef(rawBoardId).shortName : String((offering as any).class?.board?.name || (offering as any).board_name || 'Curriculum');
             return (
               <option key={offering.id} value={offering.id}>
                 {subjName} — Grade {gr} {offBoard} ({st})

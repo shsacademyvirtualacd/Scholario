@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Profile } from '../../../types';
-import { BOARDS, getGradesForBoard, getStreamsForGrade, BoardId } from '../../../lib/taxonomy';
+import { BOARDS, VALID_BOARD_IDS, getGradesForBoard, getStreamsForGrade, BoardId } from '../../../lib/taxonomy';
 
 interface StudentFormProps {
   student?: Profile | null;
@@ -55,8 +55,7 @@ export const StudentForm: React.FC<StudentFormProps> = ({
       setPhone(student.phone || '');
       setStream(student.stream || '');
       const rawBoard = (student.board_id || (typeof student.board === 'string' ? student.board : student.board?.id) || 'fbise').toLowerCase() as BoardId;
-      const validBoards: BoardId[] = ['fbise', 'sindh', 'ielts', 'olevel', 'alevel', 'kpk'];
-      setBoard(validBoards.includes(rawBoard) ? rawBoard : 'fbise');
+      setBoard(VALID_BOARD_IDS.includes(rawBoard) ? rawBoard : 'fbise');
       setGrade(student.class?.grade || (student as any).grade || '10');
     } else {
       setFullName('');

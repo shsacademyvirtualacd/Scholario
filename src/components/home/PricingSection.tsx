@@ -96,24 +96,9 @@ const PricingSection: React.FC = () => {
 
   // Helper to ensure clean short board names in badges without long official names
   const getShortBoardName = (boardId: BoardId): string => {
-    switch (boardId) {
-      case 'fbise':
-        return 'FBISE';
-      case 'punjab':
-        return 'Punjab';
-      case 'sindh':
-        return 'Sindh';
-      case 'kpk':
-        return 'KPK';
-      case 'olevel':
-        return 'O Levels';
-      case 'alevel':
-        return 'A Levels';
-      case 'ielts':
-        return 'IELTS';
-      default:
-        return 'Scholario';
-    }
+    const matched = BOARDS.find((b) => b.id === boardId);
+    if (matched) return matched.shortName.replace(/\s+Board$/i, '');
+    return 'Scholario';
   };
 
   const shortBoardName = getShortBoardName(selectedBoardId);

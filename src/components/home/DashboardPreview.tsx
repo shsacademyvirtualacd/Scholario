@@ -12,7 +12,7 @@ import {
   Download,
 } from 'lucide-react';
 
-export type BoardId = 'fbise' | 'punjab' | 'sindh' | 'kpk' | 'olevel' | 'alevel' | 'ielts';
+export type BoardId = 'fbise' | 'punjab' | 'sindh' | 'kpk' | 'balochistan' | 'olevel' | 'alevel' | 'ielts';
 export type PreviewTab = 'dashboard' | 'notes' | 'timetable' | 'announcements' | 'sage' | 'attendance';
 
 interface DashboardClassData {
@@ -368,6 +368,88 @@ const CLASS_DASHBOARD_DATA: Record<string, DashboardClassData> = {
     icon: '🧪',
   },
 
+  // ── Balochistan Board (BISE Balochistan) ──
+  'balochistan-9': {
+    boardId: 'balochistan',
+    boardName: 'Balochistan Board',
+    grade: '9',
+    gradeLabel: 'Class 9th',
+    studentName: 'Sarmad Baloch',
+    stream: 'Science (Biology)',
+    nextSubject: 'Physics',
+    teacher: 'Instructor Farooq (Physics)',
+    time: '4:30 PM',
+    topic: 'Ch 3: Dynamics — Newton’s Laws & Momentum',
+    recentNoteTitle: 'Laws of Motion & Friction — Unit 3',
+    recentNoteSubject: 'Physics',
+    recentNoteSubtitle: 'BISE Quetta Solved Numericals & Key Diagrams',
+    streak: 8,
+    classesLeft: 36,
+    classesTotal: 48,
+    attendedClasses: 12,
+    icon: '⚡',
+  },
+  'balochistan-10': {
+    boardId: 'balochistan',
+    boardName: 'Balochistan Board',
+    grade: '10',
+    gradeLabel: 'Class 10th',
+    studentName: 'Mahira Mengal',
+    stream: 'Science (Computer Science)',
+    nextSubject: 'Mathematics',
+    teacher: 'Instructor Zahid (Mathematics)',
+    time: '5:30 PM',
+    topic: 'Ch 1: Quadratic Equations & Completing the Square',
+    recentNoteTitle: 'Quadratic Formula & Word Problems Pack',
+    recentNoteSubject: 'Mathematics',
+    recentNoteSubtitle: 'Balochistan Textbook Board Solved Exercises',
+    streak: 11,
+    classesLeft: 28,
+    classesTotal: 48,
+    attendedClasses: 20,
+    icon: '📐',
+  },
+  'balochistan-11': {
+    boardId: 'balochistan',
+    boardName: 'Balochistan Board',
+    grade: '11',
+    gradeLabel: 'Class 11th',
+    studentName: 'Daniyal Kakar',
+    stream: 'Pre-Medical (HSSC-I)',
+    nextSubject: 'Biology',
+    teacher: 'Instructor Saba (Biology)',
+    time: '5:00 PM',
+    topic: 'Ch 4: Cell Structure, Organelles & Microscopy',
+    recentNoteTitle: 'Eukaryotic Organelles & Bioenergetics Notes',
+    recentNoteSubject: 'Biology',
+    recentNoteSubtitle: 'BISE Balochistan HSSC-I Past Paper Solutions',
+    streak: 13,
+    classesLeft: 22,
+    classesTotal: 48,
+    attendedClasses: 26,
+    icon: '🧬',
+  },
+  'balochistan-12': {
+    boardId: 'balochistan',
+    boardName: 'Balochistan Board',
+    grade: '12',
+    gradeLabel: 'Class 12th',
+    studentName: 'Nadia Bugti',
+    stream: 'Pre-Engineering (HSSC-II)',
+    nextSubject: 'Chemistry',
+    teacher: 'Instructor Junaid (Chemistry)',
+    time: '6:30 PM',
+    topic: 'Ch 16: Hydrocarbons & Organic Reaction Mechanisms',
+    recentNoteTitle: 'Alkanes, Alkenes & Aromatic Conversions Guide',
+    recentNoteSubject: 'Chemistry',
+    recentNoteSubtitle: 'BISE Balochistan HSSC-II 5-Year Past Papers',
+    streak: 16,
+    classesLeft: 14,
+    classesTotal: 48,
+    attendedClasses: 34,
+    icon: '🧪',
+  },
+
   // ── Cambridge O Levels ──
   'olevel-9': {
     boardId: 'olevel',
@@ -520,6 +602,7 @@ const PREVIEW_BOARDS: { id: BoardId; shortLabel: string }[] = [
   { id: 'punjab', shortLabel: 'Punjab' },
   { id: 'sindh', shortLabel: 'Sindh' },
   { id: 'kpk', shortLabel: 'KPK' },
+  { id: 'balochistan', shortLabel: 'Balochistan' },
   { id: 'olevel', shortLabel: 'O Levels' },
   { id: 'alevel', shortLabel: 'A Levels' },
   { id: 'ielts', shortLabel: 'IELTS' },
@@ -626,8 +709,10 @@ const DashboardPreview: React.FC = () => {
           { id: '12', label: 'General' },
         ];
       case 'fbise':
+      case 'punjab':
       case 'sindh':
       case 'kpk':
+      case 'balochistan':
       default:
         return [
           { id: '9', label: '9th' },

@@ -1,6 +1,7 @@
 import { Type, type FunctionDeclaration } from '@google/genai';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import pg from 'pg';
+import { getBoardDef } from './taxonomy';
 
 const { Pool } = pg;
 
@@ -38,7 +39,7 @@ export const adminToolDeclarations: FunctionDeclaration[] = [
       properties: {
         board: {
           type: Type.STRING,
-          description: 'Filter by board: "fbise" (Federal Board), "sindh" (Sindh Board), or "all"',
+          description: 'Filter by board: "fbise", "punjab", "sindh", "kpk", "balochistan", "olevel", "alevel", "ielts", or "all"',
         },
         grade: {
           type: Type.STRING,
@@ -84,7 +85,7 @@ export const adminToolDeclarations: FunctionDeclaration[] = [
       properties: {
         board: {
           type: Type.STRING,
-          description: 'Filter by board ("fbise" or "sindh")',
+          description: 'Filter by board ("fbise", "punjab", "sindh", "kpk", "balochistan", "olevel", "alevel", or "ielts")',
         },
         grade: {
           type: Type.STRING,
@@ -147,7 +148,7 @@ export const adminToolDeclarations: FunctionDeclaration[] = [
       properties: {
         board: {
           type: Type.STRING,
-          description: 'Filter by board ("fbise" or "sindh")',
+          description: 'Filter by board ("fbise", "punjab", "sindh", "kpk", "balochistan", "olevel", "alevel", or "ielts")',
         },
         grade: {
           type: Type.STRING,
@@ -251,7 +252,7 @@ async function executeViaPg(toolName: string, args: Record<string, any>, pool: p
         joined_at: any;
       }> = profilesRes.rows.map((s: any) => {
         const grade = s.class_grade || 'Unassigned';
-        const boardName = s.board_name || (s.board_id === 'punjab' ? 'Punjab Board' : s.board_id === 'sindh' ? 'Sindh Board' : s.board_id === 'kpk' ? 'KPK Board' : s.board_id === 'olevel' ? 'O Levels' : s.board_id === 'alevel' ? 'A Levels' : s.board_id === 'ielts' ? 'IELTS' : 'Federal Board (FBISE)');
+        const boardName = s.board_name || getBoardDef(s.board_id).name;
         const streamName = s.stream || 'Biology';
         return {
           id: s.id,
@@ -393,7 +394,7 @@ async function executeViaPg(toolName: string, args: Record<string, any>, pool: p
       students.forEach((s: any) => {
         const gradeKey = `Grade ${s.class_grade || '9'}`;
         byGrade[gradeKey] = (byGrade[gradeKey] || 0) + 1;
-        const boardName = s.board_name || (s.board_id === 'punjab' ? 'Punjab Board' : s.board_id === 'sindh' ? 'Sindh Board' : s.board_id === 'kpk' ? 'KPK Board' : s.board_id === 'olevel' ? 'O Levels' : s.board_id === 'alevel' ? 'A Levels' : s.board_id === 'ielts' ? 'IELTS' : 'Federal Board (FBISE)');
+        const boardName = s.board_name || getBoardDef(s.board_id).name;
         byBoard[boardName] = (byBoard[boardName] || 0) + 1;
         const streamName = s.stream || 'Biology';
         byStream[streamName] = (byStream[streamName] || 0) + 1;
@@ -550,7 +551,7 @@ async function executeViaPg(toolName: string, args: Record<string, any>, pool: p
 
       const offerings = offeringsRes.rows.map((o: any) => ({
         id: o.id,
-        board: o.board_name || (o.board_id === 'punjab' ? 'Punjab Board' : o.board_id === 'sindh' ? 'Sindh Board' : o.board_id === 'kpk' ? 'KPK Board' : o.board_id === 'olevel' ? 'O Levels' : o.board_id === 'alevel' ? 'A Levels' : o.board_id === 'ielts' ? 'IELTS' : 'Federal Board (FBISE)'),
+        board: o.board_name || getBoardDef(o.board_id).name,
         grade: o.class_grade || '10',
         subject: o.subject_name || 'Subject',
         stream: o.stream_name || 'All',
@@ -827,7 +828,7 @@ async function executeViaSupabase(
         const classObj = s.class_id ? classMap.get(s.class_id) : null;
         const grade = classObj?.grade || s.grade || '9';
         const boardName = s.board_id
-          ? boardMap.get(s.board_id) || (s.board_id === 'punjab' ? 'Punjab Board' : s.board_id === 'sindh' ? 'Sindh Board' : s.board_id === 'kpk' ? 'KPK Board' : s.board_id === 'olevel' ? 'O Levels' : s.board_id === 'alevel' ? 'A Levels' : s.board_id === 'ielts' ? 'IELTS' : 'Federal Board (FBISE)')
+          ? boardMap.get(s.board_id) || getBoardDef(s.board_id).name
           : classObj?.board?.name || 'Federal Board (FBISE)';
         const streamName = s.stream_id ? streamMap.get(s.stream_id) || s.stream : s.stream || 'Biology';
 

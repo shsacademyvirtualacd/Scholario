@@ -639,7 +639,8 @@ export const RosterManagerPage: React.FC = () => {
     });
     if (teacherOff) {
       const rawBoard = String(teacherOff.board_id || teacherOff.board || '').toLowerCase();
-      const bName = rawBoard.includes('punjab') ? 'Punjab' : rawBoard.includes('federal') || rawBoard.includes('fbise') ? 'Federal' : 'General';
+      const matched = BOARDS.find((b) => b.id === rawBoard || rawBoard.includes(b.id));
+      const bName = matched?.shortName || (rawBoard.includes('federal') ? 'FBISE' : 'General');
       return `Grade ${teacherOff.grade} (${teacherOff.subject_name} · ${bName})`;
     }
 
@@ -664,7 +665,7 @@ export const RosterManagerPage: React.FC = () => {
     const bDef = getBoardDef(p?.board_id || p?.board);
     return formatShortClassAndBoard({
       gradeName: full,
-      boardName: bDef?.shortName || (full.toLowerCase().includes('punjab') ? 'Punjab' : full.toLowerCase().includes('sindh') ? 'Sindh' : full.toLowerCase().includes('ielts') ? 'IELTS' : full.toLowerCase().includes('fbise') || full.toLowerCase().includes('federal') ? 'FBISE' : full),
+      boardName: bDef?.shortName || full,
       streamName: stream,
     });
   };
@@ -712,7 +713,8 @@ export const RosterManagerPage: React.FC = () => {
         {shown.map(off => {
           const rawBoard = String(off.board_id || off.board || off.class?.board_id || '').toLowerCase();
           const isIelts = rawBoard === 'ielts' || (off.subject_name || '').toLowerCase().includes('ielts');
-          const boardName = isIelts ? 'IELTS' : rawBoard.includes('punjab') ? 'Punjab' : rawBoard.includes('sindh') ? 'Sindh' : 'FBISE';
+          const matched = BOARDS.find((b) => b.id === rawBoard || rawBoard.includes(b.id));
+          const boardName = isIelts ? 'IELTS' : (matched?.shortName || 'FBISE');
 
           return (
             <span 
@@ -755,8 +757,7 @@ export const RosterManagerPage: React.FC = () => {
     setEditStudentEmail(entry.email || p?.email || '');
 
     const rawBoard = (p?.board_id || p?.board || 'fbise').toLowerCase() as BoardId;
-    const validBoards: BoardId[] = ['fbise', 'punjab', 'sindh', 'ielts', 'olevel', 'alevel', 'kpk'];
-    const boardVal: BoardId = validBoards.includes(rawBoard) ? rawBoard : 'fbise';
+    const boardVal: BoardId = BOARDS.some((b) => b.id === rawBoard) ? rawBoard : 'fbise';
     setEditStudentBoard(boardVal);
 
     const boardClasses = classesList.filter(c => (c.board_id || '').toLowerCase() === boardVal);

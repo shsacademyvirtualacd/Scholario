@@ -51,15 +51,9 @@ import type { TestPaper, TestSubmission } from '../../types';
 import type { ProctoredMCQTest } from '../../types/proctoredMcq';
 import type { WrittenTest } from '../../types/writtenTest';
 
-const SHORT_BOARD_NAMES: Record<string, string> = {
-  fbise: 'FBISE',
-  punjab: 'Punjab',
-  sindh: 'Sindh',
-  kpk: 'KPK',
-  olevel: 'O Levels',
-  alevel: 'A Levels',
-  ielts: 'IELTS',
-};
+const SHORT_BOARD_NAMES: Record<string, string> = Object.fromEntries(
+  BOARDS.map((b) => [b.id, b.shortName.replace(/\s+Board$/i, '')])
+);
 
 export const AdminTestsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();

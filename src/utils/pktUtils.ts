@@ -221,13 +221,15 @@ export const BOARD_PRIORITY: Record<string, number> = {
   'punjab': 2,
   'sindh': 3,
   'kpk': 4,
-  'olevel': 5,
-  'o levels': 5,
-  'o level': 5,
-  'alevel': 6,
-  'a levels': 6,
-  'a level': 6,
-  'ielts': 7,
+  'balochistan': 5,
+  'balochistan board': 5,
+  'olevel': 6,
+  'o levels': 6,
+  'o level': 6,
+  'alevel': 7,
+  'a levels': 7,
+  'a level': 7,
+  'ielts': 8,
 };
 
 export function sortBoards(boards: string[]): string[] {

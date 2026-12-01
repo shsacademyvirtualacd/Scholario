@@ -76,6 +76,21 @@ export const ACADEMY_KNOWLEDGE_BASE = {
         'Default term tuition in system configuration is PKR 3,000 per term for Grades 9–10 and PKR 4,000 per term for Grades 11–12.',
     },
     {
+      name: 'Balochistan Board (BISE Quetta)',
+      grades: ['9th Grade (SSC-I)', '10th Grade (SSC-II)', '11th Grade (HSSC-I)', '12th Grade (HSSC-II)'],
+      streams: [
+        'Science (Biology)',
+        'Science (Computer Science)',
+        'Pre-Medical',
+        'Pre-Engineering',
+        'ICS',
+        'General Science',
+        'Humanities / Arts',
+      ],
+      feeStructure:
+        'Default term tuition in system configuration is PKR 3,000 per term for Grades 9–10 (PKR 1,000 per subject) and PKR 4,000 per term for Grades 11–12 (PKR 1,000 per subject).',
+    },
+    {
       name: 'Cambridge O Levels',
       grades: ['O1 (Year 9)', 'O2 (Year 10)', 'O3 (Year 11)'],
       streams: ['Science (Pre-Medical / Pre-Engineering)', 'Commerce / Business', 'Humanities / General'],
@@ -117,7 +132,7 @@ export const ACADEMY_KNOWLEDGE_BASE = {
   ],
   howToJoinSteps: [
     '1. Tap "Get Started" or "Sign In" at the top of the home page.',
-    '2. Create your student account and select your Educational Board (FBISE, Punjab, Sindh, KPK, O/A Levels, or IELTS), Grade, and Stream.',
+    '2. Create your student account and select your Educational Board (FBISE, Punjab, Sindh, KPK, Balochistan, O/A Levels, or IELTS), Grade, and Stream.',
     '3. For official enrollment inquiries or assistance, email shs.academy.virtual@gmail.com (Support hours: 9 AM – 9 PM PKT, Monday to Saturday).',
   ],
   missingFactsPolicy: [
@@ -299,6 +314,7 @@ VERIFIED FACTS ABOUT SHS VIRTUAL ACADEMY & SCHOLARIO:
   - Punjab Board: Grade 9 (Medical, Computer Science, General Science). Default term fee: PKR 3,000/term.
   - Sindh Board: Grades 9, 10, 11, 12 (Biology, Computer Science, Pre-Medical, Pre-Engineering, ICS). Default term fee: PKR 3,000/term (Grades 9–10), PKR 4,000/term (Grades 11–12).
   - KPK Board: Grades 9 (SSC-I), 10 (SSC-II), 11 (HSSC-I), 12 (HSSC-II) (Biology, CS, Pre-Medical, Pre-Engineering, ICS, General Science, Humanities). Default term fee: PKR 3,000/term (Grades 9–10), PKR 4,000/term (Grades 11–12).
+  - Balochistan Board (BISE Quetta): Grades 9 (SSC-I), 10 (SSC-II), 11 (HSSC-I), 12 (HSSC-II) (Biology, CS, Pre-Medical, Pre-Engineering, ICS, General Science, Humanities). Default term fee: PKR 3,000/term (Grades 9–10), PKR 4,000/term (Grades 11–12).
   - Cambridge O Levels (O1, O2, O3): PKR 5,000 per subject per term, with a flat 5% discount for 2 or more subjects.
   - Cambridge A Levels (AS/A1, A2): PKR 6,500 per subject per term, with a flat 5% discount for 2 or more subjects.
   - IELTS Preparation: Covers Listening, Reading, Writing, Speaking, plus Grammar & Comprehension. IELTS Academic is PKR 2,500/term; IELTS General Training is PKR 3,000/term.
@@ -340,7 +356,7 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
 
   // 3. Fees / tuition question
   if (/\b(fee|fees|price|cost|tuition|charges|pkr|discount|payment|voucher)\b/.test(q)) {
-    return `Here is our tuition structure per term on Scholario 🐾:\n- Matric & Intermediate Boards (FBISE, Punjab, Sindh, KPK): PKR 3,000/term for Grades 9–10 and PKR 4,000/term for Grades 11–12\n- Cambridge O Levels: PKR 5,000 per subject/term (5% discount for 2+ subjects)\n- Cambridge A Levels: PKR 6,500 per subject/term (5% discount for 2+ subjects)\n- IELTS Preparation: PKR 2,500/term (Academic) and PKR 3,000/term (General Training)\nOnce you sign in, you can upload your bank or mobile wallet receipt for verification within 24 business hours.`;
+    return `Here is our tuition structure per term on Scholario 🐾:\n- Matric & Intermediate Boards (FBISE, Punjab, Sindh, KPK, Balochistan): PKR 3,000/term for Grades 9–10 and PKR 4,000/term for Grades 11–12 (or PKR 1,000 per subject)\n- Cambridge O Levels: PKR 5,000 per subject/term (5% discount for 2+ subjects)\n- Cambridge A Levels: PKR 6,500 per subject/term (5% discount for 2+ subjects)\n- IELTS Preparation: PKR 2,500/term (Academic) and PKR 3,000/term (General Training)\nOnce you sign in, you can upload your bank or mobile wallet receipt for verification within 24 business hours.`;
   }
 
   // 4. Full feature overview (only when asking what we offer / features / programs)
@@ -349,8 +365,8 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
   }
 
   // 5. Boards / grades / subjects
-  if (/\b(board|boards|fbise|federal|punjab|sindh|kpk|cambridge|o\s*level|a\s*level|ielts|grade|grades|class|classes|stream|subject|subjects)\b/.test(q)) {
-    return `SHS Virtual Academy supports 7 academic tracks on Scholario 🎓:\n- Federal Board (FBISE), Sindh Board, and KPK Board: Grades 9–12 (Biology/Medical, CS, Pre-Medical, Pre-Engineering, ICS)\n- Punjab Board: Grade 9 (Medical, Computer Science, General Science)\n- Cambridge O Levels (O1–O3) and A Levels (AS/A2)\n- IELTS Preparation: Academic and General Training covering all 4 skills\nWhich board or grade are you interested in joining?`;
+  if (/\b(board|boards|fbise|federal|punjab|sindh|kpk|balochistan|quetta|cambridge|o\s*level|a\s*level|ielts|grade|grades|class|classes|stream|subject|subjects)\b/.test(q)) {
+    return `SHS Virtual Academy supports 8 academic tracks on Scholario 🎓:\n- Federal Board (FBISE), Sindh Board, KPK Board, and Balochistan Board: Grades 9–12 (Biology/Medical, CS, Pre-Medical, Pre-Engineering, ICS)\n- Punjab Board: Grades 9–12 (Medical, Computer Science, General Science)\n- Cambridge O Levels (O1–O3) and A Levels (AS/A2)\n- IELTS Preparation: Academic and General Training covering all 4 skills\nWhich board or grade are you interested in joining?`;
   }
 
   // 6. How to join / enroll

@@ -527,7 +527,7 @@ export const AdminFeesPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <SectionHeader
             title="Institutional Fee Management"
-            description="Manage active student billing, per-class tuition rates across all boards (FBISE, Punjab Board, Sindh Board & IELTS Preparation), and WhatsApp verification."
+            description="Manage active student billing, per-class tuition rates across all boards (FBISE, Punjab, Sindh, KPK, Balochistan, Cambridge O/A Levels & IELTS), and WhatsApp verification."
           />
         </div>
 
@@ -1266,7 +1266,7 @@ export const AdminFeesPage: React.FC = () => {
                           Configurable Scholarship Tiers (All Boards & Classes)
                         </h2>
                         <p className="text-xs text-[#737373] mt-0.5">
-                          Set the minimum marks percentage requirements and corresponding fee discount waivers. These tiers apply automatically to registration and tuition checkout across FBISE, Punjab, Sindh, KPK, Cambridge O/A Levels, and IELTS.
+                          Set the minimum marks percentage requirements and corresponding fee discount waivers. These tiers apply automatically to registration and tuition checkout across FBISE, Punjab, Sindh, KPK, Balochistan, Cambridge O/A Levels, and IELTS.
                         </p>
                       </div>
                     </div>
@@ -1514,7 +1514,7 @@ export const AdminFeesPage: React.FC = () => {
                           Per-Class Tuition Rates (All Boards & Classes)
                         </h2>
                         <p className="text-xs text-[#737373] mt-0.5">
-                          Configure official tuition fee amounts across Federal Board (FBISE), Punjab Board, Sindh Board, and IELTS Preparation. Prices set here apply instantly across student onboarding, checkout, and the public fee calculator.
+                          Configure official tuition fee amounts across Federal Board (FBISE), Punjab, Sindh, KPK, Balochistan Board, Cambridge O/A Levels, and IELTS Preparation. Prices set here apply instantly across student onboarding, checkout, and the public fee calculator.
                         </p>
                       </div>
                     </div>

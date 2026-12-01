@@ -107,7 +107,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
 
             {/* ── 3. Description ── */}
             <p className="hero-stagger-3 text-[15px] sm:text-[16px] lg:text-[17px] leading-[1.6] text-[#666666] dark:text-[#A3A3A3] max-w-[36ch] md:max-w-2xl lg:max-w-xl mb-6">
-              Built exclusively for enrolled students — live Federal Board (<strong className="font-semibold text-[#111111] dark:text-white">FBISE</strong>), <strong className="font-semibold text-[#111111] dark:text-white">Punjab Board</strong>, <strong className="font-semibold text-[#111111] dark:text-white">Cambridge O/A Levels</strong>, and <strong className="font-semibold text-[#111111] dark:text-white">IELTS</strong> preparation with structured subject note vaults and daily timetables.
+              Built exclusively for enrolled students — live Federal Board (<strong className="font-semibold text-[#111111] dark:text-white">FBISE</strong>), <strong className="font-semibold text-[#111111] dark:text-white">Punjab, Sindh, KPK &amp; Balochistan Boards</strong>, <strong className="font-semibold text-[#111111] dark:text-white">Cambridge O/A Levels</strong>, and <strong className="font-semibold text-[#111111] dark:text-white">IELTS</strong> preparation with structured subject note vaults and daily timetables.
             </p>
 
             {/* ── 4. Buttons (Side by side auto width on tablet & desktop) ── */}

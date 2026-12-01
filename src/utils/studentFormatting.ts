@@ -121,8 +121,9 @@ export function formatBoardLabel(board?: string | null): string {
   if (b.includes('punjab') || b.includes('lahore')) return 'Punjab';
   if (b.includes('sindh') || b.includes('karachi')) return 'Sindh';
   if (b.includes('kpk') || b.includes('peshawar')) return 'KPK';
-  if (b.includes('o level') || b.includes('cambridge_o')) return 'O Levels';
-  if (b.includes('a level') || b.includes('cambridge_a')) return 'A Levels';
+  if (b.includes('balochistan') || b.includes('quetta')) return 'Balochistan';
+  if (b.includes('olevel') || b.includes('o level') || b.includes('cambridge_o')) return 'O Levels';
+  if (b.includes('alevel') || b.includes('a level') || b.includes('cambridge_a')) return 'A Levels';
   if (b.includes('ielts')) return 'IELTS';
   return board.toUpperCase();
 }

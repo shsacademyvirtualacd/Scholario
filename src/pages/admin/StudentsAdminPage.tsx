@@ -21,7 +21,7 @@ import StudentTable from '../../components/admin/students/StudentTable';
 import AdminDrawer from '../../components/admin/AdminDrawer';
 import StudentDetailPanel, { capitalizeWords, formatPhoneDisplay } from '../../components/admin/students/StudentDetailPanel';
 import { getAllStudents, getAllEnrollments, getAllOfferings, getAllAttendance } from '../../lib/db';
-import { getStudentBoardLabel, getStudentGradeLabel, getStudentStreamLabel, formatShortClassAndBoard } from '../../lib/taxonomy';
+import { BOARDS, getStudentBoardLabel, getStudentGradeLabel, getStudentStreamLabel, formatShortClassAndBoard } from '../../lib/taxonomy';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useMobile } from '../../hooks/useMobile';
 import type { Profile, Enrollment, ClassOffering, Attendance } from '../../types';
@@ -181,9 +181,15 @@ export const StudentsAdminPage: React.FC = () => {
 
       if (!matchesSearch) return false;
 
-      // Board filter
-      if (boardFilter !== 'all' && !sBoard.includes(boardFilter.toLowerCase())) {
-        return false;
+      // Board filter (match exact board_id or display label)
+      if (boardFilter !== 'all') {
+        const bf = boardFilter.toLowerCase();
+        const rawBoardId = String(
+          s.board_id || (typeof s.board === 'string' ? s.board : s.board?.id) || s.class?.board_id || ''
+        ).toLowerCase();
+        if (rawBoardId !== bf && !sBoard.includes(bf)) {
+          return false;
+        }
       }
 
       // Grade filter
@@ -479,13 +485,11 @@ export const StudentsAdminPage: React.FC = () => {
                   className="bg-transparent text-xs font-bold text-neutral-800 dark:text-neutral-200 cursor-pointer focus:outline-hidden pr-2 min-h-[36px]"
                 >
                   <option value="all">All Boards</option>
-                  <option value="fbise">FBISE</option>
-                  <option value="punjab">Punjab</option>
-                  <option value="sindh">Sindh</option>
-                  <option value="kpk">KPK</option>
-                  <option value="olevel">O Levels</option>
-                  <option value="alevel">A Levels</option>
-                  <option value="ielts">IELTS</option>
+                  {BOARDS.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.shortName.replace(/\s+Board$/i, '')}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -853,13 +857,11 @@ export const StudentsAdminPage: React.FC = () => {
                     className="w-full min-h-[44px] p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-xs font-bold text-neutral-900 dark:text-neutral-100"
                   >
                     <option value="all">All Boards</option>
-                    <option value="fbise">FBISE</option>
-                    <option value="punjab">Punjab</option>
-                    <option value="sindh">Sindh</option>
-                    <option value="kpk">KPK</option>
-                    <option value="olevel">O Levels</option>
-                    <option value="alevel">A Levels</option>
-                    <option value="ielts">IELTS</option>
+                    {BOARDS.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shortName.replace(/\s+Board$/i, '')}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

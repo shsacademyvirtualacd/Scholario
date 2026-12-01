@@ -42,7 +42,7 @@ import {
   getWeakTopicsForStudent,
 } from '../../lib/selfTestService';
 import { saveStudentMCQAttempt } from '../../lib/db';
-import { BOARDS, getGradesForBoard, getEnrolledSubjectsForStudent } from '../../lib/taxonomy';
+import { BOARDS, getBoardDef, getGradesForBoard, getEnrolledSubjectsForStudent } from '../../lib/taxonomy';
 import { useAuth } from '../../features/auth/AuthContext';
 import {
   isGrade9FBISE,
@@ -1186,12 +1186,9 @@ export const SelfTestingView: React.FC<SelfTestingViewProps> = ({
                     <span>
                       {isIelts
                         ? 'IELTS Preparation'
-                        : activeBoard === 'sindh'
-                        ? 'Sindh Board'
-                        : activeBoard === 'punjab'
-                        ? 'Punjab Board'
-                        : 'Federal Board (FBISE)'}{' '}
-                      · Grade {activeGrade} (Matric)
+                        : getBoardDef(activeBoard).name}{' '}
+                      · Grade {activeGrade}
+                      {['9', '10'].includes(String(activeGrade)) ? ' (Matric)' : ['11', '12'].includes(String(activeGrade)) ? ' (FSc)' : ''}
                       {studentStream ? ` · ${studentStream} Stream` : ''}
                     </span>
                   </div>

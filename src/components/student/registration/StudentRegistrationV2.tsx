@@ -30,7 +30,7 @@ import {
   completeStudentOnboarding,
   resolveGradeFeeConfig,
 } from '../../../lib/db';
-import { BOARDS, getGradesForBoard, BoardId, formatGradeDisplay } from '../../../lib/taxonomy';
+import { BOARDS, getGradesForBoard, getBoardDef, BoardId, formatGradeDisplay } from '../../../lib/taxonomy';
 import { validatePakistaniPhoneNumber } from '../../../lib/phoneValidation';
 import { generateUniqueNumericStudentId } from '../../../lib/studentId';
 import {
@@ -891,12 +891,13 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide block mb-2">
                     Pakistani Boards (Matric &amp; Intermediate)
                   </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                     {[
                       { id: 'fbise', label: 'Federal (FBISE)', tag: 'Recommended' },
                       { id: 'punjab', label: 'Punjab Boards' },
                       { id: 'sindh', label: 'Sindh Board' },
                       { id: 'kpk', label: 'KPK Board' },
+                      { id: 'balochistan', label: 'Balochistan Board' },
                     ].map((b) => {
                       const isSel = selectedBoardId === b.id;
                       return (
@@ -1308,7 +1309,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     </button>
                   </div>
                   <div className="text-xs space-y-1 text-slate-600 dark:text-slate-400">
-                    <div><strong>Board:</strong> {selectedBoardId.toUpperCase()}</div>
+                    <div><strong>Board:</strong> {getBoardDef(selectedBoardId).name}</div>
                     {selectedBoardId !== 'ielts' && (
                       <div><strong>Grade:</strong> {formatGradeDisplay(currentGradeString, selectedBoardId)}</div>
                     )}
@@ -1479,7 +1480,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
             <div className="text-xs space-y-2 text-slate-600 dark:text-slate-400">
               <div className="flex justify-between">
                 <span>Board:</span>
-                <span className="font-bold text-slate-900 dark:text-white uppercase">{selectedBoardId}</span>
+                <span className="font-bold text-slate-900 dark:text-white">{getBoardDef(selectedBoardId).shortName}</span>
               </div>
               {selectedBoardId !== 'ielts' && (
                 <div className="flex justify-between">

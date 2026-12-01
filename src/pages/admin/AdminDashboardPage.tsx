@@ -200,6 +200,7 @@ const AdminDashboardPage: React.FC = () => {
           if (b === 'punjab') return 'Punjab';
           if (b === 'sindh') return 'Sindh';
           if (b === 'kpk') return 'KPK';
+          if (b === 'balochistan') return 'Balochistan';
           if (b === 'olevel') return 'O Levels';
           if (b === 'alevel') return 'A Levels';
           if (b === 'fbise') return 'FBISE';

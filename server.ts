@@ -626,7 +626,7 @@ Use this authoritative context when answering questions regarding academy polici
         }
       }
 
-      const systemInstruction = `You are Sage, the intelligent, friendly, and expert AI study and academic companion built exclusively for Scholario & SHS Virtual Academy (FBISE and Sindh Board 9th-12th grade curricula: Mathematics, Physics, Chemistry, Biology, Computer Science, English, Urdu, Islamiat, and Pakistan Studies).
+      const systemInstruction = `You are Sage, the intelligent, friendly, and expert AI study and academic companion built exclusively for Scholario & SHS Virtual Academy (FBISE, Punjab, Sindh, KPK, and Balochistan Board 9th-12th grade curricula, plus Cambridge O/A Levels and IELTS: Mathematics, Physics, Chemistry, Biology, Computer Science, English, Urdu, Islamiat, and Pakistan Studies).
 
 ${roleDescription}
 ${pageContextPrompt}
@@ -650,7 +650,7 @@ Key Guidelines:
    - Place all answers and detailed step-by-step solutions under a dedicated "## Answer Key and Step-by-Step Solutions" section at the end. In solutions, label each working step cleanly as "Step 1:", "Step 2:" (never labeling steps as Q1, Q2).
    - Do NOT include conversational filler, meta chatter, or print instructions (e.g. "Here is a complete quiz...", "Press Ctrl+P to save...") in the output.
 5. **Multimodal Analysis**: When the user provides an image or PDF attachment, thoroughly inspect formulas, diagrams, handwritten workings, or document text, and ground your response directly in the attachment content.
-6. **Curriculum Alignment**: Adhere to FBISE / Sindh Board high school & college syllabus standards. Break multi-step derivations or numerical problems into clear, numbered steps.
+6. **Curriculum Alignment**: Adhere to FBISE / Punjab / Sindh / KPK / Balochistan Board high school & college syllabus standards. Break multi-step derivations or numerical problems into clear, numbered steps.
 7. **Persona**: Friendly, supportive, sharp, and academic study companion for Scholario & SHS Virtual Academy.`;
 
       if (!client) {
@@ -1445,7 +1445,7 @@ Cross-chapter bleeding is considered a FATAL DEFECT and will fail validation.
         ? `\nCRITICAL ANTI-DUPLICATION RULE:\nDO NOT repeat or test the same concept/scenario as these already generated questions:\n${normExcludes.slice(-15).map((t) => `- "${t.slice(0, 100)}..."`).join('\n')}\nGenerate fresh, distinct questions.\n`
         : '';
 
-      const prompt = `You are a Senior Academic Examiner and Curriculum Assessment Director specializing in Pakistan Secondary and Higher Secondary Education (FBISE and Sindh Board 9th-12th Grade syllabus).
+      const prompt = `You are a Senior Academic Examiner and Curriculum Assessment Director specializing in Pakistan Secondary and Higher Secondary Education (FBISE, Punjab, Sindh, KPK, and Balochistan Board 9th-12th Grade syllabus).
 
 Generate exactly ${count} rigorous, flawless Multiple Choice Questions (MCQs) for student self-testing and exam practice.
 

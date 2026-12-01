@@ -9,21 +9,17 @@ import NoteViewerModal from '../../components/student/NoteViewerModal';
 import { useAuth } from '../../features/auth/AuthContext';
 import { getAllNotes, deleteNote, getAllOfferings, getTaxonomy } from '../../lib/db';
 import { getSubjectsForStream } from '../../lib/db';
-import { getStreamsForGrade, getGradesForBoard } from '../../lib/taxonomy';
+import { BOARDS as TAXONOMY_BOARDS, getBoardDef, getStreamsForGrade, getGradesForBoard } from '../../lib/taxonomy';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useMobile } from '../../hooks/useMobile';
 import { toast } from 'sonner';
 import type { Note, ClassOffering } from '../../types';
 
-const BOARDS = [
-  { id: 'fbise', label: 'FBISE', fullName: 'Federal Board (FBISE)' },
-  { id: 'punjab', label: 'Punjab', fullName: 'Punjab Board' },
-  { id: 'sindh', label: 'Sindh', fullName: 'Sindh Board' },
-  { id: 'kpk', label: 'KPK', fullName: 'KPK Board' },
-  { id: 'olevel', label: 'O Levels', fullName: 'O Levels' },
-  { id: 'alevel', label: 'A Levels', fullName: 'A Levels' },
-  { id: 'ielts', label: 'IELTS', fullName: 'IELTS' },
-];
+const BOARDS = TAXONOMY_BOARDS.map((b) => ({
+  id: b.id,
+  label: b.shortName.replace(/\s+Board$/i, ''),
+  fullName: b.name,
+}));
 
 export const NotesManagerPage: React.FC = () => {
   useAuth();
@@ -481,14 +477,7 @@ export const NotesManagerPage: React.FC = () => {
                   const subjName = o.subject_name || (typeof o.subject === 'string' ? o.subject : o.subject?.name) || 'Class';
                   const gr = o.grade || (o as any).class?.grade || '10';
                   const bId = (o.board || (o as any).class?.board_id || '').toLowerCase();
-                  const boardLabel =
-                    bId === 'punjab' ? 'Punjab' :
-                    bId === 'sindh' ? 'Sindh' :
-                    bId === 'kpk' ? 'KPK' :
-                    bId === 'ielts' ? 'IELTS' :
-                    bId === 'olevel' ? 'O Levels' :
-                    bId === 'alevel' ? 'A Levels' :
-                    'FBISE';
+                  const boardLabel = getBoardDef(bId || 'fbise').shortName.replace(/\s+Board$/i, '');
                   return (
                     <option key={o.id} value={o.id}>
                       {subjName} ({gr}th {boardLabel})

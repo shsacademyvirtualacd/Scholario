@@ -140,7 +140,7 @@ export const PrivacyPolicyPage: React.FC = () => {
                   <ul className="list-disc pl-5 space-y-1">
                     <li><strong>Full Legal Name</strong> and profile avatar (obtained via Google OAuth).</li>
                     <li><strong>Pakistani Mobile / WhatsApp Number</strong> (validated format: +92 3XXXXXXXXX) for urgent class link updates and challan verification.</li>
-                    <li><strong>Academic Placement:</strong> Board (Federal FBISE, Punjab, Cambridge, etc.), Grade (9, 10, 11, 12, IELTS), Stream (Pre-Medical, Pre-Engineering, Computer Science, General), and enrolled subject list.</li>
+                    <li><strong>Academic Placement:</strong> Board (Federal FBISE, Punjab, Sindh, KPK, Balochistan, Cambridge, etc.), Grade (9, 10, 11, 12, IELTS), Stream (Pre-Medical, Pre-Engineering, Computer Science, General), and enrolled subject list.</li>
                     <li><strong>Generated Unique Numeric Student ID:</strong> 8-digit unique identifier for roster verification and attendance records.</li>
                   </ul>
                 </div>

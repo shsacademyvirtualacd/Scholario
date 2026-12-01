@@ -223,12 +223,23 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
             (slot.offering as any)?.board_name ||
             ''
           ).trim();
-          const boardName = rawBoard.toLowerCase().includes('punjab')
+          const lowerBoard = rawBoard.toLowerCase();
+          const boardName = lowerBoard.includes('punjab')
             ? 'Punjab'
-            : rawBoard.toLowerCase().includes('federal') || rawBoard.toLowerCase().includes('fbise')
+            : lowerBoard.includes('federal') || lowerBoard.includes('fbise')
             ? 'Federal'
-            : rawBoard.toLowerCase().includes('sindh')
+            : lowerBoard.includes('sindh')
             ? 'Sindh'
+            : lowerBoard.includes('kpk')
+            ? 'KPK'
+            : lowerBoard.includes('balochistan') || lowerBoard.includes('quetta')
+            ? 'Balochistan'
+            : lowerBoard.includes('olevel') || lowerBoard.includes('o level')
+            ? 'O Levels'
+            : lowerBoard.includes('alevel') || lowerBoard.includes('a level')
+            ? 'A Levels'
+            : lowerBoard.includes('ielts')
+            ? 'IELTS'
             : rawBoard || '';
 
           const currentLink = linksMap[slot.id] || null;

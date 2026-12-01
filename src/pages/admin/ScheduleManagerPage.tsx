@@ -38,17 +38,13 @@ import { DAYS_OF_WEEK_FULL, formatTime12h, getPKTNow } from '../../lib/scheduleU
 import { toast } from 'sonner';
 import { useMobile } from '../../hooks/useMobile';
 import { NotificationPermissionBanner } from '../../components/student/NotificationPermissionBanner';
+import { BOARDS as TAXONOMY_BOARDS } from '../../lib/taxonomy';
 import type { ClassSlot, ClassOffering, Teacher, ClassSessionLink } from '../../types';
 
-const BOARDS = [
-  { id: 'fbise', label: 'FBISE' },
-  { id: 'punjab', label: 'Punjab Board' },
-  { id: 'sindh', label: 'Sindh Board' },
-  { id: 'kpk', label: 'KPK Board' },
-  { id: 'olevel', label: 'O Levels' },
-  { id: 'alevel', label: 'A Levels' },
-  { id: 'ielts', label: 'IELTS' },
-];
+const BOARDS = TAXONOMY_BOARDS.map((b) => ({
+  id: b.id,
+  label: b.shortName,
+}));
 
 export const ScheduleManagerPage: React.FC = () => {
   const isMobile = useMobile();

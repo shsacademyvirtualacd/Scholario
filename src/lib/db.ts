@@ -49,13 +49,15 @@ function mapOffering(off: any): any {
   else if (classNameLower.includes('sindh')) inferredBoard = 'sindh';
   else if (classNameLower.includes('ielts')) inferredBoard = 'ielts';
   else if (classNameLower.includes('kpk')) inferredBoard = 'kpk';
+  else if (classNameLower.includes('balochistan') || classNameLower.includes('quetta')) inferredBoard = 'balochistan';
   else if (classNameLower.includes('olevel') || classNameLower.includes('o level')) inferredBoard = 'olevel';
   else if (classNameLower.includes('alevel') || classNameLower.includes('a level')) inferredBoard = 'alevel';
   else if (classNameLower.includes('fbise') || classNameLower.includes('federal')) inferredBoard = 'fbise';
 
   const rawBoard = off.class?.board_id || off.class?.board?.id || off.class?.board?.code || off.board_id || off.board || inferredBoard || '';
   const boardId = String(rawBoard).toLowerCase();
-  const boardName = off.class?.board?.name || (boardId === 'punjab' ? 'Punjab Board' : boardId === 'sindh' ? 'Sindh Board' : boardId === 'kpk' ? 'KPK Board' : boardId === 'olevel' ? 'O Levels' : boardId === 'alevel' ? 'A Levels' : boardId === 'ielts' ? 'IELTS Preparation' : boardId === 'fbise' ? 'Federal Board (FBISE)' : (rawBoard ? String(rawBoard).toUpperCase() : ''));
+  const matchedBoard = BOARDS.find((b) => b.id === boardId);
+  const boardName = off.class?.board?.name || matchedBoard?.name || (rawBoard ? String(rawBoard).toUpperCase() : '');
   
   // Unify subject name for IELTS teacher assignment offerings
   const isIelts = boardId === 'ielts' || String(off.class?.grade || off.grade || '').toLowerCase() === 'ielts' || rawSubjName.toLowerCase().includes('ielts');
@@ -206,7 +208,7 @@ export async function completeStudentOnboarding(
     await saveStudentSubjectPlan(studentId, [], 'all');
   }
   
-  if (isUUID(classId) && (isUUID(boardId) || ['fbise', 'punjab', 'sindh', 'ielts', 'olevel', 'alevel', 'kpk'].includes(boardId))) {
+  if (isUUID(classId) && (isUUID(boardId) || BOARDS.some((b) => b.id === boardId))) {
     const { error } = await (supabase as any).rpc('complete_student_onboarding', {
       p_student_id: studentId,
       p_board_id: boardId,
@@ -4256,7 +4258,7 @@ export async function getClassesWithFeeConfigs(): Promise<ClassWithFeeConfig[]> 
     const fc = feeMap.get(cls.id);
     const hasConfig = !!fc;
     const amount = fc && typeof fc.amount === 'number' ? fc.amount : (fc?.amount ? Number(fc.amount) : 0);
-    const boardName = cls.board?.name || getBoardDef(cls.board_id)?.name || (cls.board_id === 'punjab' ? 'Punjab Board' : cls.board_id === 'sindh' ? 'Sindh Board' : cls.board_id === 'ielts' ? 'IELTS' : 'Federal Board (FBISE)');
+    const boardName = cls.board?.name || getBoardDef(cls.board_id)?.name || 'Federal Board (FBISE)';
 
     return {
       id: cls.id,
@@ -4275,8 +4277,9 @@ export async function getClassesWithFeeConfigs(): Promise<ClassWithFeeConfig[]> 
 
   result.sort((a, b) => {
     if (a.board_id !== b.board_id) {
-      const order: Record<string, number> = { fbise: 1, punjab: 2, sindh: 3, kpk: 4, olevel: 5, alevel: 6, ielts: 7 };
-      return (order[a.board_id] || 99) - (order[b.board_id] || 99);
+      const idxA = BOARDS.findIndex((bd) => bd.id === a.board_id);
+      const idxB = BOARDS.findIndex((bd) => bd.id === b.board_id);
+      return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
     }
     return parseInt(a.grade, 10) - parseInt(b.grade, 10);
   });

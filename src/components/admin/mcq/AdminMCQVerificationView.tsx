@@ -52,15 +52,9 @@ interface AdminMCQVerificationViewProps {
 
 type BankTab = 'mcq' | 'short' | 'long';
 
-const BOARD_SHORT_NAMES: Record<string, string> = {
-  fbise: 'FBISE',
-  punjab: 'Punjab',
-  sindh: 'Sindh',
-  kpk: 'KPK',
-  olevel: 'O Levels',
-  alevel: 'A Levels',
-  ielts: 'IELTS',
-};
+const BOARD_SHORT_NAMES: Record<string, string> = Object.fromEntries(
+  BOARDS.map((b) => [b.id, b.shortName.replace(/\s+Board$/i, '')])
+);
 
 const PAGE_SIZE = 20;
 
