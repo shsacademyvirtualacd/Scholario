@@ -175,6 +175,21 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
     if (path === `/${role}`) {
       return currentPath === `/${role}`;
     }
+    if (path === '/dashboard/policies') {
+      return (
+        currentPath.startsWith('/dashboard/policies') ||
+        currentPath.startsWith('/policies') ||
+        currentPath === '/privacy' ||
+        currentPath === '/privacy-policy' ||
+        currentPath === '/terms' ||
+        currentPath === '/terms-of-service' ||
+        currentPath === '/refund' ||
+        currentPath === '/refund-policy' ||
+        currentPath === '/cookies' ||
+        currentPath === '/cookie-policy' ||
+        currentPath === '/fee-policy'
+      );
+    }
     return currentPath.startsWith(path);
   };
 

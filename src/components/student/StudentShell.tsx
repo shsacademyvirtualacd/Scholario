@@ -89,9 +89,25 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
 
   const activeNav = location.pathname;
 
+  const isPolicyPath = (p: string) =>
+    p.startsWith('/dashboard/policies') ||
+    p.startsWith('/policies') ||
+    p === '/privacy' ||
+    p === '/privacy-policy' ||
+    p === '/terms' ||
+    p === '/terms-of-service' ||
+    p === '/refund' ||
+    p === '/refund-policy' ||
+    p === '/cookies' ||
+    p === '/cookie-policy' ||
+    p === '/fee-policy';
+
   const isPathActive = (path: string) => {
     if (path === '/student') {
       return activeNav === '/student';
+    }
+    if (path === '/dashboard/policies') {
+      return isPolicyPath(activeNav);
     }
     return activeNav.startsWith(path);
   };
@@ -143,7 +159,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       title: 'ACCOUNT',
       items: [
         { icon: CreditCard, label: 'Tuition & Fees', path: '/student/checkout' },
-        { icon: ShieldCheck, label: 'Policies', path: '/policies' },
+        { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
       ],
     },
   ], [unreadCount]);
@@ -155,6 +171,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         const isBlocked =
           feeStatus !== 'paid' &&
           item.path !== '/student/checkout' &&
+          item.path !== '/dashboard/policies' &&
           item.path !== '/policies';
         return {
           icon: item.icon,
@@ -237,6 +254,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                   const isBlocked =
                     feeStatus !== 'paid' &&
                     path !== '/student/checkout' &&
+                    path !== '/dashboard/policies' &&
                     path !== '/policies';
                   const isDisabled = disabled || isBlocked;
 

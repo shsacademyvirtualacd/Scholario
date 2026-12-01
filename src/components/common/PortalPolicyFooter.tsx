@@ -12,25 +12,25 @@ export const PortalPolicyFooter: React.FC = () => {
         </div>
 
         <nav aria-label="Portal policies" className="flex flex-wrap items-center gap-x-3.5 gap-y-1 font-medium">
-          <Link to="/policies" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors font-semibold">
+          <Link to="/dashboard/policies" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors font-semibold">
             All Policies
           </Link>
-          <Link to="/privacy" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
+          <Link to="/dashboard/policies/privacy" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
             Privacy
           </Link>
-          <Link to="/terms" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
+          <Link to="/dashboard/policies/terms" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
             Terms
           </Link>
-          <Link to="/policies/fees" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
+          <Link to="/dashboard/policies/fees" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
             Fee Policy
           </Link>
-          <Link to="/refund" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
+          <Link to="/dashboard/policies/refund" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
             Refunds
           </Link>
-          <Link to="/policies/conduct" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
+          <Link to="/dashboard/policies/conduct" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
             Code of Conduct
           </Link>
-          <Link to="/policies/grievance" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
+          <Link to="/dashboard/policies/grievance" className="hover:text-[#8A6A00] dark:hover:text-[#F2C230] transition-colors">
             Complaints &amp; Support
           </Link>
         </nav>

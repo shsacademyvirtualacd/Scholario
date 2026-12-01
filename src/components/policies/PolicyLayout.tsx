@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,18 +12,17 @@ import {
   CreditCard,
   FileText,
   HeartHandshake,
+  LayoutDashboard,
   Mail,
   MessageCircle,
   MessageSquareWarning,
   RefreshCw,
   Shield,
+  ShieldCheck,
   UserCheck,
   Users,
   Video,
-  BookOpen,
 } from 'lucide-react';
-import Navbar from '../layout/Navbar';
-import Footer from '../layout/Footer';
 import {
   ACADEMY_POLICIES,
   CURRENT_POLICY_VERSION,
@@ -31,6 +30,7 @@ import {
   type PolicyDefinition,
   type PolicyIconKey,
 } from '../../config/policies';
+import { PolicyShell, usePolicyContext } from './PolicyShell';
 
 export function renderPolicyIcon(icon: PolicyIconKey, size = 22) {
   switch (icon) {
@@ -70,21 +70,20 @@ interface PolicyLayoutProps {
 }
 
 export const PolicyLayout: React.FC<PolicyLayoutProps> = ({ policy }) => {
-  const navigate = useNavigate();
+  const {
+    isLoggedIn,
+    dashboardHomePath,
+    policiesIndexPath,
+    getPolicyHref,
+    acceptedDateLabel,
+  } = usePolicyContext();
+
   const [activeSection, setActiveSection] = useState<string>(policy.sections[0]?.id ?? '');
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
     setActiveSection(policy.sections[0]?.id ?? '');
   }, [policy.id]);
-
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate('/');
-    }
-  };
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -101,283 +100,291 @@ export const PolicyLayout: React.FC<PolicyLayoutProps> = ({ policy }) => {
       ? ACADEMY_POLICIES[currentIdx + 1]
       : null;
 
+  // Give generous anchor clearance below fixed public navbar vs sticky dashboard header
+  const stickyTopClass = isLoggedIn ? 'lg:top-20' : 'lg:top-28';
+  const sectionScrollMarginClass = isLoggedIn ? 'scroll-mt-24' : 'scroll-mt-32';
+
   return (
-    <div
-      className="min-h-screen bg-[#070E1C] text-slate-100 flex flex-col"
-      style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
-    >
-      <Navbar />
+    <PolicyShell>
+      {/* Top Action Row: Back to Policies + optional Back to Dashboard / Accepted Badge */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-5 sm:mb-7">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={policiesIndexPath}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--policy-surface)] hover:bg-[var(--policy-surface-hover)] border border-[var(--policy-border)] text-xs sm:text-sm font-bold text-[var(--policy-text-primary)] hover:border-[var(--policy-accent-border)] transition-colors shadow-2xs"
+          >
+            <ArrowLeft size={15} className="text-[var(--policy-accent)]" />
+            <span>Back to Policies</span>
+          </Link>
 
-      <main className="flex-1 pt-24 sm:pt-28 pb-16 sm:pb-24 relative">
-        {/* Subtle navy + gold atmospheric accent */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-45"
-          style={{
-            background:
-              'radial-gradient(60% 55% at 50% 0%, rgba(242, 194, 48, 0.16) 0%, rgba(11, 21, 40, 0) 100%)',
-          }}
-        />
-
-        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Top Navigation Bar: Back button + All Policies link */}
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
-            <button
-              type="button"
-              onClick={handleBack}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F1B33] hover:bg-[#162646] border border-[#F2C230]/25 text-xs sm:text-sm font-bold text-slate-200 hover:text-[#F7D154] transition-colors cursor-pointer"
-            >
-              <ArrowLeft size={15} />
-              <span>Back</span>
-            </button>
-
+          {isLoggedIn && (
             <Link
-              to="/policies"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F1B33]/80 hover:bg-[#162646] border border-white/10 text-xs sm:text-sm font-semibold text-slate-300 hover:text-[#F7D154] transition-colors"
+              to={dashboardHomePath}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--policy-surface-subtle)] hover:bg-[var(--policy-surface-hover)] border border-[var(--policy-border)] text-xs font-semibold text-[var(--policy-text-secondary)] hover:text-[var(--policy-text-primary)] transition-colors"
             >
-              <BookOpen size={14} className="text-[#F2C230]" />
-              <span>All Academy Policies</span>
+              <LayoutDashboard size={14} className="text-[var(--policy-accent)]" />
+              <span>Back to Dashboard</span>
             </Link>
+          )}
+        </div>
+
+        {acceptedDateLabel && (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 text-xs font-bold">
+            <ShieldCheck size={14} className="shrink-0" />
+            <span>Accepted on {acceptedDateLabel}</span>
+          </span>
+        )}
+      </div>
+
+      {/* Hero Header Card */}
+      <header
+        className="rounded-2xl sm:rounded-3xl border border-[var(--policy-border-gold)] p-5 sm:p-7 lg:p-8 shadow-sm dark:shadow-[0_18px_45px_rgba(0,0,0,0.4)] mb-7 sm:mb-9 transition-colors"
+        style={{
+          background:
+            'linear-gradient(135deg, var(--policy-hero-from) 0%, var(--policy-hero-to) 100%)',
+        }}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[var(--policy-accent-bg)] border border-[var(--policy-accent-border)] text-[var(--policy-accent)] flex items-center justify-center shrink-0">
+            {renderPolicyIcon(policy.icon, 24)}
           </div>
 
-          {/* Hero Header Card */}
-          <header className="rounded-3xl bg-gradient-to-br from-[#0E1A33] via-[#0B1528] to-[#0A1324] border border-[#F2C230]/25 p-6 sm:p-8 lg:p-10 shadow-[0_20px_50px_rgba(0,0,0,0.45)] mb-8 sm:mb-10">
-            <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
-              <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-[#F2C230]/15 border border-[#F2C230]/35 text-[#F7D154] flex items-center justify-center shrink-0">
-                {renderPolicyIcon(policy.icon, 26)}
-              </div>
-
-              <div className="min-w-0 flex-1 space-y-3">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
-                  <span className="px-2.5 py-1 rounded-md bg-[#F2C230]/15 text-[#F7D154] border border-[#F2C230]/30">
-                    {policy.category}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-slate-400">
-                    <Calendar size={12} className="text-[#F2C230]" />
-                    Last updated: {policy.lastUpdated}
-                  </span>
-                  <span className="text-slate-500">·</span>
-                  <span className="text-slate-400">Version {CURRENT_POLICY_VERSION}</span>
-                </div>
-
-                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight">
-                  {policy.title}
-                </h1>
-
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
-                  {policy.summary}
-                </p>
-              </div>
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
+              <span className="px-2.5 py-1 rounded-md bg-[var(--policy-accent-bg)] text-[var(--policy-accent)] border border-[var(--policy-accent-border)]">
+                {policy.category}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[var(--policy-text-muted)]">
+                <Calendar size={12} className="text-[var(--policy-accent)]" />
+                Last updated: {policy.lastUpdated}
+              </span>
+              <span className="text-[var(--policy-text-muted)]" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-[var(--policy-text-muted)]">
+                Version {CURRENT_POLICY_VERSION}
+              </span>
             </div>
 
-            {/* Quick Highlights */}
-            {policy.highlights.length > 0 && (
-              <div className="mt-6 pt-6 border-t border-white/10">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#F7D154] mb-3">
-                  Key Points at a Glance
-                </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3">
-                  {policy.highlights.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-2.5 rounded-xl bg-[#070E1C]/65 border border-white/[0.07] px-3.5 py-2.5 text-xs sm:text-sm text-slate-200 leading-snug"
-                    >
-                      <CheckCircle2 size={15} className="text-[#F2C230] shrink-0 mt-0.5" />
-                      <span>{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </header>
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[var(--policy-text-primary)] leading-tight">
+              {policy.title}
+            </h1>
 
-          {/* Main Grid: Sticky TOC Sidebar + Article Body */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Sidebar (Desktop Sticky) */}
-            <aside className="lg:col-span-4 xl:col-span-3 space-y-5 lg:sticky lg:top-24">
-              {/* On This Page */}
-              <div className="rounded-2xl bg-[#0C172D] border border-white/10 p-4 sm:p-5">
-                <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-[#F7D154] mb-3">
-                  On This Page
-                </h2>
-                <nav aria-label="Policy sections" className="space-y-1">
-                  {policy.sections.map((section) => {
-                    const isActive = activeSection === section.id;
-                    return (
-                      <button
-                        key={section.id}
-                        type="button"
-                        onClick={() => scrollToSection(section.id)}
-                        className={`w-full text-left px-3 py-2 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-[#F2C230]/15 text-[#F7D154] border border-[#F2C230]/30'
-                            : 'text-slate-300 hover:text-white hover:bg-white/[0.05] border border-transparent'
-                        }`}
-                      >
-                        {section.heading}
-                      </button>
-                    );
-                  })}
-                </nav>
-              </div>
-
-              {/* Other Policies Quick Switcher (Desktop) */}
-              <div className="hidden lg:block rounded-2xl bg-[#0C172D] border border-white/10 p-4 sm:p-5">
-                <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-3">
-                  Academy Policies ({ACADEMY_POLICIES.length})
-                </h2>
-                <ul className="space-y-1 max-h-[360px] overflow-y-auto pr-1 custom-scrollbar">
-                  {ACADEMY_POLICIES.map((p) => {
-                    const isCurrent = p.id === policy.id;
-                    return (
-                      <li key={p.id}>
-                        <Link
-                          to={p.path}
-                          className={`block px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                            isCurrent
-                              ? 'bg-[#F2C230] text-[#0B1528] font-extrabold'
-                              : 'text-slate-300 hover:text-[#F7D154] hover:bg-white/[0.05]'
-                          }`}
-                        >
-                          {p.shortTitle}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </aside>
-
-            {/* Main Readable Content */}
-            <article className="lg:col-span-8 xl:col-span-9 space-y-6">
-              {policy.sections.map((section, idx) => (
-                <section
-                  key={section.id}
-                  id={section.id}
-                  className="scroll-mt-28 rounded-2xl bg-[#0C172D] border border-white/10 p-5 sm:p-7 space-y-4"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-[#F2C230]/15 border border-[#F2C230]/35 text-[#F7D154] text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                      {section.heading.replace(/^\d+\.\s*/, '')}
-                    </h2>
-                  </div>
-
-                  <div className="space-y-3 text-sm sm:text-[15px] text-slate-300 leading-relaxed">
-                    {section.paragraphs.map((para, pIdx) => (
-                      <p key={pIdx}>{para}</p>
-                    ))}
-                  </div>
-
-                  {section.bullets && section.bullets.length > 0 && (
-                    <ul className="space-y-2.5 pt-1">
-                      {section.bullets.map((bullet, bIdx) => (
-                        <li
-                          key={bIdx}
-                          className="flex items-start gap-2.5 text-sm sm:text-[15px] text-slate-200 leading-relaxed"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#F2C230] shrink-0 mt-2.5" />
-                          <span>{bullet}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {section.callout && (
-                    <div
-                      className={`mt-3 rounded-xl p-4 border text-xs sm:text-sm leading-relaxed ${
-                        section.callout.tone === 'warning'
-                          ? 'bg-amber-500/10 border-amber-400/35 text-amber-100'
-                          : section.callout.tone === 'info'
-                          ? 'bg-sky-500/10 border-sky-400/30 text-sky-100'
-                          : 'bg-[#F2C230]/10 border-[#F2C230]/35 text-[#FDF3C8]'
-                      }`}
-                    >
-                      <p className="font-extrabold mb-1 text-white">{section.callout.title}</p>
-                      <p>{section.callout.body}</p>
-                    </div>
-                  )}
-                </section>
-              ))}
-
-              {/* Need Help / Contact Card */}
-              <div className="rounded-2xl bg-gradient-to-r from-[#101F3D] to-[#0C172D] border border-[#F2C230]/30 p-5 sm:p-6 space-y-3">
-                <h3 className="text-base sm:text-lg font-extrabold text-white">
-                  Questions About This Policy?
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Contact {POLICY_CONTACTS.institutionName} administration ({POLICY_CONTACTS.supportHours}) for clarifications, data requests, or complaints.
-                </p>
-                <div className="flex flex-wrap gap-2.5 pt-1">
-                  <a
-                    href={`mailto:${POLICY_CONTACTS.adminEmail}`}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F2C230] hover:bg-[#E5B520] text-[#0B1528] text-xs font-extrabold transition-colors"
-                  >
-                    <Mail size={14} />
-                    <span>{POLICY_CONTACTS.adminEmail}</span>
-                  </a>
-                  <a
-                    href={`mailto:${POLICY_CONTACTS.academyEmail}`}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold transition-colors"
-                  >
-                    <Mail size={14} className="text-[#F7D154]" />
-                    <span>{POLICY_CONTACTS.academyEmail}</span>
-                  </a>
-                  <a
-                    href={POLICY_CONTACTS.whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 text-xs font-bold transition-colors"
-                  >
-                    <MessageCircle size={14} />
-                    <span>WhatsApp {POLICY_CONTACTS.whatsappRaw}</span>
-                  </a>
-                </div>
-              </div>
-
-              {/* Prev / Next Policy Navigation */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                {prevPolicy ? (
-                  <Link
-                    to={prevPolicy.path}
-                    className="rounded-2xl bg-[#0C172D] hover:bg-[#122242] border border-white/10 hover:border-[#F2C230]/35 p-4 transition-all group"
-                  >
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                      <ArrowLeft size={12} />
-                      Previous Policy
-                    </span>
-                    <p className="mt-1 text-sm font-extrabold text-white group-hover:text-[#F7D154] transition-colors">
-                      {prevPolicy.shortTitle}
-                    </p>
-                  </Link>
-                ) : (
-                  <div />
-                )}
-
-                {nextPolicy && (
-                  <Link
-                    to={nextPolicy.path}
-                    className="rounded-2xl bg-[#0C172D] hover:bg-[#122242] border border-white/10 hover:border-[#F2C230]/35 p-4 transition-all text-left sm:text-right group"
-                  >
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 inline-flex items-center gap-1.5">
-                      Next Policy
-                      <ArrowRight size={12} />
-                    </span>
-                    <p className="mt-1 text-sm font-extrabold text-white group-hover:text-[#F7D154] transition-colors">
-                      {nextPolicy.shortTitle}
-                    </p>
-                  </Link>
-                )}
-              </div>
-            </article>
+            <p className="text-sm sm:text-[15px] text-[var(--policy-text-secondary)] leading-relaxed max-w-3xl">
+              {policy.summary}
+            </p>
           </div>
         </div>
-      </main>
 
-      <Footer />
-    </div>
+        {/* Key Points at a Glance */}
+        {policy.highlights.length > 0 && (
+          <div className="mt-5 pt-5 border-t border-[var(--policy-border)]">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--policy-accent)] mb-3">
+              Key Points at a Glance
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {policy.highlights.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-start gap-2.5 rounded-xl bg-[var(--policy-surface)] border border-[var(--policy-border)] px-3.5 py-2.5 text-xs sm:text-sm text-[var(--policy-text-secondary)] leading-snug"
+                >
+                  <CheckCircle2
+                    size={15}
+                    className="text-[var(--policy-accent)] shrink-0 mt-0.5"
+                  />
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Main Grid: Sticky TOC Sidebar (Desktop) + Readable Article Column */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* Sticky Sidebar */}
+        <aside className={`lg:col-span-4 xl:col-span-3 space-y-4 lg:sticky ${stickyTopClass}`}>
+          {/* On This Page */}
+          <div className="rounded-2xl bg-[var(--policy-surface)] border border-[var(--policy-border)] p-4 sm:p-5 shadow-2xs">
+            <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--policy-accent)] mb-3">
+              On This Page
+            </h2>
+            <nav aria-label="Policy sections" className="space-y-1">
+              {policy.sections.map((section) => {
+                const isActive = activeSection === section.id;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    onClick={() => scrollToSection(section.id)}
+                    className={`w-full text-left px-3 py-2 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--policy-accent-bg)] text-[var(--policy-accent)] border border-[var(--policy-accent-border)] font-bold'
+                        : 'text-[var(--policy-text-secondary)] hover:text-[var(--policy-text-primary)] hover:bg-[var(--policy-surface-subtle)] border border-transparent'
+                    }`}
+                  >
+                    {section.heading}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          {/* All Policies Quick Switcher (Desktop) */}
+          <div className="hidden lg:block rounded-2xl bg-[var(--policy-surface)] border border-[var(--policy-border)] p-4 sm:p-5 shadow-2xs">
+            <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--policy-text-muted)] mb-3">
+              Academy Policies ({ACADEMY_POLICIES.length})
+            </h2>
+            <ul className="space-y-1 max-h-[340px] overflow-y-auto pr-1 custom-scrollbar">
+              {ACADEMY_POLICIES.map((p) => {
+                const isCurrent = p.id === policy.id;
+                return (
+                  <li key={p.id}>
+                    <Link
+                      to={getPolicyHref(p)}
+                      className={`block px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        isCurrent
+                          ? 'bg-[#F2C230] text-[#111111] font-extrabold'
+                          : 'text-[var(--policy-text-secondary)] hover:text-[var(--policy-text-primary)] hover:bg-[var(--policy-surface-subtle)]'
+                      }`}
+                    >
+                      {p.shortTitle}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </aside>
+
+        {/* Readable Article Column (max-w-3xl for comfortable reading line width) */}
+        <article className="lg:col-span-8 xl:col-span-9 max-w-3xl w-full space-y-5">
+          {policy.sections.map((section, idx) => (
+            <section
+              key={section.id}
+              id={section.id}
+              className={`${sectionScrollMarginClass} rounded-2xl bg-[var(--policy-surface)] border border-[var(--policy-border)] p-5 sm:p-7 space-y-3.5 shadow-2xs`}
+            >
+              <div className="flex items-start gap-3">
+                <span className="w-7 h-7 rounded-lg bg-[var(--policy-accent-bg)] border border-[var(--policy-accent-border)] text-[var(--policy-accent)] text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                  {idx + 1}
+                </span>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[var(--policy-text-primary)] tracking-tight leading-snug">
+                  {section.heading.replace(/^\d+\.\s*/, '')}
+                </h2>
+              </div>
+
+              <div className="space-y-3 text-sm sm:text-[15px] text-[var(--policy-text-secondary)] leading-relaxed">
+                {section.paragraphs.map((para, pIdx) => (
+                  <p key={pIdx}>{para}</p>
+                ))}
+              </div>
+
+              {section.bullets && section.bullets.length > 0 && (
+                <ul className="space-y-2.5 pt-1">
+                  {section.bullets.map((bullet, bIdx) => (
+                    <li
+                      key={bIdx}
+                      className="flex items-start gap-2.5 text-sm sm:text-[15px] text-[var(--policy-text-primary)] leading-relaxed"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D4A017] dark:bg-[#F2C230] shrink-0 mt-2.5" />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {section.callout && (
+                <div
+                  className={`mt-3 rounded-xl p-4 border text-xs sm:text-sm leading-relaxed ${
+                    section.callout.tone === 'warning'
+                      ? 'bg-amber-500/10 border-amber-500/35 text-amber-950 dark:text-amber-100'
+                      : section.callout.tone === 'info'
+                      ? 'bg-sky-500/10 border-sky-500/30 text-sky-950 dark:text-sky-100'
+                      : 'bg-[var(--policy-accent-bg)] border-[var(--policy-accent-border)] text-[var(--policy-text-primary)]'
+                  }`}
+                >
+                  <p className="font-extrabold mb-1 text-[var(--policy-text-primary)]">
+                    {section.callout.title}
+                  </p>
+                  <p>{section.callout.body}</p>
+                </div>
+              )}
+            </section>
+          ))}
+
+          {/* Need Help? Contact Card */}
+          <div className="rounded-2xl bg-[var(--policy-surface-subtle)] border border-[var(--policy-border-gold)] p-5 sm:p-6 space-y-3">
+            <h3 className="text-base sm:text-lg font-extrabold text-[var(--policy-text-primary)]">
+              Need help?
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--policy-text-secondary)] leading-relaxed">
+              Contact {POLICY_CONTACTS.institutionName} administration ({POLICY_CONTACTS.supportHours}) for clarifications, data requests, or complaints.
+            </p>
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <a
+                href={`mailto:${POLICY_CONTACTS.adminEmail}`}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold transition-colors shadow-2xs"
+              >
+                <Mail size={14} />
+                <span>{POLICY_CONTACTS.adminEmail}</span>
+              </a>
+              <a
+                href={`mailto:${POLICY_CONTACTS.academyEmail}`}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--policy-surface)] hover:bg-[var(--policy-surface-hover)] border border-[var(--policy-border)] text-[var(--policy-text-primary)] text-xs font-bold transition-colors"
+              >
+                <Mail size={14} className="text-[var(--policy-accent)]" />
+                <span>{POLICY_CONTACTS.academyEmail}</span>
+              </a>
+              <a
+                href={POLICY_CONTACTS.whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-600/12 hover:bg-emerald-600/20 border border-emerald-600/30 text-emerald-800 dark:text-emerald-200 text-xs font-bold transition-colors"
+              >
+                <MessageCircle size={14} />
+                <span>WhatsApp {POLICY_CONTACTS.whatsappRaw}</span>
+              </a>
+            </div>
+          </div>
+
+          {/* Prev / Next Policy Navigation */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {prevPolicy ? (
+              <Link
+                to={getPolicyHref(prevPolicy)}
+                className="rounded-2xl bg-[var(--policy-surface)] hover:bg-[var(--policy-surface-hover)] border border-[var(--policy-border)] hover:border-[var(--policy-accent-border)] p-4 transition-all group shadow-2xs"
+              >
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--policy-text-muted)] flex items-center gap-1.5">
+                  <ArrowLeft size={12} />
+                  Previous Policy
+                </span>
+                <p className="mt-1 text-sm font-extrabold text-[var(--policy-text-primary)] group-hover:text-[var(--policy-accent)] transition-colors">
+                  {prevPolicy.shortTitle}
+                </p>
+              </Link>
+            ) : (
+              <div />
+            )}
+
+            {nextPolicy && (
+              <Link
+                to={getPolicyHref(nextPolicy)}
+                className="rounded-2xl bg-[var(--policy-surface)] hover:bg-[var(--policy-surface-hover)] border border-[var(--policy-border)] hover:border-[var(--policy-accent-border)] p-4 transition-all text-left sm:text-right group shadow-2xs"
+              >
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--policy-text-muted)] inline-flex items-center gap-1.5">
+                  Next Policy
+                  <ArrowRight size={12} />
+                </span>
+                <p className="mt-1 text-sm font-extrabold text-[var(--policy-text-primary)] group-hover:text-[var(--policy-accent)] transition-colors">
+                  {nextPolicy.shortTitle}
+                </p>
+              </Link>
+            )}
+          </div>
+        </article>
+      </div>
+    </PolicyShell>
   );
 };
 

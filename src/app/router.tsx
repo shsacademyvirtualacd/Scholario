@@ -147,6 +147,8 @@ const AppRouter: React.FC = () => (
           <Route path="/unregistered" element={<UnregisteredPage />} />
           <Route path="/enrollment/compare" element={<PlanComparisonPage />} />
           <Route path="/policies" element={<PoliciesIndexPage />} />
+          <Route path="/dashboard/policies" element={<PoliciesIndexPage />} />
+          <Route path="/dashboard/policies/:slug" element={<PolicyDetailPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
           <Route path="/policies/privacy" element={<PrivacyPolicyPage />} />

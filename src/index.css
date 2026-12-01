@@ -37,6 +37,22 @@
     --color-bg-card-subtle: #FAFAFA;
     --color-border: #E5E5E5;
     --color-border-subtle: #F0F0F0;
+
+    /* Policies Surface & Typography Tokens (Warm Light + Gold) */
+    --policy-canvas: #FAF7F0;
+    --policy-surface: #FFFDF9;
+    --policy-surface-subtle: #F4EFE3;
+    --policy-surface-hover: #F7F1E2;
+    --policy-hero-from: #FFFDF7;
+    --policy-hero-to: #F8F1DF;
+    --policy-border: #E6DEC8;
+    --policy-border-gold: rgba(212, 160, 23, 0.35);
+    --policy-text-primary: #14171F;
+    --policy-text-secondary: #3F4654;
+    --policy-text-muted: #5F6778;
+    --policy-accent: #9A6E00;
+    --policy-accent-bg: rgba(242, 194, 48, 0.16);
+    --policy-accent-border: rgba(212, 160, 23, 0.38);
   }
 
   * {
@@ -944,6 +960,22 @@ html.dark {
   --color-bg-card-subtle: #141416;
   --color-border: #27272A;
   --color-border-subtle: #27272A;
+
+  /* Policies Surface & Typography Tokens (Navy + Gold Dark Mode) */
+  --policy-canvas: #070E1C;
+  --policy-surface: #0C172D;
+  --policy-surface-subtle: #0F1C36;
+  --policy-surface-hover: #122242;
+  --policy-hero-from: #0E1A33;
+  --policy-hero-to: #0A1324;
+  --policy-border: rgba(255, 255, 255, 0.1);
+  --policy-border-gold: rgba(242, 194, 48, 0.28);
+  --policy-text-primary: #F8FAFC;
+  --policy-text-secondary: #CBD5E1;
+  --policy-text-muted: #94A3B8;
+  --policy-accent: #F7D154;
+  --policy-accent-bg: rgba(242, 194, 48, 0.14);
+  --policy-accent-border: rgba(242, 194, 48, 0.32);
 }
 
 html.dark body {

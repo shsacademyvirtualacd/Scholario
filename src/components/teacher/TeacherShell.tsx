@@ -63,7 +63,7 @@ const NAV_GROUPS: NavGroup[] = [
       { icon: BookMarked, label: 'Notes Manager', path: '/teacher/notes' },
       { icon: FileCheck2, label: 'Testing Center', path: '/teacher/tests' },
       { icon: Bot, label: 'Sage', path: '/teacher/sage' },
-      { icon: ShieldCheck, label: 'Policies', path: '/policies' },
+      { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
     ],
   },
 ];
@@ -142,6 +142,21 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
   const isPathActive = (path: string) => {
     if (path === '/teacher') {
       return activeNav === '/teacher';
+    }
+    if (path === '/dashboard/policies') {
+      return (
+        activeNav.startsWith('/dashboard/policies') ||
+        activeNav.startsWith('/policies') ||
+        activeNav === '/privacy' ||
+        activeNav === '/privacy-policy' ||
+        activeNav === '/terms' ||
+        activeNav === '/terms-of-service' ||
+        activeNav === '/refund' ||
+        activeNav === '/refund-policy' ||
+        activeNav === '/cookies' ||
+        activeNav === '/cookie-policy' ||
+        activeNav === '/fee-policy'
+      );
     }
     return activeNav.startsWith(path);
   };

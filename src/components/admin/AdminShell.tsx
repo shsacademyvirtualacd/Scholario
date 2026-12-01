@@ -94,7 +94,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'App',
     items: [
       { icon: Smartphone, label: 'Android App', path: '/admin/android-app' },
-      { icon: ShieldCheck, label: 'Policies', path: '/policies' },
+      { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
     ],
   },
 ];
@@ -218,6 +218,21 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
     }
     if (path.startsWith('/admin/attendance')) {
       return activeNav.startsWith('/admin/attendance');
+    }
+    if (path === '/dashboard/policies') {
+      return (
+        activeNav.startsWith('/dashboard/policies') ||
+        activeNav.startsWith('/policies') ||
+        activeNav === '/privacy' ||
+        activeNav === '/privacy-policy' ||
+        activeNav === '/terms' ||
+        activeNav === '/terms-of-service' ||
+        activeNav === '/refund' ||
+        activeNav === '/refund-policy' ||
+        activeNav === '/cookies' ||
+        activeNav === '/cookie-policy' ||
+        activeNav === '/fee-policy'
+      );
     }
     return activeNav.startsWith(path);
   };

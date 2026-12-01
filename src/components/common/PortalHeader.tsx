@@ -115,6 +115,22 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
     if (title) return title;
     const pathname = location.pathname;
 
+    if (
+      pathname.startsWith('/dashboard/policies') ||
+      pathname.startsWith('/policies') ||
+      pathname === '/privacy' ||
+      pathname === '/privacy-policy' ||
+      pathname === '/terms' ||
+      pathname === '/terms-of-service' ||
+      pathname === '/refund' ||
+      pathname === '/refund-policy' ||
+      pathname === '/cookies' ||
+      pathname === '/cookie-policy' ||
+      pathname === '/fee-policy'
+    ) {
+      return 'Policies';
+    }
+
     if (role === 'admin') {
       if (pathname === '/admin') return 'Dashboard';
       if (pathname.startsWith('/admin/attendance')) return 'Attendance';
