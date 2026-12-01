@@ -56,10 +56,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Never intercept backend API calls, APK releases/downloads, or cross-origin requests
+  // 2. Never intercept backend API calls, APK releases/downloads, version/SW files, or cross-origin requests
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/apk/') ||
+    url.pathname === '/version.json' ||
+    url.pathname === '/sw.js' ||
     url.origin !== self.location.origin
   ) {
     return;

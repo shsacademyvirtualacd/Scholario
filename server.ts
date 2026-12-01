@@ -5148,10 +5148,18 @@ Transcribe what the person said verbatim.
       maxAge: '1d',
       index: false,
       setHeaders: (res, filePath) => {
-        if (filePath.endsWith('index.html') || filePath.endsWith('.html')) {
+        const normalized = filePath.replace(/\\/g, '/');
+        if (
+          normalized.endsWith('/index.html') ||
+          normalized.endsWith('.html') ||
+          normalized.endsWith('/sw.js') ||
+          normalized.endsWith('/version.json')
+        ) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           res.setHeader('Pragma', 'no-cache');
           res.setHeader('Expires', '0');
+        } else if (normalized.includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
       },
     }));

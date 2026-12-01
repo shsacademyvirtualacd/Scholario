@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { RotateCw, X } from 'lucide-react';
 import {
   UPDATE_AVAILABLE_EVENT,
+  hasHandledVersion,
+  dismissUpdateVersion,
   performFullUpdateAndReload,
 } from '../../lib/serviceWorkerRegistration';
 
@@ -18,27 +20,15 @@ export const UpdatePrompt: React.FC = () => {
   useEffect(() => {
     const handleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<{ reason?: string; version?: string }>;
-      const ver = customEvent.detail?.version || Date.now().toString(36);
+      const ver = customEvent.detail?.version?.trim();
+      if (!ver) return;
 
-      // 1. Prevent prompt from appearing right after a successful update
-      const lastUpdatedVer = localStorage.getItem('scholario_last_updated_version');
-      if (lastUpdatedVer && lastUpdatedVer === ver) {
+      // 1. Ignore if already running, already refreshed to, or dismissed in localStorage
+      if (hasHandledVersion(ver)) {
         return;
       }
 
-      // Check if update was completed in the last 20 seconds
-      const lastUpdateTime = Number(localStorage.getItem('scholario_last_update_time') || 0);
-      if (Date.now() - lastUpdateTime < 20000) {
-        return;
-      }
-
-      // 2. Check if user dismissed this specific version during this browser session
-      const dismissedVer = sessionStorage.getItem('scholario_update_dismissed_version');
-      if (dismissedVer && dismissedVer === ver) {
-        return;
-      }
-
-      // 3. Safety check: Never interrupt student during active exam or upload
+      // 2. Safety check: Never interrupt student during active exam or upload
       const isUploading = Boolean(
         document.querySelector('[data-is-uploading="true"], input[type="file"]:disabled')
       );
@@ -67,10 +57,7 @@ export const UpdatePrompt: React.FC = () => {
   };
 
   const handleDismiss = () => {
-    sessionStorage.setItem('scholario_update_dismissed', 'true');
-    if (versionKey) {
-      sessionStorage.setItem('scholario_update_dismissed_version', versionKey);
-    }
+    dismissUpdateVersion(versionKey);
     setShowPrompt(false);
   };
 
