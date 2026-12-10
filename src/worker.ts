@@ -33,7 +33,7 @@ import {
   onRequestOptions as syncNotesOptionsHandler,
 } from '../functions/api/knowledge-base/sync-notes';
 
-export interface Env {
+interface Env {
   NOTES_BUCKET: any;
   AVATARS_BUCKET?: any;
   CHAT_ATTACHMENTS?: any;
