@@ -30,4 +30,3 @@
   "include": ["src", "vite.config.ts"],
   "exclude": ["src/worker.ts", "functions"]
 }
-
