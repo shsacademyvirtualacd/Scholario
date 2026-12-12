@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import ManualStudentAccount from '../../components/admin/students/ManualStudentAccount';
 import AdminShell from '../../components/admin/AdminShell';
 import StudentTable from '../../components/admin/students/StudentTable';
 import AdminDrawer from '../../components/admin/AdminDrawer';
@@ -416,7 +417,8 @@ export const StudentsAdminPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <ManualStudentAccount offerings={offerings} />
             {/* Real Link to Roster */}
             <Link
               to="/admin/roster"
