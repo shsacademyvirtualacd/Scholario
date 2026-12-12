@@ -50,7 +50,7 @@ export const RegisterPage: React.FC = () => {
   const [signupSuccess, setSignupSuccess] = useState(false);
   const [registeredEmail, setRegisteredEmail] = useState('');
   const [resending, setResending] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(60);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
 
   // Live password evaluation
@@ -139,13 +139,15 @@ export const RegisterPage: React.FC = () => {
     try {
       const result = await signUpWithEmail(cleanEmail, password, cleanName);
 
+      if (result.error) throw result.error;
       if (result.isExistingUser) {
-        setError('Account already exists, please sign in.');
-        setEmailLoading(false);
+        setError('An account with this email may already exist. Sign in to continue or request a new verification link there.');
         return;
       }
 
-      setRegisteredEmail(cleanEmail);
+      if (result.data.session) return;
+      if (!result.data.user) throw new Error('Signup returned no account');
+      setRegisteredEmail(result.data.user.email || cleanEmail);
       setSignupSuccess(true);
       setResendCooldown(60);
     } catch (err: any) {
@@ -158,12 +160,13 @@ export const RegisterPage: React.FC = () => {
 
   // ── Resend Verification Handler ────────────────────────────────────────────
   const handleResend = async () => {
-    if (!registeredEmail || resendCooldown > 0) return;
+    if (!registeredEmail || resending || resendCooldown > 0) return;
     setResending(true);
     setResendNotice(null);
     try {
-      await resendVerificationEmail(registeredEmail);
-      setResendNotice('Verification email resent! Please check your inbox.');
+      const { error } = await resendVerificationEmail(registeredEmail);
+      if (error) throw error;
+      setResendNotice('If this address still needs verification, check your inbox for a new link.');
       setResendCooldown(60);
     } catch (err: any) {
       const mapped = mapAuthError(err);
@@ -208,7 +211,7 @@ export const RegisterPage: React.FC = () => {
                   Check your inbox to verify your email
                 </h2>
                 <p className="text-xs sm:text-sm text-[#737373] dark:text-[#A3A3A3] mt-2 leading-relaxed">
-                  We've dispatched a secure verification link to:
+                  Check this address for your verification link:
                 </p>
                 <div className="mt-2 inline-block px-3 py-1.5 rounded-xl bg-[#FAFAFA] dark:bg-[#1C1C1E] border border-[#E5E5E5] dark:border-[#2E2E32] font-mono text-xs font-semibold text-[#111111] dark:text-white">
                   {registeredEmail}
@@ -223,9 +226,20 @@ export const RegisterPage: React.FC = () => {
                 <p>1. Open the email sent from Scholario.</p>
                 <p>2. Click <strong>Verify Email Address</strong> to activate your student account.</p>
                 <p className="text-[11px] text-[#888888]">
-                  Can't find it? Check your Spam or Promotions folder. Links expire in 24 hours.
+                  Can't find it? Check your Spam or Promotions folder.
                 </p>
               </div>
+
+              <button type="button" disabled={resending} onClick={() => {
+                setSignupSuccess(false);
+                setRegisteredEmail('');
+                setResendCooldown(0);
+                setResendNotice(null);
+                setPassword('');
+                setConfirmPassword('');
+              }} className="text-xs font-semibold underline disabled:opacity-50">
+                Use a different email address
+              </button>
 
               {resendNotice && (
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-800 dark:text-amber-300 font-medium animate-fade-in">

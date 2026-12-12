@@ -53,6 +53,35 @@ if (!isSupabaseConfigured) {
   );
 }
 
+// Record only email-link routes before the SDK consumes an old callback fragment.
+export const initialEmailLinkUrl = typeof window !== 'undefined' &&
+  ['/auth/confirm', '/reset-password'].includes(window.location.pathname)
+    ? new URL(window.location.href)
+    : undefined;
+
+const supabaseFetch: typeof fetch = async (input, init) => {
+  // Bound email verification waits without timing out unrelated data or OAuth calls.
+  if (typeof input !== 'string' || !input.endsWith('/auth/v1/verify') || init?.method !== 'POST') {
+    return trackedFetch(input, init);
+  }
+
+  const controller = new AbortController();
+  const original = init?.signal;
+  const forwardAbort = () => controller.abort(original?.reason);
+  if (original?.aborted) forwardAbort();
+  else original?.addEventListener('abort', forwardAbort, { once: true });
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('Email verification timed out', 'TimeoutError')),
+    15_000,
+  );
+  try {
+    return await trackedFetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    original?.removeEventListener('abort', forwardAbort);
+  }
+};
+
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
@@ -60,7 +89,7 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: true,
   },
   global: {
-    fetch: trackedFetch,
+    fetch: supabaseFetch,
   },
 });
 

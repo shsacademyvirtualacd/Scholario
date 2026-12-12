@@ -27,7 +27,7 @@ import {
   onRequestGet as apkFileGetHandler,
   onRequestOptions as apkFileOptionsHandler,
 } from '../functions/apk/[filename]';
-import { onRequestPost as authEmailPostHandler } from '../functions/api/auth-email';
+import { handleAuthEmail } from '../functions/api/auth-email';
 import {
   onRequestPost as syncNotesPostHandler,
   onRequestOptions as syncNotesOptionsHandler,
@@ -70,37 +70,15 @@ export default {
 
     // ── Supabase Send Email Auth Hook (/api/auth-email) ──
     if (normalizedPath === '/api/auth-email') {
-      if (request.method === 'POST') {
-        try {
-          return await authEmailPostHandler({
-            request,
-            env,
-            params: {},
-            waitUntil: ctx?.waitUntil ? ctx.waitUntil.bind(ctx) : () => {},
-            next: () => Promise.resolve(new Response('')),
-            data: {},
-          } as any);
-        } catch (err: any) {
-          console.error('[Worker /api/auth-email] Unhandled error:', err?.message || err);
-          return new Response(
-            JSON.stringify({ error: { http_code: 500, message: err?.message || 'Internal auth-email error' } }),
-            {
-              status: 500,
-              headers: { 'Content-Type': 'application/json' },
-            }
-          );
-        }
+      try {
+        return await handleAuthEmail(request, env);
+      } catch {
+        console.error('auth_email.unhandled');
+        return Response.json({ error: { http_code: 500, message: 'Email sending failed.' } }, {
+          status: 500,
+          headers: { 'Cache-Control': 'no-store' },
+        });
       }
-      return new Response(
-        JSON.stringify({ error: { http_code: 405, message: `Method ${request.method} not allowed, expected POST` } }),
-        {
-          status: 405,
-          headers: {
-            'Content-Type': 'application/json',
-            Allow: 'POST',
-          },
-        }
-      );
     }
 
     // ── Android APK Upload & Distribution Endpoints ──

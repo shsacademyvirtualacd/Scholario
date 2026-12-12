@@ -433,7 +433,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
-      console.log('[Auth] onAuthStateChange:', event, session?.user?.email ?? '(no session)');
+      console.log('[Auth] onAuthStateChange:', event);
       setSession(session);
       setUser(session?.user ?? null);
 
@@ -566,7 +566,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         data: {
           full_name: fullName.trim(),
         },
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: `${window.location.origin}/auth/confirm`,
       },
     });
 
@@ -575,9 +575,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Detect existing user: Supabase returns a fake success with empty identities array when confirm email is enabled
-    const isExistingUser = Boolean(data?.user && (!data.user.identities || data.user.identities.length === 0));
+    const isExistingUser = Boolean(data?.user && data.user.identities?.length === 0);
 
-    if (data?.user?.id && !isExistingUser) {
+    if (data?.session && data.user?.id && !isExistingUser) {
       try {
         const { data: existingProf } = await supabase
           .from('profiles')
@@ -606,34 +606,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resetPasswordForEmail = async (email: string) => {
     const normalizedEmail = email.trim().toLowerCase();
     const redirectTo = `${window.location.origin}/reset-password`;
-    const result = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-      redirectTo,
-    });
-    if (result.error) {
-      console.error('[AuthContext.resetPasswordForEmail] Supabase error:', {
-        message: result.error.message,
-        status: (result.error as any).status,
-        code: (result.error as any).code,
-        redirectTo,
-      });
-    }
-    return result;
+    return supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
   };
 
-  // ── resendVerificationEmail ───────────────────────────────────────────────
   const resendVerificationEmail = async (email: string) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    const result = await supabase.auth.resend({
+    return supabase.auth.resend({
       type: 'signup',
-      email: normalizedEmail,
-      options: {
-        emailRedirectTo: window.location.origin,
-      },
+      email: email.trim().toLowerCase(),
+      options: { emailRedirectTo: `${window.location.origin}/auth/confirm` },
     });
-    if (result.error) {
-      console.error('[AuthContext.resendVerificationEmail] Supabase error:', result.error);
-    }
-    return result;
   };
 
   // ── updatePassword ────────────────────────────────────────────────────────

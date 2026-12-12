@@ -9,118 +9,71 @@ import type { Env } from '../env';
  * Constructs the Supabase verify link and dispatches branded email via Resend API.
  */
 
-// Helper: Timing-safe string comparison
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return result === 0;
+const encoder = new TextEncoder();
+const MAX_BODY_BYTES = 24 * 1024;
+const HOOK_WINDOW_SECONDS = 300;
+
+function decodeBase64(value: string) {
+  return Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 }
 
-// Helper: Decode base64 / base64url to Uint8Array (pure Web standards)
-function base64ToUint8Array(base64: string): Uint8Array {
-  // Normalize base64url characters and restore missing padding
-  let normalized = base64.trim().replace(/-/g, '+').replace(/_/g, '/');
-  const padMod = normalized.length % 4;
-  if (padMod === 2) normalized += '==';
-  else if (padMod === 3) normalized += '=';
-
-  const binaryString = atob(normalized);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes;
-}
-
-// Helper: Convert ArrayBuffer to base64
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-// Verifies standard-webhooks signature using Web Crypto API
-async function verifyWebhookSignature(
-  rawBody: string,
-  headers: Headers,
-  secretKey: string
-): Promise<{ valid: boolean; reason?: string }> {
-  const webhookId = headers.get('webhook-id') || headers.get('svix-id');
-  const webhookTimestamp = headers.get('webhook-timestamp') || headers.get('svix-timestamp');
-  const webhookSignature = headers.get('webhook-signature') || headers.get('svix-signature');
-
-  if (!webhookId || !webhookTimestamp || !webhookSignature) {
-    return {
-      valid: false,
-      reason: `Missing standard webhook verification headers (id=${Boolean(webhookId)}, ts=${Boolean(webhookTimestamp)}, sig=${Boolean(webhookSignature)})`,
-    };
-  }
-
-  // Reject requests older than 5 minutes (300 seconds) to prevent replay attacks
-  const timestampNum = parseInt(webhookTimestamp, 10);
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  if (isNaN(timestampNum) || Math.abs(nowSeconds - timestampNum) > 300) {
-    return {
-      valid: false,
-      reason: `Webhook timestamp is expired or invalid (received=${webhookTimestamp}, now=${nowSeconds})`,
-    };
-  }
-
-  // Standard-webhooks secret starts with "v1,whsec_", "whsec_", or raw base64
-  let cleanSecret = secretKey.trim();
-  if (cleanSecret.startsWith('v1,whsec_')) {
-    cleanSecret = cleanSecret.slice(9);
-  } else if (cleanSecret.startsWith('whsec_')) {
-    cleanSecret = cleanSecret.slice(6);
-  }
-
-  try {
-    const keyBytes = base64ToUint8Array(cleanSecret);
-    const cryptoKey = await crypto.subtle.importKey(
-      'raw',
-      keyBytes,
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign']
-    );
-
-    const signedPayload = `${webhookId}.${webhookTimestamp}.${rawBody}`;
-    const encoder = new TextEncoder();
-    const signatureBuffer = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(signedPayload));
-    const computedSignatureBase64 = arrayBufferToBase64(signatureBuffer);
-
-    // webhook-signature can contain multiple space-delimited signatures, e.g. "v1,signature1 v1,signature2"
-    const signatures = webhookSignature.trim().split(/\s+/);
-    let matched = false;
-    for (const sig of signatures) {
-      const commaIdx = sig.indexOf(',');
-      const signatureToCompare = commaIdx !== -1 ? sig.slice(commaIdx + 1) : sig;
-      if (timingSafeEqual(computedSignatureBase64, signatureToCompare)) {
-        matched = true;
-        break;
-      }
+async function readBody(request: Request) {
+  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) throw new Error();
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  let total = 0;
+  let raw = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return raw + decoder.decode();
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      void reader.cancel().catch(() => {});
+      throw new Error();
     }
-
-    if (!matched) {
-      return { valid: false, reason: 'HMAC-SHA256 signature mismatch against SEND_EMAIL_HOOK_SECRET' };
-    }
-
-    return { valid: true };
-  } catch (err: any) {
-    return { valid: false, reason: `Signature verification error: ${err.message}` };
+    raw += decoder.decode(value, { stream: true });
   }
+}
+
+async function getSigningKeys(config: string) {
+  // Supabase uses the Standard Webhooks prefix; also allow the decoded setting
+  // expressed as raw base64 and the documented pipe-delimited rotation format.
+  return Promise.all(config.split('|').map(value => {
+    const raw = value.trim().replace(/^(?:v1,)?whsec_/, '');
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(raw)) throw new Error();
+    const bytes = decodeBase64(raw);
+    if (bytes.length < 16) throw new Error();
+    return crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  }));
+}
+
+async function verifyWebhook(raw: string, headers: Headers, keys: CryptoKey[]) {
+  const id = headers.get('webhook-id');
+  const timestamp = headers.get('webhook-timestamp');
+  const signatures = headers.get('webhook-signature');
+  if (!id || !/^[A-Za-z0-9_-]{1,200}$/.test(id) || !timestamp ||
+      !/^\d{1,12}$/.test(timestamp) || !signatures ||
+      Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > HOOK_WINDOW_SECONDS) return null;
+
+  const body = encoder.encode(`${id}.${timestamp}.${raw}`);
+  for (const item of signatures.split(/\s+/)) {
+    if (!/^v1,[A-Za-z0-9+/]{43}=$/.test(item)) continue;
+    const signature = decodeBase64(item.slice(3));
+    for (const key of keys) {
+      if (await crypto.subtle.verify('HMAC', key, signature, body)) return id;
+    }
+  }
+  return null;
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
 // Generate branded HTML email templates
 function buildEmailTemplate(params: {
   actionType: string;
-  recipientEmail: string;
   recipientName: string;
   confirmLink: string;
   token?: string;
@@ -173,9 +126,9 @@ function buildEmailTemplate(params: {
       break;
 
     case 'reauthentication':
-      subject = `Your Scholario verification code: ${token || ''}`;
+      subject = 'Your Scholario verification code';
       heading = 'Verification Code';
-      message = `Your 6-digit verification code is shown below. This code will expire in 10 minutes.`;
+      message = `Your verification code is shown below.`;
       showButton = false;
       codeDisplay = token || '';
       break;
@@ -222,7 +175,7 @@ function buildEmailTemplate(params: {
           <tr>
             <td style="padding: 32px 32px 28px 32px;">
               <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.6; color: #cccccc;">
-                ${message}
+                ${escapeHtml(message)}
               </p>
 
               ${
@@ -232,7 +185,7 @@ function buildEmailTemplate(params: {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin: 28px 0 24px 0;">
                 <tr>
                   <td align="center">
-                    <a href="${confirmLink}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #F4C430 0%, #D4A017 100%); color: #111111; font-size: 14px; font-weight: 800; text-decoration: none; padding: 14px 32px; border-radius: 12px; box-shadow: 0 4px 14px rgba(244, 196, 48, 0.35); text-align: center; letter-spacing: 0.2px;">
+                    <a href="${escapeHtml(confirmLink)}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #F4C430 0%, #D4A017 100%); color: #111111; font-size: 14px; font-weight: 800; text-decoration: none; padding: 14px 32px; border-radius: 12px; box-shadow: 0 4px 14px rgba(244, 196, 48, 0.35); text-align: center; letter-spacing: 0.2px;">
                       ${buttonText}
                     </a>
                   </td>
@@ -242,7 +195,7 @@ function buildEmailTemplate(params: {
               <!-- Plain Link Fallback -->
               <div style="background-color: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 12px; margin-top: 24px; word-break: break-all;">
                 <p style="margin: 0 0 6px 0; font-size: 11px; font-weight: bold; color: #888888; text-transform: uppercase; letter-spacing: 0.5px;">Button not working? Copy and paste this link:</p>
-                <a href="${confirmLink}" style="font-size: 11px; color: #F4C430; text-decoration: underline; line-height: 1.4;">${confirmLink}</a>
+                <a href="${escapeHtml(confirmLink)}" style="font-size: 11px; color: #F4C430; text-decoration: underline; line-height: 1.4;">${escapeHtml(confirmLink)}</a>
               </div>
               `
                   : ''
@@ -253,7 +206,7 @@ function buildEmailTemplate(params: {
                   ? `
               <!-- 6-digit Code Display -->
               <div style="background-color: rgba(244, 196, 48, 0.08); border: 1px solid rgba(244, 196, 48, 0.25); border-radius: 14px; padding: 20px; text-align: center; margin: 24px 0;">
-                <span style="font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #F4C430; font-family: monospace;">${codeDisplay}</span>
+                <span style="font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #F4C430; font-family: monospace;">${escapeHtml(codeDisplay)}</span>
               </div>
               `
                   : ''
@@ -261,7 +214,7 @@ function buildEmailTemplate(params: {
 
               <!-- Security Notice -->
               <p style="margin: 28px 0 0 0; font-size: 12px; line-height: 1.5; color: #777777; border-top: 1px solid rgba(255, 255, 255, 0.06); padding-top: 20px;">
-                <strong>Security Notice:</strong> This link is single-use and will expire in 24 hours. If you did not make this request, you can safely ignore this email; your account remains secure.
+                <strong>Security Notice:</strong> This ${showButton ? 'link' : 'code'} is for one-time use. If you did not make this request, you can safely ignore this email; your account remains secure.
               </p>
             </td>
           </tr>
@@ -292,7 +245,7 @@ ${heading}
 ${message}
 
 ${showButton ? `Link: ${confirmLink}\n\n` : ''}${codeDisplay ? `Verification Code: ${codeDisplay}\n\n` : ''}
-This link expires in 24 hours. If you did not request this email, you can safely ignore it.
+If you did not request this email, you can safely ignore it.
 
 --
 Scholario (https://scholario.me)
@@ -303,243 +256,204 @@ Support: support@scholario.me
 }
 
 const SUPPORTED_AUTH_ACTION_TYPES = new Set([
-  'signup',
-  'recovery',
-  'invite',
-  'magiclink',
-  'email_change',
-  'email_change_new',
-  'email_change_current',
-  'reauthentication',
+  'signup', 'recovery', 'invite', 'magiclink', 'email_change',
+  'email_change_new', 'email_change_current', 'reauthentication',
 ]);
+const SITE = 'https://scholario.me';
+const SUPPORT = 'support@scholario.me';
+const responseHeaders = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
-const DEFAULT_SITE_URL = 'https://scholario.me';
-const DEFAULT_FROM_EMAIL = 'Scholario <no-reply@scholario.me>';
-const SUPPORT_REPLY_TO_EMAIL = 'support@scholario.me';
+type EmailHookEnv = Pick<Env, 'SEND_EMAIL_HOOK_SECRET' | 'RESEND_API_KEY' | 'RESEND_FROM' | 'SUPABASE_URL' | 'VITE_SUPABASE_URL'>;
+type JsonRecord = Record<string, unknown>;
+type Delivery = { email: string; tokenHash: string; token: string };
 
-function normalizeScholarioUrl(rawUrl: string, allowEmpty = false): string {
-  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
-  if (!trimmed) return allowEmpty ? '' : DEFAULT_SITE_URL;
+function record(value: unknown): JsonRecord {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {};
+}
+
+function string(value: unknown) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function emailAddress(value: unknown) {
+  const email = string(value);
+  return email.length <= 254 && /^[^\s@<>,;]+@[^\s@<>,;.]+(?:\.[^\s@<>,;.]+)+$/.test(email) ? email : '';
+}
+
+function errorResponse(status: number, message: string, retryAfter?: string) {
+  const headers = new Headers(responseHeaders);
+  if (retryAfter) headers.set('Retry-After', /^\d{1,5}$/.test(retryAfter) ? retryAfter : '2');
+  return Response.json({ error: { http_code: status, message } }, { status, headers });
+}
+
+function projectOrigin(env: EmailHookEnv) {
   try {
-    const parsed = new URL(trimmed);
-    if (parsed.hostname !== 'scholario.me' && parsed.hostname !== 'www.scholario.me' && parsed.hostname !== 'localhost') {
-      return `${DEFAULT_SITE_URL}${parsed.pathname === '/' ? '' : parsed.pathname}${parsed.search}${parsed.hash}`;
-    }
-    return trimmed;
+    const url = new URL(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '');
+    return url.protocol === 'https:' && !url.username && !url.password &&
+      url.pathname === '/' && !url.search && !url.hash ? url.origin : null;
   } catch {
-    if (trimmed.startsWith('/')) {
-      return `${DEFAULT_SITE_URL}${trimmed}`;
-    }
-    return allowEmpty ? '' : DEFAULT_SITE_URL;
+    return null;
   }
 }
 
-export async function onRequestPost(context: EventContext<Env, any, any>): Promise<Response> {
-  const { request, env } = context;
-
-  // 1. Read raw body text for signature verification
-  let rawBody = '';
-  try {
-    rawBody = await request.text();
-  } catch (err: any) {
-    console.error('[Supabase Send Email Hook] Failed to read raw request body:', err?.message || err);
-    return new Response(
-      JSON.stringify({ error: { http_code: 400, message: 'Invalid request body' } }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } }
-    );
+function linkFor(action: string, tokenHash: string, env: EmailHookEnv, redirect: unknown) {
+  if (action === 'reauthentication') return '';
+  if (action === 'signup' || action === 'recovery') {
+    const path = action === 'signup' ? '/auth/confirm' : '/reset-password';
+    const link = new URL(path, SITE);
+    link.hash = new URLSearchParams({ token_hash: tokenHash, type: action }).toString();
+    return link.href;
   }
+  const origin = projectOrigin(env);
+  if (!origin) return null;
+  let destination = SITE;
+  try {
+    const url = new URL(string(redirect));
+    if (url.origin === SITE && !url.username && !url.password) destination = url.href;
+  } catch { /* Use the production origin for absent or unusable redirects. */ }
+  const url = new URL('/auth/v1/verify', origin);
+  url.search = new URLSearchParams({
+    token: tokenHash,
+    type: action.startsWith('email_change') ? 'email_change' : action,
+    redirect_to: destination,
+  }).toString();
+  return url.href;
+}
 
-  // 2. Verify signature if SEND_EMAIL_HOOK_SECRET is configured
-  const hookSecret =
-    env.SEND_EMAIL_HOOK_SECRET ||
-    (typeof process !== 'undefined' ? process.env?.SEND_EMAIL_HOOK_SECRET : undefined);
-  if (hookSecret) {
-    const verification = await verifyWebhookSignature(rawBody, request.headers, hookSecret);
-    if (!verification.valid) {
-      console.error('[Supabase Send Email Hook] Signature verification failed:', verification.reason);
-      return new Response(
-        JSON.stringify({
-          error: { http_code: 401, message: `Unauthorized: Invalid webhook signature (${verification.reason})` },
-        }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      );
+function deliveriesFor(action: string, user: JsonRecord, data: JsonRecord): Delivery[] {
+  const current = emailAddress(user.email);
+  const next = emailAddress(user.new_email);
+  const hash = string(data.token_hash);
+  const hashNew = string(data.token_hash_new);
+  const token = string(data.token);
+  const tokenNew = string(data.token_new);
+  if (action.startsWith('email_change')) {
+    // Supabase's field names are reversed for secure email change.
+    const deliveries: Delivery[] = [];
+    if (action !== 'email_change_new' && hashNew && token) {
+      deliveries.push({ email: current, tokenHash: hashNew, token });
     }
-  } else {
-    console.warn('[Supabase Send Email Hook] SEND_EMAIL_HOOK_SECRET is not set; skipping signature check.');
-  }
-
-  // 3. Parse JSON payload
-  let payload: any;
-  try {
-    payload = JSON.parse(rawBody);
-  } catch (err: any) {
-    console.error('[Supabase Send Email Hook] Failed to parse JSON payload:', err?.message || err);
-    return new Response(
-      JSON.stringify({ error: { http_code: 400, message: 'Invalid JSON payload' } }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-
-  const { user, email_data } = payload || {};
-  if (!user || !user.email || !email_data) {
-    console.error('[Supabase Send Email Hook] Missing user or email_data in hook payload:', {
-      hasUser: Boolean(user),
-      hasEmail: Boolean(user?.email),
-      hasEmailData: Boolean(email_data),
-    });
-    return new Response(
-      JSON.stringify({ error: { http_code: 400, message: 'Missing user or email_data in hook payload' } }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-
-  // 4. Extract parameters and validate action type
-  const recipientEmail = (user.email as string).trim().toLowerCase();
-  const recipientName = user.user_metadata?.full_name || '';
-  const actionType = (email_data.email_action_type || 'signup').trim();
-  const tokenHash = email_data.token_hash || email_data.token_hash_new || '';
-  const token = email_data.token || email_data.token_new || '';
-
-  if (!SUPPORTED_AUTH_ACTION_TYPES.has(actionType)) {
-    console.error(
-      `[Supabase Send Email Hook] Unsupported email_action_type received: '${actionType}' for recipient ${recipientEmail}`
-    );
-    return new Response(
-      JSON.stringify({
-        error: {
-          http_code: 400,
-          message: `Unsupported email_action_type: ${actionType}`,
-        },
-      }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-
-  const siteOrigin = normalizeScholarioUrl(
-    email_data.site_url || env.PUBLIC_DOMAIN || DEFAULT_SITE_URL
-  );
-  let redirectTo = normalizeScholarioUrl(email_data.redirect_to || '', true);
-
-  // For password recovery, ensure redirect_to lands on https://scholario.me/reset-password
-  if (actionType === 'recovery') {
-    if (!redirectTo || redirectTo === siteOrigin) {
-      redirectTo = `${siteOrigin}/reset-password`;
+    if (action !== 'email_change_current') {
+      deliveries.push({ email: next, tokenHash: hash, token: tokenNew || token });
     }
-  } else if (!redirectTo) {
-    redirectTo = siteOrigin;
+    return deliveries;
   }
+  return [{ email: current, tokenHash: hash, token }];
+}
 
-  // Resolve Supabase project URL for the /auth/v1/verify link
-  const supabaseUrl = (
-    env.SUPABASE_URL ||
-    env.VITE_SUPABASE_URL ||
-    (env as any).VITE_DATABASE_URL ||
-    (env as any).DATABASE_URL ||
-    (typeof process !== 'undefined'
-      ? process.env?.SUPABASE_URL || process.env?.VITE_SUPABASE_URL
-      : '') ||
-    ''
-  ).replace(/\/+$/, '');
-
-  if (!supabaseUrl && actionType !== 'reauthentication') {
-    console.error(
-      '[Supabase Send Email Hook] Missing SUPABASE_URL / VITE_SUPABASE_URL environment variable on Cloudflare; cannot construct /auth/v1/verify URL.'
-    );
-    return new Response(
-      JSON.stringify({
-        error: {
-          http_code: 500,
-          message: 'SUPABASE_URL or VITE_SUPABASE_URL is not configured in Cloudflare environment variables.',
-        },
-      }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-
-  const verifyType =
-    actionType === 'email_change_new' || actionType === 'email_change_current'
-      ? 'email_change'
-      : actionType;
-
-  const confirmLink = `${supabaseUrl}/auth/v1/verify?token=${encodeURIComponent(tokenHash)}&type=${encodeURIComponent(verifyType)}&redirect_to=${encodeURIComponent(redirectTo)}`;
-
-  // 5. Generate template
-  const { subject, html, text } = buildEmailTemplate({
-    actionType,
-    recipientEmail,
-    recipientName,
-    confirmLink,
-    token,
-  });
-
-  // 6. Send via Resend REST API (using the same RESEND_API_KEY and verified scholario.me domain as send-contact-email)
-  const resendApiKey =
-    env.RESEND_API_KEY ||
-    (typeof process !== 'undefined' ? process.env?.RESEND_API_KEY : undefined);
-
-  if (!resendApiKey) {
-    console.error('[Supabase Send Email Hook] RESEND_API_KEY environment variable is not configured.');
-    return new Response(
-      JSON.stringify({ error: { http_code: 500, message: 'RESEND_API_KEY is missing in Cloudflare environment variables.' } }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-
-  const configuredFrom = (env.RESEND_FROM || env.FROM_EMAIL || '').trim();
-  const resendFrom =
-    configuredFrom && configuredFrom.toLowerCase().includes('@scholario.me')
-      ? configuredFrom
-      : DEFAULT_FROM_EMAIL;
-
+async function sendEmail(delivery: Delivery, link: string, action: string, recipientName: string,
+                         from: string, apiKey: string, webhookId: string): Promise<Response | null> {
+  const template = buildEmailTemplate({ actionType: action, recipientName, confirmLink: link, token: delivery.token });
+  // Do not send the token, address, or webhook ID as metadata. A new resend
+  // generates a new token; retries of one logical email keep the same key.
+  const dedup = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([
+    action, delivery.email, delivery.tokenHash || webhookId,
+  ])));
+  const key = 'scholario-auth/' + [...new Uint8Array(dedup)].map(n => n.toString(16).padStart(2, '0')).join('');
   try {
-    const resendRes = await fetch('https://api.resend.com/emails', {
+    const provider = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${resendApiKey}`,
-      },
-      body: JSON.stringify({
-        from: resendFrom,
-        to: [recipientEmail],
-        reply_to: SUPPORT_REPLY_TO_EMAIL,
-        subject,
-        html,
-        text,
-      }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(2200),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, 'Idempotency-Key': key },
+      body: JSON.stringify({ from, to: [delivery.email], reply_to: SUPPORT, ...template }),
     });
-
-    if (!resendRes.ok) {
-      const errBody = await resendRes.text();
-      console.error(
-        `[Supabase Send Email Hook] Resend API failure (action=${actionType}, to=${recipientEmail}, from=${resendFrom}, status=${resendRes.status}):`,
-        errBody
-      );
-      return new Response(
-        JSON.stringify({
-          error: {
-            http_code: resendRes.status,
-            message: `Failed to deliver email through Resend (${resendRes.status}): ${errBody}`,
-          },
-        }),
-        { status: resendRes.status, headers: { 'Content-Type': 'application/json' } }
-      );
+    const result = record(await provider.json().catch(() => null));
+    if (!provider.ok) {
+      // Don't log arbitrary strings from the provider (which may include an address or key).
+      const known = ['validation_error', 'invalid_api_key', 'missing_api_key', 'restricted_api_key',
+        'invalid_from_address', 'rate_limit_exceeded', 'daily_quota_exceeded', 'monthly_quota_exceeded',
+        'invalid_idempotent_request', 'concurrent_idempotent_requests', 'application_error'];
+      const code = string(result.name);
+      console.warn('auth_email.provider_rejected', { action, status: provider.status, reason: known.includes(code) ? code : 'provider_error' });
+      if (provider.status === 429) {
+        return errorResponse(429, 'Email sending is temporarily rate limited. Try again later.', provider.headers.get('Retry-After') || '2');
+      }
+      if (provider.status >= 500 || code === 'concurrent_idempotent_requests') {
+        return errorResponse(503, 'Email sending is temporarily unavailable.', '2');
+      }
+      return errorResponse(502, 'Email provider did not accept the message.');
     }
-
-    const resendData = (await resendRes.json().catch(() => ({}))) as { id?: string };
-    console.log(
-      `[Supabase Send Email Hook] Dispatched '${actionType}' email to ${recipientEmail} via Resend (from=${resendFrom}, id=${resendData?.id || 'ok'}).`
-    );
-
-    // Success response: Supabase Auth Hook expects HTTP 200 with an empty JSON object `{}`
-    return new Response('{}', {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (err: any) {
-    console.error('[Supabase Send Email Hook] Exception sending email via Resend:', err?.message || err);
-    return new Response(
-      JSON.stringify({ error: { http_code: 500, message: 'Internal error delivering auth email' } }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
-    );
+    const messageId = string(result.id);
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(messageId)) {
+      console.warn('auth_email.provider_invalid_response', { action, status: provider.status });
+      return errorResponse(502, 'Email provider did not return a message ID.');
+    }
+    console.info('auth_email.provider_accepted', { action, status: provider.status, messageId });
+    return null;
+  } catch {
+    console.warn('auth_email.provider_unavailable', { action });
+    return errorResponse(503, 'Email sending is temporarily unavailable.', '2');
   }
+}
+
+export async function handleAuthEmail(request: Request, env: EmailHookEnv): Promise<Response> {
+  if (request.method !== 'POST') {
+    const response = errorResponse(405, 'Method not allowed, expected POST.');
+    response.headers.set('Allow', 'POST');
+    return response;
+  }
+  console.info('auth_email.invoked');
+  let keys: CryptoKey[];
+  try {
+    keys = await getSigningKeys(env.SEND_EMAIL_HOOK_SECRET?.trim() || '');
+  } catch {
+    console.error('auth_email.configuration_error', { setting: 'SEND_EMAIL_HOOK_SECRET' });
+    return errorResponse(503, 'Email sending is not configured.');
+  }
+  let raw: string;
+  try {
+    raw = await readBody(request);
+  } catch {
+    return errorResponse(400, 'Invalid email hook request.');
+  }
+  const webhookId = await verifyWebhook(raw, request.headers, keys).catch(() => null);
+  console.info('auth_email.signature', { valid: Boolean(webhookId) });
+  if (!webhookId) return errorResponse(401, 'Invalid webhook signature.');
+
+  let payload: JsonRecord;
+  try {
+    payload = record(JSON.parse(raw));
+  } catch {
+    return errorResponse(400, 'Invalid email hook payload.');
+  }
+  const user = record(payload.user);
+  const data = record(payload.email_data);
+  const action = string(data.email_action_type);
+  if (!SUPPORTED_AUTH_ACTION_TYPES.has(action)) {
+    console.warn('auth_email.unsupported_action');
+    return errorResponse(400, 'Unsupported email action.');
+  }
+  console.info('auth_email.action', { action });
+  const deliveries = deliveriesFor(action, user, data);
+  if (!deliveries.length || deliveries.some(d => !d.email || (action === 'reauthentication'
+    ? !/^\d{6,10}$/.test(d.token)
+    : !/^[a-zA-Z0-9_-]{16,256}$/.test(d.tokenHash)))) {
+    console.warn('auth_email.invalid_payload', { action });
+    return errorResponse(400, 'Missing or invalid email hook fields.');
+  }
+  const links = deliveries.map(d => linkFor(action, d.tokenHash, env, data.redirect_to));
+  if (links.some(link => link === null)) {
+    console.error('auth_email.configuration_error', { action, setting: 'SUPABASE_URL' });
+    return errorResponse(503, 'Email sending is not configured.');
+  }
+  const apiKey = string(env.RESEND_API_KEY);
+  const from = string(env.RESEND_FROM) || 'Scholario <no-reply@scholario.me>';
+  const address = /^(?:[^<>\r\n]+\s<([^<>]+)>|([^<>]+))$/.exec(from);
+  const fromEmail = emailAddress(address?.[1] || address?.[2]);
+  if (!apiKey || !fromEmail.toLowerCase().endsWith('@scholario.me')) {
+    console.error('auth_email.configuration_error', { action, setting: !apiKey ? 'RESEND_API_KEY' : 'RESEND_FROM' });
+    return errorResponse(503, 'Email sending is not configured.');
+  }
+  const recipientName = string(record(user.user_metadata).full_name).slice(0, 120);
+  // Sequential delivery also avoids a burst when confirming a secure email change.
+  for (const [i, delivery] of deliveries.entries()) {
+    const failure = await sendEmail(delivery, links[i]!, action, recipientName, from, apiKey, webhookId);
+    if (failure) return failure;
+  }
+  return Response.json({}, { headers: responseHeaders });
+}
+
+export async function onRequestPost({ request, env }: EventContext<Env, string, unknown>): Promise<Response> {
+  return handleAuthEmail(request, env);
 }

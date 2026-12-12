@@ -10,9 +10,9 @@ export function mapAuthError(err: any): {
   if (!err) return { message: 'An unexpected authentication error occurred. Please try again.' };
 
   const rawMsg = (
-    typeof err === 'string' ? err : err.message || err.error_description || ''
+    typeof err === 'string' ? err : String(err.message || err.error_description || '')
   ).toLowerCase();
-  const rawCode = (err.code || err.error || '').toLowerCase();
+  const rawCode = String(err.code || err.error || '').toLowerCase();
   const rawStatus = err.status || 0;
 
   // 1. Same as Old Password
@@ -118,11 +118,32 @@ export function mapAuthError(err: any): {
     };
   }
 
+  if (
+    rawCode.startsWith('hook_') ||
+    rawMsg.startsWith('hook_') ||
+    rawMsg.includes('send email hook') ||
+    rawCode === 'email_address_not_authorized' ||
+    rawMsg.includes('error sending') ||
+    rawMsg.includes('email delivery')
+  ) {
+    return {
+      message: 'Scholario couldn’t send the email right now. Please try again in a moment.',
+    };
+  }
+
+  // Some SDK versions classify an HTTP 5xx as a retryable fetch error,
+  // even when the browser connection itself is healthy.
+  if (rawStatus >= 500) {
+    return { message: 'Scholario’s authentication service is temporarily unavailable. Please try again shortly.' };
+  }
+
   // 8. Network / Offline / Unreachable
   if (
+    err.name === 'AuthRetryableFetchError' ||
     rawMsg.includes('network') ||
     rawMsg.includes('failed to fetch') ||
     rawMsg.includes('timeout') ||
+    rawMsg.includes('timed out') ||
     rawMsg.includes('offline') ||
     rawMsg.includes('connection refused')
   ) {
