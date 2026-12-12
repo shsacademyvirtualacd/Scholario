@@ -620,6 +620,56 @@ const DashboardPreview: React.FC = () => {
   // Modals
   const [showLiveModal, setShowLiveModal] = useState<boolean>(false);
   const [showNoteModal, setShowNoteModal] = useState<boolean>(false);
+  const [sampleBusy, setSampleBusy] = useState(false);
+  const [sampleError, setSampleError] = useState(false);
+
+  const downloadSample = async () => {
+    if (sampleBusy) return;
+    setSampleBusy(true);
+    setSampleError(false);
+    try {
+      // The demo file is public and contains no student information or actual vault materials.
+      const { jsPDF } = await import('jspdf');
+      const pdf = new jsPDF();
+      pdf.setProperties({ title: 'Scholario Sample Study Note: Newton’s Second Law', author: 'Scholario' });
+      pdf.setFillColor(242, 194, 48);
+      pdf.rect(18, 16, 174, 2, 'F');
+      pdf.setTextColor(30, 30, 32);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(12);
+      pdf.text('SCHOLARIO  /  SAMPLE STUDY NOTE', 18, 29);
+      pdf.setFontSize(24);
+      pdf.text("Newton's second law", 18, 46);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(11);
+      pdf.text('Grade 9 Physics  |  Public Note Vault preview', 18, 55);
+      const sections = [
+        ['The idea', 'The net force on an object equals its mass times its acceleration: F = m x a. The direction of acceleration is the same as the direction of the net force.'],
+        ['Worked example', 'A 2 kg cart accelerates at 4 m/s². Its net force is 2 x 4 = 8 N. If the cart accelerates to the right, the net force also points right.'],
+        ['Try it yourself', 'A 3 kg cart has a net force of 12 N to the left. What is its acceleration?'],
+        ['Check your answer', 'a = F / m = 12 / 3 = 4 m/s² to the left. Always include a direction and the correct unit.'],
+      ];
+      let y = 75;
+      for (const [title, body] of sections) {
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(13);
+        pdf.text(title, 18, y);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(11);
+        const lines: string[] = pdf.splitTextToSize(body, 174);
+        pdf.text(lines, 18, y + 7);
+        y += 15 + lines.length * 5;
+      }
+      pdf.setTextColor(102, 102, 102);
+      pdf.setFontSize(10);
+      pdf.text('Sample only. Browse Scholario for the student portal.', 18, 278);
+      pdf.save('scholario-physics-sample.pdf');
+    } catch {
+      setSampleError(true);
+    } finally {
+      setSampleBusy(false);
+    }
+  };
 
   useEffect(() => {
     let timer: NodeJS.Timeout | null = null;
@@ -1053,17 +1103,19 @@ const DashboardPreview: React.FC = () => {
               </div>
 
               <div className="bg-[#F9F9F9] rounded-xl border border-[#E5E5E5] p-3 text-xs text-[#333333] leading-relaxed">
-                Includes verified textbook SLO derivations, past paper short response rubrics, and high-frequency examination diagrams aligned specifically to the {data.boardName} curriculum.
+                This is a demo of the note reader. The downloadable sample is a Grade 9 Physics study note on Newton’s second law.
               </div>
+              {sampleError && <p role="alert" className="text-xs text-rose-700">Couldn’t download the sample. Please try again.</p>}
 
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowNoteModal(false)}
+                  onClick={() => void downloadSample()}
+                  disabled={sampleBusy}
                   className="flex-1 h-[44px] min-h-[44px] px-4 bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
                 >
                   <Download size={14} />
-                  <span>Download Sample PDF</span>
+                  <span>{sampleBusy ? 'Preparing sample…' : 'Download Sample PDF'}</span>
                 </button>
                 <button
                   type="button"
