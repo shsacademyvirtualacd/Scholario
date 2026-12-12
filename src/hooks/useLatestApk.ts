@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { PUBLIC_ANDROID_DOWNLOADS_ENABLED } from '../config/androidRelease';
 
 export interface LatestApkInfo {
   version: string;
@@ -15,10 +16,12 @@ export interface LatestApkInfo {
 
 export function useLatestApk() {
   const [apkInfo, setApkInfo] = useState<LatestApkInfo | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(PUBLIC_ANDROID_DOWNLOADS_ENABLED);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!PUBLIC_ANDROID_DOWNLOADS_ENABLED) return;
+
     let isMounted = true;
 
     async function fetchLatestApk() {
