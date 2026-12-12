@@ -11,8 +11,8 @@ const classId = '4372ec24-3a94-489c-90a8-328ca636406a';
 const temp = 'First-temporary-fixture-1';
 const secret = Buffer.alloc(32, 13);
 const env = {
-  SUPABASE_URL: 'https://fixture.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key',
+  SCHOLARIO_PROVISIONING_SUPABASE_URL: 'https://fixture.supabase.co',
+  SCHOLARIO_PROVISIONING_SERVICE_KEY: 'synthetic-service-key',
   SCHOLARIO_PROVISIONING_OWNER_IDS: owner,
   SCHOLARIO_PROVISIONING_PASSWORD_KEY: secret.toString('base64'),
 };
@@ -35,7 +35,7 @@ function mock(t: TestContext, settings: {
   const calls: { path: string; method: string; body?: Record<string, unknown> }[] = [];
   t.mock.method(globalThis, 'fetch', async (arg: string | URL | Request, init?: RequestInit) => {
     const url = new URL(arg instanceof Request ? arg.url : String(arg));
-    assert.equal(url.origin, env.SUPABASE_URL);
+    assert.equal(url.origin, env.SCHOLARIO_PROVISIONING_SUPABASE_URL);
     const method = init?.method || 'GET';
     calls.push({ path: url.pathname, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     switch (url.pathname) {
@@ -68,7 +68,7 @@ function mock(t: TestContext, settings: {
 
 test('rejects missing binding, cross-origin request and missing Authorization without network', async t => {
   const calls = mock(t);
-  assert.equal((await handleManualStudent(request(fixture), { ...env, SUPABASE_URL: undefined }, 'create')).status, 503);
+  assert.equal((await handleManualStudent(request(fixture), { ...env, SCHOLARIO_PROVISIONING_SUPABASE_URL: undefined }, 'create')).status, 503);
   assert.equal((await handleManualStudent(request(fixture, { origin: 'https://other.example.invalid' }), env, 'create')).status, 403);
   assert.equal((await handleManualStudent(request(fixture, { auth: '' }), env, 'create')).status, 401);
   assert.equal(calls.length, 0);

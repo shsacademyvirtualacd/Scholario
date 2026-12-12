@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 
 export interface ManualStudentEnv {
-  SUPABASE_URL?: string;
-  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SCHOLARIO_PROVISIONING_SUPABASE_URL?: string;
+  SCHOLARIO_PROVISIONING_SERVICE_KEY?: string;
   SCHOLARIO_PROVISIONING_OWNER_IDS?: string;
   SCHOLARIO_PROVISIONING_PASSWORD_KEY?: string;
 }
@@ -68,8 +68,8 @@ export async function handleManualStudent(request: Request, env: ManualStudentEn
   const bearer = /^Bearer ([^\s]+)$/i.exec(request.headers.get('Authorization') || '')?.[1];
   if (!bearer) return json({ error: 'Sign in first.' }, 401);
 
-  const url = trustedUrl(env.SUPABASE_URL);
-  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url = trustedUrl(env.SCHOLARIO_PROVISIONING_SUPABASE_URL);
+  const serviceKey = env.SCHOLARIO_PROVISIONING_SERVICE_KEY?.trim();
   const key = await getKey(env);
   const allowed = new Set((env.SCHOLARIO_PROVISIONING_OWNER_IDS || '').split(',')
     .map(id => id.trim().toLowerCase()).filter(id => uuid.test(id)));
