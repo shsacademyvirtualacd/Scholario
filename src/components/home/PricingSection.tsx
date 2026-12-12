@@ -10,11 +10,13 @@ import { useRealtimeTable } from '../../hooks/useRealtimeTable';
  * Keeps all data, fee logic, routes, and functionality intact while providing a fast 3-step UX:
  * 1 · Choose board (single horizontally scrollable pill row)
  * 2 · Choose grade (single-row segmented control with gold active highlight)
- * 3 · Your plan (one combined summary card with compact subject chips & pricing)
+ * 3 · Choose a stream when the selected grade offers more than one
+ * 4 · Your plan (one combined summary card with compact subject chips & pricing)
  */
 const PricingSection: React.FC = () => {
   const [selectedBoardId, setSelectedBoardId] = useState<BoardId>('fbise');
   const [selectedGradeValue, setSelectedGradeValue] = useState('10');
+  const [selectedSchoolStream, setSelectedSchoolStream] = useState('');
   const [selectedIeltsStream, setSelectedIeltsStream] = useState<'Academic' | 'General Training'>('Academic');
   const [livePrices, setLivePrices] = useState<Record<string, number>>({});
   const [showAllSubjects, setShowAllSubjects] = useState(false);
@@ -27,6 +29,11 @@ const PricingSection: React.FC = () => {
   const currentBoardDef = BOARDS.find((b) => b.id === selectedBoardId) || BOARDS[0];
   const isIelts = selectedBoardId === 'ielts';
   const isCambridge = selectedBoardId === 'alevel' || selectedBoardId === 'olevel';
+  const gradesForSelectedBoard = isIelts ? [] : getGradesForBoard(selectedBoardId);
+  const gradeDef = gradesForSelectedBoard.find((grade) => grade.grade === selectedGradeValue) || gradesForSelectedBoard[0];
+  const gradeStreams = gradeDef?.streams ?? [];
+  const selectedStream = gradeStreams.find((stream) => stream.name === selectedSchoolStream) || gradeStreams[0];
+  const showStreamSelector = gradeStreams.length > 1;
 
   const loadAllPrices = useCallback(async () => {
     try {
@@ -69,6 +76,7 @@ const PricingSection: React.FC = () => {
     if (boardId === selectedBoardId) return;
     setIsUpdating(true);
     setSelectedBoardId(boardId);
+    setSelectedSchoolStream('');
     setShowAllSubjects(false);
 
     if (boardId !== 'ielts') {
@@ -84,6 +92,8 @@ const PricingSection: React.FC = () => {
     if (grade === selectedGradeValue) return;
     setIsUpdating(true);
     setSelectedGradeValue(grade);
+    setSelectedSchoolStream('');
+    setShowAllSubjects(false);
     setTimeout(() => setIsUpdating(false), 220);
   };
 
@@ -145,15 +155,9 @@ const PricingSection: React.FC = () => {
     activeBadgeLabel = `IELTS · ${selectedIeltsStream}`;
     registerUrl = `/register?board=ielts&stream=${encodeURIComponent(selectedIeltsStream)}`;
   } else {
-    const gradesForSelectedBoard = getGradesForBoard(selectedBoardId);
-    const gradeDef = gradesForSelectedBoard.find((g) => g.grade === selectedGradeValue) || gradesForSelectedBoard[0];
     const gradeVal = gradeDef?.grade || selectedGradeValue;
 
-    const allSubjs = new Set<string>();
-    if (gradeDef) {
-      gradeDef.streams.forEach((s) => s.subjects.forEach((sub) => allSubjs.add(sub)));
-    }
-    activeSubjects = Array.from(allSubjs);
+    activeSubjects = [...new Set(selectedStream?.subjects ?? [])];
 
     const key = `${selectedBoardId}-${gradeVal}`;
     const livePrice = livePrices[key] ?? (selectedBoardId === 'fbise' ? livePrices[gradeVal] : undefined);
@@ -175,11 +179,9 @@ const PricingSection: React.FC = () => {
   if (isIelts) {
     compareUrl = `/enrollment/compare?board=ielts&stream=${encodeURIComponent(selectedIeltsStream)}&grade=IELTS&class=IELTS`;
   } else {
-    const gradesForSelectedBoard = getGradesForBoard(selectedBoardId);
-    const gradeDef = gradesForSelectedBoard.find((g) => g.grade === selectedGradeValue) || gradesForSelectedBoard[0];
     const gradeVal = gradeDef?.grade || selectedGradeValue;
-    const defaultStream = gradeDef?.streams?.[0]?.name || '';
-    compareUrl = `/enrollment/compare?board=${selectedBoardId}&grade=${gradeVal}&class=${gradeVal}${defaultStream ? `&stream=${encodeURIComponent(defaultStream)}` : ''}`;
+    const stream = selectedStream?.name;
+    compareUrl = `/enrollment/compare?board=${selectedBoardId}&grade=${gradeVal}&class=${gradeVal}${stream ? `&stream=${encodeURIComponent(stream)}` : ''}`;
   }
 
   // Animated price counter for subtle price transitions
@@ -203,8 +205,6 @@ const PricingSection: React.FC = () => {
     animId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(animId);
   }, [displayPrice]);
-
-  const gradesForSelectedBoard = !isIelts ? getGradesForBoard(selectedBoardId) : [];
 
   // Board display labels
   const getBoardLabel = (board: (typeof BOARDS)[number]) => {
@@ -328,12 +328,40 @@ const PricingSection: React.FC = () => {
                 )}
               </div>
             )}
+
+            {showStreamSelector && (
+              <fieldset className="min-w-0">
+                <legend className="mb-2.5 text-xs font-bold tracking-wide text-[#737373] dark:text-[#A3A3A3] sm:text-[13px]">
+                  3 · Choose your stream
+                </legend>
+                <div className="flex flex-wrap gap-2">
+                  {gradeStreams.map((stream) => (
+                    <button
+                      key={stream.name}
+                      type="button"
+                      aria-pressed={stream.name === selectedStream?.name}
+                      onClick={() => {
+                        setSelectedSchoolStream(stream.name);
+                        setShowAllSubjects(false);
+                      }}
+                      className={`min-h-11 rounded-full border px-4 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 sm:text-sm ${
+                        stream.name === selectedStream?.name
+                          ? 'border-[#F2C230] bg-[#F2C230] text-[#111111]'
+                          : 'border-black/10 text-[#525252] hover:border-amber-500 dark:border-white/15 dark:text-[#D4D4D4]'
+                      }`}
+                    >
+                      {stream.name}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
           </div>
 
           {/* Right Column on Desktop (Plan Summary Card): col-span-5, sticky top: 100px */}
           <div className="lg:col-span-5 lg:sticky lg:top-[100px] w-full sm:max-w-[640px] lg:max-w-none mx-auto">
             <label className="block text-left text-xs sm:text-[13px] font-bold text-[#737373] dark:text-[#A3A3A3] tracking-wide mb-2.5">
-              3 · Your plan summary
+              {showStreamSelector ? '4' : '3'} · Your plan summary
             </label>
 
             <div
