@@ -1,18 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Plus, Minus, MessageSquare, Mail } from 'lucide-react';
+import ContactModal from '../ui/ContactModal';
 
 const faqs = [
   {
     q: 'What is Scholario?',
-    a: 'Scholario is a modern Learning Management System built exclusively for and operated on behalf of SHS Virtual Academy. It serves as a unified portal connecting students, parents, teachers, and administration to streamline the educational experience.',
+    a: 'Scholario is the official learning platform for SHS Virtual Academy students, teachers, and staff.',
   },
   {
     q: 'Who is eligible to use Scholario?',
-    a: 'Currently, Scholario is a single-institution platform. Access is limited to enrolled students, parents/guardians, teachers, and staff members affiliated with SHS Virtual Academy. It is not open to self-registration by the general public.',
+    a: 'Students can create a student account and apply to join SHS Virtual Academy. Access to enrolled classes is limited to approved students; staff accounts are managed by the Academy.',
   },
   {
-    q: 'How does the Parent Portal work?',
-    a: "Parent/guardian accounts are linked to their child's student record. Parents get secure, read-only access to view daily class attendance, assignment deadlines, teacher announcements, and term grades.",
+    q: 'Is there a separate parent dashboard?',
+    a: "Scholario does not currently offer a separate parent dashboard. Students under 18 can provide a parent or guardian email during profile setup.",
   },
   {
     q: 'How are fee payments tracked and verified?',
@@ -31,7 +32,9 @@ interface FAQSectionProps {
 const FAQSection: React.FC<FAQSectionProps> = ({ onOpenContact }) => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [isInView, setIsInView] = useState<boolean>(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
+  const contactButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -53,11 +56,9 @@ const FAQSection: React.FC<FAQSectionProps> = ({ onOpenContact }) => {
     };
   }, []);
 
-  const handleContactClick = (e: React.MouseEvent) => {
-    if (onOpenContact) {
-      e.preventDefault();
-      onOpenContact();
-    }
+  const handleContactClick = () => {
+    if (onOpenContact) onOpenContact();
+    else setContactOpen(true);
   };
 
   const toggleFAQ = (index: number) => {
@@ -95,13 +96,15 @@ const FAQSection: React.FC<FAQSectionProps> = ({ onOpenContact }) => {
               </h2>
               <p className="text-[15px] sm:text-[16px] leading-[1.6] text-[#666666] dark:text-[#A3A3A3] max-w-[36ch] sm:max-w-xl text-left sm:text-center lg:text-left">
                 Everything you need to know about Scholario. Can't find what you're looking for?{' '}
-                <a
-                  href="#contact"
+                <button
+                  type="button"
                   onClick={handleContactClick}
+                  ref={contactButton}
+                  aria-haspopup="dialog"
                   className="text-[#D4A017] dark:text-[#F2C230] font-bold underline underline-offset-2 hover:opacity-85 transition-opacity"
                 >
-                  Chat with us.
-                </a>
+                  Contact us.
+                </button>
               </p>
             </div>
 
@@ -238,6 +241,10 @@ const FAQSection: React.FC<FAQSectionProps> = ({ onOpenContact }) => {
           }
         }
       `}</style>
+      <ContactModal open={contactOpen} onClose={() => {
+        setContactOpen(false);
+        requestAnimationFrame(() => contactButton.current?.focus({ preventScroll: true }));
+      }} />
     </section>
   );
 };

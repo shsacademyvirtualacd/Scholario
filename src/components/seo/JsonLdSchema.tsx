@@ -9,9 +9,9 @@ export interface JsonLdSchemaProps {
 }
 
 export const JsonLdSchema: React.FC<JsonLdSchemaProps> = ({
-  siteUrl = 'https://scholario.app',
+  siteUrl = 'https://scholario.me',
   organizationName = 'Scholario Virtual Academy',
-  logoUrl = 'https://scholario.app/favicon.svg',
+  logoUrl = 'https://scholario.me/favicon.svg',
   includeCourses = true,
   includeFaq = true,
 }) => {
@@ -50,7 +50,7 @@ export const JsonLdSchema: React.FC<JsonLdSchemaProps> = ({
     applicationCategory: 'EducationalApplication',
     operatingSystem: 'Web, Cloud',
     description:
-      'Unified Learning Management System featuring live class timetables, structured notes library, attendance tracking, and parent monitoring portal for FBISE education.',
+      'Unified Learning Management System featuring live class timetables, structured notes library, and attendance tracking for FBISE education.',
     brand: {
       '@type': 'Brand',
       name: 'Scholario',
@@ -223,7 +223,7 @@ export const JsonLdSchema: React.FC<JsonLdSchemaProps> = ({
             name: 'What is Scholario?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Scholario is a modern Learning Management System built exclusively for and operated on behalf of SHS Virtual Academy. It serves as a unified portal connecting students, parents, teachers, and administration to streamline the educational experience.',
+              text: 'Scholario is the official learning platform for SHS Virtual Academy students, teachers, and staff.',
             },
           },
           {
@@ -231,15 +231,15 @@ export const JsonLdSchema: React.FC<JsonLdSchemaProps> = ({
             name: 'Who is eligible to use Scholario?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: 'Scholario access is available to enrolled students, parents/guardians, teachers, and staff members affiliated with SHS Virtual Academy for FBISE secondary and higher secondary education.',
+              text: 'Students can create a student account and apply to join SHS Virtual Academy. Access to enrolled classes is limited to approved students; staff accounts are managed by the Academy.',
             },
           },
           {
             '@type': 'Question',
-            name: 'How does the Parent Portal work?',
+            name: 'Is there a separate parent dashboard?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: "Parent/guardian accounts are linked to their child's student record. Parents get secure, read-only access to view daily class attendance, assignment deadlines, teacher announcements, and term grades.",
+              text: "Scholario does not currently offer a separate parent dashboard. Students under 18 can provide a parent or guardian email during profile setup.",
             },
           },
           {

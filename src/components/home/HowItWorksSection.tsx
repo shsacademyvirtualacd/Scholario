@@ -7,7 +7,7 @@ const steps = [
     number: '01',
     icon: UserPlus,
     title: 'Create Your Account',
-    description: 'Sign up in under 60 seconds. No credit card required. Choose between educator, student, or institution roles.',
+    description: 'Create a student account to apply to SHS Virtual Academy. No credit card is needed to sign up.',
   },
   {
     number: '02',

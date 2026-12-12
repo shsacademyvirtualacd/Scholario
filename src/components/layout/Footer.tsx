@@ -98,7 +98,7 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
                 >
                   SHS Virtual Academy
                 </button>{' '}
-                students, faculty, and parents.
+                students and staff.
               </p>
 
               {/* Precision Subtext */}

@@ -162,7 +162,7 @@ export const ACADEMY_KNOWLEDGE_BASE = {
   platformName: 'Scholario',
   platformDomain: 'scholario.me',
   portalNature:
-    'Scholario is the official Learning Management System (LMS) and virtual academy portal built exclusively for SHS Virtual Academy. It is a 100% online single-institution portal for enrolled students across Pakistan (including Islamabad, Lahore, Karachi, Peshawar, Quetta, and all cities) and abroad, along with parents/guardians, faculty teachers, and administrative staff.',
+    'Scholario is the official Learning Management System (LMS) and virtual academy portal built exclusively for SHS Virtual Academy. It is a 100% online single-institution portal for enrolled students across Pakistan (including Islamabad, Lahore, Karachi, Peshawar, Quetta, and all cities) and abroad, as well as teachers and administrative staff.',
   supportContact: {
     email: POLICY_CONTACTS.academyEmail,
     adminEmail: POLICY_CONTACTS.adminEmail,
@@ -181,7 +181,7 @@ export const ACADEMY_KNOWLEDGE_BASE = {
     'Subject Note Vault: 24/7 organized access to chapter notes, formula sheets, and past papers uploaded by faculty.',
     'Online Testing & Assessments: Timed written tests and PDF assessments with handwritten answer photo uploads, teacher grading, and detailed feedback.',
     'Real-Time Attendance Tracking: Automated session attendance logs with a 75% minimum attendance requirement for final exam clearance.',
-    'Dedicated Parent Portal: Read-only guardian dashboard showing live attendance percentages, upcoming deadlines, test grades, and official academy announcements.',
+    'Scholario does not currently offer a separate parent dashboard. Students under 18 can provide a parent or guardian email during profile setup.',
     'Manual Fee Verification: Simple fee voucher generation and bank/mobile wallet receipt upload verified by administration within 24 business hours.',
     'Scholario for Android is coming soon. Students can use the website on their phones in the meantime.',
   ],
@@ -247,8 +247,8 @@ export const ROAMING_TANGO_SECTION_BUBBLES: RoamingSectionBubble[] = [
   {
     id: 'features-2',
     sectionHint: 'features',
-    text: 'Parents get a read-only portal for attendance and grades! 👨‍👩‍👧',
-    topicPrompt: 'How does the Parent Portal work at SHS Virtual Academy?',
+    text: 'Students under 18 can add a parent or guardian email during setup.',
+    topicPrompt: 'Is there a separate parent dashboard?',
   },
   {
     id: 'how-1',
@@ -515,9 +515,14 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
     return `Here is our tuition structure on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/month for all subjects (PKR ${perSub}/subject), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/month for all subjects (PKR ${perSub}/subject)\n- Cambridge O Levels: PKR ${oLevelFee} per subject (5% discount per month for 2+ subjects)\n- Cambridge A Levels: PKR ${aLevelFee} per subject (5% discount per month for 2+ subjects)\n- IELTS Preparation: PKR ${ieltsAcFee} (Academic) and PKR ${ieltsGtFee} (General Training)\nPay via Easypaisa, JazzCash, or bank transfer — see our [Fee & Payment Policy](/policies/fees) and [Refund Policy](/refund).`;
   }
 
+  // Parent questions take precedence over related terms like grades or account.
+  if (/\b(parents?|guardians?)\b/.test(q)) {
+    return `Scholario does not currently offer a separate parent dashboard. Students under 18 can provide a parent or guardian email during profile setup. For help, email ${POLICY_CONTACTS.academyEmail}.`;
+  }
+
   // 4. Full feature overview (only when asking what we offer / features / programs)
   if (/\b(what do you offer|features|programs|what is scholario|about shs|overview|everything you offer)\b/.test(q)) {
-    return `SHS Virtual Academy on Scholario offers a complete online learning portal for Grade 9–12 (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}) 🎓:\n- Live interactive classes via Zoom and Google Meet\n- 24/7 Subject Note Vault and online written assessments\n- In-portal Sage AI study assistant with voice notes and printable A4 PDFs\n- Dedicated read-only Parent Portal for real-time attendance and grade tracking\nWould you like details on a specific board, fee structure, or how to enroll?`;
+    return `SHS Virtual Academy on Scholario offers a complete online learning portal for Grade 9–12 (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}) 🎓:\n- Live interactive classes via Zoom and Google Meet\n- 24/7 Subject Note Vault and online written assessments\n- In-portal Sage AI study assistant with voice notes and printable A4 PDFs\nWould you like details on a specific board, fee structure, or how to enroll?`;
   }
 
   // 5. Boards / grades / subjects (dynamically generated from shared BOARDS config)
@@ -534,9 +539,9 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
     return `You can join SHS Virtual Academy 100% online from anywhere in Pakistan in three quick steps 🐾:\n- Tap Get Started or Sign In at the top of this page to create your account\n- Select your Educational Board (${TANGO_SUPPORTED_BOARDS_INLINE_LIST}), Grade, and Stream\n- Your dashboard will immediately load your subjects, live class schedule, Note Vault, and fee voucher\nIf you need help, email ${POLICY_CONTACTS.academyEmail} (${POLICY_CONTACTS.supportHours}).`;
   }
 
-  // 7. Parent portal / attendance
-  if (/\b(parent|guardian|attendance|track)\b/.test(q)) {
-    return `Parents and guardians get a dedicated read-only Parent Portal 👨‍👩‍👧 to check real-time class attendance (75% minimum required), upcoming deadlines, and test grades. You can also review our [Attendance & Test Policy](/policies/attendance-tests) or [Child Safety & Parental Consent Policy](/policies/child-safety).`;
+  // 7. Student attendance
+  if (/\battendance\b/.test(q)) {
+    return `Students can check their attendance in Scholario. See the [Attendance & Test Policy](/policies/attendance-tests) for details.`;
   }
 
   // 8. Android app / mobile
