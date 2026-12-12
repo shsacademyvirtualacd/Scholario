@@ -19,6 +19,8 @@ import {
   calculateConfigScholarship,
 } from '../../lib/academicConfig';
 
+import RevisionTestSession, { REVISION_TEST_SESSION_VERSION } from '../home/RevisionTestSession';
+
 const SHS_LOGO_URL = 'https://pub-51ccade1f191417389ac7df61830c670.r2.dev/IMG-20260627-WA0049.jpg';
 const DISMISS_KEY = 'scholario_admissions_dismissed_until';
 const DISMISS_VERSION_KEY = 'scholario_admissions_dismissed_version';
@@ -32,6 +34,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [config] = useState(getAcademicConfig());
+  const announcementVersion = config.announcementVersion + '-' + REVISION_TEST_SESSION_VERSION;
   const [showCalculator, setShowCalculator] = useState(false);
   const [calcMarks, setCalcMarks] = useState('');
   const [calcIsImprovement, setCalcIsImprovement] = useState(false);
@@ -83,7 +86,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
       // If dismissed within 7 days and version matches, suppress
       if (
         dismissedUntil &&
-        dismissedVersion === config.announcementVersion &&
+        dismissedVersion === announcementVersion &&
         now < parseInt(dismissedUntil, 10)
       ) {
         setIsOpen(false);
@@ -125,7 +128,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [mounted, session, profile, location.pathname, config.announcementVersion, isExcludedRoute]);
+  }, [mounted, session, profile, location.pathname, announcementVersion, isExcludedRoute]);
 
   // Lock body scroll when modal is active
   useEffect(() => {
@@ -143,9 +146,9 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
     setIsOpen(false);
     try {
       localStorage.setItem(DISMISS_KEY, (Date.now() + SEVEN_DAYS_MS).toString());
-      localStorage.setItem(DISMISS_VERSION_KEY, config.announcementVersion);
+      localStorage.setItem(DISMISS_VERSION_KEY, announcementVersion);
     } catch {}
-  }, [config.announcementVersion]);
+  }, [announcementVersion]);
 
   // ESC key closes modal
   useEffect(() => {
@@ -278,6 +281,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
 
         {/* ─── Scrollable Modal Body ─── */}
         <div className="overflow-y-auto p-4 sm:p-5 space-y-4 text-slate-800 dark:text-slate-200 select-text overscroll-contain flex-1">
+          <RevisionTestSession compact />
           {/* ─── 2. Hero Card (Dark Midnight #031426, Rounded, Subtle Border) ─── */}
           <div className="relative rounded-2xl bg-[#031426] border border-[#0d2847] p-4 text-white overflow-hidden shadow-inner">
             {/* Ambient gold corner flare */}
