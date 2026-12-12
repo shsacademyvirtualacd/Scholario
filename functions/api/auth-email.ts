@@ -93,6 +93,10 @@ function buildEmailTemplate(params: {
       heading = 'Verify Your Email';
       message = `Hello ${recipientName || 'Student'}, thank you for signing up for Scholario at SHS Virtual Academy. Please confirm your email address to activate your account.`;
       buttonText = 'Verify Email Address';
+      if (token && /^\d{6,10}$/.test(token)) {
+        message += ' If the button does not work, enter the one-time email verification code on the Scholario email confirmation page.';
+        codeDisplay = token;
+      }
       break;
 
     case 'recovery':
@@ -143,6 +147,9 @@ function buildEmailTemplate(params: {
       message = `Please click the button below to proceed with your authentication request on Scholario.`;
       buttonText = 'Confirm Request';
   }
+
+  const codeLabel = actionType === 'recovery' ? 'One-time reset code'
+    : actionType === 'signup' ? 'One-time email verification code' : 'Verification Code';
 
   const html = `
 <!DOCTYPE html>
@@ -210,7 +217,7 @@ function buildEmailTemplate(params: {
                   ? `
               <!-- One-time Code Display -->
               <div style="background-color: rgba(244, 196, 48, 0.08); border: 1px solid rgba(244, 196, 48, 0.25); border-radius: 14px; padding: 20px; text-align: center; margin: 24px 0;">
-                <p style="margin: 0 0 6px; color: #cccccc; font-size: 12px; font-weight: bold;">${actionType === 'recovery' ? 'One-time reset code' : 'Verification Code'}</p>
+                <p style="margin: 0 0 6px; color: #cccccc; font-size: 12px; font-weight: bold;">${codeLabel}</p>
                 <span style="font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #F4C430; font-family: monospace;">${escapeHtml(codeDisplay)}</span>
               </div>
               `
@@ -249,7 +256,7 @@ ${heading}
 
 ${message}
 
-${showButton ? `Link: ${confirmLink}\n\n` : ''}${codeDisplay ? `${actionType === 'recovery' ? 'One-time reset code' : 'Verification Code'}: ${codeDisplay}\n\n` : ''}
+${showButton ? `Link: ${confirmLink}\n\n` : ''}${codeDisplay ? `${codeLabel}: ${codeDisplay}\n\n` : ''}
 If you did not request this email, you can safely ignore it.
 
 --
