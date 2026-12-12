@@ -123,6 +123,14 @@ export const UnregisteredPage: React.FC = () => {
     initialBoard === 'alevel' || initialBoard === 'olevel' ? 'custom' : 'all'
   );
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  const assignedPlan = user?.app_metadata.scholario_manual_student_plan as
+    { boardId?: BoardId; classId?: string; streamId?: string | null; subjectNames?: string[] } | undefined;
+  useEffect(() => {
+    if (!assignedPlan?.boardId || !assignedPlan.classId) return;
+    setSelectedBoardId(assignedPlan.boardId);
+    setSelectedClassId(assignedPlan.classId);
+    setEnrollmentMode('custom');
+  }, [assignedPlan?.boardId, assignedPlan?.classId]);
   const [pricingSettings, setPricingSettings] = useState<SubjectPricingSettings>(getCachedSubjectPricingSettings());
   const [showPlanComparison, setShowPlanComparison] = useState<boolean>(false);
 
@@ -237,7 +245,7 @@ export const UnregisteredPage: React.FC = () => {
 
   // When board changes, ensure selectedClassId moves to the corresponding class in that board
   useEffect(() => {
-    if (!taxonomy) return;
+    if (!taxonomy || assignedPlan?.classId) return;
     if (selectedBoardId === 'ielts') {
       const ieltsClass = taxonomy.classes.find((c: any) => c.board_id === 'ielts');
       if (ieltsClass) {
@@ -255,7 +263,7 @@ export const UnregisteredPage: React.FC = () => {
         setSelectedStreamId(null);
       }
     }
-  }, [selectedBoardId, taxonomy]);
+  }, [selectedBoardId, taxonomy, assignedPlan?.classId]);
 
   const refreshLivePrice = () => {
     if (selectedBoardId === 'ielts') {
@@ -399,15 +407,20 @@ export const UnregisteredPage: React.FC = () => {
       return;
     }
 
-    if (!selectedStreamId) {
+    if (assignedPlan?.classId && (selectedBoardId !== assignedPlan.boardId || selectedClassId !== assignedPlan.classId)) {
+      setError('Use the class assigned by your administrator.');
+      return;
+    }
+
+    if (!selectedStreamId && !assignedPlan?.classId) {
       setError('Please select an academic stream.');
       return;
     }
 
     const isCambridge = selectedBoardId === 'alevel' || selectedBoardId === 'olevel';
-    const effectiveEnrollmentMode = isCambridge ? 'custom' : enrollmentMode;
+    const effectiveEnrollmentMode = isCambridge || assignedPlan?.classId ? 'custom' : enrollmentMode;
     const availableSubs = getAvailableSubjects();
-    const finalSubjects = effectiveEnrollmentMode === 'all' ? availableSubs : selectedSubjects;
+    const finalSubjects = assignedPlan?.subjectNames || (effectiveEnrollmentMode === 'all' ? availableSubs : selectedSubjects);
 
     if (effectiveEnrollmentMode === 'custom' && finalSubjects.length === 0) {
       setError(isCambridge ? 'Please select at least one Cambridge subject to enroll.' : 'Please select at least one subject to enroll, or choose All Subjects.');
@@ -528,9 +541,9 @@ export const UnregisteredPage: React.FC = () => {
         phone: phoneValidation.normalized,
         board_id: selectedBoardId,
         class_id: cleanClassId,
-        stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
+        stream_id: assignedPlan?.streamId || (isUUID(cleanStreamId) ? cleanStreamId : null),
         stream: selectedStreamName,
-        onboarding_complete: false,
+        onboarding_complete: Boolean(assignedPlan?.classId),
         referral_source: referralSource || null,
         referral_source_other:
           referralSource === SURVEY_OTHER_VALUE ? referralSourceOther.trim() || null : null,
@@ -580,7 +593,8 @@ export const UnregisteredPage: React.FC = () => {
       }
 
       // 4. Perform complete onboarding and enrollment assignment with clean UUIDs
-      await completeStudentOnboarding(
+      // Owner-assigned courses and fees were already created server-side.
+      if (!assignedPlan?.classId) await completeStudentOnboarding(
         user.id,
         selectedBoardId,
         cleanClassId || selectedClassId,
@@ -885,6 +899,9 @@ export const UnregisteredPage: React.FC = () => {
                 </p>
               </div>
 
+              {assignedPlan?.classId && <p role="note" className="rounded-xl border border-amber-300 p-3 text-sm">
+                Your school has assigned your class and courses: {assignedPlan.subjectNames?.join(', ')}. Complete your personal details and accept the policies to continue.
+              </p>}
               {error && (
                 <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#fecaca] text-xs text-[#dc2626] font-semibold flex items-center gap-2">
                   <ShieldAlert size={16} className="shrink-0" />
@@ -1107,6 +1124,7 @@ export const UnregisteredPage: React.FC = () => {
                   </div>
                 </div>
 
+                {!assignedPlan?.classId && <>
                 {/* Section 2: Educational Board Selection */}
                 <div className="space-y-3 pt-4 border-t border-[#F5F5F5]">
                   <div className="flex items-center justify-between">
@@ -1515,8 +1533,10 @@ export const UnregisteredPage: React.FC = () => {
                   </>
                 )}
 
+                </>}
+
                 {/* Section 6: Merit Scholarship Application (Optional) */}
-                {selectedClassId && selectedStreamId && (
+                {selectedClassId && (selectedStreamId || assignedPlan?.classId) && (
                   <div className="space-y-4 pt-2 border-t border-[#F5F5F5] animate-in fade-in duration-300">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs font-black text-[#111111] uppercase tracking-wider">
@@ -1716,12 +1736,12 @@ export const UnregisteredPage: React.FC = () => {
                 )}
 
                 {/* Section 7: Live Tuition Fee Summary */}
-                {selectedClassId && selectedStreamId && (() => {
+                {selectedClassId && (selectedStreamId || assignedPlan?.classId) && (() => {
                   const availSubs = getAvailableSubjects();
                   const isALevel = selectedBoardId === 'alevel';
                   const isOLevel = selectedBoardId === 'olevel';
                   const isCambridge = isALevel || isOLevel;
-                  const targetSubs = (isCambridge || enrollmentMode === 'custom') ? selectedSubjects : availSubs;
+                  const targetSubs = assignedPlan?.subjectNames || ((isCambridge || enrollmentMode === 'custom') ? selectedSubjects : availSubs);
                   const effectivePerSubRate = isALevel ? 6500 : isOLevel ? 5000 : pricingSettings.per_subject_fee;
                   const pricingCalc = calculateSubjectEnrollmentFee({
                     baseClassFee: baseClassFee,
@@ -1880,7 +1900,7 @@ export const UnregisteredPage: React.FC = () => {
                 <div className="pt-2 flex flex-col gap-2.5">
                   <button
                     type="submit"
-                    disabled={saving || !selectedClassId || !selectedStreamId || !termsConsent}
+                    disabled={saving || !selectedClassId || (!selectedStreamId && !assignedPlan?.classId) || !termsConsent}
                     className="btn btn-primary w-full flex items-center justify-center gap-2 py-3.5 font-extrabold text-sm shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed interactive"
                   >
                     {saving ? (
