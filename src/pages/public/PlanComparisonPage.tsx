@@ -12,6 +12,7 @@ import { getSubjectPricingSettings, SubjectPricingSettings } from '../../lib/sub
 import { resolveGradeFeeConfig, getTaxonomy } from '../../lib/db';
 import { BOARDS, getGradesForBoard, getDefaultPrice } from '../../lib/taxonomy';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import RevisionTestSession from '../../components/home/RevisionTestSession';
 
 export interface PlanComparisonProps {
   boardId?: string;
@@ -293,6 +294,8 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
             </div>
           </div>
         </div>
+
+        {!onBack && !onSelectPlan && <RevisionTestSession compact />}
 
         {/* CAMBRIDGE PER-SUBJECT VIEW (STRICTLY SINGLE-PLAN, NO OPTION A/B FRAMING) */}
         {(isALevel || isOLevel) ? (
