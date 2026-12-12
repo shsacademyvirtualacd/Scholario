@@ -1,5 +1,6 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../env';
+import { PUBLIC_ANDROID_DOWNLOADS_ENABLED } from '../../src/config/androidRelease';
 
 function getCorsHeaders(request: Request): Headers {
   const origin = request.headers.get('Origin') || '*';
@@ -21,6 +22,16 @@ export async function onRequestOptions(context: EventContext<Env, any, any>): Pr
 
 export async function onRequestGet(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env, params } = context;
+  if (!PUBLIC_ANDROID_DOWNLOADS_ENABLED) {
+    const headers = getCorsHeaders(request);
+    headers.set('Cache-Control', 'no-store');
+    headers.set('Content-Type', 'application/json; charset=utf-8');
+    return new Response(
+      request.method === 'HEAD' ? null : JSON.stringify({ status: 'coming_soon', message: 'Scholario for Android is coming soon.' }),
+      { status: 404, headers },
+    );
+  }
+
   const filename = params.filename as string;
   const bucket = env.APK_BUCKET || env.R2_APK_BUCKET || env.BUCKET || (env as any).scholario_apk;
   const corsHeaders = getCorsHeaders(request);
