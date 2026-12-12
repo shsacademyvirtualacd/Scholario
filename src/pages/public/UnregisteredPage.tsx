@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldAlert, LogOut, GraduationCap, ArrowRight, Loader2, BookOpen, CheckCircle2, User, DollarSign, Layers, AlertCircle, Check, BookMarked, Award, UploadCloud, FileText } from 'lucide-react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { getTaxonomy, completeStudentOnboarding, resolveGradeFeeConfig, requestAccountTermination } from '../../lib/db';
@@ -37,7 +37,7 @@ import {
 import { CURRENT_POLICY_VERSION } from '../../config/policies';
 
 export const UnregisteredPage: React.FC = () => {
-  const { signOut, user, profile, refreshProfile, suspended, isBillingSuspended, proceedToPaymentCheckout } = useAuth();
+  const { signOut, user, profile, loading, needsOnboarding, refreshProfile, suspended, isBillingSuspended, proceedToPaymentCheckout } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const isMobile = useMobile();
@@ -315,15 +315,6 @@ export const UnregisteredPage: React.FC = () => {
     onDelete: refreshLivePrice,
   });
 
-  // Redirect if profile already exists and is fully set up
-  useEffect(() => {
-    if (profile && profile.onboarding_complete) {
-      if (profile.role === 'admin') navigate('/admin', { replace: true });
-      else if (profile.role === 'teacher') navigate('/teacher', { replace: true });
-      else navigate('/student/checkout', { replace: true });
-    }
-  }, [profile, navigate]);
-
   const handleSignOut = async () => {
     setIsSigningOut(true);
     try {
@@ -352,7 +343,7 @@ export const UnregisteredPage: React.FC = () => {
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || loading || (profile?.id === user.id && !needsOnboarding)) return;
     if (!fullName.trim() || !phone.trim() || !selectedClassId) {
       setError('Please fill out all required fields.');
       return;
@@ -653,7 +644,14 @@ export const UnregisteredPage: React.FC = () => {
     }
   };
 
-  if (!taxonomy) {
+  if (!loading && user && profile?.id === user.id) {
+    if (profile.role === 'admin') return <Navigate to="/admin" replace />;
+    if (profile.role === 'teacher') return <Navigate to="/teacher" replace />;
+    // Dashboard authorization still checks the student's current fee status.
+    if (!needsOnboarding) return <Navigate to="/student" replace />;
+  }
+
+  if (!taxonomy || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA]">
         <div className="flex flex-col items-center gap-3">
@@ -665,7 +663,8 @@ export const UnregisteredPage: React.FC = () => {
   }
 
   // UI v2 Feature Flag: Render redesigned 4-step registration experience
-  if (isFeatureV2Enabled('ui_v2_registration')) {
+  // The manual-admission form preserves the school-assigned courses.
+  if (!assignedPlan?.classId && isFeatureV2Enabled('ui_v2_registration')) {
     return (
       <StudentRegistrationV2
         taxonomy={taxonomy}
