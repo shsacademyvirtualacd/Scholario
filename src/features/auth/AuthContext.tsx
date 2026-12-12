@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import type { Profile } from '../../types';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { toast } from 'sonner';
+import { studentNeedsOnboarding } from './studentOnboarding';
 
 // ─── Context shape ────────────────────────────────────────────────────────────
 interface AuthContextValue {
@@ -17,7 +18,7 @@ interface AuthContextValue {
   suspended: boolean;
   /** True if the user's roster entry is suspended specifically for unpaid monthly fees */
   isBillingSuspended?: boolean;
-  /** True for a student whose profile exists but onboarding (stream) is not done */
+  /** True for a student whose one-time onboarding is not done */
   needsOnboarding: boolean;
   /** Active fee status for students ('unpaid', 'pending', 'paid') */
   feeStatus: 'unpaid' | 'pending' | 'paid' | null;
@@ -89,11 +90,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [profile]);
 
   // ── Compute onboarding state ──────────────────────────────────────────────
-  // A student needs onboarding if they have a profile but stream is not set
-  // or onboarding_complete is false.
-  const needsOnboarding =
-    profile?.role === 'student' &&
-    (!profile?.stream || !(profile as any).onboarding_complete);
+  const needsOnboarding = studentNeedsOnboarding(profile);
 
   // ── Fetch profile by auth UID ─────────────────────────────────────────────
   const fetchProfile = async (userId: string): Promise<Profile | null> => {
