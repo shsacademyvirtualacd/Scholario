@@ -27,6 +27,7 @@ import {
   onRequestGet as apkFileGetHandler,
   onRequestOptions as apkFileOptionsHandler,
 } from '../functions/apk/[filename]';
+import { handleManualStudent } from '../functions/api/admin/manual-student';
 import { handleAuthEmail } from '../functions/api/auth-email';
 import {
   onRequestPost as syncNotesPostHandler,
@@ -59,6 +60,10 @@ export interface Env {
   RESEND_FROM?: string;
   FROM_EMAIL?: string;
   SEND_EMAIL_HOOK_SECRET?: string;
+  SCHOLARIO_PROVISIONING_SUPABASE_URL?: string;
+  SCHOLARIO_PROVISIONING_SERVICE_KEY?: string;
+  SCHOLARIO_PROVISIONING_OWNER_IDS?: string;
+  SCHOLARIO_PROVISIONING_PASSWORD_KEY?: string;
 }
 
 export default {
@@ -67,6 +72,9 @@ export default {
 
     // Normalize path by stripping trailing slashes for routing checks
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (normalizedPath === '/api/admin/manual-student') return handleManualStudent(request, env, 'create');
+    if (normalizedPath === '/api/auth/change-temporary-password') return handleManualStudent(request, env, 'rotate');
 
     // ── Supabase Send Email Auth Hook (/api/auth-email) ──
     if (normalizedPath === '/api/auth-email') {
