@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import ProfileDropdownMenu from './ProfileDropdownMenu';
-import ThemeToggleSwitch from './ThemeToggleSwitch';
 import type { Profile } from '../../types';
 
 export interface PortalHeaderProps {
@@ -260,11 +259,6 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
             onClose={() => setActiveDropdown(null)}
             role={role}
           />
-        </div>
-
-        {/* Theme Toggle (Visible only on Tablet and Desktop; on mobile it resides in drawer footer & PFP menu) */}
-        <div className="hidden sm:flex w-11 h-11 min-h-[44px] min-w-[44px] items-center justify-center">
-          <ThemeToggleSwitch variant="compact" />
         </div>
 
         {/* User Profile Avatar with Dropdown Sheet (40px avatar in 44px container) */}
