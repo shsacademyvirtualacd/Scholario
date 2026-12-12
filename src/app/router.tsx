@@ -2,6 +2,7 @@ import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '../features/auth/AuthContext';
+import TemporaryPasswordGate from '../components/app/TemporaryPasswordGate';
 import ProtectedRoute from '../components/app/ProtectedRoute';
 import { useAuth } from '../features/auth/AuthContext';
 import OnboardingPage from '../pages/student/OnboardingPage';
@@ -141,6 +142,7 @@ const AppRouter: React.FC = () => (
     <CookieConsentBanner />
     <Toaster position="top-right" richColors closeButton />
     <AuthProvider>
+     <TemporaryPasswordGate>
       <LiveSessionNotificationListener />
       <TeacherLiveReminderListener />
       <AdminLiveNotificationListener />
@@ -394,6 +396,7 @@ const AppRouter: React.FC = () => (
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
+     </TemporaryPasswordGate>
     </AuthProvider>
   </BrowserRouter>
 );
