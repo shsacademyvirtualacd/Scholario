@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, X, LogIn, UserPlus, ExternalLink, Sun, Moon, Laptop, Download, Smartphone } from 'lucide-react';
+import { Menu, X, LogIn, UserPlus, ExternalLink, Download, Smartphone } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
-import { useTheme, ThemeMode } from '../../context/ThemeContext';
 import { useLatestApk } from '../../hooks/useLatestApk';
 import { isRedesignEnabled } from '../../lib/featureFlags';
 import { NavbarOld } from './NavbarOld';
@@ -23,13 +22,10 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
   const [menuOpen, setMenuOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
-  const [themeDropdownOpen, setThemeDropdownOpen] = useState(false);
   const navContainerRef = useRef<HTMLDivElement>(null);
   const menuCardRef = useRef<HTMLDivElement>(null);
-  const themeMenuRef = useRef<HTMLDivElement>(null);
 
   const { session, profile } = useAuth();
-  const { themeMode, setThemeMode } = useTheme();
   const { apkInfo, isIos } = useLatestApk();
   const navigate = useNavigate();
   const location = useLocation();
@@ -44,17 +40,6 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, [menuOpen]);
-
-  // Close desktop theme dropdown on outside click
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
-        setThemeDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
 
   // Lock body scroll while menu is open
   useEffect(() => {
@@ -145,12 +130,6 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
-
-  const themeOptions: { mode: ThemeMode; label: string }[] = [
-    { mode: 'light', label: 'Light' },
-    { mode: 'dark', label: 'Dark' },
-    { mode: 'system', label: 'System' },
-  ];
 
   return (
     <>
@@ -269,49 +248,8 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               </Link>
             </div>
 
-            {/* Desktop Right: Theme Toggle, Sign in, Register & Apply */}
+            {/* Desktop Right: Sign in, Register & Apply */}
             <div className="hidden lg:flex items-center gap-3">
-              {/* Compact theme toggle */}
-              <div className="relative" ref={themeMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setThemeDropdownOpen((p: boolean) => !p)}
-                  aria-label="Toggle theme mode"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#111111] dark:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
-                >
-                  {themeMode === 'dark' ? (
-                    <Moon size={18} className="stroke-[2.2]" />
-                  ) : themeMode === 'light' ? (
-                    <Sun size={18} className="stroke-[2.2]" />
-                  ) : (
-                    <Laptop size={18} className="stroke-[2.2]" />
-                  )}
-                </button>
-
-                {themeDropdownOpen && (
-                  <div className="absolute right-0 top-11 p-1.5 rounded-2xl bg-white/95 dark:bg-[#161616]/95 backdrop-blur-xl border border-black/10 dark:border-white/10 shadow-xl flex flex-col gap-1 z-50 min-w-[130px] animate-in fade-in zoom-in-95">
-                    {themeOptions.map(({ mode, label }) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          setThemeMode(mode);
-                          setThemeDropdownOpen(false);
-                        }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold text-left flex items-center justify-between cursor-pointer transition-colors ${
-                          themeMode === mode
-                            ? 'bg-[#F2C230] text-[#111111]'
-                            : 'text-[#737373] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <span>{label}</span>
-                        {themeMode === mode && <span className="w-1.5 h-1.5 rounded-full bg-[#111111]" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               {/* Get the app outlined button on desktop (hidden if no apk metadata) */}
               {apkInfo && apkInfo.url && (
                 isIos ? (
@@ -597,39 +535,6 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               </a>
             </div>
 
-            {/* 4. Theme switcher (Light | Dark | System): container rgba(255,255,255,0.08) with 1px border rgba(255,255,255,0.14) in dark */}
-            <div
-              className={`mt-5 flex justify-center transition-all duration-300 ease-out ${
-                menuOpen ? 'opacity-100 translate-y-0 delay-[240ms]' : 'opacity-0 translate-y-2'
-              }`}
-            >
-              <div
-                id="nav-theme-switcher"
-                role="radiogroup"
-                aria-label="Theme mode"
-                className="inline-flex items-center h-10 p-1 rounded-full bg-black/[0.05] dark:bg-[rgba(255,255,255,0.08)] border border-black/[0.08] dark:border-[rgba(255,255,255,0.14)] shadow-2xs"
-              >
-                {themeOptions.map(({ mode, label }) => {
-                  const isActive = themeMode === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="radio"
-                      aria-checked={isActive}
-                      onClick={() => setThemeMode(mode)}
-                      className={`h-8 px-3.5 sm:px-4 rounded-full text-[13px] sm:text-sm font-bold transition-all cursor-pointer select-none flex items-center justify-center ${
-                        isActive
-                          ? 'bg-[#F2C230] text-[#111111] shadow-xs nav-theme-active-btn'
-                          : 'text-[#737373] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         </div>
       </header>
@@ -638,111 +543,11 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
 
-      {/* ── Dark-Mode-Only Glassmorphism & Contrast Overrides ── */}
       <style>{`
-        /* Dark mode glassmorphism: Navbar Pill & Hamburger Menu Card */
-        .dark #main-navbar-pill,
-        [data-theme="dark"] #main-navbar-pill,
-        .dark #mobile-nav-card,
-        [data-theme="dark"] #mobile-nav-card {
-          background: rgba(20, 20, 22, 0.90) !important;
-          background-image: none !important;
-          backdrop-filter: blur(16px) !important;
-          -webkit-backdrop-filter: blur(16px) !important;
-          border: 1px solid rgba(255, 255, 255, 0.14) !important;
-          box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5) !important;
-        }
-
-        /* Fallback for browsers without backdrop-filter in dark mode only */
-        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-          .dark #main-navbar-pill,
-          [data-theme="dark"] #main-navbar-pill,
-          .dark #mobile-nav-card,
-          [data-theme="dark"] #mobile-nav-card {
-            background: rgba(34, 34, 34, 0.92) !important;
-            background-image: none !important;
-          }
-        }
-
-        /* Backdrop behind open menu: rgba(0,0,0,0.30) with NO blur on backdrop itself in dark mode */
         .nav-backdrop {
           background-color: rgba(0, 0, 0, 0.25);
           backdrop-filter: blur(6px);
           -webkit-backdrop-filter: blur(6px);
-        }
-        .dark #nav-backdrop,
-        [data-theme="dark"] #nav-backdrop,
-        .dark .nav-backdrop,
-        [data-theme="dark"] .nav-backdrop {
-          background-color: rgba(0, 0, 0, 0.30) !important;
-          backdrop-filter: none !important;
-          -webkit-backdrop-filter: none !important;
-        }
-
-        /* Text and controls inside card in dark mode */
-        .dark #mobile-nav-card .nav-card-link-item,
-        [data-theme="dark"] #mobile-nav-card .nav-card-link-item {
-          color: rgba(255, 255, 255, 0.95);
-        }
-        .dark #mobile-nav-card .nav-card-link-item.is-active,
-        [data-theme="dark"] #mobile-nav-card .nav-card-link-item.is-active {
-          color: #F2C230 !important;
-        }
-
-        .dark #mobile-nav-card .nav-card-arrow,
-        [data-theme="dark"] #mobile-nav-card .nav-card-arrow {
-          color: rgba(255, 255, 255, 0.60) !important;
-        }
-        .dark #mobile-nav-card .nav-card-arrow.is-active,
-        [data-theme="dark"] #mobile-nav-card .nav-card-arrow.is-active {
-          color: #F2C230 !important;
-        }
-
-        .dark #mobile-nav-card .nav-card-divider,
-        [data-theme="dark"] #mobile-nav-card .nav-card-divider {
-          border-color: rgba(255, 255, 255, 0.14) !important;
-        }
-
-        .dark #mobile-nav-card #nav-signin-btn,
-        [data-theme="dark"] #mobile-nav-card #nav-signin-btn {
-          background-color: transparent !important;
-          border: 1px solid rgba(255, 255, 255, 0.30) !important;
-          color: #ffffff !important;
-        }
-        .dark #mobile-nav-card #nav-signin-btn svg,
-        [data-theme="dark"] #mobile-nav-card #nav-signin-btn svg {
-          color: #ffffff !important;
-        }
-
-        .dark #mobile-nav-card #nav-register-btn,
-        [data-theme="dark"] #mobile-nav-card #nav-register-btn {
-          background-color: #F2C230 !important;
-          color: #111111 !important;
-        }
-        .dark #mobile-nav-card #nav-register-btn *,
-        [data-theme="dark"] #mobile-nav-card #nav-register-btn * {
-          color: #111111 !important;
-        }
-
-        .dark #mobile-nav-card #nav-theme-switcher,
-        [data-theme="dark"] #mobile-nav-card #nav-theme-switcher {
-          background-color: rgba(255, 255, 255, 0.08) !important;
-          border: 1px solid rgba(255, 255, 255, 0.14) !important;
-        }
-
-        .dark #mobile-nav-card .nav-theme-active-btn,
-        [data-theme="dark"] #mobile-nav-card .nav-theme-active-btn {
-          background-color: #F2C230 !important;
-          color: #111111 !important;
-        }
-
-        .dark #mobile-nav-card #nav-whatsapp-link,
-        [data-theme="dark"] #mobile-nav-card #nav-whatsapp-link {
-          color: rgba(37, 211, 102, 0.90) !important;
-        }
-        .dark #mobile-nav-card #nav-whatsapp-link svg,
-        [data-theme="dark"] #mobile-nav-card #nav-whatsapp-link svg {
-          color: rgba(37, 211, 102, 0.90) !important;
         }
       `}</style>
     </>
