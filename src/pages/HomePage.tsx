@@ -1,6 +1,7 @@
 import React from 'react';
 import HeroSection from '../components/home/HeroSection';
 import LandingAndroidPromoCard from '../components/home/LandingAndroidPromoCard';
+import RevisionTestSession from '../components/home/RevisionTestSession';
 import FeaturesSection from '../components/home/FeaturesSection';
 import HowItWorksSection from '../components/home/HowItWorksSection';
 import ComparisonSection from '../components/home/ComparisonSection';
@@ -17,6 +18,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     <main className="relative">
       <HeroSection onNavigate={onNavigate} />
       <LandingAndroidPromoCard />
+      <RevisionTestSession />
       <FeaturesSection />
       <HowItWorksSection onNavigate={onNavigate} />
       <ComparisonSection />

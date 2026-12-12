@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
 import Logo from '../../components/ui/Logo';
+import RevisionTestSession from '../../components/home/RevisionTestSession';
 import { normalizeEmail, mapAuthError, evaluatePasswordStrength } from '../../utils/authErrors';
 
 export const RegisterPage: React.FC = () => {
@@ -199,6 +200,7 @@ export const RegisterPage: React.FC = () => {
 
         {/* Center Container */}
         <div className="w-full max-w-md my-auto py-6">
+          {!signupSuccess && <div className="mb-5"><RevisionTestSession compact /></div>}
           {signupSuccess ? (
             /* ── Post-Signup Verification Screen ── */
             <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#141416] border border-black/[0.08] dark:border-white/[0.08] shadow-sm text-center space-y-5 animate-fade-in">
