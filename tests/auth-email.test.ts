@@ -52,6 +52,9 @@ test('Supabase signed signup is accepted only with provider id; fragments stay o
   const payload = calls[0].payload;
   assert.deepEqual(payload.to, ['test@example.invalid']);
   assert.match(String(payload.text), /https:\/\/scholario\.me\/auth\/confirm#token_hash=.*&type=signup/);
+  assert.match(String(payload.text), /One-time email verification code: 012345/);
+  assert.match(String(payload.html), /One-time email verification code/);
+  assert.doesNotMatch(String(payload.text), /One-time reset code:/);
   assert.match(String(payload.html), /&lt;Fake Student&gt;/);
   assert.doesNotMatch(String(payload.html), /<Fake Student>/);
   assert.equal(payload.from, testEnv.RESEND_FROM);
