@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Check, Paintbrush, Sun, Moon, Palette } from 'lucide-react';
+import { X, Check, Paintbrush, Palette } from 'lucide-react';
 import { CHAT_THEMES } from '../../lib/chatThemes';
 import { ChatTheme } from '../../types/chatTheme';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
@@ -12,7 +12,7 @@ interface ChatThemeModalProps {
   onSelectTheme: (themeId: string) => void;
 }
 
-type FilterCategory = 'all' | 'light' | 'dark' | 'gradient' | 'doodle';
+type FilterCategory = 'all' | 'gradient' | 'doodle';
 
 export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
   isOpen,
@@ -37,8 +37,6 @@ export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
 
   const filteredThemes = CHAT_THEMES.filter((t) => {
     if (activeCategory === 'all') return true;
-    if (activeCategory === 'light') return t.category === 'light';
-    if (activeCategory === 'dark') return t.category === 'dark';
     if (activeCategory === 'gradient') return t.type === 'gradient';
     if (activeCategory === 'doodle') return t.type === 'doodle';
     return true;
@@ -92,30 +90,6 @@ export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
             }`}
           >
             All Themes ({CHAT_THEMES.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveCategory('light')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-              activeCategory === 'light'
-                ? 'bg-[#111111] dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                : 'bg-white dark:bg-zinc-800 text-[#737373] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white border border-[#E5E5E5] dark:border-zinc-700'
-            }`}
-          >
-            <Sun size={13} />
-            <span>Light</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveCategory('dark')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-              activeCategory === 'dark'
-                ? 'bg-[#111111] dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                : 'bg-white dark:bg-zinc-800 text-[#737373] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white border border-[#E5E5E5] dark:border-zinc-700'
-            }`}
-          >
-            <Moon size={13} />
-            <span>Dark</span>
           </button>
           <button
             type="button"
