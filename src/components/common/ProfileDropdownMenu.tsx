@@ -6,14 +6,10 @@ import {
   LogOut,
   ChevronRight,
   Loader2,
-  Sun,
-  Moon,
-  Laptop,
   X,
   AlertTriangle,
 } from 'lucide-react';
 import ProfileAvatar from './ProfileAvatar';
-import { useTheme } from '../../context/ThemeContext';
 import type { Profile } from '../../types';
 
 export interface ProfileDropdownMenuProps {
@@ -64,7 +60,6 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const { isDark, themeMode, setThemeMode } = useTheme();
 
   // Desktop/tablet position state
   const [dropdownPos, setDropdownPos] = useState({
@@ -172,17 +167,11 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
 
   const isDesktopOrTablet = typeof window !== 'undefined' && window.innerWidth >= 768;
 
-  const glassInlineStyle: React.CSSProperties = isDark
-    ? {
-        backgroundColor: 'rgba(20, 20, 22, 0.96)',
-        backdropFilter: 'blur(28px) saturate(170%)',
-        WebkitBackdropFilter: 'blur(28px) saturate(170%)',
-      }
-    : {
-        backgroundColor: 'rgba(255, 255, 255, 0.96)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
-      };
+  const glassInlineStyle: React.CSSProperties = {
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backdropFilter: 'blur(20px)',
+    WebkitBackdropFilter: 'blur(20px)',
+  };
 
   const renderMenuContent = () => (
     <div className="divide-y divide-black/[0.06] dark:divide-white/[0.10]">
@@ -230,56 +219,6 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
           </div>
           <ChevronRight size={15} className="text-neutral-400 dark:text-neutral-500" />
         </button>
-      </div>
-
-      {/* ── 3. Appearance Row (Light | Dark | System) ── */}
-      <div className="p-3 sm:p-3.5 space-y-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-400 block px-1">
-          Appearance
-        </span>
-        <div className="grid grid-cols-3 gap-1 bg-black/5 dark:bg-black/30 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => setThemeMode('light')}
-            className={`py-1.5 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              themeMode === 'light'
-                ? 'bg-white text-neutral-900 shadow-xs'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-            }`}
-            title="Light Theme"
-          >
-            <Sun size={13} className={themeMode === 'light' ? 'text-amber-500' : ''} />
-            <span>Light</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setThemeMode('dark')}
-            className={`py-1.5 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              themeMode === 'dark'
-                ? 'bg-[#18181B] text-white shadow-xs'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-            }`}
-            title="Dark Theme"
-          >
-            <Moon size={13} className={themeMode === 'dark' ? 'text-[#F2C230]' : ''} />
-            <span>Dark</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setThemeMode('system')}
-            className={`py-1.5 px-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              themeMode === 'system'
-                ? 'bg-white dark:bg-[#18181B] text-neutral-900 dark:text-white shadow-xs'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-            }`}
-            title="System Theme"
-          >
-            <Laptop size={13} />
-            <span>System</span>
-          </button>
-        </div>
       </div>
 
       {/* ── 4. Sign Out with Confirmation Flow ── */}
