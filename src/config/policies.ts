@@ -858,7 +858,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
         ],
         bullets: [
           'Login Session & Security: Keeps your Supabase authentication session active safely while you move between classes, notes, and tests.',
-          'Preferences & Navigation State: Remembers light/dark theme, sidebar layout, sound mute setting for Tango, and dismissed notices.',
+          'Preferences & Navigation State: Remembers sidebar layout, sound mute setting for Tango, and dismissed notices.',
           'Performance & Offline Resilience: Caches essential app assets so pages load quickly even on slower mobile connections.',
         ],
       },
