@@ -100,6 +100,10 @@ function buildEmailTemplate(params: {
       heading = 'Reset Your Password';
       message = `Hello ${recipientName || 'Student'}, we received a request to reset the password for your Scholario account. Click the button below to choose a new password.`;
       buttonText = 'Reset Password';
+      if (token && /^\d{6,10}$/.test(token)) {
+        message += ' If the link does not open the form, use the one-time reset code in this email on the Scholario reset page.';
+        codeDisplay = token;
+      }
       break;
 
     case 'magiclink':
@@ -204,8 +208,9 @@ function buildEmailTemplate(params: {
               ${
                 codeDisplay
                   ? `
-              <!-- 6-digit Code Display -->
+              <!-- One-time Code Display -->
               <div style="background-color: rgba(244, 196, 48, 0.08); border: 1px solid rgba(244, 196, 48, 0.25); border-radius: 14px; padding: 20px; text-align: center; margin: 24px 0;">
+                <p style="margin: 0 0 6px; color: #cccccc; font-size: 12px; font-weight: bold;">${actionType === 'recovery' ? 'One-time reset code' : 'Verification Code'}</p>
                 <span style="font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #F4C430; font-family: monospace;">${escapeHtml(codeDisplay)}</span>
               </div>
               `
@@ -244,7 +249,7 @@ ${heading}
 
 ${message}
 
-${showButton ? `Link: ${confirmLink}\n\n` : ''}${codeDisplay ? `Verification Code: ${codeDisplay}\n\n` : ''}
+${showButton ? `Link: ${confirmLink}\n\n` : ''}${codeDisplay ? `${actionType === 'recovery' ? 'One-time reset code' : 'Verification Code'}: ${codeDisplay}\n\n` : ''}
 If you did not request this email, you can safely ignore it.
 
 --
