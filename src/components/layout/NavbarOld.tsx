@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Menu, X, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import Logo from '../ui/Logo';
-import ThemeToggleSwitch from '../common/ThemeToggleSwitch';
 import { useAuth } from '../../features/auth/AuthContext';
 
 interface NavbarProps {
@@ -60,7 +59,6 @@ export const NavbarOld: React.FC<NavbarProps> = ({ onNavigate: _onNavigate }) =>
           </Link>
 
           <div className="hidden md:flex justify-end items-center gap-4">
-            <ThemeToggleSwitch variant="compact" />
             
             <div className="flex flex-col items-end">
               <button
@@ -92,7 +90,6 @@ export const NavbarOld: React.FC<NavbarProps> = ({ onNavigate: _onNavigate }) =>
           </div>
 
           <div className="flex md:hidden items-center gap-2">
-            <ThemeToggleSwitch variant="compact" />
             <button
               id="mobile-menu-toggle"
               aria-label="Toggle Menu"

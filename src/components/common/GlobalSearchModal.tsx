@@ -18,16 +18,12 @@ import {
   Coins,
   ShieldAlert,
   DollarSign,
-  Sun,
-  Moon,
-  Laptop,
   LogOut,
   User,
   LayoutDashboard,
   ClipboardCheck,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
-import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../features/auth/AuthContext';
 import type { Role } from '../../types';
 
@@ -58,7 +54,6 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
   onSignOut,
 }) => {
   const navigate = useNavigate();
-  const { isDark, themeMode, setThemeMode, toggleTheme } = useTheme();
   const { profile } = useAuth();
 
   const [query, setQuery] = useState('');
@@ -139,27 +134,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     ];
   }, [role]);
 
-  // Static Actions (Theme toggling, Sign out, Profile)
+  // Static Actions (Sign out, Profile)
   const systemActions = useMemo<SearchItem[]>(() => {
     const list: SearchItem[] = [
-      {
-        id: 'action-toggle-theme',
-        title: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-        subtitle: isDark ? 'Activate Crisp Day Palette' : 'Activate OLED Night Palette',
-        category: 'Actions',
-        icon: isDark ? Sun : Moon,
-        keywords: ['theme', 'dark mode', 'light mode', 'oled', 'color'],
-        action: () => toggleTheme(),
-      },
-      {
-        id: 'action-system-theme',
-        title: 'Use System Theme Preference',
-        subtitle: 'Auto-sync with OS appearance',
-        category: 'Actions',
-        icon: Laptop,
-        keywords: ['auto theme', 'os theme', 'system'],
-        action: () => setThemeMode('system'),
-      },
       {
         id: 'action-open-profile',
         title: 'View Account Profile',
@@ -187,7 +164,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     }
 
     return list;
-  }, [isDark, toggleTheme, setThemeMode, profile?.full_name, role, onSignOut, onClose]);
+  }, [profile?.full_name, role, onSignOut, onClose]);
 
   // Quick Links for empty state
   const quickLinks = useMemo<SearchItem[]>(() => {

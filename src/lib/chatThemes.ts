@@ -24,46 +24,6 @@ export const CHAT_THEMES: ChatTheme[] = [
     isDarkTheme: false,
   },
   {
-    id: 'midnight-academic',
-    name: 'Midnight Academic',
-    description: 'Deep WhatsApp dark theme with low-opacity academic sketches.',
-    type: 'doodle',
-    category: 'dark',
-    background: '#0B141A',
-    textColor: '#E9EDEF',
-    hasDoodlePattern: true,
-    doodleColor: '#FFFFFF',
-    doodleOpacity: 0.05,
-    sentBubbleBg: '#005C4B',
-    sentBubbleText: '#E9EDEF',
-    sentMetaText: '#A7F3D0',
-    receivedBubbleBg: '#202C33',
-    receivedBubbleText: '#E9EDEF',
-    receivedMetaText: '#CBD5E1',
-    accentColor: '#00A884',
-    isDarkTheme: true,
-  },
-  {
-    id: 'graphite-studio',
-    name: 'Graphite Studio',
-    description: 'Modern zinc-carbon workspace with subtle geometric outlines.',
-    type: 'doodle',
-    category: 'dark',
-    background: '#18181B',
-    textColor: '#FAFAFA',
-    hasDoodlePattern: true,
-    doodleColor: '#FFFFFF',
-    doodleOpacity: 0.04,
-    sentBubbleBg: '#27272A',
-    sentBubbleText: '#FAFAFA',
-    sentMetaText: '#CBD5E1',
-    receivedBubbleBg: '#202024',
-    receivedBubbleText: '#F4F4F5',
-    receivedMetaText: '#CBD5E1',
-    accentColor: '#F4C430',
-    isDarkTheme: true,
-  },
-  {
     id: 'soft-slate',
     name: 'Soft Slate',
     description: 'Crisp, distraction-free neutral off-white without pattern.',
@@ -113,40 +73,6 @@ export const CHAT_THEMES: ChatTheme[] = [
     receivedMetaText: '#475569',
     accentColor: '#34D399',
     isDarkTheme: false,
-  },
-  {
-    id: 'deep-obsidian',
-    name: 'Deep Obsidian',
-    description: 'Solid charcoal night canvas with deep emerald highlights.',
-    type: 'solid',
-    category: 'dark',
-    background: '#111827',
-    textColor: '#F9FAFB',
-    sentBubbleBg: '#065F46',
-    sentBubbleText: '#ECFDF5',
-    sentMetaText: '#6EE7B7',
-    receivedBubbleBg: '#1F2937',
-    receivedBubbleText: '#F9FAFB',
-    receivedMetaText: '#CBD5E1',
-    accentColor: '#10B981',
-    isDarkTheme: true,
-  },
-  {
-    id: 'pitch-oled',
-    name: 'Pitch OLED',
-    description: 'Zero-emission true black with high-contrast night bubbles.',
-    type: 'solid',
-    category: 'dark',
-    background: '#050505',
-    textColor: '#FAFAF9',
-    sentBubbleBg: '#14532D',
-    sentBubbleText: '#F0FDF4',
-    sentMetaText: '#86EFAC',
-    receivedBubbleBg: '#1C1917',
-    receivedBubbleText: '#FAFAF9',
-    receivedMetaText: '#D6D3D1',
-    accentColor: '#22C55E',
-    isDarkTheme: true,
   },
   {
     id: 'scholario-gold',
@@ -200,40 +126,6 @@ export const CHAT_THEMES: ChatTheme[] = [
     isDarkTheme: false,
   },
   {
-    id: 'emerald-night',
-    name: 'Emerald Night',
-    description: 'Dark aurora borealis gradient with vibrant teal tones.',
-    type: 'gradient',
-    category: 'dark',
-    background: 'linear-gradient(135deg, #0A1F1C 0%, #0F3830 50%, #134E4A 100%)',
-    textColor: '#ECFDF5',
-    sentBubbleBg: '#047857',
-    sentBubbleText: '#ECFDF5',
-    sentMetaText: '#A7F3D0',
-    receivedBubbleBg: '#132B26',
-    receivedBubbleText: '#F0FDF4',
-    receivedMetaText: '#99F6E4',
-    accentColor: '#34D399',
-    isDarkTheme: true,
-  },
-  {
-    id: 'royal-indigo',
-    name: 'Royal Indigo',
-    description: 'Deep cosmic twilight with lavender and violet accents.',
-    type: 'gradient',
-    category: 'dark',
-    background: 'linear-gradient(135deg, #0F172A 0%, #1E1B4B 50%, #311042 100%)',
-    textColor: '#EEF2FF',
-    sentBubbleBg: '#4338CA',
-    sentBubbleText: '#EEF2FF',
-    sentMetaText: '#C7D2FE',
-    receivedBubbleBg: '#1E293B',
-    receivedBubbleText: '#F8FAFC',
-    receivedMetaText: '#CBD5E1',
-    accentColor: '#818CF8',
-    isDarkTheme: true,
-  },
-  {
     id: 'rose-quartz',
     name: 'Rose Quartz',
     description: 'Subtle pastel blush with delicate magenta highlights.',
@@ -271,9 +163,6 @@ export function getSavedChatTheme(threadId?: string): string {
     if (globalDefault && CHAT_THEMES.some((t) => t.id === globalDefault)) {
       return globalDefault;
     }
-    if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
-      return 'midnight-academic';
-    }
   } catch {
     // ignore localStorage exceptions
   }
@@ -281,6 +170,7 @@ export function getSavedChatTheme(threadId?: string): string {
 }
 
 export function saveChatTheme(themeId: string, threadId?: string): void {
+  if (!CHAT_THEMES.some((theme) => theme.id === themeId)) return;
   try {
     if (threadId) {
       localStorage.setItem(`scholario_chat_theme_${threadId}`, themeId);

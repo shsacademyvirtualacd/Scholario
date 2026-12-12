@@ -7,8 +7,17 @@ import AppRouter from "./app/router";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 import NetworkStatus from "./components/common/NetworkStatus";
 import UpdatePrompt from "./components/common/UpdatePrompt";
-import { ThemeProvider } from "./context/ThemeContext";
 import { registerServiceWorker } from "./lib/serviceWorkerRegistration";
+
+// Ignore preferences saved by versions that supported site-wide themes.
+document.documentElement.classList.remove('dark');
+document.documentElement.removeAttribute('data-theme');
+try {
+  localStorage.removeItem('scholario_theme');
+  localStorage.removeItem('scholario_theme_mode');
+} catch {
+  // Restricted storage does not affect the light appearance.
+}
 
 // Initialize service worker with update detection & stale-cache protection
 registerServiceWorker();
@@ -16,11 +25,9 @@ registerServiceWorker();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
-      <ThemeProvider>
-        <AppRouter />
-        <NetworkStatus />
-        <UpdatePrompt />
-      </ThemeProvider>
+      <AppRouter />
+      <NetworkStatus />
+      <UpdatePrompt />
     </ErrorBoundary>
   </StrictMode>
 );
