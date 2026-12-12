@@ -183,7 +183,7 @@ export const ACADEMY_KNOWLEDGE_BASE = {
     'Real-Time Attendance Tracking: Automated session attendance logs with a 75% minimum attendance requirement for final exam clearance.',
     'Dedicated Parent Portal: Read-only guardian dashboard showing live attendance percentages, upcoming deadlines, test grades, and official academy announcements.',
     'Manual Fee Verification: Simple fee voucher generation and bank/mobile wallet receipt upload verified by administration within 24 business hours.',
-    'Official Android App: Native Android APK available directly on the home page for mobile learning.',
+    'Scholario for Android is coming soon. Students can use the website on their phones in the meantime.',
   ],
   howToJoinSteps: [
     '1. Tap "Get Started" or "Sign In" at the top of the home page (classes are 100% online so students can join from anywhere in Pakistan — including Quetta & Balochistan — or abroad).',
@@ -235,7 +235,7 @@ export const ROAMING_TANGO_SECTION_BUBBLES: RoamingSectionBubble[] = [
   {
     id: 'android-1',
     sectionHint: 'android',
-    text: 'Grab the official Scholario Android APK right here! 📱🐾',
+    text: 'Scholario for Android is coming soon! 📱🐾',
     topicPrompt: 'Tell me about the Scholario Android app and mobile features.',
   },
   {
@@ -541,7 +541,7 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
 
   // 8. Android app / mobile
   if (/\b(android|apk|app|mobile|phone)\b/.test(q)) {
-    return `You can download the official Scholario Android APK directly from the Android app section on this home page 📱. It gives students full access to live classes, the Subject Note Vault, online tests, and the in-portal study tools right on their phone.`;
+    return `Scholario for Android is coming soon 📱. In the meantime, sign in to Scholario in your phone’s browser to access live classes, notes, and tests.`;
   }
 
   // 9. Contact / support
