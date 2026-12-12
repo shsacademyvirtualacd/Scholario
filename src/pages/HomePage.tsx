@@ -17,8 +17,8 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   return (
     <main className="relative">
       <HeroSection onNavigate={onNavigate} />
-      <RevisionTestSession />
       <LandingAndroidPromoCard />
+      <RevisionTestSession />
       <FeaturesSection />
       <HowItWorksSection onNavigate={onNavigate} />
       <ComparisonSection />
