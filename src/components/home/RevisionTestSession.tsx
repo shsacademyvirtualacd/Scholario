@@ -1,7 +1,7 @@
 import { ArrowRight, BookOpen, ClipboardList } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-export const REVISION_TEST_SESSION_VERSION = 'two-sessions-2026-07-06-12-01';
+export const REVISION_TEST_SESSION_VERSION = 'two-sessions-2026-07-06-12-01-tests-12-28';
 
 export default function RevisionTestSession({ compact = false }: { compact?: boolean }) {
   const headingId = compact ? 'academic-sessions-compact' : 'academic-sessions-heading';
@@ -28,7 +28,7 @@ export default function RevisionTestSession({ compact = false }: { compact?: boo
           </div>
           <h3 className="text-lg font-extrabold text-slate-950 sm:text-xl">Revision &amp; Test Session</h3>
           <p className="mt-1 text-sm text-slate-700">
-            Revision began December 1. Tests start <time className="font-bold" dateTime="2026-12-22">December 22</time>.
+            Revision began December 1. Tests start <time className="font-bold" dateTime="2026-12-28">December 28</time>.
           </p>
           <p className="mt-3 text-sm font-bold text-slate-950">PKR 3,000/month for Matric · PKR 4,000/month for FSc/ICS</p>
           <p className="mt-1 text-xs text-slate-700">Same monthly fees across all offered Matric and FSc/ICS boards.</p>
