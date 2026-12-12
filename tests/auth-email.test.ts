@@ -60,6 +60,8 @@ test('recovery goes to reset-password with its own type, no external redirect', 
   const calls = mockProvider(t);
   assert.equal((await handleAuthEmail(request(JSON.stringify(event('recovery'))), testEnv)).status, 200);
   assert.match(String(calls[0].payload.text), /https:\/\/scholario\.me\/reset-password#token_hash=.*&type=recovery/);
+  assert.match(String(calls[0].payload.text), /One-time reset code: 012345/);
+  assert.match(String(calls[0].payload.html), /One-time reset code/);
 });
 test('retries stay idempotent, a freshly issued resend uses a different key', async t => {
   const calls = mockProvider(t);

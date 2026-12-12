@@ -30,6 +30,11 @@ export const ResetPasswordPage: React.FC = () => {
   const [linkError, setLinkError] = useState<string>();
   const linkAttempt = useRef<{ key: string; result: ReturnType<typeof consumeEmailLink> } | null>(null);
   const [checkingRecovery, setCheckingRecovery] = useState(true);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [verifyingCode, setVerifyingCode] = useState(false);
+  const [codeError, setCodeError] = useState<string>();
+  const codeInFlight = useRef(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -55,6 +60,32 @@ export const ResetPasswordPage: React.FC = () => {
     });
     return () => { mounted = false; };
   }, [linkKey]);
+
+  const handleVerifyResetCode = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (codeInFlight.current || checkingRecovery || recoveryUserId) return;
+    const email = resetEmail.trim();
+    const token = resetCode.trim();
+    if (!email || !/^\d{6,10}$/.test(token)) return;
+    codeInFlight.current = true;
+    setVerifyingCode(true);
+    setCodeError(undefined);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'recovery' });
+      if (error || !data.session) {
+        setCodeError(error ? mapAuthError(error).message : 'This reset code could not be verified. Request a new one and try again.');
+        return;
+      }
+      setResetCode('');
+      setLinkError(undefined);
+      setRecoveryUserId(data.session.user.id);
+    } catch (error) {
+      setCodeError(mapAuthError(error).message);
+    } finally {
+      codeInFlight.current = false;
+      setVerifyingCode(false);
+    }
+  };
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,6 +201,27 @@ export const ResetPasswordPage: React.FC = () => {
             <p className="text-xs text-[#737373] dark:text-[#A3A3A3] leading-relaxed">
               {linkError || 'Please request a fresh password reset link.'}
             </p>
+            <form onSubmit={handleVerifyResetCode} className="space-y-3 text-left">
+              <p className="text-sm font-semibold text-neutral-800">Have a reset code from your email?</p>
+              <div>
+                <label htmlFor="reset-email" className="block pb-1 text-sm font-medium">Email address</label>
+                <input id="reset-email" type="email" autoComplete="email" required value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="reset-code" className="block pb-1 text-sm font-medium">One-time reset code</label>
+                <input id="reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" required
+                  pattern="[0-9]{6,10}" maxLength={10} value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value.replace(/[^0-9]/g, ''))}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm" />
+              </div>
+              {codeError && <p role="alert" className="text-sm text-rose-700">{codeError}</p>}
+              <button type="submit" disabled={verifyingCode}
+                className="min-h-[44px] w-full rounded-xl bg-[#F4C430] px-4 py-2 text-sm font-bold text-neutral-900 disabled:opacity-50">
+                {verifyingCode ? 'Verifying code…' : 'Verify reset code'}
+              </button>
+            </form>
             <div className="pt-2 flex flex-col sm:flex-row gap-2 justify-center">
               <Link
                 to="/forgot-password"
@@ -206,7 +258,7 @@ export const ResetPasswordPage: React.FC = () => {
             <form onSubmit={handleUpdatePassword} className="space-y-4">
               {/* New Password */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#525252] dark:text-[#A3A3A3] mb-1.5">
+                <label htmlFor="recovery-password" className="block text-xs font-bold uppercase tracking-wider text-[#525252] dark:text-[#A3A3A3] mb-1.5">
                   New Password
                 </label>
                 <div className="relative">
@@ -214,6 +266,8 @@ export const ResetPasswordPage: React.FC = () => {
                     <Lock size={16} />
                   </div>
                   <input
+                    id="recovery-password"
+                    autoComplete="new-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -274,7 +328,7 @@ export const ResetPasswordPage: React.FC = () => {
 
               {/* Confirm Password */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-[#525252] dark:text-[#A3A3A3] mb-1.5">
+                <label htmlFor="recovery-confirm-password" className="block text-xs font-bold uppercase tracking-wider text-[#525252] dark:text-[#A3A3A3] mb-1.5">
                   Confirm New Password
                 </label>
                 <div className="relative">
@@ -282,6 +336,8 @@ export const ResetPasswordPage: React.FC = () => {
                     <Lock size={16} />
                   </div>
                   <input
+                    id="recovery-confirm-password"
+                    autoComplete="new-password"
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
