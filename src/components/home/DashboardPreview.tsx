@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Clock,
   Play,
@@ -621,30 +621,6 @@ const DashboardPreview: React.FC = () => {
   const [showLiveModal, setShowLiveModal] = useState<boolean>(false);
   const [showNoteModal, setShowNoteModal] = useState<boolean>(false);
 
-  // In-view state for smooth staggered entrance
-  const [isInView, setIsInView] = useState<boolean>(false);
-  const frameRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsInView(true);
-        }
-      },
-      { threshold: 0.1 }
-    );
-
-    const currentRef = frameRef.current;
-    if (currentRef) {
-      observer.observe(currentRef);
-    }
-
-    return () => {
-      if (currentRef) observer.unobserve(currentRef);
-    };
-  }, []);
-
   useEffect(() => {
     let timer: NodeJS.Timeout | null = null;
     if (isTimerRunning) {
@@ -749,13 +725,12 @@ const DashboardPreview: React.FC = () => {
     <div className="w-full flex justify-center">
       {/* ─── Device-Style Frame (Radius ~32px, Soft Shadow, No Horizontal Scroll) ─── */}
       <div
-        ref={frameRef}
         data-preview-surface="dashboard"
         className="relative w-full max-w-[540px] sm:max-w-[640px] lg:max-w-[520px] rounded-[32px] border border-black/[0.08] bg-[#F8F8F6] shadow-[0_20px_50px_rgba(0,0,0,0.12)] overflow-hidden transition-all duration-300"
         style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
       >
         {/* ── 1. Tab Row & Segmented Grade Toggle ── */}
-        <div className="p-3.5 sm:p-4 pb-2 border-b border-black/[0.06] bg-white/70 backdrop-blur-md">
+        <div className="p-3.5 sm:p-4 pb-2 border-b border-black/[0.06] bg-white">
           {/* Horizontally Scrollable Row of Pill Chips (40px tall, scroll-snap, hidden scrollbar) */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory py-1 px-0.5 -mx-0.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {PREVIEW_BOARDS.map((board) => {
@@ -827,9 +802,7 @@ const DashboardPreview: React.FC = () => {
           {/* ── 3. Hero Card: "Up Next" (Main Focus, Visually Largest) ── */}
           <div
             data-preview-surface="next-class"
-            className={`rounded-[24px] bg-gradient-to-br from-white to-amber-50 text-[#111111] p-4 sm:p-5 border border-amber-200 shadow-sm relative overflow-hidden transition-all duration-500 ease-out ${
-              isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
-            }`}
+            className={`rounded-[24px] bg-gradient-to-br from-white to-amber-50 text-[#111111] p-4 sm:p-5 border border-amber-200 shadow-sm relative overflow-hidden`}
           >
             {/* Top row: UP NEXT label & clock chip */}
             <div className="flex items-center justify-between gap-2 mb-3.5">
@@ -871,9 +844,7 @@ const DashboardPreview: React.FC = () => {
 
           {/* ── 4. Attendance Card (Compact, Directly Below Hero) ── */}
           <div
-            className={`rounded-[22px] bg-white/90 border border-black/[0.08] p-4 sm:p-5 shadow-xs transition-all duration-500 delay-100 ease-out ${
-              isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
-            }`}
+            className={`rounded-[22px] bg-white/90 border border-black/[0.08] p-4 sm:p-5 shadow-xs`}
           >
             {/* Header row: ATTENDANCE label + pulsing Live badge */}
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -882,7 +853,7 @@ const DashboardPreview: React.FC = () => {
               </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 text-[11px] font-bold">
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="motion-safe:sm:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                 </span>
                 <span>Live</span>
@@ -931,9 +902,7 @@ const DashboardPreview: React.FC = () => {
 
           {/* ── 5. Two-column Row of Small Tiles (Focus Timer & Note Vault) ── */}
           <div
-            className={`grid grid-cols-2 gap-3 items-stretch transition-all duration-500 delay-200 ease-out ${
-              isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
-            }`}
+            className={`grid grid-cols-2 gap-3 items-stretch`}
           >
             {/* Left Tile: Focus Timer */}
             <div className="rounded-[22px] bg-white/90 border border-black/[0.08] p-3.5 sm:p-4 flex flex-col justify-between shadow-xs">
@@ -1002,7 +971,7 @@ const DashboardPreview: React.FC = () => {
 
       {/* ─── Interactive Live Classroom Simulator Modal ─── */}
       {showLiveModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/45 sm:backdrop-blur-xs p-4 animate-fade-in">
           <div data-preview-surface="live-dialog" className="bg-white text-neutral-900 w-full max-w-lg rounded-2xl border border-neutral-200 shadow-2xl overflow-hidden text-left">
             <div className="p-4 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1058,7 +1027,7 @@ const DashboardPreview: React.FC = () => {
 
       {/* ─── Interactive Note Reader Modal ─── */}
       {showNoteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/45 sm:backdrop-blur-xs p-4 animate-fade-in">
           <div data-preview-surface="note-dialog" className="bg-white text-[#111111] w-full max-w-lg rounded-2xl border border-[#E5E5E5] shadow-2xl overflow-hidden text-left">
             <div className="p-4 bg-[#FAFAFA] border-b border-[#E5E5E5] flex items-center justify-between">
               <div className="flex items-center gap-2">

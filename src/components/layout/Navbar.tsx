@@ -150,11 +150,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
           ref={navContainerRef}
           id="main-navbar-pill"
           aria-label="Main Navigation"
-          style={{
-            backdropFilter: 'blur(16px)',
-            WebkitBackdropFilter: 'blur(16px)',
-          }}
-          className="pointer-events-auto w-full transition-all duration-300 ease-out bg-white/90 text-[#111111] dark:text-white rounded-[28px] sm:rounded-[32px] border border-black/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.08)]"
+          className="pointer-events-auto w-full transition-all duration-300 ease-out bg-white lg:bg-white/90 lg:backdrop-blur-[16px] text-[#111111] dark:text-white rounded-[28px] sm:rounded-[32px] border border-black/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.08)]"
         >
           <div className="flex items-center justify-between h-14 sm:h-16 px-4 sm:px-6">
             {/* Left: Scholario logo & wordmark */}

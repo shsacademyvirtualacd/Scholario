@@ -29,7 +29,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
       {/* ── Soft gold radial glow in top-right corner in light mode ── */}
       <div
         aria-hidden="true"
-        className="dark:hidden absolute -top-24 -right-24 w-[360px] sm:w-[500px] md:w-[650px] h-[360px] sm:h-[500px] md:h-[650px] rounded-full pointer-events-none opacity-40 blur-3xl"
+        className="dark:hidden absolute -top-24 -right-24 w-[360px] sm:w-[500px] md:w-[650px] h-[360px] sm:h-[500px] md:h-[650px] rounded-full pointer-events-none opacity-40 lg:blur-3xl"
         style={{
           background: 'radial-gradient(circle, rgba(242,194,48,0.55) 0%, rgba(242,194,48,0.15) 50%, transparent 70%)',
         }}
@@ -74,7 +74,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
 
             {/* ── 1. Compact Content-Width Glass Pill Badge ── */}
             <div className="hero-stagger-1 mb-5 self-start md:self-center lg:self-start w-fit max-w-full">
-              <div className="inline-flex items-center gap-1.5 h-[32px] min-h-[32px] px-3 rounded-full bg-white/70 dark:bg-[#161616]/70 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs max-w-full">
+              <div className="inline-flex items-center gap-1.5 h-[32px] min-h-[32px] px-3 rounded-full bg-white lg:bg-white/70 lg:backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs max-w-full">
                 <span className="text-[13px] font-semibold text-[#333333] dark:text-[#E5E5E5] tracking-tight whitespace-nowrap truncate">
                   Official Portal · SHS Virtual Academy
                 </span>
@@ -126,7 +126,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
                 id="hero-signin-btn"
                 type="button"
                 onClick={handleSignIn}
-                className="w-full sm:w-auto min-[340px]:w-[42%] min-[340px]:flex-[4] sm:flex-initial h-[52px] min-h-[52px] px-6 rounded-full bg-white/70 dark:bg-[#161616]/70 backdrop-blur-md border border-black/15 dark:border-white/20 hover:bg-black/5 dark:hover:bg-white/10 text-[#111111] dark:text-white font-bold text-[15px] sm:text-base active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                className="w-full sm:w-auto min-[340px]:w-[42%] min-[340px]:flex-[4] sm:flex-initial h-[52px] min-h-[52px] px-6 rounded-full bg-white lg:bg-white/70 lg:backdrop-blur-md border border-black/15 dark:border-white/20 hover:bg-black/5 dark:hover:bg-white/10 text-[#111111] dark:text-white font-bold text-[15px] sm:text-base active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
               >
                 <LogIn size={16} className="shrink-0" />
                 <span>Sign in</span>
@@ -151,22 +151,22 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
 
             {/* ── 6. Feature Chips (4-col on tablet, 2x2 grid on desktop) ── */}
             <div className="hero-stagger-6 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-3 w-full max-w-xl md:max-w-3xl lg:max-w-md mb-8 lg:mb-0">
-              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white/70 dark:bg-[#161616]/70 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
+              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white lg:bg-white/70 lg:backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
                 <Video size={16} className="text-[#D4A017] dark:text-[#F2C230] shrink-0" />
                 <span className="text-[14px] font-semibold text-[#111111] dark:text-white truncate">Live Classes</span>
               </div>
 
-              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white/70 dark:bg-[#161616]/70 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
+              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white lg:bg-white/70 lg:backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
                 <BookOpen size={16} className="text-[#D4A017] dark:text-[#F2C230] shrink-0" />
                 <span className="text-[14px] font-semibold text-[#111111] dark:text-white truncate">Notes Vault</span>
               </div>
 
-              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white/70 dark:bg-[#161616]/70 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
+              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white lg:bg-white/70 lg:backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
                 <ClipboardCheck size={16} className="text-[#D4A017] dark:text-[#F2C230] shrink-0" />
                 <span className="text-[14px] font-semibold text-[#111111] dark:text-white truncate">Test Assessments</span>
               </div>
 
-              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white/70 dark:bg-[#161616]/70 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
+              <div className="h-[48px] min-h-[48px] px-3.5 rounded-2xl bg-white lg:bg-white/70 lg:backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-xs flex items-center gap-2.5">
                 <UserCheck size={16} className="text-[#D4A017] dark:text-[#F2C230] shrink-0" />
                 <span className="text-[14px] font-semibold text-[#111111] dark:text-white truncate">Real-time Attendance</span>
               </div>
@@ -174,18 +174,10 @@ const HeroSection: React.FC<HeroSectionProps> = ({ onNavigate }) => {
 
           </div>
 
-          {/* Right Column (about 45% on desktop: col-span-5) */}
-          <div className="hidden lg:flex lg:col-span-5 justify-end">
-            <div className="w-full max-w-[520px] rounded-[32px] shadow-[0_20px_60px_rgba(242,194,48,0.18)] dark:shadow-[0_24px_64px_rgba(242,194,48,0.12)]">
-              <DashboardPreview />
-            </div>
+          {/* Use one interactive preview across breakpoints. */}
+          <div className="relative mx-auto mt-4 w-full max-w-xl sm:mt-6 sm:max-w-[640px] lg:col-span-5 lg:mt-0 lg:mr-0 lg:max-w-[520px] lg:rounded-[32px] lg:shadow-[0_20px_60px_rgba(242,194,48,0.18)]">
+            <DashboardPreview />
           </div>
-
-        </div>
-
-        {/* ── Dashboard Preview on Mobile & Tablet (Centered, max-width 640px on tablet, hidden on desktop) ── */}
-        <div className="relative max-w-xl sm:max-w-[640px] mx-auto lg:hidden mt-4 sm:mt-6">
-          <DashboardPreview />
         </div>
 
         {/* ── Scroll hint ── */}
