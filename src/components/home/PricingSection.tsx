@@ -211,6 +211,7 @@ const PricingSection: React.FC = () => {
     return getShortBoardName(board.id);
   };
 
+  const isMatricOrIntermediate = !isCambridge && !isIelts && ['9', '10', '11', '12'].includes(selectedGradeValue);
   const displayedSubjects = showAllSubjects ? activeSubjects : activeSubjects.slice(0, 6);
   const remainingSubjectsCount = activeSubjects.length - 6;
 
@@ -382,7 +383,7 @@ const PricingSection: React.FC = () => {
                         : 'text-[#D4D4D4] bg-[#222222] border-white/10'
                     }`}
                   >
-                    {isCambridge ? 'per subject per term' : '/term'}
+                    {isCambridge ? 'per subject per term' : isMatricOrIntermediate ? 'per month' : '/term'}
                   </span>
                 </div>
 
@@ -499,7 +500,7 @@ const PricingSection: React.FC = () => {
         <div className="max-w-2xl mx-auto mt-8 flex items-start gap-2.5 p-3.5 sm:p-4 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.08] text-[13px] text-[#737373] dark:text-[#A3A3A3] leading-[1.5]">
           <Info size={16} className="text-[#F2C230] shrink-0 mt-0.5" />
           <span>
-            All tuition pricing denominated in Pakistani Rupees (PKR) and billed per academic term. Cambridge A Levels (PKR 6,500) and O Levels (PKR 5,000) are billed strictly per subject per term with a flat 5% discount for 2 or more subjects.
+            Figures are in Pakistani Rupees (PKR). See the <a href="#revision-test-session" className="font-semibold text-amber-800 underline underline-offset-2">Revision &amp; Test Session</a> for monthly Matric and FSc/ICS fees. Cambridge plans are priced separately per subject per term.
           </span>
         </div>
 
@@ -530,7 +531,7 @@ const PricingSection: React.FC = () => {
                 {animatedPrice.toLocaleString('en-US')}
               </span>
               <span className="text-[10px] text-[#737373] font-medium">
-                {isCambridge ? '/sub' : '/term'}
+                {isCambridge ? '/sub' : isMatricOrIntermediate ? '/month' : '/term'}
               </span>
             </div>
           </div>
