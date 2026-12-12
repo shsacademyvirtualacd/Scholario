@@ -750,11 +750,12 @@ const DashboardPreview: React.FC = () => {
       {/* ─── Device-Style Frame (Radius ~32px, Soft Shadow, No Horizontal Scroll) ─── */}
       <div
         ref={frameRef}
-        className="relative w-full max-w-[540px] sm:max-w-[640px] lg:max-w-[520px] rounded-[32px] border border-black/[0.08] dark:border-white/[0.12] bg-[#F8F8F6] dark:bg-[#111111] shadow-[0_20px_50px_rgba(0,0,0,0.12)] dark:shadow-[0_20px_50px_rgba(0,0,0,0.45)] overflow-hidden transition-all duration-300"
+        data-preview-surface="dashboard"
+        className="relative w-full max-w-[540px] sm:max-w-[640px] lg:max-w-[520px] rounded-[32px] border border-black/[0.08] bg-[#F8F8F6] shadow-[0_20px_50px_rgba(0,0,0,0.12)] overflow-hidden transition-all duration-300"
         style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
       >
         {/* ── 1. Tab Row & Segmented Grade Toggle ── */}
-        <div className="p-3.5 sm:p-4 pb-2 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-[#161616]/70 backdrop-blur-md">
+        <div className="p-3.5 sm:p-4 pb-2 border-b border-black/[0.06] bg-white/70 backdrop-blur-md">
           {/* Horizontally Scrollable Row of Pill Chips (40px tall, scroll-snap, hidden scrollbar) */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory py-1 px-0.5 -mx-0.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             {PREVIEW_BOARDS.map((board) => {
@@ -766,8 +767,8 @@ const DashboardPreview: React.FC = () => {
                   onClick={() => handleBoardChange(board.id)}
                   className={`h-[40px] min-h-[44px] px-4 rounded-full flex items-center justify-center shrink-0 snap-start text-xs sm:text-sm font-bold cursor-pointer transition-all active:scale-[0.98] ${
                     isSelected
-                      ? 'bg-[#111111] dark:bg-white text-white dark:text-[#111111] shadow-xs'
-                      : 'border border-black/[0.12] dark:border-white/[0.15] bg-transparent text-[#525252] dark:text-[#D4D4D4] hover:text-[#111111] dark:hover:text-white'
+                      ? 'bg-amber-100 text-amber-950 ring-1 ring-inset ring-amber-200 shadow-xs'
+                      : 'border border-black/[0.12] bg-transparent text-[#525252] hover:text-[#111111]'
                   }`}
                 >
                   {board.shortLabel}
@@ -778,7 +779,7 @@ const DashboardPreview: React.FC = () => {
 
           {/* AS | A2 / Grade Segmented Toggle: On its own line below, aligned right, with sliding gold highlight */}
           <div className="flex justify-end pt-2 pb-0.5">
-            <div className="inline-flex p-1 rounded-full bg-black/[0.05] dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.12]">
+            <div className="inline-flex p-1 rounded-full bg-black/[0.05] border border-black/[0.08]">
               {getAvailableGrades().map((g) => {
                 const isSelected = activeGrade === g.id;
                 return (
@@ -789,7 +790,7 @@ const DashboardPreview: React.FC = () => {
                     className={`min-h-[36px] h-[36px] px-3.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center active:scale-[0.98] ${
                       isSelected
                         ? 'bg-[#F2C230] text-[#111111] shadow-xs font-black'
-                        : 'text-[#737373] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white'
+                        : 'text-[#737373] hover:text-[#111111]'
                     }`}
                   >
                     {g.label}
@@ -804,56 +805,53 @@ const DashboardPreview: React.FC = () => {
         <div className="p-4 sm:p-5 pt-3 space-y-3 text-left">
           {/* ── 2. Header Section ── */}
           <div className="pt-1 pb-1">
-            <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#737373] dark:text-[#A3A3A3] block">
+            <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#737373] block">
               STUDENT DASHBOARD
             </span>
 
             <div className="flex items-center justify-between gap-3 mt-1">
-              <h3 className="text-[22px] font-bold text-[#111111] dark:text-white tracking-tight truncate leading-tight">
+              <h3 className="text-[22px] font-bold text-[#111111] tracking-tight truncate leading-tight">
                 {data.studentName}
               </h3>
-              <div className="h-[28px] px-2.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-bold shrink-0 flex items-center gap-1.5 whitespace-nowrap">
+              <div className="h-[28px] px-2.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 text-xs font-bold shrink-0 flex items-center gap-1.5 whitespace-nowrap">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                 <span>Enrolled</span>
               </div>
             </div>
 
-            <p className="text-[13px] font-semibold text-[#D4A017] dark:text-[#F2C230] truncate mt-0.5 leading-normal">
+            <p className="text-[13px] font-semibold text-amber-800 truncate mt-0.5 leading-normal">
               {getShortProgramLine(data)}
             </p>
           </div>
 
           {/* ── 3. Hero Card: "Up Next" (Main Focus, Visually Largest) ── */}
           <div
-            style={{
-              backdropFilter: 'blur(20px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(20px) saturate(180%)',
-            }}
-            className={`rounded-[24px] bg-[#111111]/95 text-white p-4 sm:p-5 border border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.25)] relative overflow-hidden transition-all duration-500 ease-out ${
+            data-preview-surface="next-class"
+            className={`rounded-[24px] bg-gradient-to-br from-white to-amber-50 text-[#111111] p-4 sm:p-5 border border-amber-200 shadow-sm relative overflow-hidden transition-all duration-500 ease-out ${
               isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
             }`}
           >
             {/* Top row: UP NEXT label & clock chip */}
             <div className="flex items-center justify-between gap-2 mb-3.5">
-              <span className="text-[11px] font-black uppercase tracking-[0.16em] text-[#F2C230]">
+              <span className="text-[11px] font-black uppercase tracking-[0.16em] text-amber-800">
                 UP NEXT
               </span>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-white text-xs font-semibold border border-white/10">
-                <Clock size={12} className="text-[#F2C230] shrink-0" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white text-amber-900 text-xs font-semibold border border-amber-200">
+                <Clock size={12} className="text-amber-800 shrink-0" />
                 <span className="tabular-nums font-bold">{data.time}</span>
               </div>
             </div>
 
-            {/* Subject Icon + Name (White bold, no harsh highlight) + Topic */}
+            {/* Subject Icon + Name + Topic */}
             <div className="flex items-start gap-3">
               <div className="w-11 h-11 rounded-2xl bg-[#F2C230]/15 border border-[#F2C230]/30 text-[#F2C230] flex items-center justify-center text-xl shrink-0">
                 {data.icon}
               </div>
               <div className="min-w-0 flex-1">
-                <h4 className="text-[18px] font-bold text-white tracking-tight leading-snug">
+                <h4 className="text-[18px] font-bold text-[#111111] tracking-tight leading-snug">
                   {data.nextSubject}
                 </h4>
-                <p className="text-[13px] text-[#A3A3A3] line-clamp-2 leading-relaxed mt-1">
+                <p className="text-[13px] text-neutral-700 line-clamp-2 leading-relaxed mt-1">
                   {data.topic}
                 </p>
               </div>
@@ -873,16 +871,16 @@ const DashboardPreview: React.FC = () => {
 
           {/* ── 4. Attendance Card (Compact, Directly Below Hero) ── */}
           <div
-            className={`rounded-[22px] bg-white/90 dark:bg-[#161616]/90 border border-black/[0.08] dark:border-white/[0.1] p-4 sm:p-5 shadow-xs transition-all duration-500 delay-100 ease-out ${
+            className={`rounded-[22px] bg-white/90 border border-black/[0.08] p-4 sm:p-5 shadow-xs transition-all duration-500 delay-100 ease-out ${
               isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
             }`}
           >
             {/* Header row: ATTENDANCE label + pulsing Live badge */}
             <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-black uppercase tracking-[0.14em] text-[#737373] dark:text-[#A3A3A3]">
+              <span className="text-[11px] font-black uppercase tracking-[0.14em] text-[#737373]">
                 ATTENDANCE
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 text-[11px] font-bold">
                 <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
@@ -892,10 +890,10 @@ const DashboardPreview: React.FC = () => {
             </div>
 
             {/* Question in plain dark text & muted subline (No gold text, dropped parentheses) */}
-            <div className="text-[14px] sm:text-[15px] font-bold text-[#111111] dark:text-white leading-snug">
+            <div className="text-[14px] sm:text-[15px] font-bold text-[#111111] leading-snug">
               Was {cleanTeacherName} present?
             </div>
-            <div className="text-[12px] text-[#737373] dark:text-[#A3A3A3] mt-0.5">
+            <div className="text-[12px] text-[#737373] mt-0.5">
               {data.nextSubject} · {data.time}
             </div>
 
@@ -904,7 +902,7 @@ const DashboardPreview: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPreviewTeacherVote(null)}
-                className="w-full h-[44px] min-h-[44px] rounded-full text-xs font-bold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center gap-1.5 cursor-pointer mt-3 transition-all active:scale-[0.98]"
+                className="w-full h-[44px] min-h-[44px] rounded-full text-xs font-bold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 flex items-center justify-center gap-1.5 cursor-pointer mt-3 transition-all active:scale-[0.98]"
               >
                 <Check size={14} className="stroke-[3]" />
                 <span>Marked {previewTeacherVote === 'present' ? 'Present' : 'Absent'} · Tap to change</span>
@@ -922,7 +920,7 @@ const DashboardPreview: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPreviewTeacherVote('absent')}
-                  className="flex-1 h-[44px] min-h-[44px] rounded-full bg-transparent hover:bg-rose-500/10 border border-rose-500 text-rose-600 dark:text-rose-400 text-xs sm:text-[13px] font-extrabold shadow-xs transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 h-[44px] min-h-[44px] rounded-full bg-transparent hover:bg-rose-500/10 border border-rose-500 text-rose-600 text-xs sm:text-[13px] font-extrabold shadow-xs transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <X size={14} className="stroke-[3]" />
                   <span>Absent</span>
@@ -938,12 +936,12 @@ const DashboardPreview: React.FC = () => {
             }`}
           >
             {/* Left Tile: Focus Timer */}
-            <div className="rounded-[22px] bg-white/90 dark:bg-[#161616]/90 border border-black/[0.08] dark:border-white/[0.1] p-3.5 sm:p-4 flex flex-col justify-between shadow-xs">
+            <div className="rounded-[22px] bg-white/90 border border-black/[0.08] p-3.5 sm:p-4 flex flex-col justify-between shadow-xs">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#737373] dark:text-[#A3A3A3] block">
+                <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#737373] block">
                   FOCUS TIMER
                 </span>
-                <span className="text-[24px] sm:text-[26px] font-extrabold tracking-tight tabular-nums text-[#111111] dark:text-white leading-none my-2.5 block">
+                <span className="text-[24px] sm:text-[26px] font-extrabold tracking-tight tabular-nums text-[#111111] leading-none my-2.5 block">
                   {timerMinutes}:{timerSecs}
                 </span>
               </div>
@@ -964,7 +962,7 @@ const DashboardPreview: React.FC = () => {
                   type="button"
                   onClick={resetTimer}
                   aria-label="Reset timer"
-                  className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full text-[#737373] hover:text-[#111111] dark:hover:text-white flex items-center justify-center cursor-pointer active:scale-[0.98] transition-colors"
+                  className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full text-[#737373] hover:text-[#111111] flex items-center justify-center cursor-pointer active:scale-[0.98] transition-colors"
                 >
                   <RotateCcw size={14} />
                 </button>
@@ -974,13 +972,13 @@ const DashboardPreview: React.FC = () => {
             {/* Right Tile: Note Vault */}
             <div
               onClick={() => setShowNoteModal(true)}
-              className="rounded-[22px] bg-white/90 dark:bg-[#161616]/90 border border-black/[0.08] dark:border-white/[0.1] p-3.5 sm:p-4 flex flex-col justify-between shadow-xs cursor-pointer hover:border-[#F2C230]/50 transition-all active:scale-[0.98] group text-left"
+              className="rounded-[22px] bg-white/90 border border-black/[0.08] p-3.5 sm:p-4 flex flex-col justify-between shadow-xs cursor-pointer hover:border-[#F2C230]/50 transition-all active:scale-[0.98] group text-left"
             >
               <div>
-                <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#737373] dark:text-[#A3A3A3] block">
+                <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#737373] block">
                   NOTE VAULT
                 </span>
-                <div className="text-[13px] sm:text-[14px] font-bold text-[#111111] dark:text-white line-clamp-2 leading-snug my-2.5 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230] transition-colors">
+                <div className="text-[13px] sm:text-[14px] font-bold text-[#111111] line-clamp-2 leading-snug my-2.5 group-hover:text-amber-800 transition-colors">
                   {data.recentNoteTitle}
                 </div>
               </div>
@@ -991,7 +989,7 @@ const DashboardPreview: React.FC = () => {
                     e.stopPropagation();
                     setShowNoteModal(true);
                   }}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#D4A017] dark:text-[#F2C230] hover:underline cursor-pointer min-h-[44px]"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 hover:underline cursor-pointer min-h-[44px]"
                 >
                   <span>Read</span>
                   <ArrowRight size={13} className="text-[#F2C230] group-hover:translate-x-0.5 transition-transform" />
@@ -1005,8 +1003,8 @@ const DashboardPreview: React.FC = () => {
       {/* ─── Interactive Live Classroom Simulator Modal ─── */}
       {showLiveModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
-          <div className="bg-[#111111] text-white w-full max-w-lg rounded-2xl border border-[#262626] shadow-2xl overflow-hidden text-left">
-            <div className="p-4 bg-[#1F1F1F] border-b border-[#262626] flex items-center justify-between">
+          <div data-preview-surface="live-dialog" className="bg-white text-neutral-900 w-full max-w-lg rounded-2xl border border-neutral-200 shadow-2xl overflow-hidden text-left">
+            <div className="p-4 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span className="font-bold text-xs sm:text-sm">Live Class Stream · {data.nextSubject}</span>
@@ -1014,27 +1012,27 @@ const DashboardPreview: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowLiveModal(false)}
-                className="p-1.5 rounded-lg text-[#A3A3A3] hover:text-white cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+                className="p-1.5 rounded-lg text-neutral-600 hover:text-neutral-900 cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
               >
                 <X size={16} />
               </button>
             </div>
 
             <div className="p-5 space-y-3">
-              <div className="bg-black/60 rounded-xl border border-[#262626] aspect-video flex flex-col items-center justify-center p-4 text-center">
+              <div className="bg-amber-50 rounded-xl border border-amber-200 aspect-video flex flex-col items-center justify-center p-4 text-center">
                 <div className="w-12 h-12 rounded-full bg-[#F2C230] text-[#111111] font-black text-lg flex items-center justify-center mb-2">
                   {cleanTeacherName.charAt(0)}
                 </div>
-                <div className="font-bold text-sm text-white">{cleanTeacherName}</div>
-                <div className="text-xs text-[#A3A3A3] mt-0.5 max-w-xs">{data.topic}</div>
-                <span className="text-[10px] text-emerald-400 font-mono mt-2 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800">
+                <div className="font-bold text-sm text-neutral-900">{cleanTeacherName}</div>
+                <div className="text-xs text-neutral-600 mt-0.5 max-w-xs">{data.topic}</div>
+                <span className="text-[10px] text-emerald-800 font-mono mt-2 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                   ● 1080p Live Stream Active
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-[#A3A3A3] pt-2 border-t border-[#262626]">
-                <span>Class: <strong className="text-white">{data.boardName} {data.gradeLabel}</strong></span>
-                <span>Time: <strong className="text-white">{data.time}</strong></span>
+              <div className="flex items-center justify-between text-xs text-neutral-600 pt-2 border-t border-neutral-200">
+                <span>Class: <strong className="text-neutral-900">{data.boardName} {data.gradeLabel}</strong></span>
+                <span>Time: <strong className="text-neutral-900">{data.time}</strong></span>
               </div>
 
               <div className="flex gap-2 pt-1">
@@ -1048,7 +1046,7 @@ const DashboardPreview: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowLiveModal(false)}
-                  className="h-[44px] min-h-[44px] px-4 bg-[#262626] text-white font-bold text-xs rounded-xl cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center"
+                  className="h-[44px] min-h-[44px] px-4 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 font-bold text-xs rounded-xl cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center"
                 >
                   Close
                 </button>
@@ -1061,16 +1059,16 @@ const DashboardPreview: React.FC = () => {
       {/* ─── Interactive Note Reader Modal ─── */}
       {showNoteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
-          <div className="bg-white dark:bg-[#141414] text-[#111111] dark:text-white w-full max-w-lg rounded-2xl border border-[#E5E5E5] dark:border-[#262626] shadow-2xl overflow-hidden text-left">
-            <div className="p-4 bg-[#FAFAFA] dark:bg-[#1A1A1A] border-b border-[#E5E5E5] dark:border-[#262626] flex items-center justify-between">
+          <div data-preview-surface="note-dialog" className="bg-white text-[#111111] w-full max-w-lg rounded-2xl border border-[#E5E5E5] shadow-2xl overflow-hidden text-left">
+            <div className="p-4 bg-[#FAFAFA] border-b border-[#E5E5E5] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <BookOpen size={16} className="text-[#D4A017] dark:text-[#F2C230]" />
+                <BookOpen size={16} className="text-amber-800" />
                 <span className="font-bold text-xs sm:text-sm">Note Vault Reader · {data.boardName}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowNoteModal(false)}
-                className="p-1.5 rounded-lg text-[#737373] hover:text-[#111111] dark:hover:text-white cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+                className="p-1.5 rounded-lg text-[#737373] hover:text-[#111111] cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
               >
                 <X size={16} />
               </button>
@@ -1078,14 +1076,14 @@ const DashboardPreview: React.FC = () => {
 
             <div className="p-5 space-y-3">
               <div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-400">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800">
                   {data.recentNoteSubject} · {data.gradeLabel}
                 </span>
-                <h4 className="text-base font-black text-[#111111] dark:text-white mt-1.5">{data.recentNoteTitle}</h4>
-                <p className="text-xs text-[#737373] dark:text-[#A3A3A3] mt-0.5">{data.recentNoteSubtitle}</p>
+                <h4 className="text-base font-black text-[#111111] mt-1.5">{data.recentNoteTitle}</h4>
+                <p className="text-xs text-[#737373] mt-0.5">{data.recentNoteSubtitle}</p>
               </div>
 
-              <div className="bg-[#F9F9F9] dark:bg-[#1A1A1A] rounded-xl border border-[#E5E5E5] dark:border-[#262626] p-3 text-xs text-[#333333] dark:text-[#CCCCCC] leading-relaxed">
+              <div className="bg-[#F9F9F9] rounded-xl border border-[#E5E5E5] p-3 text-xs text-[#333333] leading-relaxed">
                 Includes verified textbook SLO derivations, past paper short response rubrics, and high-frequency examination diagrams aligned specifically to the {data.boardName} curriculum.
               </div>
 
@@ -1093,7 +1091,7 @@ const DashboardPreview: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowNoteModal(false)}
-                  className="flex-1 h-[44px] min-h-[44px] px-4 bg-[#111111] dark:bg-white text-white dark:text-[#111111] font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+                  className="flex-1 h-[44px] min-h-[44px] px-4 bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
                 >
                   <Download size={14} />
                   <span>Download Sample PDF</span>
@@ -1101,7 +1099,7 @@ const DashboardPreview: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowNoteModal(false)}
-                  className="h-[44px] min-h-[44px] px-4 bg-[#F5F5F5] dark:bg-[#262626] text-[#111111] dark:text-white font-bold text-xs rounded-xl cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center"
+                  className="h-[44px] min-h-[44px] px-4 bg-[#F5F5F5] text-[#111111] font-bold text-xs rounded-xl cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center"
                 >
                   Close
                 </button>
