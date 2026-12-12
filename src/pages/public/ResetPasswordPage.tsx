@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Lock,
   Eye,
@@ -12,18 +12,23 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { consumeEmailLink } from '../../features/auth/emailLink';
 import Logo from '../../components/ui/Logo';
 import { evaluatePasswordStrength, mapAuthError } from '../../utils/authErrors';
 
 export const ResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const linkKey = `${location.key}:${location.search}:${location.hash}`;
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const [isRecoveryReady, setIsRecoveryReady] = useState(false);
+  const [recoveryUserId, setRecoveryUserId] = useState<string>();
+  const [linkError, setLinkError] = useState<string>();
+  const linkAttempt = useRef<{ key: string; result: ReturnType<typeof consumeEmailLink> } | null>(null);
   const [checkingRecovery, setCheckingRecovery] = useState(true);
 
   const [submitting, setSubmitting] = useState(false);
@@ -34,108 +39,26 @@ export const ResetPasswordPage: React.FC = () => {
   const strength = evaluatePasswordStrength(password);
   const doPasswordsMatch = password.length > 0 && confirmPassword.length > 0 && password === confirmPassword;
 
-  // 1. Detect recovery session on mount (supports #access_token, ?code= PKCE, and ?token_hash= OTP)
   useEffect(() => {
     let mounted = true;
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    // A mounted route may be exercised twice by React StrictMode, but the OTP is single-use.
+    if (linkAttempt.current?.key !== linkKey) {
+      setRecoveryUserId(undefined);
+      setCheckingRecovery(true);
+      linkAttempt.current = { key: linkKey, result: consumeEmailLink('recovery') };
+    }
+    void linkAttempt.current.result.then(({ userId, error }) => {
       if (!mounted) return;
-      if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && session)) {
-        setIsRecoveryReady(true);
-        setCheckingRecovery(false);
-      }
+      setRecoveryUserId(userId);
+      setLinkError(error);
+      setCheckingRecovery(false);
     });
-
-    const initializeRecoverySession = async () => {
-      try {
-        const searchParams = new URLSearchParams(window.location.search);
-        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-
-        const tokenHash =
-          searchParams.get('token_hash') ||
-          searchParams.get('token') ||
-          hashParams.get('token_hash');
-        const type = searchParams.get('type') || hashParams.get('type');
-        const code = searchParams.get('code');
-
-        // A. Direct token_hash / OTP verification if present in URL
-        if (tokenHash && (type === 'recovery' || !type)) {
-          const { data, error } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type: 'recovery',
-          });
-          if (error) {
-            console.error('[ResetPasswordPage] verifyOtp recovery error:', error);
-          } else if (data?.session && mounted) {
-            setIsRecoveryReady(true);
-            setCheckingRecovery(false);
-            return;
-          }
-        }
-
-        // B. PKCE ?code= exchange if present and not yet exchanged by detectSessionInUrl
-        if (code) {
-          const { data: existing } = await supabase.auth.getSession();
-          if (existing?.session && mounted) {
-            setIsRecoveryReady(true);
-            setCheckingRecovery(false);
-            return;
-          }
-          const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) {
-            // detectSessionInUrl may have already consumed the code; re-check session
-            const { data: retry } = await supabase.auth.getSession();
-            if (retry?.session && mounted) {
-              setIsRecoveryReady(true);
-              setCheckingRecovery(false);
-              return;
-            }
-            console.error('[ResetPasswordPage] exchangeCodeForSession error:', error);
-          } else if (data?.session && mounted) {
-            setIsRecoveryReady(true);
-            setCheckingRecovery(false);
-            return;
-          }
-        }
-
-        // C. Check active session (including hash #access_token parsed by Supabase client)
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!mounted) return;
-        if (session) {
-          setIsRecoveryReady(true);
-          setCheckingRecovery(false);
-          return;
-        }
-
-        // Give onAuthStateChange a brief window if hash contains recovery tokens
-        if (window.location.hash.includes('access_token') || window.location.hash.includes('type=recovery')) {
-          setTimeout(async () => {
-            if (!mounted) return;
-            const { data: { session: delayedSession } } = await supabase.auth.getSession();
-            if (delayedSession) {
-              setIsRecoveryReady(true);
-            }
-            setCheckingRecovery(false);
-          }, 800);
-        } else {
-          setCheckingRecovery(false);
-        }
-      } catch (err) {
-        console.error('[ResetPasswordPage] Error checking recovery session:', err);
-        if (mounted) setCheckingRecovery(false);
-      }
-    };
-
-    initializeRecoverySession();
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
-  }, []);
+    return () => { mounted = false; };
+  }, [linkKey]);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!recoveryUserId || submitting) return;
     setErrorMessage(null);
 
     if (!strength.hasMinLength) {
@@ -150,6 +73,14 @@ export const ResetPasswordPage: React.FC = () => {
 
     setSubmitting(true);
     try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (data.session?.user.id !== recoveryUserId) {
+        setRecoveryUserId(undefined);
+        setLinkError('This recovery session is no longer active. Please request a new link.');
+        return;
+      }
+
       const { error } = await supabase.auth.updateUser({
         password,
       });
@@ -227,7 +158,7 @@ export const ResetPasswordPage: React.FC = () => {
               </Link>
             </div>
           </div>
-        ) : !isRecoveryReady ? (
+        ) : !recoveryUserId ? (
           /* Expired or Missing Link Notice */
           <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#141416] border border-black/[0.08] dark:border-white/[0.08] shadow-sm text-center space-y-4 animate-fade-in">
             <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-[#D4A017] dark:text-[#F4C430] flex items-center justify-center mx-auto">
@@ -237,14 +168,14 @@ export const ResetPasswordPage: React.FC = () => {
               Reset Link Required
             </h2>
             <p className="text-xs text-[#737373] dark:text-[#A3A3A3] leading-relaxed">
-              This recovery link is invalid, expired, or has already been used. Please request a fresh password reset link from the sign-in page.
+              {linkError || 'Please request a fresh password reset link.'}
             </p>
             <div className="pt-2 flex flex-col sm:flex-row gap-2 justify-center">
               <Link
-                to="/login"
+                to="/forgot-password"
                 className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#F4C430] text-[#111111] font-bold text-xs hover:bg-[#E5B520] transition-colors shadow-xs"
               >
-                <span>Go to Sign In</span>
+                <span>Request a new link</span>
                 <ArrowRight size={14} />
               </Link>
             </div>

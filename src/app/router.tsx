@@ -19,6 +19,7 @@ import { lazyWithRetry } from '../utils/lazyWithRetry';
 import LoginPage from '../pages/public/LoginPage';
 import ForgotPasswordPage from '../pages/public/ForgotPasswordPage';
 import ResetPasswordPage from '../pages/public/ResetPasswordPage';
+import AuthConfirmPage from '../pages/public/AuthConfirmPage';
 import UnregisteredPage from '../pages/public/UnregisteredPage';
 import PlanComparisonPage from '../pages/public/PlanComparisonPage';
 import NotFoundPage from '../pages/public/NotFoundPage';
@@ -115,7 +116,14 @@ const RootRedirect: React.FC = () => {
 
   if (loading) return <PageLoader />;
   if (rosterRejected) return <Navigate to="/unregistered" replace />;
-  if (!session) return <LandingShell />;
+  if (!session) {
+    // Previous signup emails redirected to root. An expired verification link
+    // deserves the same recovery instructions as the new dedicated callback.
+    const hasExpiredEmailLink = [window.location.search.slice(1), window.location.hash.slice(1)]
+      .some((value) => new URLSearchParams(value).get('error_code') === 'otp_expired');
+    if (hasExpiredEmailLink) return <Navigate to="/auth/confirm#error_code=otp_expired" replace />;
+    return <LandingShell />;
+  }
   if (!profile) return <Navigate to="/unregistered" replace />;
   if (profile.role === 'admin') return <Navigate to="/admin" replace />;
   if (profile.role === 'teacher') return <Navigate to="/teacher" replace />;
@@ -143,6 +151,7 @@ const AppRouter: React.FC = () => (
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/auth/confirm" element={<AuthConfirmPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/unregistered" element={<UnregisteredPage />} />
           <Route path="/enrollment/compare" element={<PlanComparisonPage />} />

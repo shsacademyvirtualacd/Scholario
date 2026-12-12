@@ -219,7 +219,8 @@ const LoginPage: React.FC = () => {
 
     setSubmittingEmail(true);
     try {
-      await signInWithEmail(cleanEmail, password);
+      const { error } = await signInWithEmail(cleanEmail, password);
+      if (error) throw error;
     } catch (err: any) {
       const mapped = mapAuthError(err);
       if (mapped.isUnconfirmedEmail) {
@@ -236,12 +237,13 @@ const LoginPage: React.FC = () => {
   };
 
   const handleResendVerification = async () => {
-    if (!unconfirmedEmail || resendCooldown > 0) return;
+    if (!unconfirmedEmail || resending || resendCooldown > 0) return;
     setResending(true);
     setResendNotice(null);
     try {
-      await resendVerificationEmail(unconfirmedEmail);
-      setResendNotice('Verification email sent! Check your inbox.');
+      const { error } = await resendVerificationEmail(unconfirmedEmail);
+      if (error) throw error;
+      setResendNotice('If this address still needs verification, check your inbox for a new link.');
       setResendCooldown(60);
     } catch (err: any) {
       const mapped = mapAuthError(err);
@@ -429,7 +431,7 @@ const LoginPage: React.FC = () => {
                     Please verify your email
                   </p>
                   <p className="text-xs text-amber-800 dark:text-amber-300 mt-1 leading-relaxed">
-                    A confirmation link was sent to <strong className="font-semibold text-amber-950 dark:text-amber-100">{unconfirmedEmail}</strong>. Please check your inbox and verify before signing in.
+                    Check the inbox for <strong className="font-semibold text-amber-950 dark:text-amber-100">{unconfirmedEmail}</strong> and verify your address before signing in.
                   </p>
                 </div>
               </div>
@@ -467,7 +469,11 @@ const LoginPage: React.FC = () => {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setUnconfirmedEmail(null);
+                    setResendNotice(null);
+                  }}
                   placeholder="name@example.com"
                   autoComplete="email"
                   required

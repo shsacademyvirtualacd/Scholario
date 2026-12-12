@@ -33,25 +33,11 @@ export const ForgotPasswordPage: React.FC = () => {
     setSubmitting(true);
     try {
       const { error } = await resetPasswordForEmail(cleanEmail);
-      if (error) {
-        console.error('[ForgotPasswordPage] Password reset request failed:', error);
-        const mapped = mapAuthError(error);
-        if (mapped.isRateLimited) {
-          setErrorMessage(mapped.message);
-          return;
-        }
-      }
-      // Always show the same generic message to the user for account enumeration protection
+      if (error) throw error;
+      // Supabase's successful response intentionally does not disclose account existence.
       setSubmitted(true);
-    } catch (err: any) {
-      console.error('[ForgotPasswordPage] Unexpected exception during password reset:', err);
-      const mapped = mapAuthError(err);
-      if (mapped.isRateLimited) {
-        setErrorMessage(mapped.message);
-      } else {
-        // Uniform message regardless of whether user exists
-        setSubmitted(true);
-      }
+    } catch (err: unknown) {
+      setErrorMessage(mapAuthError(err).message);
     } finally {
       setSubmitting(false);
     }
@@ -87,7 +73,7 @@ export const ForgotPasswordPage: React.FC = () => {
               Check your inbox
             </h2>
             <p className="text-xs sm:text-sm text-[#737373] dark:text-[#A3A3A3] leading-relaxed">
-              If an account exists for <span className="font-semibold text-[#111111] dark:text-white">{email}</span>, a secure password reset link has been dispatched to your email.
+              If an account exists for <span className="font-semibold text-[#111111] dark:text-white">{email}</span>, check your inbox for a secure password reset link.
             </p>
             <p className="text-[11px] text-[#888888]">
               Be sure to check your Spam or Promotions folder if you don't see it within a couple of minutes.

@@ -18,9 +18,11 @@ export interface Env {
   VITE_SUPABASE_ANON_KEY?: string;
   VITE_DATABASE_ANON_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  /** Runtime-only secret for the Resend team that owns scholario.me. */
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
   FROM_EMAIL?: string;
+  /** Runtime-only Supabase Send Email hook signing secret. Required by the endpoint. */
   SEND_EMAIL_HOOK_SECRET?: string;
   GEMINI_API_KEY?: string;
   GOOGLE_API_KEY?: string;
