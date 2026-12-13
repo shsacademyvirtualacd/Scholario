@@ -3,9 +3,9 @@ import { Video, VideoOff, Clock, Lock, CheckCircle2, Check, XCircle, X } from 'l
 import StatusPill from '../ui/StatusPill';
 import { calcDuration, formatTime12h, getPKTNow, getLinkAvailabilityStatus, isSlotOngoing, getClosestDateForDayOfWeek } from '../../lib/scheduleUtils';
 import { useAuth } from '../../features/auth/AuthContext';
-import { markStudentSelfAttendance, getSessionLink } from '../../lib/db';
+import { markStudentSelfAttendance } from '../../lib/db';
 import { pageCache } from '../../lib/pageCache';
-import { useRealtimeTable } from '../../hooks/useRealtimeTable';
+import { useClassMeeting } from '../../hooks/useClassMeeting';
 import { getSubjectCardClasses } from '../../lib/scheduleCardTheme';
 import type { Attendance, ClassSlot } from '../../types';
 
@@ -28,46 +28,14 @@ export const ClassSlotCard: React.FC<ClassSlotCardProps> = ({
   const { user } = useAuth();
   const [pktnow, setPktnow] = useState(getPKTNow);
   const [isMarking, setIsMarking] = useState(false);
-  const [fetchedLink, setFetchedLink] = useState<string | null>(null);
-  const [fetchedSubstitute, setFetchedSubstitute] = useState<string | null>(null);
-
   const effectiveSessionDate = propSessionDate || (
     slot.day_of_week === pktnow.dayIndex
       ? pktnow.dateString
       : getClosestDateForDayOfWeek(slot.day_of_week ?? 0, pktnow)
   );
 
-  const fetchLink = async () => {
-    if (propSessionLinkUrl !== undefined) return;
-    if (!slot?.id || !effectiveSessionDate) return;
-    try {
-      const rec = await getSessionLink(slot.id, effectiveSessionDate, slot.offering_id);
-      setFetchedLink(rec?.link_url || null);
-      setFetchedSubstitute(rec?.substitute_teacher_name || slot.substitute_teacher_name || null);
-    } catch (err) {
-      console.warn('[ClassSlotCard] fetch link error:', err);
-    }
-  };
-
-  useEffect(() => {
-    fetchLink();
-    const pollInterval = setInterval(fetchLink, 15_000);
-    return () => clearInterval(pollInterval);
-  }, [slot?.id, slot?.offering_id, effectiveSessionDate, propSessionLinkUrl]);
-
-  useRealtimeTable({
-    table: 'class_session_links',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-  useRealtimeTable({
-    table: 'live_sessions',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-  const rawEffectiveLink = propSessionLinkUrl !== undefined ? propSessionLinkUrl : (fetchedLink || slot?.room_or_link || null);
+  const {link,teacher:fetchedSubstitute} = useClassMeeting(slot, effectiveSessionDate);
+  const rawEffectiveLink = propSessionLinkUrl === undefined ? link : propSessionLinkUrl;
   const effectiveLink = (rawEffectiveLink && rawEffectiveLink.trim().length > 0) ? rawEffectiveLink.trim() : null;
 
   // Re-evaluate PKT clock and link availability every 5 seconds
@@ -213,9 +181,9 @@ export const ClassSlotCard: React.FC<ClassSlotCardProps> = ({
         </div>
         <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
           <p className={`text-xs ${theme.teacher} truncate`}>{teacherName}</p>
-          {(fetchedSubstitute || slot.substitute_teacher_name) && (
+          {(fetchedSubstitute) && (
             <span className="text-[10px] font-bold text-amber-900 bg-amber-100 border border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700 px-1.5 py-0.5 rounded-md">
-              Sub: {fetchedSubstitute || slot.substitute_teacher_name}
+              Sub: {fetchedSubstitute}
             </span>
           )}
         </div>

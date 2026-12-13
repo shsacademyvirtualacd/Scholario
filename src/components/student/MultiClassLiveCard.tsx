@@ -35,8 +35,8 @@ import {
   getSlotSubject,
 } from '../../lib/scheduleUtils';
 import { getSubjectCardClasses } from '../../lib/scheduleCardTheme';
-import { markStudentSelfAttendance, getSessionLink } from '../../lib/db';
-import { useRealtimeTable } from '../../hooks/useRealtimeTable';
+import { markStudentSelfAttendance } from '../../lib/db';
+import { useClassMeeting } from '../../hooks/useClassMeeting';
 import type { ClassSlot, Attendance } from '../../types';
 
 interface MultiClassLiveCardProps {
@@ -58,7 +58,7 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
 }) => {
   // 1-second precision PKT timer for live countdowns
   const [pktnow, setPktnow] = useState(getPKTNow);
-  const [sessionLinkUrl, setSessionLinkUrl] = useState<string | null>(null);
+
   const [isMarking, setIsMarking] = useState(false);
   const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance || null);
 
@@ -74,41 +74,9 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch session-specific link (or fallback to slot room_or_link)
-  const fetchLink = async () => {
-    if (!slot?.id || !sessionDate) {
-      return;
-    }
-    try {
-      const rec = await getSessionLink(slot.id, sessionDate, slot.offering_id);
-      setSessionLinkUrl(rec?.link_url || null);
-    } catch (err) {
-      console.warn('[MultiClassLiveCard] Link fetch error:', err);
-    }
-  };
-
-  useEffect(() => {
-    fetchLink();
-    // 15s polling fallback as required by BUG 1 specification
-    const pollInterval = setInterval(fetchLink, 15_000);
-    return () => clearInterval(pollInterval);
-  }, [slot?.id, slot?.offering_id, sessionDate]);
-
-  // Realtime updates if teacher adds or updates link for this slot or offering
-  useRealtimeTable({
-    table: 'class_session_links',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-  useRealtimeTable({
-    table: 'live_sessions',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
+  const {link:effectiveLink, teacher:substitute} = useClassMeeting(slot, sessionDate);
   const subject = getSlotSubject(slot);
-  const teacherName = slot.offering?.teacher?.full_name || 'Faculty Instructor';
+  const teacherName = substitute || slot.offering?.teacher?.full_name || 'Faculty Instructor';
   const gradeLabel = slot.offering?.grade || (slot.offering as any)?.class?.grade || '';
   const boardLabel = String(
     slot.offering?.board ||
@@ -119,11 +87,6 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
 
   const startMins = slot.start_time ? timeStrToMins(slot.start_time) : 0;
   const endMins = slot.end_time ? timeStrToMins(slot.end_time) : startMins + 60;
-
-  // Effective link: session specific link takes priority over recurring slot link
-  const effectiveLink = (sessionLinkUrl && sessionLinkUrl.trim().length > 0)
-    ? sessionLinkUrl.trim()
-    : (slot.room_or_link && slot.room_or_link.trim().length > 0 ? slot.room_or_link.trim() : null);
 
   const hasLink = Boolean(effectiveLink);
   const targetUrl = effectiveLink
@@ -141,9 +104,9 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
   const targetStartSec = startMins * 60;
   const targetEndSec = endMins * 60;
 
-  const isOngoing = isToday && currentTotalSec >= targetStartSec && currentTotalSec < targetEndSec;
-  const isFinished = isPastDate || (isToday && currentTotalSec >= targetEndSec);
-  const isUpcoming = isFutureDate || (isToday && currentTotalSec < targetStartSec);
+  const isOngoing = !slot.is_cancelled && isToday && currentTotalSec >= targetStartSec && currentTotalSec < targetEndSec;
+  const isFinished = slot.is_cancelled || isPastDate || (isToday && currentTotalSec >= targetEndSec);
+  const isUpcoming = !slot.is_cancelled && (isFutureDate || (isToday && currentTotalSec < targetStartSec));
 
   // Time calculations
   const secsUntilStart = isToday ? targetStartSec - currentTotalSec : 999999;
@@ -348,8 +311,10 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
         {isFinished ? (
           <div className="flex items-center justify-center gap-1.5 w-full py-1.5 px-2.5 rounded-lg bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-slate-400 text-[11px] font-medium border border-slate-200 dark:border-neutral-700">
             <Check size={12} className="text-slate-500 dark:text-slate-400" />
-            <span>Class Completed</span>
+            <span>{slot.is_cancelled ? 'Class cancelled' : 'Class Completed'}</span>
           </div>
+        ) : hasLink && (!isToday || secsUntilStart > 600) ? (
+          <p className="rounded-lg bg-slate-100 p-2 text-center text-xs">Join opens 10 minutes before class</p>
         ) : hasLink ? (
           /* ── State 2: Link is available -> Student can join ── */
           <div className="space-y-1.5">
