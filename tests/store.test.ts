@@ -119,4 +119,21 @@ test('Independent booklet payments, proof privacy, account entitlements and revi
     (await send('receipt', { ref }, 'admin')).headers.get('content-type'),
     'application/pdf',
   );
+
+  assert.equal((await send('mine')).status,403);
+  assert.equal((await send('status',{ref,secret},'unpaid')).status,403);
+  assert.equal((await send(dl,{ref,secret},'unpaid')).status,403);
+  proof.set('tx','AA000456');
+  const account = await (await send('order?book=physics',proof,'unpaid')).json();
+  assert.ok(account.ref);
+  const copied = {ref:account.ref,secret:'e'.repeat(64)};
+  assert.equal((await send('status',copied)).status,403);
+  assert.equal((await send('status',copied,'blocked')).status,403);
+  assert.equal((await send('status',copied,'unpaid')).status,200);
+  for(const who of ['admin','blocked','paid'])
+    assert.deepEqual((await (await send('mine',{},who)).json()).orders,[]);
+  const mine = (await (await send('mine',{},'unpaid')).json()).orders;
+  assert.equal(mine.length,1);
+  assert.equal(mine[0].ref,account.ref);
+  assert.deepEqual(Object.keys(mine[0]).sort(),['created','ref','sku','status']);
 });
