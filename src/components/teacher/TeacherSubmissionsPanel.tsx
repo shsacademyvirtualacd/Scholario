@@ -82,7 +82,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
         </div>
         <h3 className="text-base font-extrabold text-[#111111] mb-1">Select a Test Paper</h3>
         <p className="text-xs text-[#737373] max-w-sm">
-          Select a test from the left column to view incoming student answer sheets, preview submissions, and assign grades & feedback.
+          Choose a paper to review answers, assign marks and leave feedback.
         </p>
       </div>
     );
@@ -202,7 +202,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
           <MathText text={selectedTest.title} />
         </h3>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-[#FAFAFA] p-3 rounded-xl border border-[#F0F0F0] text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-[#FAFAFA] p-3 rounded-xl border border-[#F0F0F0] text-xs">
           <div>
             <span className="text-[11px] text-[#737373] block">Teacher</span>
             <span className="font-bold text-[#111111] flex items-center gap-1 mt-0.5">
@@ -236,6 +236,10 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
         </div>
       </div>
 
+      {!!totalCount && <div className="tc-progress">
+        <div className="flex justify-between gap-3 text-xs font-bold"><span>Grading progress</span><span>{totalCount-gradedCount} left</span></div>
+        <progress aria-label="Graded submissions" value={gradedCount} max={totalCount}/>
+      </div>}
       {/* Submissions Section */}
       <div className="space-y-4 flex-1">
         {/* Controls: Search & Filter Tabs */}

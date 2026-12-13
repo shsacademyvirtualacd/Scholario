@@ -90,6 +90,9 @@ export const TeacherTestCard: React.FC<TeacherTestCardProps> = ({
   return (
     <div
       id={`teacher-test-card-${test.id}`}
+      tabIndex={0}
+      data-paper={isSelected?'selected':'idle'}
+      onKeyDown={e=>{if(e.currentTarget===e.target && (e.key==='Enter'||e.key===' ')){e.preventDefault();onSelect(test)}}}
       onClick={() => onSelect(test)}
       className={`w-full p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer text-left relative flex flex-col justify-between ${
         isSelected

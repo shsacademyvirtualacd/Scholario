@@ -57,6 +57,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
         setResolvedScope(activeScope);
       }
 
+      if (effIsTeacher && !activeScope?.isAssigned) {setSubmissions([]);return;}
       const fetchedSubs = await getWrittenSubmissions({
         testId: filterTestId,
         role: userRole,
@@ -78,6 +79,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
   const filteredSubmissions = useMemo(() => {
     const activeScope = teacherScope || resolvedScope;
 
+    if(effIsTeacher && !activeScope?.isAssigned) return [];
     return submissions.filter((sub) => {
       // Direct Test ID scoping if provided
       if (filterTestId && sub.test_id !== filterTestId) return false;
@@ -110,26 +112,31 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
 
       return true;
     });
-  }, [submissions, filterTestId, typeFilter, statusFilter, searchTerm]);
+  }, [submissions, filterTestId, typeFilter, statusFilter, searchTerm, effIsTeacher, teacherScope, resolvedScope]);
 
   return (
     <div className="space-y-4">
+      {!filterTestId && !loading && <div className="tc-review">
+        <div><span>Answer sheets</span><strong>{submissions.length}</strong></div>
+        <div><span>Awaiting review</span><strong>{submissions.filter(s=>s.status==='submitted'&&!s.photos_purged&&s.retention_status!=='archived').length}</strong></div>
+        <div><span>Graded</span><strong>{submissions.filter(s=>s.status==='graded').length}</strong></div>
+      </div>}
       {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-white p-3 sm:p-3.5 border border-[#E5E5E5] rounded-xl shadow-xs">
+      <div className="flex flex-col items-center justify-between gap-2.5 bg-white p-3 sm:p-3.5 border border-[#E5E5E5] rounded-xl shadow-xs">
         <div className="relative flex-1 w-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#A3A3A3]" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by student name, roll number, or assessment title..."
+            placeholder="Find a student, subject or test"
             className="w-full h-8.5 pl-8.5 pr-3 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] text-xs font-semibold text-[#111111] focus:ring-1 focus:ring-[#111111]"
           />
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto">
           {/* Test Type Filter */}
-          <div className="flex items-center gap-0.5 bg-[#FAFAFA] p-0.5 rounded-lg border border-[#E5E5E5]">
+          <div className="flex max-w-full flex-wrap items-center gap-0.5 bg-[#FAFAFA] p-0.5 rounded-lg border border-[#E5E5E5]">
             {[
               { id: 'all', label: 'All Formats' },
               { id: 'unified', label: 'Class Test' },
@@ -151,7 +158,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
           </div>
 
           {/* Status Filter */}
-          <div className="flex items-center gap-0.5 bg-[#FAFAFA] p-0.5 rounded-lg border border-[#E5E5E5]">
+          <div className="flex max-w-full flex-wrap items-center gap-0.5 bg-[#FAFAFA] p-0.5 rounded-lg border border-[#E5E5E5]">
             {[
               { id: 'all', label: 'All' },
               { id: 'pending', label: 'Pending' },
