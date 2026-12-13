@@ -77,7 +77,7 @@ async function attachment(form: FormData) {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));
     r.onerror = () => reject(new Error('Cannot read PDF'));
-    r.readAsDataURL(file);
+    r.readAsDataURL(file.slice(0, file.size, 'application/pdf'));
   });
 }
 
@@ -92,6 +92,8 @@ export default function SessionCenter(props: ViewProps) {
   return user ? <Workspace key={user.id} {...props} /> : null;
 }
 function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
+  const { profile } = useAuth();
+  const staff = profile?.role === 'teacher' || profile?.role === 'admin';
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [list, setList] = useState<Listing>();
@@ -225,6 +227,28 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
   };
   return (
     <>
+      {view === 'class-test' && (
+        <section className="tc-launch" aria-label="Tests and submissions">
+          <div>
+            <h2>{staff ? 'Set a test for your class' : live ? live + (live === 1 ? ' test open now' : ' tests open now') : 'Tests & submissions'}</h2>
+            <p>{!list && notice ? notice : staff
+              ? list && !Object.keys(list.courses).length
+                ? 'No eligible courses. Check your class and subject assignments.'
+                : 'Type questions or upload a PDF, set the time and review student work.'
+              : 'Open a paper, save a draft or submit your answers before the deadline.'}</p>
+          </div>
+          <div className="tc-quick">
+            {staff && list?.staff && !editor && !active && (
+              <button className="tc-publish" disabled={busy || !Object.keys(list.courses).length}
+                onClick={() => create()}><Plus size={17}/> Add test</button>
+            )}
+            <button className={staff ? 'tc-secondary' : 'tc-publish'}
+              onClick={() => navigate?.('timed')}>
+              {editor ? 'Continue editing' : active ? 'Return to test' : staff ? 'View submissions' : 'View tests & submit'}
+            </button>
+          </div>
+        </section>
+      )}
       {view === 'schedule' && (
         <SessionCalendar
           expanded
@@ -237,10 +261,10 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
           <div>
             <h2>
               {editor
-                ? 'New timed test'
+                ? 'Add test'
                 : active
                   ? 'Test workspace'
-                  : 'Timed tests'}
+                  : 'Tests & submissions'}
             </h2>
             <p className="tc-sub">FBISE · Classes 9–11 · Pakistan time</p>
           </div>
@@ -270,7 +294,7 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
                   onClick={() => create()}
                 >
                   <Plus size={17} />
-                  New timed test
+                  Add test
                 </button>
               )}
             </>
@@ -340,13 +364,21 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
                 void run(async () => {
+                  const opens = f.get('opens') + ':00+05:00';
+                  const closes = f.get('closes') + ':00+05:00';
+                  if (!(Date.parse(opens) > Date.now() + offset))
+                    throw Error('Choose a future start time in Pakistan time.');
+                  if (!(Date.parse(closes) > Date.parse(opens)))
+                    throw Error('The deadline must be after the start time.');
+                  const pdf = await attachment(f);
+                  const body = String(f.get('body') || '').trim();
+                  if (!body && !pdf) throw Error('Type questions or attach a PDF paper.');
+                  if (!String(f.get('title') || '').trim()) throw Error('Enter a test title.');
                   await request('publish', {
                     course: f.get('course'),
                     title: f.get('title'),
-                    opens: f.get('opens') + ':00+05:00',
-                    closes: f.get('closes') + ':00+05:00',
-                    body: f.get('body'),
-                    pdf: await attachment(f),
+                    opens, closes, pdf,
+                    body: body || 'Download the attached question paper and submit your answers here.',
                   });
                   home();
                   await refresh();
@@ -400,7 +432,7 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
                 <textarea
                   dir="auto"
                   className={input}
-                  required
+                  placeholder="Type your questions or attach a PDF below"
                   maxLength={50000}
                   rows={6}
                   name="body"
@@ -496,7 +528,7 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
                           ? 'Close paper'
                           : list.staff
                             ? 'Paper & submissions'
-                            : 'Open test'}
+                            : p.saved ? 'Resume draft' : 'Start test'}
                       </button>
                       {list.staff && early && (
                         <button
@@ -612,13 +644,21 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
                                 )
                                   return;
                                 void run(async () => {
+                                  const pdf = await attachment(f);
+                                  const answer = String(f.get('answer') || '').trim();
+                                  if (!answer && !pdf && !detail.answers[0]?.attached)
+                                    throw Error('Type your answers or attach a PDF answer sheet.');
                                   await request(final ? 'submit' : 'save', {
                                     id: p.id,
-                                    answer: f.get('answer'),
-                                    pdf: await attachment(f),
+                                    answer: answer || 'See attached answer sheet.',
+                                    pdf,
                                   });
                                   if (final) home();
-                                  await refresh();
+                                  else if (pdf) setActive({ id: p.id, detail: await request<Detail>('read', {id:p.id}) });
+                                  try { await refresh(); } catch {
+                                    setNotice(final ? 'Submitted successfully. Refresh to update the list.' : 'Draft saved. Refresh to update the list.');
+                                    return;
+                                  }
                                   setNotice(
                                     final ? 'Test submitted.' : 'Draft saved.',
                                   );
@@ -636,7 +676,6 @@ function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
                                 aria-label="Your answers"
                                 dir="auto"
                                 placeholder="Type answers or describe your attached answer sheet"
-                                required
                                 maxLength={50000}
                                 rows={8}
                                 defaultValue={detail.answers[0]?.answer}

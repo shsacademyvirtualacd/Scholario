@@ -785,3 +785,14 @@
  .tc-results .tc-review+div>div:last-child>div{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px}
  .tc-results .tc-review+div>div:last-child>div button{min-height:38px}
 }
+.tc-launch {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:16px; flex-wrap:wrap; padding:20px; margin:16px 0;
+  background:#fff9e9; border:1px solid #f2dfaa; border-radius:18px;
+}
+.tc-launch h2 {font-size:18px; font-weight:800; color:#182135; letter-spacing:-.025em}
+.tc-launch p {font-size:13px; color:#52596a; margin-top:4px}
+.tc-quick {display:flex; flex-wrap:wrap; gap:8px}
+.tc-secondary {border:1px solid #d9d2bf; background:white; color:#252d40; border-radius:13px; padding:10px 14px; min-height:44px; font-size:13px; font-weight:700}
+.tc-quick button:disabled {opacity:.5}
+@media(max-width:540px){.tc-quick {width:100%}.tc-quick button{flex:1}.tc-launch{padding:15px}}

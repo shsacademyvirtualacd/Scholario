@@ -6,8 +6,6 @@ import {
   CalendarDays,
   ChartNoAxesColumn,
   PenLine,
-  ArrowUpRight,
-  Clock3,
   Check,
   BookOpen,
 } from 'lucide-react';
@@ -43,7 +41,7 @@ export default function CenterLayout({
     { key: 'class-test', label: 'Class tests', icon: Files },
     ...(!ielts
       ? [
-          { key: 'timed', label: 'Timed tests', icon: Timer },
+          { key: 'timed', label: 'Tests & submissions', icon: Timer },
           { key: 'schedule', label: 'Schedule', icon: CalendarDays },
         ]
       : []),
@@ -158,7 +156,7 @@ export default function CenterLayout({
                     : 'Find your next test, submit answers and check feedback.'}
               </p>
             </div>
-            {tab === 'class-test' && action}
+            {ielts && tab === 'class-test' && action}
           </div>
         </div>
         <nav aria-label="Testing Center sections" className="tc-nav">
@@ -179,16 +177,6 @@ export default function CenterLayout({
           ))}
         </nav>
       </header>
-      <div hidden={tab !== 'class-test'} className="tc-classes">
-        {!ielts && live > 0 && (
-          <button className="tc-now" onClick={() => go('timed')}>
-            <Clock3 size={18} />
-            {live} timed {live === 1 ? 'test is' : 'tests are'} open now{' '}
-            <ArrowUpRight size={16} />
-          </button>
-        )}
-        {children}
-      </div>
       {!ielts && (
         <SessionCenter
           grade={grade}
@@ -197,6 +185,10 @@ export default function CenterLayout({
           navigate={go}
         />
       )}
+      <div hidden={tab !== 'class-test'} className="tc-classes">
+        {!ielts && action && <div className="flex justify-end">{action}</div>}
+        {children}
+      </div>
       {tab === 'student-results' && (
         <section className="tc-results">
           <h2>
