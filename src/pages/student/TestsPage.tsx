@@ -1,4 +1,4 @@
-import SessionCenter from '../../components/tests/SessionCenter';
+import CenterLayout from '../../components/tests/CenterLayout';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -92,7 +92,7 @@ export const TestsPage: React.FC = () => {
 
   // Written tests
   const [writtenTests, setWrittenTests] = useState<WrittenTest[]>([]);
-  const [, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
+  const [writtenSubmissions, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
   const [activeWrittenExamTest, setActiveWrittenExamTest] = useState<WrittenTest | null>(null);
 
   const fetchData = async () => {
@@ -109,7 +109,7 @@ export const TestsPage: React.FC = () => {
         getTestsForStudent(studentGrade, studentStream, studentBoardId),
         getSubmissionsForStudent(studentId),
         getOfferingsForStudent(studentId).catch(() => []),
-        getWrittenTests({ status: 'published' }).catch(() => []),
+        getWrittenTests({ status: 'published', grade: String(studentGrade) }).catch(() => []),
         getWrittenSubmissions({ studentId }).catch(() => []),
       ]);
 
@@ -155,12 +155,17 @@ export const TestsPage: React.FC = () => {
     return getEnrolledSubjectsForStudent(profile, offerings);
   }, [profile, offerings]);
 
+  const normalize=(v:unknown)=>String(v||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const eligibleWritten=writtenTests.filter(t=>t.status==='published' && String(t.grade)===String(studentGrade)
+    && normalize(t.board_id || t.board || 'fbise')===normalize(studentBoardId)
+    && (!t.stream || normalize(t.stream)==='all' || normalize(t.stream)===normalize(studentStream))
+    && t.subject && enrolledSubjects.some(sub=>normalize(sub)===normalize(t.subject)));
   const subjectOptions = useMemo(() => {
     const set = new Set<string>(['All', ...enrolledSubjects]);
     tests.forEach((t) => t.subject && set.add(t.subject));
-    writtenTests.forEach((t) => t.subject && set.add(t.subject));
+    eligibleWritten.forEach((t) => t.subject && set.add(t.subject));
     return Array.from(set);
-  }, [enrolledSubjects, tests, writtenTests]);
+  }, [enrolledSubjects, tests, eligibleWritten]);
 
   // Standard Test categorized lists
   const categorizedTests = useMemo(() => {
@@ -234,19 +239,31 @@ export const TestsPage: React.FC = () => {
   }, [categorizedTests, activeTab]);
 
   const selectedTest = useMemo(() => {
-    return tests.find((t) => t.id === selectedTestId) || activeTestsList[0] || null;
+    return activeTestsList.find((t) => t.id === selectedTestId) || activeTestsList[0] || null;
   }, [tests, selectedTestId, activeTestsList]);
 
+  const writtenRows=eligibleWritten.filter(t=>testTypeFilter!=='standard' &&
+    (activeSubject==='All'||normalize(t.subject)===normalize(activeSubject)) &&
+    [t.title,t.subject,t.created_by_name].join(' ').toLowerCase().includes(searchTerm.toLowerCase().trim()))
+    .map(test=>{
+      const sub=writtenSubmissions.find(s=>s.student_id===studentId && s.test_id===test.id);
+      const deadline=Date.parse(test.due_date.length===10 ? test.due_date+'T23:59:59+05:00':test.due_date);
+      return {test,sub,status:sub?.status || (Date.now()>deadline?'overdue':'todo')};
+    });
+  const writtenList=writtenRows.filter(r=>r.status===activeTab);
   const currentSubmission = selectedTest
     ? submissionByTestId.get(selectedTest.id)
     : undefined;
 
+  useEffect(()=>{setMobileDetailOpen(false)},[activeSubject,testTypeFilter,searchTerm]);
   const handleSelectTest = (test: TestPaper) => {
     setSelectedTestId(test.id);
     setMobileDetailOpen(true);
+    if (window.innerWidth<1024) requestAnimationFrame(()=>document.querySelector('.tc-detail')?.scrollIntoView({block:'start'}));
   };
 
   const handleSubmissionSuccess = (newSub: TestSubmission) => {
+    setActiveTab(newSub.status==='graded'?'graded':'submitted');
     setSubmissions((prev) => [newSub, ...prev.filter((s) => s.test_id !== newSub.test_id)]);
   };
 
@@ -255,13 +272,8 @@ export const TestsPage: React.FC = () => {
   return (
     <StudentShell>
       <div className="space-y-6 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
-        {/* Header */}
-        <StudentPageHeader
-          title="Testing Center"
-          description="Access assigned class tests, view question papers, submit answer sheets, and review teacher grading feedback."
-        />
-
-        {!isIelts && <SessionCenter grade={String(studentGrade)} />}
+        <CenterLayout role="student" count={tests.length+eligibleWritten.length} busy={loading}
+          grade={String(studentGrade)} ielts={isIelts}>
         {/* IELTS Practice Studios Bar (shown only for IELTS students) */}
         {isIelts && (
           <div className="flex items-center gap-2 p-1.5 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
@@ -308,7 +320,7 @@ export const TestsPage: React.FC = () => {
               <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
               <input
                 type="text"
-                placeholder="Search tests by title, subject, or teacher..."
+                aria-label="Search by title, subject or teacher" placeholder="Search tests"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="min-h-[44px] w-full pl-10 pr-4 py-2 rounded-xl text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-850 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/50"
@@ -378,42 +390,22 @@ export const TestsPage: React.FC = () => {
           )}
         </div>
 
-        {/* ── Status Tabs with Counts: To do, Submitted, Graded, Overdue ── */}
-        <div className="flex items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 overflow-x-auto no-scrollbar hide-scrollbar snap-x snap-mandatory scroll-smooth w-full max-w-full pb-1 pr-6 sm:pr-0">
-          {[
-            { id: 'todo', label: 'To do', count: categorizedTests.todo.length },
-            { id: 'submitted', label: 'Submitted', count: categorizedTests.submitted.length },
-            { id: 'graded', label: 'Graded', count: categorizedTests.graded.length },
-            { id: 'overdue', label: 'Overdue', count: categorizedTests.overdue.length },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as StatusTab)}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 snap-start ${
-                activeTab === tab.id
-                  ? 'bg-neutral-950 text-white dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
-                  : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-850'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                  activeTab === tab.id
-                    ? 'bg-white/20 text-white dark:bg-neutral-900/20 dark:text-neutral-950'
-                    : tab.id === 'overdue' && tab.count > 0
-                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                    : 'bg-neutral-200/70 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
-                }`}
-              >
-                {tab.count}
-              </span>
-            </button>
-          ))}
+        <div className="tc-status-list">
+          {(['todo','submitted','graded','overdue'] as const).map((id,i)=>
+            <button key={id} aria-pressed={activeTab===id} onClick={()=>{setActiveTab(id);setMobileDetailOpen(false)}}>
+            {['To do','Submitted','Graded','Overdue'][i]}
+            <strong>{categorizedTests[id].length+writtenRows.filter(r=>r.status===id).length}</strong></button>)}
         </div>
-
+        {writtenList.length>0 && <div className={mobileDetailOpen ? "hidden lg:grid gap-3 md:grid-cols-2":"grid gap-3 md:grid-cols-2"}>
+          {writtenList.map(({test:t,sub})=><article className="tc-written" key={t.id}>
+            <span className="tc-status">{t.subject} · Written exam</span><h3>{t.title}</h3>
+            <p className="tc-sub">{t.duration_minutes} min · {t.total_marks} marks · Due {new Date(t.due_date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'})}</p>
+            {sub ? <p className="tc-feedback">{sub.status==='graded' ? 'Score '+(sub.final_score ?? sub.written_score ?? '—')+' / '+t.total_marks : 'Submitted'} {sub.teacher_feedback || sub.general_feedback}</p>
+            :activeTab==='todo'&&<button className="tc-publish" onClick={()=>setActiveWrittenExamTest(t)}>Open written test</button>}
+          </article>)}
+        </div>}
         {/* ── Main View: Side-by-Side on Desktop, List / Detail view on Mobile ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {(!writtenList.length || activeTestsList.length>0) && <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left Column: Test List (Visible on desktop always; on mobile only when NOT in mobile detail mode) */}
           <div
             className={`space-y-4 lg:col-span-5 ${
@@ -422,7 +414,7 @@ export const TestsPage: React.FC = () => {
           >
             <div className="flex items-center justify-between pb-1">
               <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                {activeTestsList.length} {activeTestsList.length === 1 ? 'assessment' : 'assessments'} in {activeTab}
+                PDF papers · {activeTestsList.length}
               </span>
             </div>
 
@@ -432,13 +424,13 @@ export const TestsPage: React.FC = () => {
               <div className="p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-800 text-center space-y-2">
                 <FileCheck2 size={32} className="mx-auto text-neutral-400" />
                 <h4 className="text-sm font-bold text-neutral-900 dark:text-white">
-                  No tests in "{activeTab}"
+                  {hasActiveFilters?'No matching papers':({todo:'Nothing due right now',submitted:'No submissions yet',graded:'No grades yet',overdue:'No overdue tests'})[activeTab]}
                 </h4>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {activeTab === 'overdue'
+                  {hasActiveFilters ? 'Try a different subject, format or search term.' : activeTab === 'overdue'
                     ? 'Great job! You have no overdue assessments.'
                     : activeTab === 'todo'
-                    ? 'You have completed all scheduled assessments.'
+                    ? 'Assigned class tests will appear here.'
                     : 'No assessments currently match this status.'}
                 </p>
               </div>
@@ -465,7 +457,7 @@ export const TestsPage: React.FC = () => {
             }`}
           >
             <StudentSubmissionPanel
-              selectedTest={selectedTest}
+              key={selectedTest?.id || 'empty'} selectedTest={selectedTest}
               submission={currentSubmission}
               onOpenTestViewer={(test) => setViewingTest(test)}
               onOpenSubmissionViewer={(sub) => setViewingSubmission(sub)}
@@ -473,9 +465,10 @@ export const TestsPage: React.FC = () => {
               onBackToList={() => setMobileDetailOpen(false)}
             />
           </div>
-        </div>
+        </div>}
         </>
         )}
+        </CenterLayout>
       </div>
 
       {/* ── Filters Bottom Sheet Modal ── */}
@@ -606,6 +599,7 @@ export const TestsPage: React.FC = () => {
           onClose={() => setActiveWrittenExamTest(null)}
           onSubmitSuccess={() => {
             setActiveWrittenExamTest(null);
+            setActiveTab('submitted');
             fetchData();
           }}
         />
