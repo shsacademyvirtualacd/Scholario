@@ -1,4 +1,4 @@
-import SessionCenter from '../../components/tests/SessionCenter';
+import CenterLayout from '../../components/tests/CenterLayout';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, BookOpen, FileCheck2, GraduationCap, PenTool } from 'lucide-react';
@@ -121,7 +121,7 @@ export const TeacherTestsPage: React.FC = () => {
     return matchesGrade && matchesSubject && matchesSearch;
   });
 
-  const selectedTest = tests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
+  const selectedTest = filteredTests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
 
   // Strict subject authorization check: IELTS tools must only be shown to authorized IELTS instructors
   const isIeltsAuthorized = React.useMemo(() => {
@@ -149,142 +149,33 @@ export const TeacherTestsPage: React.FC = () => {
     }
   }, [loading, activeTab, isIeltsAuthorized]);
 
+  const focusReview = () => {
+    if(window.innerWidth<1024)requestAnimationFrame(()=>document.querySelector('.tc-grading')?.scrollIntoView({block:'start'}));
+  };
   return (
     <TeacherShell>
       <div className="pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12 space-y-6">
-        <SessionCenter />
-        {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-black text-[#111111] dark:text-zinc-100 tracking-tight">Testing Center</h1>
-          <p className="text-xs text-[#737373] dark:text-zinc-400 mt-1">
-            Evaluate assigned class tests and review student written exam performance across your assigned classes.
-          </p>
-        </div>
-      </div>
-
-      {/* Subsection Tab Switcher - High Contrast Light & Dark Mode */}
-      <div className="flex items-center gap-2 p-1.5 bg-[#E4E4E7] dark:bg-zinc-800 border border-neutral-300 dark:border-zinc-700 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar mb-6" style={{ WebkitOverflowScrolling: 'touch' }}>
-        <button
-          onClick={() => setActiveTab('class-test')}
-          className={`shrink-0 flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'class-test'
-              ? 'bg-[#111111] dark:bg-[#F4C430] text-white dark:text-[#111111] shadow-xs'
-              : 'text-[#1E293B] dark:text-zinc-100 hover:text-black dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 font-bold'
-          }`}
-        >
-          <FileCheck2 size={15} className={activeTab === 'class-test' ? 'text-[#F4C430] dark:text-[#111111]' : 'text-[#475569] dark:text-zinc-300'} />
-          <span>Class Test</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-              activeTab === 'class-test' ? 'bg-white/20 dark:bg-black/20 text-white dark:text-[#111111]' : 'bg-black/10 dark:bg-zinc-700 text-[#1E293B] dark:text-zinc-100'
-            }`}
-          >
-            {tests.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('student-results')}
-          className={`shrink-0 flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'student-results'
-              ? 'bg-[#111111] dark:bg-[#F4C430] text-white dark:text-[#111111] shadow-xs'
-              : 'text-[#1E293B] dark:text-zinc-100 hover:text-black dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 font-bold'
-          }`}
-        >
-          <GraduationCap size={15} className={activeTab === 'student-results' ? 'text-[#F4C430] dark:text-[#111111]' : 'text-[#475569] dark:text-zinc-300'} />
-          <span>Student Results</span>
-          <span className="badge badge-gold text-[10px] font-extrabold px-1.5 py-0.5 whitespace-nowrap">
-            Grading
-          </span>
-        </button>
-
-        {isIeltsAuthorized && (
-          <button
-            onClick={() => setActiveTab('ielts-writing')}
-            className={`shrink-0 flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-              activeTab === 'ielts-writing'
-                ? 'bg-[#111111] dark:bg-[#F4C430] text-white dark:text-[#111111] shadow-xs'
-                : 'text-[#1E293B] dark:text-zinc-100 hover:text-black dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 font-bold'
-            }`}
-          >
-            <PenTool size={15} className={activeTab === 'ielts-writing' ? 'text-[#F4C430] dark:text-[#111111]' : 'text-[#475569] dark:text-zinc-300'} />
-            <span>IELTS Writing Reviews</span>
-            <span className="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 text-[10px] font-extrabold whitespace-nowrap">
-              Grading
-            </span>
-          </button>
-        )}
-      </div>
-
-      {activeTab === 'ielts-writing' && isIeltsAuthorized ? (
-        <TeacherIELTSWritingGrading isTeacher={true} teacherScope={teacherScope} />
-      ) : activeTab === 'student-results' ? (
-        <StudentResultsView
-          isTeacher={true}
-          teacherOfferings={offerings}
-          teacherId={profile?.id}
-          teacherEmail={user?.email || (profile as any)?.email}
-          teacherName={profile?.full_name}
-        />
-      ) : (
-        <>
-          {/* Filter & Search Bar */}
-          {/* Filter & Search Bar */}
-          <div className="flex flex-col lg:flex-row gap-3 items-stretch justify-between mb-6 bg-white dark:bg-neutral-900 p-4 border border-[#E5E5E5] dark:border-neutral-800 rounded-2xl shadow-xs">
-            <div className="relative flex-1 min-w-0">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A3A3A3]" />
-              <input
-                type="text"
-                placeholder="Search tests by title or chapter..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#E5E5E5] dark:border-neutral-700 bg-[#FAFAFA] dark:bg-neutral-800 text-xs font-semibold text-[#111111] dark:text-neutral-100 focus:outline-hidden focus:ring-1 focus:ring-[#111111]"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap max-w-full min-w-0">
-              {/* Grade Selector */}
-              <div className="flex items-center gap-1 bg-[#FAFAFA] dark:bg-neutral-800 p-1 rounded-xl border border-[#E5E5E5] dark:border-neutral-700 overflow-x-auto no-scrollbar hide-scrollbar snap-x snap-mandatory scroll-smooth w-full sm:w-auto max-w-full pr-4 sm:pr-1 min-w-0">
-                <span className="text-[11px] font-bold text-[#737373] dark:text-neutral-400 px-2 shrink-0">Grade:</span>
-                {['all', '9', '10', '11', '12'].map((g) => (
-                  <button
-                    key={g}
-                    onClick={() => setGradeFilter(g)}
-                    className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 snap-start cursor-pointer ${
-                      gradeFilter === g
-                        ? 'bg-[#111111] dark:bg-amber-400 text-white dark:text-neutral-950 shadow-xs'
-                        : 'text-[#525252] dark:text-neutral-400 hover:text-[#111111] dark:hover:text-neutral-100'
-                    }`}
-                  >
-                    {g === 'all' ? 'All' : g}
-                  </button>
-                ))}
-              </div>
-
-              {/* Subject Dropdown */}
-              <select
-                value={subjectFilter}
-                onChange={(e) => setSubjectFilter(e.target.value)}
-                className="h-11 px-3 rounded-xl border border-[#E5E5E5] dark:border-neutral-700 bg-[#FAFAFA] dark:bg-neutral-800 text-xs font-semibold text-[#111111] dark:text-neutral-100 focus:outline-hidden shrink-0 cursor-pointer"
-              >
-                <option value="all">All Subjects</option>
-                {distinctSubjects.map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <CenterLayout role="teacher" count={tests.length} busy={loading}
+          writing={isIeltsAuthorized ? <TeacherIELTSWritingGrading isTeacher={true} teacherScope={teacherScope}/> : undefined}
+          results={<StudentResultsView isTeacher={true} teacherOfferings={offerings} teacherId={profile?.id}
+            teacherEmail={user?.email || (profile as any)?.email} teacherName={profile?.full_name}/>}>
+          <div className="tc-filters tc-faculty">
+            <label><span>Search</span><input type="search" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)} placeholder="Title or subject"/></label>
+            <label><span>Class</span><select value={gradeFilter} onChange={e=>setGradeFilter(e.target.value)}>
+              <option value="all">All classes</option>
+              {[...new Set(tests.map(t=>t.grade))].sort((a,b)=>String(a).localeCompare(String(b),'en',{numeric:true})).map(g=><option key={g} value={g}>{g}</option>)}
+            </select></label>
+            <label><span>Subject</span><select value={subjectFilter} onChange={e=>setSubjectFilter(e.target.value)}>
+              <option value="all">All subjects</option>{distinctSubjects.map(sub=><option key={sub}>{sub}</option>)}
+            </select></label>
           </div>
-
           {/* 2-Column Split-Panel Layout */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Column: Test Papers (5 Cols) */}
             <div className="lg:col-span-6 xl:col-span-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-extrabold text-[#111111] dark:text-neutral-100 flex items-center gap-2">
-                  <span>Assigned Class Tests</span>
+                  <span>Assigned papers</span>
                   <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F5F5F5] dark:bg-neutral-800 text-[#737373] dark:text-neutral-300">
                     {filteredTests.length}
                   </span>
@@ -315,7 +206,7 @@ export const TeacherTestsPage: React.FC = () => {
                       test={test}
                       isSelected={selectedTest?.id === test.id}
                       canDelete={false}
-                      onSelect={(t) => setSelectedTestId(t.id)}
+                      onSelect={(t) => {setSelectedTestId(t.id);focusReview()}}
                       onView={(t) => setViewingTest(t)}
                     />
                   ))}
@@ -324,17 +215,15 @@ export const TeacherTestsPage: React.FC = () => {
             </div>
 
             {/* Right Column: Submissions & Grading (7 Cols) */}
-            <div className="lg:col-span-6 xl:col-span-7 sticky top-4">
-              <TeacherSubmissionsPanel
+            <div className="tc-grading lg:col-span-6 xl:col-span-7 lg:sticky lg:top-4">
+              <TeacherSubmissionsPanel key={selectedTest?.id || "empty"}
                 selectedTest={selectedTest}
                 onOpenTestViewer={(t) => setViewingTest(t)}
                 onOpenSubmissionViewer={(s) => setViewingSubmission(s)}
               />
             </div>
           </div>
-        </>
-      )}
-
+        </CenterLayout>
       {/* Lightbox Question Paper / Submission Viewer Modal */}
       <TestViewerModal
         test={viewingTest}
