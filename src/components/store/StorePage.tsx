@@ -36,7 +36,7 @@ const file = (sku: string, claim?: Claim) =>
   api(
     'download?book=' + sku,
     claim ? { ref: claim.ref, secret: claim.secret } : {},
-    'SHS-Grade-9-' + sku + (sku === 'mathematics' ? '-2026' : '-2027'),
+    'SHS-Grade-' + (books.find(b => b.sku === sku)?.grade || 9) + '-' + sku.replace(/^g[0-9]+-/, '') + (sku === 'mathematics' ? '-2026' : '-2027'),
   );
 const refLabel = (ref: string) => ref.slice(0, 12).toUpperCase();
 function Checkout({
@@ -85,7 +85,7 @@ function Checkout({
         <img src={book.cover} alt="" />
         <div>
           <h2>{book.name}</h2>
-          <p>Grade 9 · {book.pages} pages · PDF only</p>
+          <p>Grade {book.grade} · {book.pages} pages · PDF only</p>
         </div>
         <b>PKR 999</b>
       </div>
@@ -128,7 +128,7 @@ function Checkout({
       </div>
       <p>
         Confirm the account title before paying. Use a separate transfer for
-        each booklet. If you already paid Grade 9 tuition, sign in before
+        each booklet. If you already paid tuition for this grade, sign in before
         purchasing.
       </p>
       <h3>2. Submit your payment voucher</h3>
@@ -294,7 +294,7 @@ function Review() {
       {visible.map((o) => (
         <article key={o.ref}>
           <div className="bs-line">
-            <h3>{books.find((b) => b.sku === o.sku)?.name} · PDF only · PKR 999</h3>
+            <h3>{books.find((b) => b.sku === o.sku)?.title} · PDF only · PKR 999</h3>
             <b>{o.status}</b>
           </div>
           <p>
@@ -401,7 +401,7 @@ function StoreSession() {
   const [selected, select] = useState<Book>();
   const [claims, setClaims] = useState<Claim[]>([]);
   const [access, setAccess] = useState<{
-    included: boolean;
+    grades: number[];
     admin: boolean;
     purchases: string[];
     available: string[];
@@ -419,7 +419,7 @@ function StoreSession() {
         api('catalog'),
         user
           ? api('access', {}, undefined, user.id)
-          : Promise.resolve({ included: false, admin: false, purchases: [] }),
+          : Promise.resolve({ grades: [], admin: false, purchases: [] }),
       ]);
       if (v !== version.current) return;
       setAccess({ ...rights, ...catalog });
@@ -482,10 +482,11 @@ function StoreSession() {
       work('');
     }
   }
+  const [grade, chooseGrade] = useState(0);
   const visible = books.filter(
     (b) =>
-      (group === 'All' || b.group === group) &&
-      b.name.toLowerCase().includes(query.trim().toLowerCase()),
+      (!grade || b.grade === grade) && (group === 'All' || b.group === group) &&
+      b.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const content = (
     <main className="bs-store">
@@ -505,20 +506,20 @@ function StoreSession() {
           <span className="bs-kicker">
             <ShoppingBag size={15} /> SCHOLARIO STORE
           </span>
-          <h1>Grade 9 booklets</h1>
-          <p>FBISE · SSC-I · 2026–27 editions</p>
+          <h1>FBISE booklets</h1>
+          <p>Grades 9–11 · 2026–27 editions</p>
           <strong>
-            {access?.included
-              ? 'PDFs included with your Grade 9 tuition'
+            {access?.grades?.length
+              ? 'PDFs included for Grade ' + access.grades.join(', ')
               : access?.admin || (admin && profile?.role === 'admin')
                 ? 'Administrator access'
                 : 'PDF only · PKR 999 per subject'}
           </strong>
           <p>Physical copy · PKR 3,499 each, sold separately</p>
           <p>
-            {access?.included
-              ? 'Choose a subject to download your copy.'
-              : 'Paid Grade 9 students get all nine PDFs included. Guests can buy individual subjects without signing in.'}
+            {access?.grades?.length
+              ? 'Select your grade to download included PDFs.'
+              : 'Paid tuition includes PDFs for your grade. Guests can buy individual subjects without signing in.'}
           </p>
         </div>
         <BookStack />
@@ -571,7 +572,7 @@ function StoreSession() {
             return (
               <article key={c.ref}>
                 <div className="bs-line">
-                  <h3>{book.name} · PDF only · PKR 999</h3>
+                  <h3>{book.title} · PDF only · PKR 999</h3>
                   <b>{c.status}</b>
                 </div>
                 <p>
@@ -650,9 +651,17 @@ function StoreSession() {
       )}
       {view === 'books' && (
         <>
+          <div className="bs-tools" role="group" aria-label="Filter by grade" style={{marginTop:18,flexWrap:'wrap'}}>
+            {[0,9,10,11].map(g => (
+              <button key={g} aria-pressed={grade === g}
+                onClick={() => {chooseGrade(g); filter('All'); search('');}}>
+                {g ? 'Grade ' + g : 'All grades'} ({books.filter(b => !g || b.grade === g).length})
+              </button>
+            ))}
+          </div>
           <div className="bs-line bs-filters">
             <div className="bs-tools">
-              {['All', 'Sciences', 'Languages', 'Islamic studies'].map((k) => (
+              {['All', ...new Set(books.filter(b => !grade || b.grade === grade).map(b => b.group))].map((k) => (
                 <button
                   aria-pressed={group === k}
                   key={k}
@@ -683,7 +692,7 @@ function StoreSession() {
               );
               const free =
                 access?.admin ||
-                access?.included ||
+                access?.grades?.includes(b.grade) ||
                 access?.purchases.includes(b.sku) ||
                 !!claim;
               const ready = access?.available.includes(b.sku);
@@ -693,15 +702,15 @@ function StoreSession() {
                     className="bs-cover"
                     style={{ backgroundColor: b.color }}
                   >
-                    <img src={b.cover} alt={b.name + ' booklet cover'} />
+                    <img src={b.cover} loading="lazy" alt={b.title + ' booklet cover'} />
                   </div>
                   <div className="bs-info">
-                    <span>{b.pages} pages · PDF</span>
+                    <span>Grade {b.grade} · {b.pages} pages · PDF</span>
                     <h3>{b.name}</h3>
                     <p>{b.description}</p>
                     <strong>
                       {free
-                        ? access?.included
+                        ? access?.grades?.includes(b.grade)
                           ? 'PDF included'
                           : 'PDF unlocked'
                         : 'PDF only · PKR 999'}
@@ -735,7 +744,7 @@ function StoreSession() {
                                 : 'Buy PDF'}
                     </button>
                     <a className="bs-print" target="_blank" rel="noopener noreferrer"
-                      href={'https://wa.me/' + academy + '?text=' + encodeURIComponent('Assalamualaikum, how can I order a physical copy of the Grade 9 ' + b.name + ' booklet for PKR 3,499?')}>
+                      href={'https://wa.me/' + academy + '?text=' + encodeURIComponent('Assalamualaikum, how can I order a physical copy of the ' + b.title + ' booklet for PKR 3,499?')}>
                       Physical copy · PKR 3,499<br />Ask on WhatsApp ↗
                     </a>
                   </div>
@@ -748,7 +757,7 @@ function StoreSession() {
               No matching subjects.{' '}
               <button
                 onClick={() => {
-                  filter('All');
+                  chooseGrade(0); filter('All');
                   search('');
                 }}
               >

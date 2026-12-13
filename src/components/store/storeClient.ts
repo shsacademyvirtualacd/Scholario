@@ -24,8 +24,8 @@ export const contact = (sku: string, ref: string) =>
   academy +
   '?text=' +
   encodeURIComponent(
-    'Assalamualaikum, I submitted payment proof for the Grade 9 ' +
-      books.find((b) => b.sku === sku)?.name +
+    'Assalamualaikum, I submitted payment proof for the ' +
+      books.find((b) => b.sku === sku)?.title +
       ' booklet (PDF only, PKR 999). Order ' +
       ref.slice(0, 12).toUpperCase() +
       '. Please verify my transfer and share the PDF.',

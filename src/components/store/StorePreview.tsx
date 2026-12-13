@@ -18,15 +18,15 @@ export default function StorePreview() {
         <span className="bs-kicker">
           <ShoppingBag size={16} /> SCHOLARIO STORE
         </span>
-        <h2>Grade 9 revision booklets</h2>
+        <h2>Grade 9–11 revision booklets</h2>
         <p>
-          {books.length} FBISE subjects · 2026–27 editions
+          {books.length} FBISE booklets · 2026–27 editions
           <br />
           PDF only · PKR 999 per subject
           <br />
           Physical copy · PKR 3,499 each
           <br />
-          Paid Grade 9 tuition includes PDFs only.
+          Paid tuition includes PDFs for your grade.
         </p>
         <Link className="bs-button" to="/store">
           Browse Store <ArrowUpRight size={17} />
