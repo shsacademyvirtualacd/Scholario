@@ -79,7 +79,7 @@ test('Independent booklet payments, proof privacy, account entitlements and revi
             },
           ],
           fee_statuses: [{ status: id === 'unpaid' ? 'unpaid' : 'paid' }],
-          classes: id === 'otherGrade' ? [] : [{ id: '9' }],
+          classes: id === 'otherGrade' ? [] : [{ grade: id === 'ten' ? '10' : id === 'eleven' ? '11' : '9' }],
         } as any
       )[route!],
     );
@@ -90,6 +90,15 @@ test('Independent booklet payments, proof privacy, account entitlements and revi
   for (const actor of ['', 'otherGrade', 'unpaid', 'blocked'])
     assert.equal((await send(dl, {}, actor)).status, 403);
   assert.equal(await (await send(dl, {}, 'paid')).text(), 'private');
+  for (const [grade,owner] of [[10,'ten'],[11,'eleven']] as const) {
+    const sku = 'g' + grade + '-physics';
+    await b.put('private-bookstore/v1/files/' + sku + '.pdf', sku);
+    for (const actor of ['paid','ten','eleven','unpaid','blocked','']) {
+      const r = await send('download?book=' + sku, {}, actor);
+      assert.equal(r.status, actor === owner ? 200 : 403);
+    }
+    assert.equal((await send(dl, {}, owner)).status,403);
+  }
   const proof = new FormData();
   const secret = 'f'.repeat(64);
   for (const [k, v] of Object.entries({
