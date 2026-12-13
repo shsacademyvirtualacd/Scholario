@@ -36,7 +36,7 @@ const file = (sku: string, claim?: Claim) =>
   api(
     'download?book=' + sku,
     claim ? { ref: claim.ref, secret: claim.secret } : {},
-    'SHS-Grade-9-' + sku + '-2027',
+    'SHS-Grade-9-' + sku + (sku === 'mathematics' ? '-2026' : '-2027'),
   );
 const refLabel = (ref: string) => ref.slice(0, 12).toUpperCase();
 function Checkout({
@@ -497,7 +497,7 @@ export function StorePage() {
             <ShoppingBag size={15} /> SCHOLARIO STORE
           </span>
           <h1>Grade 9 booklets</h1>
-          <p>FBISE · SSC-I · 2027 edition</p>
+          <p>FBISE · SSC-I · 2026–27 editions</p>
           <strong>
             {access?.included
               ? 'Included with your Grade 9 tuition'
@@ -508,7 +508,7 @@ export function StorePage() {
           <p>
             {access?.included
               ? 'Choose a subject to download your copy.'
-              : 'Paid Grade 9 students get all eight PDFs included. Guests can buy individual subjects without signing in.'}
+              : 'Paid Grade 9 students get all nine PDFs included. Guests can buy individual subjects without signing in.'}
           </p>
         </div>
         <BookStack />

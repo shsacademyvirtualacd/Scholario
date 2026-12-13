@@ -20,7 +20,7 @@ export default function StorePreview() {
         </span>
         <h2>Grade 9 revision booklets</h2>
         <p>
-          Eight FBISE subjects · 2027 edition
+          {books.length} FBISE subjects · 2026–27 editions
           <br />
           PKR 999 per PDF. Included with paid Grade 9 tuition.
         </p>

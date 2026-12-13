@@ -55,6 +55,7 @@ const subjects = [
     '#f6ebcf',
     'Translation and understanding · SSC-I',
   ],
+  ['Mathematics', 159, 'Sciences', '#dbeafe', '2026 edition · 1,176 MCQs and five practice papers'],
 ] as const;
 export const books = subjects.map(
   ([name, pages, group, color, description]) => {
