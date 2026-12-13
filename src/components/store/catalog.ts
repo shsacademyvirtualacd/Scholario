@@ -62,6 +62,7 @@ const editions: [string,number,number][] = [
   ["Chemistry", 117, 10],
   ["Computer Science", 116, 10],
   ["English", 135, 10],
+  ["Mathematics", 205, 10],
   ["Pakistan Studies", 155, 10],
   ["Physics", 118, 10],
   ["Tarjuma tul Quran", 171, 10],
