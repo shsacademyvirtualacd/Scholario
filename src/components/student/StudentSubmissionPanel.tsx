@@ -171,7 +171,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
   const teacherName = formatProperName(selectedTest.teacher_name || 'Faculty Teacher');
 
   return (
-    <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/90 dark:border-neutral-800 p-5 sm:p-6 shadow-2xs space-y-5">
+    <div className="tc-detail bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200/90 dark:border-neutral-800 p-5 sm:p-6 shadow-2xs space-y-5">
       {/* Back button (Mobile view) */}
       {onBackToList && (
         <button
@@ -216,10 +216,10 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
           </span>
         </div>
         <div>
-          <span className="text-[11px] text-neutral-500 dark:text-neutral-400 block font-medium">Assessment Weight</span>
+          <span className="text-[11px] text-neutral-500 dark:text-neutral-400 block font-medium">Total marks</span>
           <span className="font-bold text-neutral-900 dark:text-white flex items-center gap-1.5 mt-0.5">
             <Award size={13} className="text-amber-500" />
-            <span>{selectedTest.total_marks} Total Marks</span>
+            <span>{selectedTest.total_marks}</span>
           </span>
         </div>
         <div>

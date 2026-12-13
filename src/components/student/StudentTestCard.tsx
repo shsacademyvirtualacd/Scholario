@@ -44,7 +44,7 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
   const now = new Date();
   const dueDate = new Date(test.due_date);
   dueDate.setHours(23, 59, 59, 999);
-  const diffTime = dueDate.getTime() - now.getTime();
+  const diffTime = Date.UTC(dueDate.getFullYear(),dueDate.getMonth(),dueDate.getDate()) - Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
   const isOverdue = diffDays < 0;
@@ -101,6 +101,9 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
 
   return (
     <div
+      tabIndex={0}
+      data-paper={isSelected?'selected':'idle'}
+      onKeyDown={e=>{if(e.currentTarget===e.target && (e.key==='Enter'||e.key===' ')){e.preventDefault();onSelect(test)}}}
       onClick={() => onSelect(test)}
       className={`w-full p-4 rounded-2xl border transition-all cursor-pointer text-left flex flex-col justify-between gap-3 shadow-2xs ${
         isSelected
