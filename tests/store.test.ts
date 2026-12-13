@@ -65,6 +65,7 @@ test('Independent booklet payments, proof privacy, account entitlements and revi
       (
         {
           user: { id },
+          class_offerings: [],
           profiles: [
             { role: id === 'admin' ? 'admin' : 'student', class_id: '9' },
           ],
@@ -81,7 +82,7 @@ test('Independent booklet payments, proof privacy, account entitlements and revi
       )[route!],
     );
   };
-  assert.equal((await send('seed?book=physics')).status, 400);
+  assert.equal((await send('seed?book=physics')).status, 403);
   await b.put('private-bookstore/v1/files/physics.pdf', 'private');
   const dl = 'download?book=physics';
   for (const actor of ['', 'otherGrade', 'unpaid', 'blocked'])
