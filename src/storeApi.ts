@@ -44,7 +44,8 @@ async function identity(req: Request, env: any) {
     env.VITE_SUPABASE_ANON_KEY ||
     env.VITE_DATABASE_ANON_KEY ||
     env.SUPABASE_SERVICE_ROLE_KEY ||
-    env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
+    env.SCHOLARIO_PROVISIONING_SERVICE_KEY ||
+    req.headers.get('X-Supabase-Anon-Key');
   if (!key || !url) throw Error('auth');
   const get = async (path: string) => {
     const r = await fetch(url + path, {
@@ -80,6 +81,15 @@ async function identity(req: Request, env: any) {
   ];
   if (!classes.length && eligible.length && profile.class_id)
     classes.push(profile.class_id);
+  // Older rosters store offering IDs instead of class IDs.
+  if (classes.length && fees[0]?.status === 'paid') {
+    const offerings = await get(
+      '/rest/v1/class_offerings?select=class_id&id=in.(' +
+        classes.join(',') +
+        ')',
+    );
+    for (const row of offerings) if (row.class_id) classes.push(row.class_id);
+  }
   const paid =
     fees[0]?.status === 'paid' &&
     classes.length > 0 &&
@@ -102,29 +112,6 @@ export async function storeApi(req: Request, env: any) {
   const url = new URL(req.url);
   const action = url.pathname.split('/').pop();
   const sku = url.searchParams.get('book') || '';
-  if (req.method === 'GET' && action === 'import-edition') {
-    // A file picker for the immutable, hash-pinned edition. No listing or read access.
-    return new Response(
-      `<!doctype html><title>Scholario · Import edition</title><h1>Grade 9 • 2027 edition</h1><p>Only exact copies of the eight approved PDFs are accepted. Existing books cannot be replaced.</p><input type="file" multiple accept="application/pdf"><button>Import approved PDFs</button><pre></pre><script>
-    document.querySelector('button').onclick=async function(){
-    this.disabled=true;const log=document.querySelector('pre');
-    for(const file of document.querySelector('input').files){
-    const key=file.name.split('.')[0];try{
-    const r=await fetch('/api/store/seed?book='+encodeURIComponent(key),{method:'POST',body:file});
-    log.textContent+=key+(r.ok?' ready':' failed '+r.status)+'\\n';
-    }catch{log.textContent+=key+' failed\\n'}}
-    this.disabled=false}
-    </script>`,
-      {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'Content-Security-Policy':
-            "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-ancestors 'none'",
-        },
-      },
-    );
-  }
   if (req.method === 'GET' && action === 'catalog') {
     const available = (
       await bucket.list({ prefix: prefix + 'files/' })
@@ -138,24 +125,10 @@ export async function storeApi(req: Request, env: any) {
     return error('Unsupported request', 403);
   try {
     if (
-      ['seed', 'order', 'download'].includes(action!) &&
+      ['order', 'download'].includes(action!) &&
       !Object.prototype.hasOwnProperty.call(books, sku)
     )
       return error('Unknown booklet.');
-    if (action === 'seed') {
-      // Immutable import. Only the exact owner-provided bytes can ever be accepted.
-      if (await bucket.head(keyOf(sku))) return json({ ready: true });
-      if (Number(req.headers.get('content-length')) > 3000000)
-        return error('Wrong file.');
-      const bytes = await req.arrayBuffer();
-      if ((await hash(bytes)) !== books[sku])
-        return error('File does not match the approved edition.');
-      await bucket.put(keyOf(sku), bytes, {
-        onlyIf: { etagDoesNotMatch: '*' },
-        httpMetadata: { contentType: 'application/pdf' },
-      });
-      return json({ ready: true });
-    }
     const actor = await identity(req, env);
     if (action === 'access') {
       const purchases = actor.id
@@ -246,6 +219,7 @@ export async function storeApi(req: Request, env: any) {
       const meta = {
         ref,
         sku,
+        amount: '999',
         proofSize: String(bytes.byteLength),
         name: encodeURIComponent(name),
         phone,
