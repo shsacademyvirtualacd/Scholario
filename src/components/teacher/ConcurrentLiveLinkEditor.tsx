@@ -1,3 +1,4 @@
+import { meetingURL, sessionDetails } from '../../lib/classLinks';
 /**
  * ConcurrentLiveLinkEditor.tsx
  * ─────────────────────────────────────────────────────────────────────────────
@@ -49,6 +50,7 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
   onLinkUpdated,
   compact = false,
 }) => {
+  const [adminManaged, setAdminManaged] = useState<Record<string, boolean>>({});
   const [linksMap, setLinksMap] = useState<Record<string, string | null>>({});
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
@@ -70,12 +72,14 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
       const newMap: Record<string, string | null> = {};
       const newInputs: Record<string, string> = {};
 
-      slotIds.forEach((id) => {
-        const url = records[id]?.link_url || null;
-        newMap[id] = url;
-        newInputs[id] = url || '';
-      });
-
+      const managed: Record<string, boolean> = {};
+      for (const slot of slots) {
+        const {link,override} = sessionDetails(slot, sessionDate, records[slot.id]);
+        newMap[slot.id] = link || null;
+        managed[slot.id] = override ? override.link_updated_by_role === 'admin' : !!slot.substitute_teacher_id;
+        newInputs[slot.id] = override?.link_url || '';
+      }
+      setAdminManaged(managed);
       setLinksMap(newMap);
       setInputs((prev) => {
         // Retain any user-typed text that hasn't been saved yet if already present
@@ -108,6 +112,7 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
 
   // Handle saving an individual class's link
   const handleSaveSlotLink = async (slot: ClassSlot) => {
+    if (adminManaged[slot.id]) return;
     const rawInput = inputs[slot.id] || '';
     const trimmed = rawInput.trim();
 
@@ -124,6 +129,7 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
           ? trimmed
           : `https://${trimmed}`;
 
+        if (!meetingURL(finalUrl)) throw new Error('Enter a valid meeting URL.');
         // Save includes session_id (slot.id + sessionDate) and offering_id
         await upsertSessionLink(
           slot.id,
@@ -145,11 +151,11 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
       } else {
         // If empty input submitted, remove link
         await deleteSessionLink(slot.id, sessionDate);
-        setLinksMap((prev) => ({ ...prev, [slot.id]: null }));
+        setLinksMap((prev) => ({ ...prev, [slot.id]: slot.room_or_link || null }));
         setInputs((prev) => ({ ...prev, [slot.id]: '' }));
         setSuccessSlotMap((prev) => ({ ...prev, [slot.id]: 'Link removed' }));
         toast.info(`Live link removed for ${subj}`);
-        onLinkUpdated?.({ ...linksMap, [slot.id]: null });
+        onLinkUpdated?.({ ...linksMap, [slot.id]: slot.room_or_link || null });
       }
     } catch (err: any) {
       console.error('[ConcurrentLiveLinkEditor] failed to save slot link:', err);
@@ -168,10 +174,10 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
     const subj = getSlotSubject(slot);
     try {
       await deleteSessionLink(slot.id, sessionDate);
-      setLinksMap((prev) => ({ ...prev, [slot.id]: null }));
+      setLinksMap((prev) => ({ ...prev, [slot.id]: slot.room_or_link || null }));
       setInputs((prev) => ({ ...prev, [slot.id]: '' }));
       toast.info(`Link removed for ${subj}`);
-      onLinkUpdated?.({ ...linksMap, [slot.id]: null });
+      onLinkUpdated?.({ ...linksMap, [slot.id]: slot.room_or_link || null });
     } catch (err: any) {
       toast.error(`Failed to remove link for ${subj}`);
     } finally {
@@ -243,6 +249,13 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
             : rawBoard || '';
 
           const currentLink = linksMap[slot.id] || null;
+          if (adminManaged[slot.id]) return (
+            <div key={slot.id} className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-slate-900">
+              <strong>{subj} · {sessionDate}</strong>
+              <p>Administration has arranged this meeting. Contact the admin to change it.</p>
+              {currentLink && meetingURL(currentLink) && <a className="underline" href={currentLink} target="_blank" rel="noreferrer">Open meeting</a>}
+            </div>
+          );
           const isSlotSaving = savingSlotId === slot.id;
           const slotError = errorSlotMap[slot.id];
           const slotSuccess = successSlotMap[slot.id];
@@ -316,7 +329,7 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
                     </div>
                     <button
                       onClick={() => handleRemoveSlotLink(slot)}
-                      disabled={isSlotSaving}
+                      disabled={isSlotSaving || !inputValue}
                       className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer shrink-0"
                       title={`Remove link for ${subj}`}
                       aria-label={`Remove link for ${subj}`}
