@@ -4,6 +4,8 @@ import { Video, Clock, CheckCircle2, Zap } from 'lucide-react';
 import TeacherShell from '../../components/teacher/TeacherShell';
 import SectionHeader from '../../components/ui/SectionHeader';
 import StatusPill from '../../components/ui/StatusPill';
+import { supabase } from '../../lib/supabase';
+import { meetingURL } from '../../lib/classLinks';
 import { getSlotsForTeacher } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
@@ -26,6 +28,42 @@ const DAYS_OF_WEEK = [
   { label: 'Saturday', index: 5 },
   { label: 'Sunday', index: 6 }
 ];
+
+type Cover = {session_date:string;subject:string;grade:string;starts:string;ends:string;meeting:string};
+
+function CoverClasses() {
+  const [rows,setRows] = useState<Cover[]>([]);
+  const [failed,setFailed] = useState(false);
+  const [version,reload] = React.useReducer((n:number) => n+1,0);
+  useRealtimeTable({table:'class_session_links',debounceMs:500,onAny:()=>reload()});
+  useRealtimeTable({table:'class_slots',debounceMs:500,onAny:()=>reload()});
+  useEffect(()=>{
+    let current=true;
+    async function fetchCoverage(){
+      try {
+        const {data,error}=await (supabase as any).rpc('my_class_coverage');
+        if (!current) return;
+        setFailed(Boolean(error));
+        setRows(error ? [] : data || []);
+      } catch { if(current){setFailed(true);setRows([]);} }
+    }
+    void fetchCoverage();
+    const timer=setInterval(reload,60000);
+    return ()=>{current=false;clearInterval(timer);};
+  },[version]);
+  if(failed) return <button onClick={()=>reload()} className="text-sm underline">Could not load substitute classes. Retry</button>;
+  if(!rows.length) return null;
+  return <section className="my-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900">
+    <h2 className="font-bold">Your substitute classes · Next 7 days</h2>
+    {rows.map((row,i)=>{
+      const url=meetingURL(row.meeting || '');
+      return <div key={i} className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div><strong>{row.subject} · Class {row.grade}</strong><p>{row.session_date} · {formatTime12h(row.starts)} – {formatTime12h(row.ends)} PKT</p></div>
+        {url && <a className="rounded-lg bg-slate-900 px-3 py-2 text-white" href={url} target="_blank" rel="noopener noreferrer">Open meeting</a>}
+      </div>;
+    })}
+  </section>;
+}
 
 export const TeacherSchedulePage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -127,6 +165,7 @@ export const TeacherSchedulePage: React.FC = () => {
       />
 
       <NotificationPermissionBanner role="teacher" />
+      {profile?.id && <CoverClasses key={profile.id} />}
 
       {loading ? (
         <div className="space-y-4 animate-pulse">
