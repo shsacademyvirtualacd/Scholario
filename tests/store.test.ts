@@ -59,7 +59,9 @@ test('Independent booklet payments, proof privacy, account entitlements and revi
     global.fetch = previous;
   });
   global.fetch = async (path, opts) => {
+    assert.equal(opts?.redirect, 'manual');
     const id = new Headers(opts?.headers).get('Authorization')!.slice(7);
+    if (id === 'redirect') return Response.redirect('https://example.invalid/');
     const route = String(path).split('?')[0].split('/').pop();
     return Response.json(
       (
@@ -103,6 +105,8 @@ test('Independent booklet payments, proof privacy, account entitlements and revi
   const { ref } = await (await send('order?book=physics', proof)).json();
   assert.ok(ref);
   assert.equal((await send('queue')).status, 403);
+  assert.equal((await send('queue', {}, 'redirect')).status, 503);
+  assert.equal((await send('queue', {}, 'paid')).status, 403);
   assert.equal((await send('receipt', { ref }, 'unpaid')).status, 403);
   assert.equal((await send(dl, { ref, secret })).status, 403);
   proof.set('secret', 'e'.repeat(64));
