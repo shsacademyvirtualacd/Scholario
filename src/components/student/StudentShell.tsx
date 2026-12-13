@@ -5,6 +5,7 @@ import {
   MessageSquare,
   Calendar,
   BookMarked,
+  ShoppingBag,
   FileCheck2,
   Bell,
   CreditCard,
@@ -140,6 +141,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
         { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
+        { icon: ShoppingBag, label: 'Store', path: '/student/store' },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
     },
@@ -170,7 +172,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: group.items.map((item) => {
         const isBlocked =
           feeStatus !== 'paid' &&
-          item.path !== '/student/checkout' &&
+          item.path !== '/student/checkout' && item.path !== '/student/store' &&
           item.path !== '/dashboard/policies' &&
           item.path !== '/policies';
         return {
@@ -253,7 +255,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                   const isActive = isPathActive(path);
                   const isBlocked =
                     feeStatus !== 'paid' &&
-                    path !== '/student/checkout' &&
+                    path !== '/student/checkout' && path !== '/student/store' &&
                     path !== '/dashboard/policies' &&
                     path !== '/policies';
                   const isDisabled = disabled || isBlocked;
