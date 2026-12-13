@@ -7,6 +7,7 @@ import {
   GraduationCap,
   Users,
   BookMarked,
+  ShoppingBag,
   FileCheck2,
   DollarSign,
   UserCheck,
@@ -74,6 +75,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { icon: BookMarked, label: 'Notes', path: '/admin/notes' },
       { icon: FileCheck2, label: 'Testing Center', path: '/admin/tests' },
+        { icon: ShoppingBag, label: 'Store', path: '/admin/store' },
     ],
   },
   {
