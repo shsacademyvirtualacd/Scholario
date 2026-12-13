@@ -1,3 +1,4 @@
+import StorePreview from '../components/store/StorePreview';
 import SessionCalendar from '../components/tests/SessionCalendar';
 import React from 'react';
 import HeroSection from '../components/home/HeroSection';
@@ -21,6 +22,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <LandingAndroidPromoCard />
       <RevisionTestSession />
       <div className="mx-4 sm:mx-8 lg:mx-auto lg:max-w-[1120px]"><SessionCalendar /></div>
+      <StorePreview />
       <FeaturesSection />
       <HowItWorksSection onNavigate={onNavigate} />
       <ComparisonSection />
