@@ -3,9 +3,11 @@ import calendar from './calendar2027.json';
 
 export default function SessionCalendar({
   grade = '',
+  expanded = false,
   choose,
 }: {
   grade?: string;
+  expanded?: boolean;
   choose?: (date: string, title: string) => void;
 }) {
   const tracks = Object.keys(calendar) as (keyof typeof calendar)[];
@@ -25,11 +27,17 @@ export default function SessionCalendar({
   );
   return (
     <details
+      open={expanded || undefined}
       id="fbise-calendar"
       className="my-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left text-sm text-slate-900"
     >
-      <summary className="cursor-pointer font-bold">
-        FBISE 2027 · View test schedule for Classes 9–11
+      <summary
+        onClick={expanded ? (e) => e.preventDefault() : undefined}
+        className="cursor-pointer font-bold"
+      >
+        {expanded
+          ? 'FBISE 2027 · Revision schedule'
+          : 'FBISE 2027 · View test schedule for Classes 9–11'}
       </summary>
       <div className="my-3 flex flex-wrap gap-2">
         <select
@@ -63,7 +71,7 @@ export default function SessionCalendar({
           className="min-w-0 flex-1 rounded-lg bg-white p-2"
           type="search"
           aria-label="Search schedule"
-          placeholder="Subject, chapter or YYYY-MM-DD"
+          placeholder="Subject, chapter or date"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

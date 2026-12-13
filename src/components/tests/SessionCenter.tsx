@@ -1,3 +1,14 @@
+import {
+  CalendarDays,
+  Files,
+  Timer,
+  Clock3,
+  CheckCheck,
+  RefreshCw,
+  Plus,
+  FileText,
+  CalendarClock,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -52,7 +63,7 @@ async function request<T>(
   if (error)
     throw new Error(
       error.code === 'PGRST202'
-        ? 'Online papers are not enabled yet. The schedule is available above.'
+        ? 'Online papers are not enabled yet. Open Schedule to view dates.'
         : error.message,
     );
   return data;
@@ -70,30 +81,19 @@ async function attachment(form: FormData) {
   });
 }
 
-export default function SessionCenter({ grade }: { grade?: string }) {
+type ViewProps = {
+  grade?: string;
+  view?: string;
+  onLive?: (n: number) => void;
+  navigate?: (key: string) => void;
+};
+export default function SessionCenter(props: ViewProps) {
   const { user } = useAuth();
-  const [show, setShow] = useState(false);
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-900">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-extrabold">Revision &amp; Test Session</h2>
-        <button
-          className={btn}
-          aria-expanded={show}
-          onClick={() => setShow(!show)}
-        >
-          {show ? 'Hide session' : 'Open session'}
-        </button>
-      </div>
-      {show && user ? (
-        <Workspace grade={grade} key={user.id} />
-      ) : (
-        <SessionCalendar grade={grade} />
-      )}
-    </section>
-  );
+  return user ? <Workspace key={user.id} {...props} /> : null;
 }
-function Workspace({ grade }: { grade?: string }) {
+function Workspace({ grade, view = 'timed', onLive, navigate }: ViewProps) {
+  const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
   const [list, setList] = useState<Listing>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -123,349 +123,559 @@ function Workspace({ grade }: { grade?: string }) {
   }
   useEffect(() => {
     void run(refresh);
-    const timer = setInterval(() => setTick(Date.now()), 1000);
-    return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    setTick(Date.now());
+    const timer = setInterval(() => setTick(Date.now()), view==='timed'?1000:30000);
+    return () => clearInterval(timer);
+  }, [view]);
+  useEffect(() => {
+    if (active || editor || busy) return;
+    const check = () => {
+      if (document.visibilityState === 'visible')
+        void refresh().catch(() =>
+          setNotice('Could not refresh timed tests. Please retry.'),
+        );
+    };
+    const timer = setInterval(check, 60000);
+    window.addEventListener('focus', check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+    };
+  }, [active, editor, busy]);
   function create(date = '', title = '') {
+    if (
+      (editor || active) &&
+      !confirm('Discard any unsaved edits and prepare a new test?')
+    )
+      return;
+    navigate?.('timed');
     setEditor({ date, title });
+    requestAnimationFrame(() =>
+      document.querySelector('.tc-tools')?.scrollIntoView({ block: 'nearest' }),
+    );
     setActive(undefined);
     setNotice('');
   }
+  function state(p: Paper) {
+    if (p.final || (p.saved && now >= Date.parse(p.closes))) return 'submitted';
+    return now < Date.parse(p.opens)
+      ? 'upcoming'
+      : now >= Date.parse(p.closes)
+        ? 'closed'
+        : 'open';
+  }
+  const papers = list?.papers ?? [];
+  const live = papers.filter((p) => state(p) === 'open').length;
+  useEffect(() => {
+    onLive?.(live);
+  }, [live, onLive]);
+  const stats = [
+    { key: 'all', icon: Files, label: 'All tests', count: papers.length },
+    { key: 'open', icon: Timer, label: 'Open now', count: live },
+    {
+      key: 'upcoming',
+      icon: CalendarDays,
+      label: 'Upcoming',
+      count: papers.filter((p) => state(p) === 'upcoming').length,
+    },
+    {
+      key: 'history',
+      icon: CheckCheck,
+      label: list?.staff ? 'Closed' : 'Past & submitted',
+      count: papers.filter((p) => ['closed', 'submitted'].includes(state(p)))
+        .length,
+    },
+  ];
+  const rank = (p: Paper) =>
+    state(p) === 'open' ? 0 : state(p) === 'upcoming' ? 1 : 2;
+  const visible = papers
+    .filter((p) =>
+      active
+        ? active.id === p.id
+        : !editor &&
+          (filter === 'all' ||
+            state(p) === filter ||
+            (filter === 'history' && rank(p) === 2)) &&
+          [p.title, list?.courses[p.course]]
+            .join(' ')
+            .toLowerCase()
+            .includes(query.toLowerCase().trim()),
+    )
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (rank(a) === 2 ? -1 : 1) * (Date.parse(a.opens) - Date.parse(b.opens)),
+    );
+  const home = () => {
+    setActive(undefined);
+    setEditor(undefined);
+    setNotice('');
+    setFilter('all');
+    setQuery('');
+  };
+  const close = () => {
+    if (
+      !active ||
+      list?.staff ||
+      confirm('Close this test? Only saved answers will be kept.')
+    )
+      home();
+  };
   return (
     <>
-      <SessionCalendar
-        grade={grade}
-        choose={list?.staff ? create : undefined}
-      />
-      <fieldset disabled={busy} className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <strong>Online papers · Pakistan time</strong>
-          <button className="underline" onClick={() => run(refresh)}>
-            Refresh
-          </button>
-          {list?.staff && (
-            <button className={btn} onClick={() => create()}>
-              Add test
+      {view === 'schedule' && (
+        <SessionCalendar
+          expanded
+          grade={grade}
+          choose={list?.staff ? create : undefined}
+        />
+      )}
+      <section hidden={view !== 'timed'} className="tc-timed">
+        <div className="tc-tools">
+          <div>
+            <h2>
+              {editor
+                ? 'New timed test'
+                : active
+                  ? 'Test workspace'
+                  : 'Timed tests'}
+            </h2>
+            <p className="tc-sub">FBISE · Classes 9–11 · Pakistan time</p>
+          </div>
+          {active || editor ? (
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (!editor || confirm('Discard this unpublished test?'))
+                  close();
+              }}
+            >
+              Back to tests
             </button>
+          ) : (
+            <>
+              <button
+                aria-label="Refresh tests"
+                disabled={busy}
+                onClick={() => run(refresh)}
+              >
+                <RefreshCw size={17} className={busy ? 'animate-spin' : ''} />
+              </button>
+              {list?.staff && (
+                <button
+                  className="tc-publish"
+                  disabled={busy || !Object.keys(list.courses).length}
+                  onClick={() => create()}
+                >
+                  <Plus size={17} />
+                  New timed test
+                </button>
+              )}
+            </>
           )}
         </div>
-        {list && !Object.keys(list.courses).length && (
-          <p>No assigned FBISE courses for Classes 9–11.</p>
-        )}
-        {editor && list?.staff && (
-          <form
-            key={editor.date + editor.title}
-            className="grid gap-3 rounded-xl bg-slate-50 p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              void run(async () => {
-                await request('publish', {
-                  course: f.get('course'),
-                  title: f.get('title'),
-                  opens: f.get('opens') + ':00+05:00',
-                  closes: f.get('closes') + ':00+05:00',
-                  body: f.get('body'),
-                  pdf: await attachment(f),
-                });
-                setEditor(undefined);
-                await refresh();
-                setNotice(
-                  'Published. Students can open the paper only during its window.',
-                );
-              });
-            }}
-          >
-            <label>
-              Assigned course
-              <select className={input} name="course" required>
-                <option value="">Choose class and subject</option>
-                {Object.entries(list.courses).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Test title
-              <input
-                className={input}
-                name="title"
-                defaultValue={editor.title}
-                required
-                maxLength={150}
-              />
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {['opens', 'closes'].map((k, i) => (
-                <label className="min-w-0" key={k}>
-                  {i ? 'Closes' : 'Opens'} (PKT)
-                  <input
-                    className={input}
-                    required
-                    name={k}
-                    type="datetime-local"
-                    defaultValue={
-                      editor.date ? editor.date + (i ? 'T10:00' : 'T09:00') : ''
-                    }
-                  />
-                </label>
+        {!active && !editor && list && (
+          <>
+            <div className="tc-metrics">
+              {stats.map(({ key, icon: Icon, label, count }) => (
+                <button
+                  key={key}
+                  aria-pressed={key === filter}
+                  onClick={() => setFilter(key)}
+                >
+                  <Icon />
+                  <span>
+                    <strong>{count}</strong>
+                    <small>{label}</small>
+                  </span>
+                </button>
               ))}
             </div>
-            <label>
-              Questions and instructions
-              <textarea
-                dir="auto"
-                className={input}
-                required
-                maxLength={50000}
-                rows={6}
-                name="body"
+            {!!papers.length && (
+              <input
+                type="search"
+                aria-label="Search timed tests"
+                placeholder="Search by title, class or subject"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full px-4"
               />
-            </label>
-            <Upload />
-            <p>
-              Confirm both times before publishing. You can cancel only before
-              opening.
-            </p>
-            <div>
-              <button className={btn}>Publish test</button>{' '}
-              <button type="button" onClick={() => setEditor(undefined)}>
-                Discard
-              </button>
-            </div>
-          </form>
-        )}
-        {list && !list.papers.length && <p>No published papers yet.</p>}
-        {list?.papers.map((p) => {
-          const early = now < Date.parse(p.opens),
-            left = Math.ceil((Date.parse(p.closes) - now) / 1000),
-            closed = left <= 0;
-          const done = p.final || (closed && !!p.saved);
-          const detail = active?.id === p.id ? active.detail : undefined;
-          return (
-            <article
-              key={p.id}
-              className="space-y-2 break-words rounded-xl border border-slate-200 p-3"
-            >
-              <p className="text-xs font-semibold text-slate-600">
-                {list.courses[p.course]}
-              </p>
-              <h3 className="font-bold">{p.title}</h3>
-              <p>
-                {format(p.opens)} – {format(p.closes)}
-              </p>
-              <p className="font-bold text-teal-800">
-                {done
-                  ? 'Submitted'
-                  : early
-                    ? 'Upcoming'
-                    : closed
-                      ? 'Closed'
-                      : Math.floor(left / 60) +
-                        'm ' +
-                        (left % 60) +
-                        's remaining'}
-              </p>
-              {p.saved && <p>Saved {format(p.saved)}</p>}
-              {p.feedback && (
-                <p className="whitespace-pre-wrap">
-                  Teacher feedback · {p.feedback}
+            )}
+            {!visible.length && (
+              <div className="tc-empty">
+                <CalendarClock size={36} />
+                <h3>
+                  {papers.length
+                    ? 'No matching tests'
+                    : !Object.keys(list.courses).length
+                      ? 'No assigned courses'
+                      : 'No timed tests yet'}
+                </h3>
+                <p>
+                  {papers.length
+                    ? 'Try another status or search term.'
+                    : list.staff
+                      ? 'Choose a syllabus entry to start a paper with its date and title.'
+                      : 'Check the revision schedule for upcoming topics. Published tests will appear here.'}
                 </p>
-              )}
-              {(list.staff || (!early && !closed && !done)) && (
-                <>
-                  <button
-                    className={btn}
-                    onClick={() =>
-                      detail
-                        ? setActive(undefined)
-                        : run(async () => {
-                            setActive({
-                              id: p.id,
-                              detail: await request<Detail>('read', {
-                                id: p.id,
-                              }),
-                            });
-                            setEditor(undefined);
-                          })
-                    }
-                  >
-                    {detail
-                      ? 'Close paper'
-                      : list.staff
-                        ? 'Paper & submissions'
-                        : 'Open test'}
-                  </button>
-                  {list.staff && early && (
-                    <button
-                      className="ml-3 text-red-700"
-                      onClick={() => {
-                        if (confirm('Cancel this scheduled paper?'))
-                          void run(async () => {
-                            await request('cancel', { id: p.id });
-                            await refresh();
-                          });
-                      }}
-                    >
-                      Cancel test
-                    </button>
+                <button
+                  onClick={() =>
+                    papers.length ? home() : navigate?.('schedule')
+                  }
+                >
+                  {papers.length ? 'Show all tests' : 'View schedule →'}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        <fieldset disabled={busy} className="min-w-0 space-y-4">
+          {editor && list?.staff && (
+            <form
+              key={editor.date + editor.title}
+              className="tc-editor"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = new FormData(e.currentTarget);
+                void run(async () => {
+                  await request('publish', {
+                    course: f.get('course'),
+                    title: f.get('title'),
+                    opens: f.get('opens') + ':00+05:00',
+                    closes: f.get('closes') + ':00+05:00',
+                    body: f.get('body'),
+                    pdf: await attachment(f),
+                  });
+                  home();
+                  await refresh();
+                  setNotice(
+                    'Published. Students can open the paper only during its window.',
+                  );
+                });
+              }}
+            >
+              <label>
+                Assigned course
+                <select className={input} name="course" required>
+                  <option value="">Choose class and subject</option>
+                  {Object.entries(list.courses).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Test title
+                <input
+                  className={input}
+                  name="title"
+                  defaultValue={editor.title}
+                  required
+                  maxLength={150}
+                />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {['opens', 'closes'].map((k, i) => (
+                  <label className="min-w-0" key={k}>
+                    {i ? 'Closes' : 'Opens'} (PKT)
+                    <input
+                      className={input}
+                      required
+                      name={k}
+                      type="datetime-local"
+                      defaultValue={
+                        editor.date
+                          ? editor.date + (i ? 'T10:00' : 'T09:00')
+                          : ''
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <label>
+                Questions and instructions
+                <textarea
+                  dir="auto"
+                  className={input}
+                  required
+                  maxLength={50000}
+                  rows={6}
+                  name="body"
+                />
+              </label>
+              <Upload />
+              <p>
+                Confirm both times before publishing. You can cancel only before
+                opening.
+              </p>
+              <div className="flex gap-4">
+                <button className="tc-publish">Publish test</button>{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm('Discard this unpublished test?')) home();
+                  }}
+                >
+                  Discard
+                </button>
+              </div>
+            </form>
+          )}
+          {list &&
+            visible.map((p) => {
+              const early = now < Date.parse(p.opens),
+                left = Math.ceil((Date.parse(p.closes) - now) / 1000),
+                closed = left <= 0;
+              const done = p.final || (closed && !!p.saved);
+              const detail = active?.id === p.id ? active.detail : undefined;
+              return (
+                <article
+                  key={p.id}
+                  data-open={!!detail}
+                  className="tc-paper space-y-4"
+                >
+                  <div className="tc-row">
+                    <FileText />
+                    <div>
+                      <small>{list.courses[p.course]}</small>
+                      <h3>{p.title}</h3>
+                    </div>
+                    <span className="tc-status" data-state={state(p)}>
+                      {done
+                        ? 'Submitted'
+                        : early
+                          ? 'Upcoming'
+                          : closed
+                            ? 'Closed'
+                            : Math.floor(left / 60) +
+                              'm ' +
+                              String(left % 60).padStart(2, '0') +
+                              's left'}
+                    </span>
+                  </div>
+                  <p className="tc-due">
+                    <Clock3 size={15} />
+                    {format(p.opens)} – {format(p.closes)} · PKT
+                  </p>
+                  {detail && !list.staff && closed && (
+                    <p>
+                      Time is up.{' '}
+                      {done
+                        ? 'Your saved answers were submitted.'
+                        : 'No saved answers were received.'}
+                    </p>
                   )}
-                  {detail && (
-                    <div className="space-y-3">
-                      <div
-                        dir="auto"
-                        className="whitespace-pre-wrap rounded-xl bg-slate-50 p-3"
+                  {p.saved && <p>Saved {format(p.saved)}</p>}
+                  {p.feedback && (
+                    <p className="tc-feedback">
+                      Teacher feedback · {p.feedback}
+                    </p>
+                  )}
+                  {(list.staff || (!early && !closed && !done)) && (
+                    <>
+                      <button
+                        className={btn}
+                        onClick={() =>
+                          detail
+                            ? close()
+                            : run(async () => {
+                                setActive({
+                                  id: p.id,
+                                  detail: await request<Detail>('read', {
+                                    id: p.id,
+                                  }),
+                                });
+                                setEditor(undefined);
+                              })
+                        }
                       >
-                        {detail.body}
-                      </div>
-                      {detail.pdf && (
-                        <a
-                          className="block underline"
-                          download="paper.pdf"
-                          href={detail.pdf}
+                        {detail
+                          ? 'Close paper'
+                          : list.staff
+                            ? 'Paper & submissions'
+                            : 'Open test'}
+                      </button>
+                      {list.staff && early && (
+                        <button
+                          className="ml-3 text-red-700"
+                          onClick={() => {
+                            if (confirm('Cancel this scheduled paper?'))
+                              void run(async () => {
+                                await request('cancel', { id: p.id });
+                                home();
+                                await refresh();
+                              });
+                          }}
                         >
-                          Download paper and materials
-                        </a>
+                          Cancel test
+                        </button>
                       )}
-                      {list.staff ? (
-                        <>
-                          <strong>{detail.answers.length} submissions</strong>
-                          {detail.answers.map((a) => (
+                      {detail && (
+                        <div className="space-y-3">
+                          <div
+                            dir="auto"
+                            className="whitespace-pre-wrap rounded-xl bg-slate-50 p-3"
+                          >
+                            {detail.body}
+                          </div>
+                          {detail.pdf && (
+                            <a
+                              className="block underline"
+                              download="paper.pdf"
+                              href={detail.pdf}
+                            >
+                              Download paper and materials
+                            </a>
+                          )}
+                          {list.staff ? (
+                            <>
+                              <strong>
+                                {detail.answers.length} submissions
+                              </strong>
+                              {detail.answers.map((a) => (
+                                <form
+                                  key={a.student}
+                                  className="space-y-2 border-t py-3"
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const feedback = new FormData(
+                                      e.currentTarget,
+                                    ).get('feedback');
+                                    void run(async () => {
+                                      await request('review', {
+                                        id: p.id,
+                                        student: a.student,
+                                        feedback,
+                                      });
+                                      setNotice('Feedback saved.');
+                                    });
+                                  }}
+                                >
+                                  <b>
+                                    {a.name} · {format(a.saved)}
+                                  </b>
+                                  <p className="whitespace-pre-wrap" dir="auto">
+                                    {a.answer}
+                                  </p>
+                                  {a.attached && (
+                                    <button
+                                      type="button"
+                                      className="underline"
+                                      onClick={() =>
+                                        run(async () => {
+                                          const link =
+                                            document.createElement('a');
+                                          link.href = await request<string>(
+                                            'download',
+                                            { id: p.id, student: a.student },
+                                          );
+                                          link.download = 'answer.pdf';
+                                          link.click();
+                                        })
+                                      }
+                                    >
+                                      Download answer PDF
+                                    </button>
+                                  )}
+                                  <textarea
+                                    name="feedback"
+                                    aria-label="Marks and feedback"
+                                    className={input}
+                                    maxLength={2000}
+                                    required
+                                    placeholder="Marks and feedback"
+                                    defaultValue={a.feedback}
+                                  />
+                                  <button className={btn}>Send feedback</button>
+                                </form>
+                              ))}
+                            </>
+                          ) : (
                             <form
-                              key={a.student}
-                              className="space-y-2 border-t py-3"
+                              className="space-y-3"
                               onSubmit={(e) => {
                                 e.preventDefault();
-                                const feedback = new FormData(
-                                  e.currentTarget,
-                                ).get('feedback');
+                                const f = new FormData(e.currentTarget);
+                                const final =
+                                  (
+                                    e.nativeEvent as SubmitEvent
+                                  ).submitter?.getAttribute('value') ===
+                                  'submit';
+                                if (
+                                  final &&
+                                  !confirm(
+                                    'Submit now? This locks your answers.',
+                                  )
+                                )
+                                  return;
                                 void run(async () => {
-                                  await request('review', {
+                                  await request(final ? 'submit' : 'save', {
                                     id: p.id,
-                                    student: a.student,
-                                    feedback,
+                                    answer: f.get('answer'),
+                                    pdf: await attachment(f),
                                   });
-                                  setNotice('Feedback saved.');
+                                  if (final) home();
+                                  await refresh();
+                                  setNotice(
+                                    final ? 'Test submitted.' : 'Draft saved.',
+                                  );
                                 });
                               }}
                             >
-                              <b>
-                                {a.name} · {format(a.saved)}
-                              </b>
-                              <p className="whitespace-pre-wrap" dir="auto">
-                                {a.answer}
+                              <p>
+                                Save regularly. At closing time your last saved
+                                draft becomes final. Unsaved changes will be
+                                lost.
                               </p>
-                              {a.attached && (
-                                <button
-                                  type="button"
-                                  className="underline"
-                                  onClick={() =>
-                                    run(async () => {
-                                      const link = document.createElement('a');
-                                      link.href = await request<string>(
-                                        'download',
-                                        { id: p.id, student: a.student },
-                                      );
-                                      link.download = 'answer.pdf';
-                                      link.click();
-                                    })
-                                  }
-                                >
-                                  Download answer PDF
-                                </button>
-                              )}
                               <textarea
-                                name="feedback"
-                                aria-label="Marks and feedback"
                                 className={input}
-                                maxLength={2000}
+                                name="answer"
+                                aria-label="Your answers"
+                                dir="auto"
+                                placeholder="Type answers or describe your attached answer sheet"
                                 required
-                                placeholder="Marks and feedback"
-                                defaultValue={a.feedback}
+                                maxLength={50000}
+                                rows={8}
+                                defaultValue={detail.answers[0]?.answer}
                               />
-                              <button className={btn}>Send feedback</button>
+                              {detail.answers[0]?.attached && (
+                                <p>
+                                  Answer PDF saved. Choose a new file to replace
+                                  it.
+                                </p>
+                              )}
+                              <Upload />
+                              <button
+                                className="mr-4 font-bold underline"
+                                value="save"
+                              >
+                                Save draft
+                              </button>
+                              <button className={btn} value="submit">
+                                Submit test
+                              </button>
                             </form>
-                          ))}
-                        </>
-                      ) : (
-                        <form
-                          className="space-y-3"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const f = new FormData(e.currentTarget);
-                            const final =
-                              (
-                                e.nativeEvent as SubmitEvent
-                              ).submitter?.getAttribute('value') === 'submit';
-                            if (
-                              final &&
-                              !confirm('Submit now? This locks your answers.')
-                            )
-                              return;
-                            void run(async () => {
-                              await request(final ? 'submit' : 'save', {
-                                id: p.id,
-                                answer: f.get('answer'),
-                                pdf: await attachment(f),
-                              });
-                              if (final) setActive(undefined);
-                              await refresh();
-                              setNotice(
-                                final ? 'Test submitted.' : 'Draft saved.',
-                              );
-                            });
-                          }}
-                        >
-                          <p>
-                            Save regularly. At closing time your last saved
-                            draft becomes final. Unsaved changes will be lost.
-                          </p>
-                          <textarea
-                            className={input}
-                            name="answer"
-                            aria-label="Your answers"
-                            dir="auto"
-                            placeholder="Type answers or describe your attached answer sheet"
-                            required
-                            maxLength={50000}
-                            rows={8}
-                            defaultValue={detail.answers[0]?.answer}
-                          />
-                          {detail.answers[0]?.attached && (
-                            <p>
-                              Answer PDF saved. Choose a new file to replace it.
-                            </p>
                           )}
-                          <Upload />
-                          <button
-                            className="mr-4 font-bold underline"
-                            value="save"
-                          >
-                            Save draft
-                          </button>
-                          <button className={btn} value="submit">
-                            Submit test
-                          </button>
-                        </form>
+                        </div>
                       )}
-                    </div>
+                    </>
                   )}
-                </>
-              )}
-            </article>
-          );
-        })}
-      </fieldset>
-      {(busy || notice) && (
-        <p
-          role="status"
-          className="sticky bottom-20 mt-3 rounded-xl bg-amber-100 p-3 font-semibold"
-        >
-          {busy ? 'Working…' : notice}
-        </p>
-      )}
+                </article>
+              );
+            })}
+        </fieldset>
+        {(busy || notice) && (
+          <p
+            role="status"
+            className="sticky bottom-20 mt-3 rounded-xl bg-amber-100 p-3 font-semibold"
+          >
+            {busy ? 'Working…' : notice}
+          </p>
+        )}
+      </section>
     </>
   );
 }
