@@ -1,3 +1,4 @@
+import SessionCenter from '../../components/tests/SessionCenter';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -260,6 +261,7 @@ export const TestsPage: React.FC = () => {
           description="Access assigned class tests, view question papers, submit answer sheets, and review teacher grading feedback."
         />
 
+        {!isIelts && <SessionCenter grade={String(studentGrade)} />}
         {/* IELTS Practice Studios Bar (shown only for IELTS students) */}
         {isIelts && (
           <div className="flex items-center gap-2 p-1.5 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
