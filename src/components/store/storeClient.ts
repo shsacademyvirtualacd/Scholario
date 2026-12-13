@@ -38,7 +38,7 @@ export function randomKey() {
 export function saved(): Claim[] {
   try {
     const rows = JSON.parse(
-      localStorage.getItem('scholario.booklets.v1') || '[]',
+      sessionStorage.getItem('scholario.guest.orders.v2') || '[]',
     );
     return Array.isArray(rows)
       ? rows.filter(
@@ -54,16 +54,21 @@ export function saved(): Claim[] {
 }
 export function remember(rows: Claim[]) {
   try {
-    localStorage.setItem('scholario.booklets.v1', JSON.stringify(rows));
+    sessionStorage.setItem('scholario.guest.orders.v2', JSON.stringify(rows));
     return true;
   } catch {
     return false;
   }
 }
-export async function api(path: string, payload?: object, filename?: string) {
+export async function api(path: string, payload?: object, filename?: string, expected?: string) {
   const headers: Record<string, string> = {};
   if (payload) {
-    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    const {data: {session}, error} = await supabase.auth.getSession();
+    if (error) throw Error('Sign in again to verify your account.');
+    if (expected !== undefined && (session?.user.id || '') !== expected)
+      throw Error('Account changed. Reload the Store.');
+    const token = session?.access_token;
+    headers['X-Store-Account'] = session?.user.id || 'guest';
     if (token) {
       headers.Authorization = 'Bearer ' + token;
       const env = (import.meta as any).env;

@@ -48,6 +48,7 @@ function Checkout({
   close: () => void;
   finish: (c: Claim) => void;
 }) {
+  const {user} = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   const [wallet, choose] = useState(accounts[0]);
   const [copied, setCopied] = useState(false);
@@ -140,7 +141,7 @@ function Checkout({
           setBusy(true);
           setWarning('');
           try {
-            const r = await api('order?book=' + book.sku, data);
+            const r = await api('order?book=' + book.sku, data, undefined, user?.id || '');
             finish({ ref: r.ref, status: r.status, sku: book.sku, secret });
           } catch (err) {
             setWarning(err instanceof Error ? err.message : 'Please retry.');
@@ -377,6 +378,17 @@ function Review() {
   );
 }
 export function StorePage() {
+  const {user, loading} = useAuth();
+  const {pathname} = useLocation();
+  useEffect(() => {
+    // The legacy list mixed accounts. Never assign it to the next visitor.
+    try { localStorage.removeItem('scholario.booklets.v1'); } catch { /* blocked storage */ }
+    if (user) remember([]);
+  }, [user?.id]);
+  if (loading) return <p role="status">Checking Store access…</p>;
+  return <StoreSession key={pathname + ':' + (user?.id || 'guest')} />;
+}
+function StoreSession() {
   const { profile, user, loading } = useAuth();
   const location = useLocation();
   const admin = location.pathname === '/admin/store';
@@ -385,7 +397,7 @@ export function StorePage() {
   const [query, search] = useState('');
   const [group, filter] = useState('All');
   const [selected, select] = useState<Book>();
-  const [claims, setClaims] = useState<Claim[]>(saved);
+  const [claims, setClaims] = useState<Claim[]>([]);
   const [access, setAccess] = useState<{
     included: boolean;
     admin: boolean;
@@ -404,31 +416,25 @@ export function StorePage() {
       const [catalog, rights] = await Promise.all([
         api('catalog'),
         user
-          ? api('access', {})
+          ? api('access', {}, undefined, user.id)
           : Promise.resolve({ included: false, admin: false, purchases: [] }),
       ]);
       if (v !== version.current) return;
       setAccess({ ...rights, ...catalog });
-      const updated = await Promise.all(
-        claims.map(async (c) => {
-          try {
-            return {
-              ...c,
-              ...(await api('status', { ref: c.ref, secret: c.secret })),
-            };
-          } catch {
-            return c;
-          }
-        }),
-      );
-      if (v === version.current) {
-        setClaims(updated);
-        remember(updated);
+      if (user) {
+        const {orders} = await api('mine', {}, undefined, user.id);
+        if (v === version.current) setClaims(orders);
+      } else {
+        const updated = await Promise.all(saved().map(async ({ref, secret}) => ({
+          ...(await api('status', {ref,secret}, undefined, '')), secret,
+        })));
+        if (v === version.current) setClaims(updated);
       }
-    } catch {
+    } catch (e) {
       if (v === version.current) {
+        setClaims([]);
         setAccess(undefined);
-        warn('The Store could not confirm access. Retry before paying.');
+        warn(e instanceof Error ? e.message : 'Unable to verify Store access.');
       }
     }
   }
@@ -456,7 +462,7 @@ export function StorePage() {
     version.current++;
     const rows = [c, ...claims.filter((x) => x.ref !== c.ref)];
     setClaims(rows);
-    fallback(!remember(rows));
+    if (!user) fallback(!remember(rows));
     change('orders');
     select(undefined);
     warn('');
@@ -538,7 +544,7 @@ export function StorePage() {
           {error} <button onClick={() => refresh()}>Retry</button>
         </p>
       )}
-      {view === 'review' && admin && <Review />}
+      {view === 'review' && admin && access?.admin && <Review />}
       {view === 'orders' && (
         <section className="bs-review">
           <div className="bs-line">
@@ -549,16 +555,14 @@ export function StorePage() {
             </button>
           </div>
           <p>
-            Guest orders are saved in this browser. Keep your private recovery
-            code to check another device. Signed-in purchases also appear in
-            Booklets once approved.
+            {user ? 'Only orders placed with this account appear here.' : 'Guest orders stay in this tab until you close it or sign in. Save your private recovery code first. For older orders without a code, contact the academy.'}
           </p>
           {storageError && (
             <p role="alert">
               Browser storage unavailable. Copy your recovery code now.
             </p>
           )}
-          {!claims.length && <p>No orders saved on this device.</p>}
+          {!claims.length && <p>No verified orders to show.</p>}
           {claims.map((c) => {
             const book = books.find((b) => b.sku === c.sku);
             if (!book) return null;
@@ -586,7 +590,7 @@ export function StorePage() {
                     <MessageCircle size={16} />
                     WhatsApp academy
                   </a>
-                  <button
+                  {!user && <button
                     onClick={() => {
                       if (
                         confirm(
@@ -599,10 +603,10 @@ export function StorePage() {
                       }
                     }}
                   >
-                    Forget on device
-                  </button>
+                    Forget in this tab
+                  </button>}
                 </div>
-                <details>
+                {!user && <details>
                   <summary>Private recovery code</summary>
                   <p>
                     Anyone with this code can access your booklet after
@@ -614,18 +618,18 @@ export function StorePage() {
                     value={c.ref + '.' + c.secret}
                     onFocus={(e) => e.target.select()}
                   />
-                </details>
+                </details>}
               </article>
             );
           })}
-          <form
+          {!user && <form
             className="bs-line"
             onSubmit={async (e) => {
               e.preventDefault();
               const [ref, secret] = code.trim().split('.');
               try {
                 if (!secret) throw Error();
-                add({ ...(await api('status', { ref, secret })), secret });
+                add({ ...(await api('status', { ref, secret }, undefined, '')), secret });
               } catch {
                 warn('Invalid recovery code or order unavailable.');
               }
@@ -639,7 +643,7 @@ export function StorePage() {
               required
             />
             <button className="bs-button">Restore</button>
-          </form>
+          </form>}
         </section>
       )}
       {view === 'books' && (
@@ -789,7 +793,7 @@ export function StorePage() {
           close={() => select(undefined)}
           finish={(c) => {
             add(c);
-            if (remember([c, ...claims.filter((x) => x.ref !== c.ref)]))
+            if (user || remember([c, ...claims.filter((x) => x.ref !== c.ref)]))
               window.location.assign(contact(c.sku, c.ref));
           }}
         />
