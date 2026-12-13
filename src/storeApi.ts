@@ -131,29 +131,6 @@ export async function storeApi(req: Request, env: any) {
   const url = new URL(req.url);
   const action = url.pathname.split('/').pop();
   const sku = url.searchParams.get('book') || '';
-  if (req.method === 'GET' && action === 'import-edition') {
-    // A file picker for the immutable, hash-pinned edition. No listing or read access.
-    return new Response(
-      `<!doctype html><title>Scholario · Import edition</title><h1>Grade 10 Mathematics • 2027 edition</h1><p>Only exact copies of the approved PDFs are accepted. Existing books cannot be replaced.</p><input type="file" multiple accept="application/pdf"><button>Import approved PDFs</button><pre></pre><script>
-    document.querySelector('button').onclick=async function(){
-    this.disabled=true;const log=document.querySelector('pre');
-    for(const file of document.querySelector('input').files){
-    const key=file.name.split('.')[0];try{
-    const r=await fetch('/api/store/seed?book='+encodeURIComponent(key),{method:'POST',body:file});
-    log.textContent+=key+(r.ok?' ready':' failed '+r.status)+'\\n';
-    }catch{log.textContent+=key+' failed\\n'}}
-    this.disabled=false}
-    </script>`,
-      {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'Content-Security-Policy':
-            "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-ancestors 'none'",
-        },
-      },
-    );
-  }
   if (req.method === 'GET' && action === 'catalog') {
     const available = (
       await bucket.list({ prefix: prefix + 'files/' })
@@ -171,21 +148,6 @@ export async function storeApi(req: Request, env: any) {
       !Object.prototype.hasOwnProperty.call(books, sku)
     )
       return error('Unknown booklet.');
-    if (action === 'seed') {
-      // Immutable import. Only the exact owner-provided bytes can ever be accepted.
-      if (sku !== 'g10-mathematics' || !Object.prototype.hasOwnProperty.call(books,sku)) return error('Unknown booklet.');
-      if (await bucket.head(keyOf(sku))) return json({ ready: true });
-      if (!(Number(req.headers.get('content-length')) === 3673834))
-        return error('Wrong file.');
-      const bytes = await req.arrayBuffer();
-      if ((await hash(bytes)) !== books[sku])
-        return error('File does not match the approved edition.');
-      await bucket.put(keyOf(sku), bytes, {
-        onlyIf: { etagDoesNotMatch: '*' },
-        httpMetadata: { contentType: 'application/pdf' },
-      });
-      return json({ ready: true });
-    }
     const actor = await identity(req, env);
     const expected = req.headers.get('X-Store-Account');
     if (expected && expected !== (actor.id || 'guest'))
