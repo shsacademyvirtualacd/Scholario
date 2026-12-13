@@ -802,6 +802,20 @@ const DashboardPreview: React.FC = () => {
             })}
           </div>
 
+          <button
+            type="button"
+            className="mt-2 w-full rounded-xl bg-amber-50 p-2 text-sm font-bold text-amber-950 hover:bg-amber-100"
+            onClick={() => {
+              const schedule = document.querySelector<HTMLDetailsElement>('#fbise-calendar');
+              if (!schedule) return;
+              schedule.open = true;
+              schedule.querySelector('summary')?.focus({ preventScroll: true });
+              schedule.scrollIntoView({ block: 'center' });
+            }}
+          >
+            FBISE 2027 · View test schedule ↓
+          </button>
+
           {/* AS | A2 / Grade Segmented Toggle: On its own line below, aligned right, with sliding gold highlight */}
           <div className="flex justify-end pt-2 pb-0.5">
             <div className="inline-flex p-1 rounded-full bg-black/[0.05] border border-black/[0.08]">
