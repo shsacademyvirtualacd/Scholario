@@ -4,6 +4,23 @@ const books: Record<string, string> = {
   'tarjuma-tul-quran':
     'fb681de197daba1c7a4f4b728e5cde0e89183c07bee89efba59a6c83eadf5e6a',
   mathematics: 'b6b204208c33d6845f418e20cb5f61e869c8f4ba9ec3e54f01c9f43e45ecaa4f',
+  'g10-biology': 'f921454f646d8959eb82ce55f7b8b7c5826daeab5e6be0335f165aed72df0a35',
+  'g11-biology': 'a293d8dccd6a2eb0f3c4048333e6cc7cce7bde4e5fe74125fe8606ecb1f13761',
+  'g10-chemistry': 'ef1e036f7a0595f5d257e4fe7506e8d3c5563b6ddc79ff015d2afa138f62a825',
+  'g11-chemistry': 'ec9ca87d3d76531451dd2bbf1666e7e4af3b1d616b2e5ceae1e7ac1d6a6e9d84',
+  'g10-computer-science': 'dcde9ff312da09ae932aeb0e00b67dbdf17f0f67a65c3d15b674c025d9a7ec96',
+  'g11-computer-science': '6ebd1cc29f4e94a6d2a1ff4f2f46cd95e8207b98ee16872d447ff393b977d4e2',
+  'g10-english': '13710b870c7705eb018c1bfb2b84a8b085d6d526c7d320793ea6101f52b682da',
+  'g11-english': '0d8140f2d21848e0b7af0677bcf36581ed9321685db676caa78eaab8ce166612',
+  'g11-islamiat': 'b6b249100208c883fbf839cb1dfa4521b1b4f7013ef1a31b4a8809c9f8519f68',
+  'g11-mathematics': '976f6139b6ecafa4af9c59ad2fb41511df5d350a410e2377ed0c81d57ec3f0ef',
+  'g10-pakistan-studies': 'c1bc9d11b7bc39d30068922ee054315228b49faa67cc10ef0eebaa714e60a281',
+  'g10-physics': '43222c4366eb2ea9c1132f18892a0505cffde01b5c39905f02448cbb12664a08',
+  'g11-physics': '9f416b57592214ae010ba0b52545c4900732912fdec52277dac818109fa5edac',
+  'g10-tarjuma-tul-quran': '0f8a33adf17e303901fa8073f7456c13c1f5a6b69660d1a8f97e595109c25aad',
+  'g11-tarjuma-tul-quran': '362217b6c47575af9c71d153e10282f9d277e2b388351b9cf8b9082fe1ead71b',
+  'g10-urdu': 'c5e7c6f5c6722734515f3fd3c29d4b59ee2c9e2cd2bc88dc43ec2580cceb7bf8',
+  'g11-urdu': 'e1a6f762725319bd6b4115f1ba1f3ec71403c001cc8fb24c698d7a3f9c8258d5',
   physics: 'c30072d1a1d8ce4b2513409473d7a6a9a2bf062cb56946ecba267cafd7640e64',
   urdu: '6b1d31ae91d66449f84a77792cb473c8af5fe7b0b1a513bbef237152fddfac80',
   chemistry: '90753a14de06b2b172bcd8d1f6f02127afa2c617096889f26e89fc978e1d3433',
@@ -36,9 +53,12 @@ async function hash(value: string | ArrayBuffer) {
     b.toString(16).padStart(2, '0'),
   ).join('');
 }
+function gradeOf(sku: string) {
+  return Number(/^g(\d+)-/.exec(sku)?.[1] || 9);
+}
 async function identity(req: Request, env: any) {
   const authorization = req.headers.get('Authorization');
-  if (!authorization) return { id: '', admin: false, paid: false };
+  if (!authorization) return { id: '', admin: false, grades: [] as number[] };
   const url = (env.SCHOLARIO_PROVISIONING_SUPABASE_URL || env.SUPABASE_URL || env.VITE_SUPABASE_URL || env.VITE_DATABASE_URL || '').trim().replace(/\/+$/, '');
   const key =
     req.headers.get('X-Supabase-Anon-Key') ||
@@ -63,9 +83,9 @@ async function identity(req: Request, env: any) {
   const [profile] = await get(
     '/rest/v1/profiles?id=eq.' + id + '&select=role,class_id',
   );
-  if (!profile) return { id, admin: false, paid: false };
-  if (profile.role === 'admin') return { id, admin: true, paid: false };
-  if (profile.role !== 'student') return { id, admin: false, paid: false };
+  if (!profile) return { id, admin: false, grades: [] as number[] };
+  if (profile.role === 'admin') return { id, admin: true, grades: [] as number[] };
+  if (profile.role !== 'student') return { id, admin: false, grades: [] as number[] };
   const [fees, roster] = await Promise.all([
     get('/rest/v1/fee_statuses?student_id=eq.' + id + '&select=status'),
     get(
@@ -93,17 +113,12 @@ async function identity(req: Request, env: any) {
     );
     for (const row of offerings) if (row.class_id) classes.push(row.class_id);
   }
-  const paid =
-    fees[0]?.status === 'paid' &&
-    classes.length > 0 &&
-    (
-      await get(
-        '/rest/v1/classes?grade=eq.9&select=id&id=in.(' +
-          classes.join(',') +
-          ')',
-      )
-    ).length > 0;
-  return { id, admin: false, paid };
+  const grades: number[] = fees[0]?.status === 'paid' && classes.length
+    ? (await get('/rest/v1/classes?select=grade&id=in.(' + classes.join(',') + ')'))
+        .map((row: any) => Number(row.grade))
+    : [];
+  return { id, admin: false, grades };
+
 }
 const keyOf = (sku: string) => prefix + 'files/' + sku + '.pdf';
 const orderKey = (ref: string) => prefix + 'orders/' + ref;
@@ -115,6 +130,29 @@ export async function storeApi(req: Request, env: any) {
   const url = new URL(req.url);
   const action = url.pathname.split('/').pop();
   const sku = url.searchParams.get('book') || '';
+  if (req.method === 'GET' && action === 'import-edition') {
+    // A file picker for the immutable, hash-pinned edition. No listing or read access.
+    return new Response(
+      `<!doctype html><title>Scholario · Import edition</title><h1>Grades 10 and 11 • 2027 edition</h1><p>Only exact copies of the approved PDFs are accepted. Existing books cannot be replaced.</p><input type="file" multiple accept="application/pdf"><button>Import approved PDFs</button><pre></pre><script>
+    document.querySelector('button').onclick=async function(){
+    this.disabled=true;const log=document.querySelector('pre');
+    for(const file of document.querySelector('input').files){
+    const key=file.name.split('.')[0];try{
+    const r=await fetch('/api/store/seed?book='+encodeURIComponent(key),{method:'POST',body:file});
+    log.textContent+=key+(r.ok?' ready':' failed '+r.status)+'\\n';
+    }catch{log.textContent+=key+' failed\\n'}}
+    this.disabled=false}
+    </script>`,
+      {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy':
+            "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-ancestors 'none'",
+        },
+      },
+    );
+  }
   if (req.method === 'GET' && action === 'catalog') {
     const available = (
       await bucket.list({ prefix: prefix + 'files/' })
@@ -132,6 +170,21 @@ export async function storeApi(req: Request, env: any) {
       !Object.prototype.hasOwnProperty.call(books, sku)
     )
       return error('Unknown booklet.');
+    if (action === 'seed') {
+      // Immutable import. Only the exact owner-provided bytes can ever be accepted.
+      if (!/^g1[01]-/.test(sku) || !Object.prototype.hasOwnProperty.call(books,sku)) return error('Unknown booklet.');
+      if (await bucket.head(keyOf(sku))) return json({ ready: true });
+      if (!(Number(req.headers.get('content-length')) <= 10000000))
+        return error('Wrong file.');
+      const bytes = await req.arrayBuffer();
+      if ((await hash(bytes)) !== books[sku])
+        return error('File does not match the approved edition.');
+      await bucket.put(keyOf(sku), bytes, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'application/pdf' },
+      });
+      return json({ ready: true });
+    }
     const actor = await identity(req, env);
     const expected = req.headers.get('X-Store-Account');
     if (expected && expected !== (actor.id || 'guest'))
@@ -157,13 +210,13 @@ export async function storeApi(req: Request, env: any) {
             (o: any) => o.key.split('/').pop(),
           )
         : [];
-      return json({ included: actor.paid, admin: actor.admin, purchases });
+      return json({ included: actor.grades.includes(9), grades: actor.grades, admin: actor.admin, purchases });
     }
     if (action === 'order') {
       if (!(await bucket.head(keyOf(sku))))
         return error('Booklet unavailable. Please contact the academy.', 409);
       if (
-        actor.paid ||
+        actor.grades.includes(gradeOf(sku)) ||
         actor.admin ||
         (actor.id && (await bucket.head(owned(actor.id, sku))))
       )
@@ -298,7 +351,7 @@ export async function storeApi(req: Request, env: any) {
     if (action === 'download') {
       if (
         !actor.admin &&
-        !actor.paid &&
+        !actor.grades.includes(gradeOf(sku)) &&
         !(actor.id && (await bucket.head(owned(actor.id, sku)))) &&
         !(access && m.status === 'approved' && m.sku === sku)
       )
@@ -310,7 +363,7 @@ export async function storeApi(req: Request, env: any) {
           ...binaryHeaders,
           'Content-Type': 'application/pdf',
           'Content-Disposition':
-            'attachment; filename="SHS-9-' + sku + (sku === 'mathematics' ? '-2026.pdf"' : '-2027.pdf"'),
+            'attachment; filename="SHS-' + sku + (sku === 'mathematics' ? '-2026.pdf"' : '-2027.pdf"'),
         },
       });
     }
