@@ -139,7 +139,7 @@ export async function storeApi(req: Request, env: any) {
   try {
     if (
       ['seed', 'order', 'download'].includes(action!) &&
-      !Object.hasOwn(books, sku)
+      !Object.prototype.hasOwnProperty.call(books, sku)
     )
       return error('Unknown booklet.');
     if (action === 'seed') {
