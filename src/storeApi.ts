@@ -3,6 +3,7 @@ const prefix = 'private-bookstore/v1/';
 const books: Record<string, string> = {
   'tarjuma-tul-quran':
     'fb681de197daba1c7a4f4b728e5cde0e89183c07bee89efba59a6c83eadf5e6a',
+  mathematics: 'b6b204208c33d6845f418e20cb5f61e869c8f4ba9ec3e54f01c9f43e45ecaa4f',
   physics: 'c30072d1a1d8ce4b2513409473d7a6a9a2bf062cb56946ecba267cafd7640e64',
   urdu: '6b1d31ae91d66449f84a77792cb473c8af5fe7b0b1a513bbef237152fddfac80',
   chemistry: '90753a14de06b2b172bcd8d1f6f02127afa2c617096889f26e89fc978e1d3433',
@@ -112,6 +113,29 @@ export async function storeApi(req: Request, env: any) {
   const url = new URL(req.url);
   const action = url.pathname.split('/').pop();
   const sku = url.searchParams.get('book') || '';
+  if (req.method === 'GET' && action === 'import-edition') {
+    // A file picker for the immutable, hash-pinned edition. No listing or read access.
+    return new Response(
+      `<!doctype html><title>Scholario · Import edition</title><h1>Grade 9 • Mathematics 2026</h1><p>Only exact copies of the approved Mathematics PDF are accepted. Existing books cannot be replaced.</p><input type="file" multiple accept="application/pdf"><button>Import approved PDFs</button><pre></pre><script>
+    document.querySelector('button').onclick=async function(){
+    this.disabled=true;const log=document.querySelector('pre');
+    for(const file of document.querySelector('input').files){
+    const key=file.name.split('.')[0];try{
+    const r=await fetch('/api/store/seed?book='+encodeURIComponent(key),{method:'POST',body:file});
+    log.textContent+=key+(r.ok?' ready':' failed '+r.status)+'\\n';
+    }catch{log.textContent+=key+' failed\\n'}}
+    this.disabled=false}
+    </script>`,
+      {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy':
+            "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-ancestors 'none'",
+        },
+      },
+    );
+  }
   if (req.method === 'GET' && action === 'catalog') {
     const available = (
       await bucket.list({ prefix: prefix + 'files/' })
@@ -129,6 +153,20 @@ export async function storeApi(req: Request, env: any) {
       !Object.prototype.hasOwnProperty.call(books, sku)
     )
       return error('Unknown booklet.');
+    if (action === 'seed') {
+      // Immutable import. Only the exact owner-provided bytes can ever be accepted.
+      if (await bucket.head(keyOf(sku))) return json({ ready: true });
+      if (sku !== 'mathematics' || Number(req.headers.get('content-length')) !== 39408051)
+        return error('Wrong file.');
+      const bytes = await req.arrayBuffer();
+      if ((await hash(bytes)) !== books[sku])
+        return error('File does not match the approved edition.');
+      await bucket.put(keyOf(sku), bytes, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'application/pdf' },
+      });
+      return json({ ready: true });
+    }
     const actor = await identity(req, env);
     if (action === 'access') {
       const purchases = actor.id
@@ -286,7 +324,7 @@ export async function storeApi(req: Request, env: any) {
           ...binaryHeaders,
           'Content-Type': 'application/pdf',
           'Content-Disposition':
-            'attachment; filename="SHS-9-' + sku + '-2027.pdf"',
+            'attachment; filename="SHS-9-' + sku + (sku === 'mathematics' ? '-2026.pdf"' : '-2027.pdf"'),
         },
       });
     }
