@@ -34,7 +34,7 @@ import {
   getSubjectsForStream,
 } from '../../lib/db';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
-import { DAYS_OF_WEEK_FULL, formatTime12h, getPKTNow } from '../../lib/scheduleUtils';
+import { DAYS_OF_WEEK_FULL, formatTime12h, getPKTNow, getClosestDateForDayOfWeek } from '../../lib/scheduleUtils';
 import { toast } from 'sonner';
 import { useMobile } from '../../hooks/useMobile';
 import { NotificationPermissionBanner } from '../../components/student/NotificationPermissionBanner';
@@ -77,7 +77,17 @@ export const ScheduleManagerPage: React.FC = () => {
   const [bulkDeleteModalOpen, setBulkDeleteModalOpen] = useState(false);
 
   // Meeting Link Modal
-  const [sessionLinksMap, setSessionLinksMap] = useState<Record<string, ClassSessionLink>>({});
+  const [weekLinks, setSessionLinksMap] = useState<Record<string, ClassSessionLink>>({});
+  const sessionLinksMap = useMemo(() => {
+    const now = getPKTNow();
+    const result: Record<string, ClassSessionLink> = {};
+    for (const slot of slots) {
+      const row = weekLinks[slot.id];
+      if (row?.session_date === getClosestDateForDayOfWeek(slot.day_of_week, now) &&
+          (!row.offering_id || row.offering_id === slot.offering_id)) result[slot.id] = row;
+    }
+    return result;
+  }, [slots, weekLinks]);
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [slotForLinkModal, setSlotForLinkModal] = useState<any>(null);
 
@@ -110,15 +120,7 @@ export const ScheduleManagerPage: React.FC = () => {
   const fetchSessionLinks = useCallback(async () => {
     try {
       const pktnow = getPKTNow();
-      const dates: string[] = [];
-      for (let i = 0; i < 7; i++) {
-        const d = new Date();
-        d.setDate(d.getDate() + i);
-        dates.push(d.toISOString().slice(0, 10));
-      }
-      if (!dates.includes(pktnow.dateString)) {
-        dates.push(pktnow.dateString);
-      }
+      const dates = DAYS_OF_WEEK_FULL.map((_, day) => getClosestDateForDayOfWeek(day, pktnow));
       const links = await getSessionLinksForDates(dates);
       const map: Record<string, ClassSessionLink> = {};
       links.forEach((l) => {
@@ -129,6 +131,7 @@ export const ScheduleManagerPage: React.FC = () => {
       setSessionLinksMap(map);
     } catch (err) {
       console.warn('[ScheduleManagerPage] error fetching session links:', err);
+      toast.error('Could not refresh meeting links. Check the connection before editing.');
     }
   }, []);
 
@@ -148,6 +151,7 @@ export const ScheduleManagerPage: React.FC = () => {
       await fetchSessionLinks();
     } catch (err) {
       console.error(err);
+      toast.error('Could not load the schedule. Please refresh.');
     } finally {
       setLoading(false);
     }
@@ -157,11 +161,15 @@ export const ScheduleManagerPage: React.FC = () => {
     loadData();
   }, [loadData]);
 
-  // Default to 'all' streams whenever taxonomy loads or grade changes
+  useEffect(() => {
+    const timer = setInterval(fetchSessionLinks, 60000);
+    return () => clearInterval(timer);
+  }, [fetchSessionLinks]);
+  // Reset stream when changing cohorts, not when saving a meeting.
   useEffect(() => {
     if (!taxonomy) return;
     setSelectedStream('all');
-  }, [taxonomy, selectedGrade, selectedBoard]);
+  }, [selectedGrade, selectedBoard]);
 
   useRealtimeTable({
     table: 'class_slots',
@@ -572,16 +580,16 @@ export const ScheduleManagerPage: React.FC = () => {
           const sub = formData.custom_title || off?.subject_name || off?.subject?.name || 'Class';
           await createAnnouncement({
             title: `New Schedule: ${sub}`,
-            content: `A new class slot for ${sub} has been scheduled (${formatTime12h(formData.start_time)} – ${formatTime12h(formData.end_time)}).`,
-            priority: 'normal',
-            target_audience: 'students',
+            body: `${sub} scheduled on ${targetDays.map(d => DAYS_OF_WEEK_FULL[d]).join(', ')} (${formatTime12h(formData.start_time)} – ${formatTime12h(formData.end_time)}).`,
+            severity: 'normal', scope: 'class', class_id: formData.class_id || off?.class_id,
+            stream_id: formData.stream_id || null,
           } as any);
         } catch (annErr) {
           console.warn('Could not post announcement for new schedule:', annErr);
         }
       }
 
-      await Promise.all([loadData(), fetchSessionLinks()]);
+      await loadData();
       setDrawerOpen(false);
       setSelectedSlot(null);
       setEditingSlotId(null);
@@ -595,7 +603,7 @@ export const ScheduleManagerPage: React.FC = () => {
       );
     } catch (err: any) {
       console.error(err);
-      toast.error('Failed to save class slot.');
+      toast.error(err.message || 'Failed to save class slot.');
     }
   };
 
@@ -611,7 +619,7 @@ export const ScheduleManagerPage: React.FC = () => {
     if (!slot) return;
 
     try {
-      await upsertSlot({ ...slot, is_cancelled: false });
+      await upsertSlot({ id: slot.id, is_cancelled: false });
       await loadData();
       toast.success('Class slot restored.');
     } catch (err: any) {
@@ -626,7 +634,7 @@ export const ScheduleManagerPage: React.FC = () => {
     if (!slot) return;
 
     try {
-      await upsertSlot({ ...slot, is_cancelled: true });
+      await upsertSlot({ id: slot.id, is_cancelled: true });
       await loadData();
 
       if (notifyCancel) {
@@ -634,7 +642,7 @@ export const ScheduleManagerPage: React.FC = () => {
         const subject =
           slot.custom_title ||
           (offering ? offering.subject_name || offering.subject?.name || 'Class' : 'Class');
-        const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const dayNames = DAYS_OF_WEEK_FULL;
         const dayName = dayNames[slot.day_of_week];
         const timeStr = slot.start_time.slice(0, 5);
 
@@ -1338,7 +1346,7 @@ export const ScheduleManagerPage: React.FC = () => {
           onToggleCancel={handleToggleCancel}
           onDeleteSlot={handleDeleteTrigger}
           onRefreshData={async () => {
-            await Promise.all([loadData(), fetchSessionLinks()]);
+            await loadData();
           }}
         />
 
@@ -1491,6 +1499,7 @@ export const ScheduleManagerPage: React.FC = () => {
 
         {/* ── Advanced Class Link & Substitute Teacher Modal ── */}
         <AdminClassLinkModal
+          key={slotForLinkModal?.id || 'closed'}
           open={linkModalOpen}
           onClose={() => {
             setLinkModalOpen(false);
@@ -1499,7 +1508,7 @@ export const ScheduleManagerPage: React.FC = () => {
           slot={slotForLinkModal}
           teachers={teachers}
           onLinkUpdated={async () => {
-            await Promise.all([loadData(), fetchSessionLinks()]);
+            await loadData();
           }}
         />
       </div>
