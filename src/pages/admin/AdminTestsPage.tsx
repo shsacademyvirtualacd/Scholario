@@ -1,4 +1,4 @@
-import SessionCenter from '../../components/tests/SessionCenter';
+import CenterLayout from '../../components/tests/CenterLayout';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -50,24 +50,7 @@ const SHORT_BOARD_NAMES: Record<string, string> = Object.fromEntries(
 );
 
 export const AdminTestsPage: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  // Tab navigation: 'class-test' vs 'student-results'
-  const rawTab = searchParams.get('tab');
-  const activeTab: 'class-test' | 'student-results' =
-    rawTab === 'student-results' || rawTab === 'results'
-      ? 'student-results'
-      : 'class-test';
-
-  const setActiveTab = (tab: 'class-test' | 'student-results') => {
-    const newParams = new URLSearchParams(searchParams);
-    if (tab === 'class-test') {
-      newParams.delete('tab');
-    } else {
-      newParams.set('tab', tab);
-    }
-    setSearchParams(newParams);
-  };
+  const [searchParams] = useSearchParams();
 
   const [tests, setTests] = useState<TestPaper[]>([]);
   const [writtenTests, setWrittenTests] = useState<WrittenTest[]>([]);
@@ -206,6 +189,7 @@ export const AdminTestsPage: React.FC = () => {
 
   const filteredTests = useMemo(() => {
     return tests.filter((t) => {
+      if(!['all','standard'].includes(testTypeFilter)) return false;
       const testBoard = t.board || t.board_id || 'fbise';
       const matchesBoard = !selectedBoard || selectedBoard === 'all' || testBoard === selectedBoard;
       const matchesGrade = gradeFilter === 'all' || t.grade === gradeFilter;
@@ -220,10 +204,14 @@ export const AdminTestsPage: React.FC = () => {
 
       return matchesBoard && matchesGrade && matchesSubject && matchesSearch;
     });
-  }, [tests, selectedBoard, gradeFilter, subjectFilter, searchTerm]);
+  }, [tests, selectedBoard, gradeFilter, subjectFilter, searchTerm, testTypeFilter]);
 
   const filteredWrittenTests = useMemo(() => {
     return writtenTests.filter((t) => {
+      const kind=t.test_type || t.type;
+      if(testTypeFilter==='standard') return false;
+      if(testTypeFilter==='short_question' && kind!=='short_question' && !t.short_count) return false;
+      if(testTypeFilter==='long_question' && kind!=='long_question' && !t.long_count) return false;
       const matchesBoard = !selectedBoard || selectedBoard === 'all' || (t.board || 'fbise') === selectedBoard;
       const matchesGrade = gradeFilter === 'all' || String(t.grade) === gradeFilter;
       const matchesSubject = subjectFilter === 'all' || t.subject.toLowerCase() === subjectFilter.toLowerCase();
@@ -236,10 +224,10 @@ export const AdminTestsPage: React.FC = () => {
 
       return matchesBoard && matchesGrade && matchesSubject && matchesSearch;
     });
-  }, [writtenTests, selectedBoard, gradeFilter, subjectFilter, searchTerm]);
+  }, [writtenTests, selectedBoard, gradeFilter, subjectFilter, searchTerm, testTypeFilter]);
 
-  const selectedTest = tests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
-  const selectedWrittenTest = writtenTests.find((w) => w.id === selectedWrittenTestId) || null;
+  const selectedTest = filteredTests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
+  const selectedWrittenTest = filteredWrittenTests.find((w) => w.id === selectedWrittenTestId) || null;
 
   const handleBoardChange = (bId: string) => {
     setSelectedBoard(bId);
@@ -248,6 +236,7 @@ export const AdminTestsPage: React.FC = () => {
   };
 
   const resetFilters = () => {
+    setTestTypeFilter('all');
     setSelectedBoard('fbise');
     setGradeFilter('all');
     setSubjectFilter('all');
@@ -256,32 +245,22 @@ export const AdminTestsPage: React.FC = () => {
 
   const handleTestUploadSuccess = (newTest: TestPaper) => {
     setTests((prev) => [newTest, ...prev]);
+    resetFilters();
+    setSelectedBoard(newTest.board || newTest.board_id || 'fbise');
+    setSelectedWrittenTestId(null);
     setSelectedTestId(newTest.id);
   };
 
   const totalAssessmentsCount = tests.length + writtenTests.length;
 
+  const focusReview = () => {
+    if(window.innerWidth<1024)requestAnimationFrame(()=>document.querySelector('.tc-grading')?.scrollIntoView({block:'start'}));
+  };
   return (
     <AdminShell>
       <div className="space-y-6 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
-        <SessionCenter />
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-                Testing Center
-              </h1>
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300 dark:border-amber-700/50">
-                UI v2
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
-              Institutional examination management, proctored tests, written assessments, and student grading.
-            </p>
-          </div>
-
-          {activeTab === 'class-test' && (
+        <CenterLayout role="admin" count={totalAssessmentsCount} busy={loading}
+        results={<StudentResultsView isTeacher={false}/>} action={
             <div className="w-full sm:w-auto flex items-center gap-2.5 shrink-0">
               {/* Primary Action Button with Dropdown */}
               <div className="relative w-full sm:w-auto" ref={actionDropdownRef}>
@@ -292,7 +271,7 @@ export const AdminTestsPage: React.FC = () => {
                 >
                   <div className="flex items-center gap-2">
                     <Plus className="w-4 h-4" />
-                    <span>Create / Upload Test</span>
+                    <span>New class test</span>
                   </div>
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform duration-200 ${
@@ -303,7 +282,7 @@ export const AdminTestsPage: React.FC = () => {
 
                 {/* Dropdown Menu */}
                 {showActionDropdown && (
-                  <div className="absolute left-0 right-0 sm:left-auto sm:right-0 mt-2 w-full sm:w-80 bg-white dark:bg-neutral-800 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="absolute right-0 mt-2 w-[min(320px,100cqw)] bg-white dark:bg-neutral-800 rounded-2xl border border-neutral-200 dark:border-neutral-700 shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
                     <div className="px-3 py-1.5 border-b border-neutral-100 dark:border-neutral-700 mb-1">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
                         Select Test Creation Method
@@ -357,173 +336,30 @@ export const AdminTestsPage: React.FC = () => {
                 )}
               </div>
             </div>
-          )}
-        </div>
-
-        {/* ── SUBSECTION TABS: CLASS TEST vs STUDENT RESULTS ── */}
-        <div className="flex items-center gap-2 p-1 bg-neutral-100 dark:bg-neutral-800 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
-          <button
-            id="admin-tab-class-test"
-            onClick={() => setActiveTab('class-test')}
-            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'class-test'
-                ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            <FileCheck2 className={`w-4 h-4 ${activeTab === 'class-test' ? 'text-amber-500' : 'text-neutral-400'}`} />
-            <span>Class Tests</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300">
-              {loading ? '…' : totalAssessmentsCount}
-            </span>
-          </button>
-
-          <button
-            id="admin-tab-student-results"
-            onClick={() => setActiveTab('student-results')}
-            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'student-results'
-                ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-            }`}
-          >
-            <GraduationCap className={`w-4 h-4 ${activeTab === 'student-results' ? 'text-amber-500' : 'text-neutral-400'}`} />
-            <span>Student Results</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/50">
-              Grading
-            </span>
-          </button>
-        </div>
-
-        {activeTab === 'student-results' ? (
-          <StudentResultsView isTeacher={false} />
-        ) : (
-          <>
-            {/* ── BOARD SELECTOR BAR: SHORT LABELS, NO OVERFLOW ── */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-neutral-200 dark:border-neutral-800">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar hide-scrollbar snap-x snap-mandatory scroll-smooth w-full max-w-full pb-1 pr-6 sm:pr-0">
-                {BOARDS.map((b) => {
-                  const label = SHORT_BOARD_NAMES[b.id] || b.name;
-                  const isSelected = selectedBoard === b.id;
-                  return (
-                    <button
-                      key={b.id}
-                      onClick={() => handleBoardChange(b.id)}
-                      className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer shrink-0 snap-start ${
-                        isSelected
-                          ? 'bg-neutral-900 text-amber-400 dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
-                          : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(selectedBoard !== 'fbise' || gradeFilter !== 'all' || subjectFilter !== 'all' || searchTerm !== '') && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="min-h-[44px] text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400 inline-flex items-center gap-1 whitespace-nowrap shrink-0 self-start sm:self-center"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Filters</span>
-                </button>
-              )}
-            </div>
-
-            {/* ── SEARCH & FILTER CONTROLS ── */}
-            <div className="p-3.5 sm:p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-2xs space-y-3">
-              <div className="flex flex-col lg:flex-row gap-3 items-stretch justify-between">
-                {/* Search */}
-                <div className="relative flex-1 min-w-0">
-                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
-                  <input
-                    type="text"
-                    placeholder="Search tests by title, chapter, or teacher..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-9 pr-8 py-2 min-h-[44px] text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/80 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400"
-                  />
-                  {searchTerm && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchTerm('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 max-w-full min-w-0">
-                  {/* Grade Selector */}
-                  <div className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-lg overflow-x-auto no-scrollbar hide-scrollbar snap-x snap-mandatory scroll-smooth w-full sm:w-auto max-w-full pr-6 sm:pr-1 min-w-0">
-                    <span className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 px-2 whitespace-nowrap shrink-0">
-                      Grade:
-                    </span>
-                    {['all', ...availableGrades.map((g) => g.grade)].map((g) => (
-                      <button
-                        key={g}
-                        onClick={() => setGradeFilter(g)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 snap-start ${
-                          gradeFilter === g
-                            ? 'bg-neutral-900 text-white dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
-                            : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-                        }`}
-                      >
-                        {g === 'all'
-                          ? `All ${SHORT_BOARD_NAMES[selectedBoard] || selectedBoard}`
-                          : `${g}th`}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Test Type Selector */}
-                  <div className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-800 p-1 rounded-lg overflow-x-auto no-scrollbar hide-scrollbar snap-x snap-mandatory scroll-smooth w-full sm:w-auto max-w-full pr-6 sm:pr-1 min-w-0">
-                    {[
-                      { id: 'all', label: 'All' },
-                      { id: 'unified', label: 'Online Tests' },
-                      { id: 'short_question', label: 'Short Qs' },
-                      { id: 'long_question', label: 'Long Qs' },
-                      { id: 'standard', label: 'PDF Papers' },
-                    ].map((type) => (
-                      <button
-                        key={type.id}
-                        onClick={() => setTestTypeFilter(type.id as any)}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 snap-start ${
-                          testTypeFilter === type.id
-                            ? 'bg-neutral-900 text-white dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
-                            : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
-                        }`}
-                      >
-                        {type.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
+        }>
+          <div className="tc-filters">
+            <label><span>Search</span><input type="search" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)} placeholder="Title, subject or teacher"/></label>
+            <label><span>Board</span><select value={selectedBoard} onChange={e=>handleBoardChange(e.target.value)}>
+              {BOARDS.map(b=><option key={b.id} value={b.id}>{SHORT_BOARD_NAMES[b.id] || b.name}</option>)}
+            </select></label>
+            <label><span>Class</span><select value={gradeFilter} onChange={e=>setGradeFilter(e.target.value)}>
+              <option value="all">All classes</option>
+              {availableGrades.map(g=><option key={g.grade} value={g.grade}>{g.grade}</option>)}
+            </select></label>
+            <label><span>Format</span><select value={testTypeFilter} onChange={e=>setTestTypeFilter(e.target.value as typeof testTypeFilter)}>
+              <option value="all">All formats</option><option value="standard">PDF papers</option><option value="unified">Written tests</option><option value="short_question">Short questions</option><option value="long_question">Long questions</option>
+            </select></label>
+            <button onClick={resetFilters} aria-label="Reset filters"><RotateCcw size={16}/>Reset</button>
+          </div>
             {/* ── 2-COLUMN SPLIT PANEL LAYOUT ── */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Test Papers Directory (5 cols) */}
               <div className="lg:col-span-6 xl:col-span-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
-                    <span>Assessments & Exam Papers</span>
+                    <span>Test library</span>
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
-                      {(testTypeFilter === 'all' || testTypeFilter === 'unified'
-                        ? filteredWrittenTests.filter((w) => w.test_type === 'unified').length
-                        : 0) +
-                        (testTypeFilter === 'all' || testTypeFilter === 'short_question'
-                          ? filteredWrittenTests.filter((w) => w.test_type === 'short_question').length
-                          : 0) +
-                        (testTypeFilter === 'all' || testTypeFilter === 'long_question'
-                          ? filteredWrittenTests.filter((w) => w.test_type === 'long_question').length
-                          : 0) +
-                        (testTypeFilter === 'all' || testTypeFilter === 'standard' ? filteredTests.length : 0)}
+                      {filteredTests.length + filteredWrittenTests.length}
                     </span>
                   </h3>
                 </div>
@@ -540,21 +376,7 @@ export const AdminTestsPage: React.FC = () => {
                 ) : (
                   <div className="space-y-3 w-full">
                     {/* Written & Unified Tests */}
-                    {(testTypeFilter === 'all' ||
-                      testTypeFilter === 'unified' ||
-                      testTypeFilter === 'short_question' ||
-                      testTypeFilter === 'long_question') &&
-                      filteredWrittenTests
-                        .filter(
-                          (w) =>
-                            testTypeFilter === 'all' ||
-                            (testTypeFilter === 'unified'
-                              ? w.test_type === 'unified' ||
-                                w.test_type === 'short_question' ||
-                                w.test_type === 'long_question'
-                              : w.test_type === testTypeFilter)
-                        )
-                        .map((test) => {
+                    {filteredWrittenTests.map((test) => {
                           const isPublished = test.status === 'published';
                           const isUnified = test.test_type === 'unified';
                           const isShort = test.test_type === 'short_question';
@@ -583,7 +405,10 @@ export const AdminTestsPage: React.FC = () => {
                           return (
                             <div
                               key={test.id}
-                              onClick={() => setSelectedWrittenTestId(test.id)}
+                              data-paper={isSelected?'selected':'idle'}
+                              tabIndex={0}
+                              onKeyDown={e=>{if(e.currentTarget===e.target && e.key==='Enter'){setSelectedWrittenTestId(test.id);focusReview()}}}
+                              onClick={() => {setSelectedWrittenTestId(test.id); focusReview()}}
                               className={`w-full bg-white dark:bg-neutral-900 rounded-xl border transition-all p-4 cursor-pointer text-left flex flex-col justify-between space-y-3 ${
                                 isSelected
                                   ? 'border-neutral-900 dark:border-amber-400 ring-2 ring-neutral-900/10 dark:ring-amber-400/20 shadow-sm'
@@ -714,7 +539,7 @@ export const AdminTestsPage: React.FC = () => {
                               >
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedWrittenTestId(test.id)}
+                                  onClick={() => {setSelectedWrittenTestId(test.id); focusReview()}}
                                   className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                                     isSelected
                                       ? 'bg-neutral-900 text-amber-400 dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
@@ -744,9 +569,9 @@ export const AdminTestsPage: React.FC = () => {
                         <TeacherTestCard
                           key={test.id}
                           test={test}
-                          isSelected={selectedTest?.id === test.id}
+                          isSelected={!selectedWrittenTest&&selectedTest?.id === test.id}
                           canDelete={true}
-                          onSelect={(t) => setSelectedTestId(t.id)}
+                          onSelect={(t) => {setSelectedWrittenTestId(null);setSelectedTestId(t.id);focusReview()}}
                           onView={(t) => setViewingTest(t)}
                           onDelete={() => triggerDelete(test.id, test.title, 'standard')}
                         />
@@ -777,7 +602,7 @@ export const AdminTestsPage: React.FC = () => {
               </div>
 
               {/* Right Column: Submissions & Grading Workspace (7 cols) */}
-              <div className="lg:col-span-6 xl:col-span-7 sticky top-4">
+              <div className="tc-grading lg:col-span-6 xl:col-span-7 lg:sticky lg:top-4">
                 {selectedWrittenTest ? (
                   <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-2xs space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-neutral-200 dark:border-neutral-800">
@@ -791,7 +616,7 @@ export const AdminTestsPage: React.FC = () => {
                             )}
                             {selectedWrittenTest.test_type === 'short_question'
                               ? 'Short Q Test'
-                              : 'Long Q Test'}
+                              : selectedWrittenTest.test_type==='unified'?'Written test':'Long Q Test'}
                           </span>
                           <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                             Grade {selectedWrittenTest.grade} • {selectedWrittenTest.subject}
@@ -833,7 +658,7 @@ export const AdminTestsPage: React.FC = () => {
                     />
                   </div>
                 ) : (
-                  <TeacherSubmissionsPanel
+                  <TeacherSubmissionsPanel key={selectedTest?.id || "empty"}
                     selectedTest={selectedTest}
                     onOpenTestViewer={(t: TestPaper) => setViewingTest(t)}
                     onOpenSubmissionViewer={(s: TestSubmission) => setViewingSubmission(s)}
@@ -841,9 +666,7 @@ export const AdminTestsPage: React.FC = () => {
                 )}
               </div>
             </div>
-          </>
-        )}
-
+        </CenterLayout>
         {/* ── CREATE / UPLOAD MODALS ── */}
         <AdminCreateUnifiedTestModal
           isOpen={isCreateUnifiedModalOpen}
