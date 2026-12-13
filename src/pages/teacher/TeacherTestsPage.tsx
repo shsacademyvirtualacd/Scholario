@@ -1,3 +1,4 @@
+import SessionCenter from '../../components/tests/SessionCenter';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, BookOpen, FileCheck2, GraduationCap, PenTool } from 'lucide-react';
@@ -151,6 +152,7 @@ export const TeacherTestsPage: React.FC = () => {
   return (
     <TeacherShell>
       <div className="pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12 space-y-6">
+        <SessionCenter />
         {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
