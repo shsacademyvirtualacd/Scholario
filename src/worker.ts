@@ -1,3 +1,4 @@
+import {storeApi} from './storeApi';
 import { onRequestPost as uploadHandler } from '../functions/api/notes/upload';
 import { onRequestGet as viewHandler } from '../functions/api/notes/view/[noteId]';
 import { onRequestGet as dlHandler } from '../functions/api/notes/dl/[noteId]';
@@ -73,6 +74,7 @@ export default {
     // Normalize path by stripping trailing slashes for routing checks
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (normalizedPath.startsWith('/api/store/')) return storeApi(request,env);
     if (normalizedPath === '/api/admin/manual-student') return handleManualStudent(request, env, 'create');
     if (normalizedPath === '/api/auth/change-temporary-password') return handleManualStudent(request, env, 'rotate');
 
@@ -572,6 +574,8 @@ export default {
 
     if (url.pathname.startsWith('/api/chat/attachment/') && request.method === 'GET') {
       const rawKey = url.pathname.slice('/api/chat/attachment/'.length);
+      try { if (decodeURIComponent(rawKey).startsWith('private-bookstore/')) return new Response(null,{status:404}); }
+      catch { return new Response(null,{status:400}); }
       try {
         return await chatAttachmentHandler({
           request,
