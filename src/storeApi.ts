@@ -39,21 +39,21 @@ async function hash(value: string | ArrayBuffer) {
 async function identity(req: Request, env: any) {
   const authorization = req.headers.get('Authorization');
   if (!authorization) return { id: '', admin: false, paid: false };
-  const url = env.SCHOLARIO_PROVISIONING_SUPABASE_URL;
+  const url = (env.SCHOLARIO_PROVISIONING_SUPABASE_URL || env.SUPABASE_URL || env.VITE_SUPABASE_URL || env.VITE_DATABASE_URL || '').trim().replace(/\/+$/, '');
   const key =
+    req.headers.get('X-Supabase-Anon-Key') ||
     env.SUPABASE_ANON_KEY ||
     env.VITE_SUPABASE_ANON_KEY ||
     env.VITE_DATABASE_ANON_KEY ||
     env.SUPABASE_SERVICE_ROLE_KEY ||
-    env.SCHOLARIO_PROVISIONING_SERVICE_KEY ||
-    req.headers.get('X-Supabase-Anon-Key');
+    env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
   if (!key || !url) throw Error('auth');
   const get = async (path: string) => {
     const r = await fetch(url + path, {
       headers: { authorization, apikey: key },
       redirect: 'error',
     });
-    if (!r.ok) throw Error('auth');
+    if (!r.ok) throw Error(r.status === 401 ? 'session' : 'auth');
     return r.json() as Promise<any>;
   };
   const { id } = await get('/auth/v1/user');
@@ -131,6 +131,24 @@ export async function storeApi(req: Request, env: any) {
     )
       return error('Unknown booklet.');
     const actor = await identity(req, env);
+    const expected = req.headers.get('X-Store-Account');
+    if (expected && expected !== (actor.id || 'guest'))
+      return error('Account changed. Reload the Store.', 403);
+    if (action === 'mine') {
+      if (!actor.id) return error('Sign in first.', 403);
+      const orders = [];
+      let cursor: string | undefined;
+      do {
+        const page = await bucket.list({ prefix: prefix + 'orders/', include: ['customMetadata'], cursor });
+        for (const item of page.objects) {
+          const m = item.customMetadata;
+          if (m?.owner === actor.id)
+            orders.push({ ref: m.ref, sku: m.sku, status: m.status, created: m.created });
+        }
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+      return json({orders: orders.sort((a,b) => b.created.localeCompare(a.created))});
+    }
     if (action === 'access') {
       const purchases = actor.id
         ? (await bucket.list({ prefix: owned(actor.id, '') })).objects.map(
@@ -194,6 +212,7 @@ export async function storeApi(req: Request, env: any) {
       const old = await bucket.head(orderKey(ref));
       if (
         old &&
+        (old.customMetadata.owner || '') === actor.id &&
         old.customMetadata.digest === digest &&
         old.customMetadata.sku === sku
       )
@@ -265,9 +284,11 @@ export async function storeApi(req: Request, env: any) {
     const m = order?.customMetadata;
     const access =
       m &&
-      (actor.admin ||
-        (actor.id && actor.id === m.owner) ||
-        (typeof secret === 'string' &&
+      ((actor.id && actor.id === m.owner) ||
+        (!actor.id && !m.owner &&
+          // Retire the disclosed guest capability without deleting the receipt.
+          !ref.startsWith('79208613e123') &&
+          typeof secret === 'string' &&
           valid(secret) &&
           (await hash(secret)) === m.digest));
     if (action === 'status' && access)
@@ -347,7 +368,11 @@ export async function storeApi(req: Request, env: any) {
       return json({ status: payload.status });
     }
     return error('Unknown action.', 400);
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === 'session')
+      return error('Session expired. Please sign in again.', 401);
+    if (err instanceof Error && err.message === 'auth')
+      return error('Unable to verify your account. Sign in again or contact the academy.', 503);
     return error(
       'Store request failed. Please refresh or contact the academy.',
       503,
