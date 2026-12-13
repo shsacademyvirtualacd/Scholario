@@ -1,3 +1,4 @@
+import { Link as StoreLink } from 'react-router-dom';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   CreditCard,
@@ -461,6 +462,7 @@ export const StudentCheckoutPage: React.FC = () => {
           description={`View your active session dues (${config.sessionLabel}), transfer details, and verification status. Access is gated until verification completes.`}
         />
 
+        <StoreLink to="/student/store" className="flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-slate-900">Store · Buy individual booklets without tuition <ArrowRight size={18}/></StoreLink>
         {error && (
           <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 flex items-center gap-2.5">
             <AlertCircle size={16} className="shrink-0" />
