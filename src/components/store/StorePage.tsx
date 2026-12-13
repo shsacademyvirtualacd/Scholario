@@ -75,7 +75,7 @@ function Checkout({
       }}
     >
       <div className="bs-line">
-        <span className="bs-kicker">BOOKLET CHECKOUT</span>
+        <span className="bs-kicker">PDF CHECKOUT</span>
         <button disabled={busy} aria-label="Close" onClick={close}>
           <X />
         </button>
@@ -84,11 +84,12 @@ function Checkout({
         <img src={book.cover} alt="" />
         <div>
           <h2>{book.name}</h2>
-          <p>Grade 9 · {book.pages} pages · PDF</p>
+          <p>Grade 9 · {book.pages} pages · PDF only</p>
         </div>
         <b>PKR 999</b>
       </div>
       <p>{book.description}</p>
+      <p>This checkout is for the PDF only. A physical copy costs PKR 3,499 and is ordered separately.</p>
       <h3>1. Transfer PKR 999 to one wallet</h3>
       <div className="bs-wallet">
         {accounts.map((a) => (
@@ -291,7 +292,7 @@ function Review() {
       {visible.map((o) => (
         <article key={o.ref}>
           <div className="bs-line">
-            <h3>{books.find((b) => b.sku === o.sku)?.name} · PKR 999</h3>
+            <h3>{books.find((b) => b.sku === o.sku)?.name} · PDF only · PKR 999</h3>
             <b>{o.status}</b>
           </div>
           <p>
@@ -500,11 +501,12 @@ export function StorePage() {
           <p>FBISE · SSC-I · 2026–27 editions</p>
           <strong>
             {access?.included
-              ? 'Included with your Grade 9 tuition'
+              ? 'PDFs included with your Grade 9 tuition'
               : access?.admin
                 ? 'Administrator access'
-                : 'PKR 999 per PDF'}
+                : 'PDF only · PKR 999 per subject'}
           </strong>
+          <p>Physical copy · PKR 3,499 each, sold separately</p>
           <p>
             {access?.included
               ? 'Choose a subject to download your copy.'
@@ -563,7 +565,7 @@ export function StorePage() {
             return (
               <article key={c.ref}>
                 <div className="bs-line">
-                  <h3>{book.name} · PKR 999</h3>
+                  <h3>{book.name} · PDF only · PKR 999</h3>
                   <b>{c.status}</b>
                 </div>
                 <p>
@@ -694,9 +696,9 @@ export function StorePage() {
                     <strong>
                       {free
                         ? access?.included
-                          ? 'Included'
-                          : 'Available to you'
-                        : 'PKR 999'}
+                          ? 'PDF included'
+                          : 'PDF unlocked'
+                        : 'PDF only · PKR 999'}
                     </strong>
                     <button
                       className="bs-button"
@@ -724,8 +726,12 @@ export function StorePage() {
                               ? 'Download PDF'
                               : pending
                                 ? 'View order'
-                                : 'Buy booklet'}
+                                : 'Buy PDF'}
                     </button>
+                    <a className="bs-print" target="_blank" rel="noopener noreferrer"
+                      href={'https://wa.me/' + academy + '?text=' + encodeURIComponent('Assalamualaikum, how can I order a physical copy of the Grade 9 ' + b.name + ' booklet for PKR 3,499?')}>
+                      Physical copy · PKR 3,499<br />Ask on WhatsApp ↗
+                    </a>
                   </div>
                 </article>
               );
@@ -747,7 +753,7 @@ export function StorePage() {
           <aside className="bs-steps">
             <div>
               <ShoppingBag />
-              <h3>Choose a booklet</h3>
+              <h3>Choose a PDF</h3>
               <p>One payment covers one subject. No login required.</p>
             </div>
             <div>

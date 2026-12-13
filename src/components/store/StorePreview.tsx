@@ -22,7 +22,11 @@ export default function StorePreview() {
         <p>
           {books.length} FBISE subjects · 2026–27 editions
           <br />
-          PKR 999 per PDF. Included with paid Grade 9 tuition.
+          PDF only · PKR 999 per subject
+          <br />
+          Physical copy · PKR 3,499 each
+          <br />
+          Paid Grade 9 tuition includes PDFs only.
         </p>
         <Link className="bs-button" to="/store">
           Browse Store <ArrowUpRight size={17} />

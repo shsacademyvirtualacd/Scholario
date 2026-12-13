@@ -577,3 +577,12 @@
     width: 100%;
   }
 }
+.bs-info .bs-print {
+  margin-top: 12px;
+  text-align: center;
+  color: #116054;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+.bs-info .bs-print:hover { text-decoration: underline; }
