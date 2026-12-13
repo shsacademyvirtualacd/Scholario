@@ -1,0 +1,579 @@
+.bs-store,
+.bs-preview,
+.bs-dialog {
+  --navy: #102943;
+  --muted: #536377;
+  --gold: #f7c43e;
+  --line: #dfe5ea;
+  color: var(--navy);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.bs-store {
+  max-width: 1180px;
+  margin: auto;
+  padding: 12px clamp(10px, 2vw, 28px) 90px;
+  container-type: inline-size;
+}
+.bs-store *,
+.bs-dialog *,
+.bs-preview * {
+  min-width: 0;
+}
+.bs-store button,
+.bs-dialog button,
+.bs-store summary {
+  cursor: pointer;
+}
+.bs-store :is(button, a, input, select):focus-visible,
+.bs-dialog :focus-visible {
+  outline: 3px solid #5186be;
+  outline-offset: 3px;
+}
+.bs-store button:disabled,
+.bs-dialog button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.bs-store p,
+.bs-dialog p,
+.bs-preview p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.bs-line,
+.bs-tools,
+.bs-store nav,
+.bs-order,
+.bs-account,
+.bs-wallet,
+.bs-kicker,
+.bs-button,
+.bs-tools a,
+.bs-store header > a,
+.bs-store footer > a,
+.bs-account button,
+.bs-wallet button,
+.bs-review button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.bs-line,
+.bs-account {
+  justify-content: space-between;
+}
+.bs-store header {
+  padding: 8px 0 19px;
+}
+.bs-store header > a,
+.bs-store footer > a {
+  font-weight: 750;
+  text-decoration: none;
+}
+.bs-store footer {
+  margin-top: 36px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.bs-hero,
+.bs-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #102943;
+  color: #fff;
+  padding: clamp(24px, 4vw, 52px);
+  gap: 18px;
+}
+.bs-hero:before,
+.bs-preview:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 84% 12%, #286088, transparent 56%),
+    repeating-radial-gradient(
+      circle at 85% 130%,
+      transparent 0 34px,
+      #ffffff0d 35px 36px
+    );
+}
+.bs-kicker {
+  letter-spacing: 0.16em;
+  color: #ffda73;
+  font-size: 11px;
+  font-weight: 800;
+}
+.bs-hero h1,
+.bs-preview h2 {
+  color: white;
+  font-size: clamp(28px, 4vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.14;
+  margin: 14px 0 8px;
+}
+.bs-hero p,
+.bs-preview p {
+  color: #dce8f5;
+  max-width: 440px;
+}
+.bs-hero strong {
+  display: block;
+  font-weight: 800;
+  color: #ffdc76;
+  font-size: 17px;
+  margin: 19px 0 5px;
+}
+.bs-preview {
+  width: min(1120px, calc(100% - 32px));
+  margin: 36px auto;
+}
+.bs-preview h2 {
+  font-size: clamp(23px, 3vw, 36px);
+}
+.bs-preview .bs-button {
+  width: fit-content;
+  margin-top: 18px;
+}
+.bs-stack {
+  position: relative;
+  width: 40%;
+  height: 222px;
+  flex: none;
+}
+.bs-stack img {
+  position: absolute;
+  left: 50%;
+  height: 94%;
+  width: auto;
+  box-shadow: 0 18px 32px #03132366;
+  border-radius: 3px 8px 8px 3px;
+  transform: translateX(-50%) rotate(3deg);
+}
+.bs-stack img:first-child {
+  transform: translate(-106%, 8%) rotate(-16deg);
+}
+.bs-stack img:nth-child(2) {
+  transform: translate(9%, 9%) rotate(17deg);
+}
+.bs-button,
+.bs-review button.bs-button {
+  border: 0;
+  background: var(--gold);
+  color: #162435;
+  border-radius: 13px;
+  justify-content: center;
+  padding: 13px 17px;
+  font-weight: 800;
+  min-height: 46px;
+  font-size: 14px;
+  transition: background 0.15s;
+}
+.bs-button:hover {
+  background: #ffda66;
+}
+.bs-store nav {
+  margin: 22px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 22px;
+}
+.bs-store nav button {
+  font-weight: 750;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  padding: 12px 1px;
+}
+.bs-store nav button[aria-pressed='true'] {
+  border-color: #edb21a;
+  color: var(--navy);
+}
+.bs-tools button,
+.bs-tools a,
+.bs-account button,
+.bs-review > .bs-line button,
+.bs-wallet button {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+  color: #33485e;
+  background: white;
+  font-size: 13px;
+  font-weight: 750;
+  min-height: 42px;
+}
+.bs-tools button[aria-pressed='true'],
+.bs-tools button:hover,
+.bs-tools a:hover {
+  background: var(--navy);
+  color: white;
+  border-color: var(--navy);
+}
+.bs-filters {
+  margin: 24px 0;
+}
+.bs-filters label {
+  position: relative;
+}
+.bs-filters svg {
+  position: absolute;
+  top: 15px;
+  left: 13px;
+  color: #748092;
+}
+.bs-store input,
+.bs-store select,
+.bs-dialog input {
+  font-size: 16px;
+  background: #fff;
+  border: 1px solid #d4dce5;
+  color: var(--navy);
+  padding: 11px 13px;
+  border-radius: 12px;
+  min-height: 44px;
+  max-width: 100%;
+}
+.bs-filters input {
+  padding-left: 38px;
+  width: 240px;
+  font-size: 14px;
+}
+.bs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.bs-grid article {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background: white;
+  overflow: hidden;
+  box-shadow: 0 6px 15px #0e263f05;
+}
+.bs-cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.16;
+  overflow: hidden;
+  position: relative;
+  background-image: linear-gradient(120deg, #ffffff65, transparent);
+}
+.bs-cover img,
+.bs-order img {
+  border-radius: 2px 6px 6px 2px;
+  box-shadow:
+    0 13px 19px #1b334d30,
+    -3px 2px #0002;
+  border-left: 2px solid #0002;
+}
+.bs-cover img {
+  width: 46%;
+  transform: rotate(-5deg);
+  transition: transform 0.25s ease-out;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .bs-grid article:hover img {
+    transform: rotate(0deg) scale(1.08);
+  }
+}
+.bs-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 17px;
+}
+.bs-info > span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.bs-store h3,
+.bs-dialog h3 {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  margin: 6px 0;
+}
+.bs-info p {
+  font-size: 13px;
+  margin-bottom: 18px;
+}
+.bs-info strong {
+  margin-top: auto;
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+.bs-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: #f3f6f9;
+  gap: 24px;
+  border-radius: 22px;
+  padding: 27px;
+  margin-top: 36px;
+}
+.bs-steps svg {
+  margin-bottom: 16px;
+  color: #9b6c00;
+}
+.bs-steps h3 {
+  font-size: 16px;
+}
+.bs-steps p,
+.bs-dialog p {
+  font-size: 13px;
+}
+.bs-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(550px, 96vw);
+  max-height: 93dvh;
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 24px;
+  border: 0;
+  padding: 24px;
+  background: white;
+  box-shadow: 0 24px 60px #0b213433;
+}
+.bs-dialog::backdrop {
+  background: #0b1f36a6;
+  backdrop-filter: blur(4px);
+}
+.bs-dialog .bs-kicker {
+  color: #8a630b;
+}
+.bs-dialog h3 {
+  font-size: 16px;
+  margin: 24px 0 12px;
+}
+.bs-order {
+  background: #f1f5f9;
+  padding: 13px;
+  border-radius: 15px;
+  gap: 13px;
+  margin: 15px 0 8px;
+}
+.bs-order img {
+  width: 50px;
+}
+.bs-order b {
+  margin-left: auto;
+}
+.bs-review h2,
+.bs-order h2 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.bs-wallet button {
+  flex: 1;
+  justify-content: center;
+}
+.bs-wallet button[aria-pressed='true'] {
+  background: #fff5d5;
+  border-color: #ebb83b;
+}
+.bs-account {
+  background: #f4f7f9;
+  padding: 13px;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.bs-account strong {
+  font-size: 19px;
+  letter-spacing: 0.02em;
+}
+.bs-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.bs-dialog label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 750;
+  margin-bottom: 13px;
+}
+.bs-dialog input {
+  width: 100%;
+  font-weight: 500;
+}
+.bs-dialog input[type='file'] {
+  font-size: 13px;
+}
+.bs-dialog input::file-selector-button {
+  background: #e3eaf2;
+  border-radius: 9px;
+  padding: 9px;
+  margin-right: 8px;
+  font-weight: 700;
+}
+.bs-dialog .bs-button {
+  width: 100%;
+  margin: 13px 0;
+}
+.bs-store [role='alert'],
+.bs-dialog [role='alert'] {
+  color: #95231d;
+  background: #fff1ec;
+  padding: 12px;
+  border-radius: 10px;
+  margin: 12px 0;
+}
+.bs-review {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+  margin: auto;
+}
+.bs-review article {
+  border: 1px solid var(--line);
+  padding: 20px;
+  background: white;
+  border-radius: 17px;
+  display: grid;
+  gap: 9px;
+}
+.bs-review article b {
+  text-transform: capitalize;
+  border-radius: 14px;
+  background: #fff3cb;
+  color: #774e07;
+  padding: 5px 12px;
+}
+.bs-review summary {
+  font-weight: 700;
+  font-size: 13px;
+}
+.bs-review details input {
+  width: 100%;
+}
+.bs-review input {
+  flex: 1;
+}
+@container (max-width:950px) {
+  .bs-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .bs-stack {
+    height: 165px;
+  }
+}
+@container (max-width:720px) {
+  .bs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .bs-steps {
+    grid-template-columns: 1fr;
+  }
+  .bs-filters label,
+  .bs-filters input {
+    width: 100%;
+  }
+  .bs-filters .bs-tools {
+    gap: 6px;
+  }
+  .bs-tools button {
+    font-size: 12px;
+    padding: 8px 11px;
+  }
+  .bs-hero .bs-stack {
+    display: none;
+  }
+  .bs-store nav {
+    gap: 12px;
+    margin: 13px 0;
+  }
+  .bs-info {
+    padding: 12px;
+  }
+  .bs-info .bs-button {
+    padding: 10px 5px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .bs-info h3 {
+    font-size: 16px;
+  }
+  .bs-cover img {
+    width: 53%;
+  }
+  .bs-info p {
+    font-size: 12px;
+  }
+  .bs-hero {
+    padding: 22px;
+  }
+  .bs-info strong {
+    font-size: 14px;
+  }
+  .bs-store nav button {
+    font-size: 13px;
+  }
+  .bs-info span {
+    font-size: 10px;
+  }
+}
+@container (max-width:340px) {
+  .bs-info .bs-button svg {
+    display: none;
+  }
+  .bs-grid {
+    gap: 8px;
+  }
+  .bs-info {
+    padding: 10px;
+  }
+  .bs-info h3 {
+    font-size: 15px;
+  }
+  .bs-filters .bs-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}
+@media (max-width: 700px) {
+  .bs-preview {
+    flex-direction: column-reverse;
+    align-items: start;
+    padding: 23px;
+  }
+  .bs-preview .bs-stack {
+    width: 100%;
+    height: 138px;
+    margin-bottom: 10px;
+  }
+  .bs-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .bs-dialog {
+    padding: 18px;
+  }
+  .bs-dialog .bs-button {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  .bs-preview .bs-button {
+    width: 100%;
+  }
+}
