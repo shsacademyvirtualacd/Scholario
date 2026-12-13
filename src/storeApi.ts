@@ -51,7 +51,9 @@ async function identity(req: Request, env: any) {
   const get = async (path: string) => {
     const r = await fetch(url + path, {
       headers: { authorization, apikey: key },
-      redirect: 'error',
+      // The deployed Workers compatibility date rejects redirect: 'error'.
+      // Never forward credentials to a redirect target. Non-2xx fails below.
+      redirect: 'manual',
     });
     if (!r.ok) throw Error(r.status === 401 ? 'session' : 'auth');
     return r.json() as Promise<any>;
