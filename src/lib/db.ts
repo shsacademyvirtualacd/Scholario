@@ -640,10 +640,10 @@ export async function upsertSlot(
   },
   _options?: { allowClash?: boolean }
 ): Promise<ClassSlot> {
-  const { allowClash: _allowClash, ...cleanSlot } = slot as any;
-  const { data, error } = await (supabase as any)
-    .from('class_slots')
-    .upsert(cleanSlot)
+  const { allowClash: _allowClash, offering, link_updater_profile, streamName, ...cleanSlot } = slot as any;
+  const { id, ...fields } = cleanSlot;
+  const table = (supabase as any).from('class_slots');
+  const { data, error } = await (id ? table.update(fields).eq('id', id) : table.insert(fields))
     .select()
     .single();
   return throwOnError(data, error, 'upsertSlot') as ClassSlot;
@@ -708,97 +708,26 @@ export async function getSessionLinksForDate(sessionDate: string): Promise<Class
 
 /** Get session links for multiple dates (e.g. today + upcoming days) */
 export async function getSessionLinksForDates(sessionDates: string[]): Promise<ClassSessionLink[]> {
-  if (!sessionDates || sessionDates.length === 0) return [];
-  try {
-    const { data, error } = await (supabase as any)
-      .from('class_session_links')
-      .select('*, slot:class_slots(*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)))')
-      .in('session_date', sessionDates);
-    if (error) {
-      console.warn('[db:getSessionLinksForDates] warning:', error.message);
-      return [];
-    }
-    return (data || []) as ClassSessionLink[];
-  } catch (err) {
-    console.warn('[db:getSessionLinksForDates] catch error:', err);
-    return [];
-  }
+  if (!sessionDates.length) return [];
+  const { data, error } = await (supabase as any)
+    .from('class_session_links').select('*').in('session_date', sessionDates);
+  if (error) throw error;
+  return data || [];
 }
 
-/** Get a specific session link for a given slot and date, with offeringId and live_sessions fallback */
 export async function getSessionLink(
   slotId: string, 
   sessionDate: string,
   offeringId?: string | null
 ): Promise<ClassSessionLink | null> {
-  try {
-    // 1. Direct query on class_session_links by slot_id + session_date
-    const { data, error } = await (supabase as any)
-      .from('class_session_links')
-      .select('*')
-      .eq('slot_id', slotId)
-      .eq('session_date', sessionDate)
-      .maybeSingle();
-
-    if (error) {
-      console.warn('[db:getSessionLink] slot query error:', error.message);
-    }
-
-    if (data?.link_url && data.link_url.trim().length > 0) {
-      return data as ClassSessionLink;
-    }
-
-    // 2. Query by offering_id on class_session_links if available
-    if (offeringId) {
-      const { data: offData } = await (supabase as any)
-        .from('class_session_links')
-        .select('*')
-        .eq('offering_id', offeringId)
-        .eq('session_date', sessionDate)
-        .maybeSingle();
-
-      if (offData?.link_url && offData.link_url.trim().length > 0) {
-        return offData as ClassSessionLink;
-      }
-    }
-
-    // 3. Check live_sessions table for active link
-    try {
-      let liveQuery = (supabase as any)
-        .from('live_sessions')
-        .select('*')
-        .eq('session_date', sessionDate);
-
-      if (offeringId) {
-        liveQuery = liveQuery.or(`slot_id.eq.${slotId},offering_id.eq.${offeringId},session_key.eq.${slotId}_${sessionDate}`);
-      } else {
-        liveQuery = liveQuery.or(`slot_id.eq.${slotId},session_key.eq.${slotId}_${sessionDate}`);
-      }
-
-      const { data: liveData } = await liveQuery.maybeSingle();
-      if (liveData?.class_link && liveData.class_link.trim().length > 0) {
-        return {
-          id: liveData.id || `live_${slotId}`,
-          slot_id: slotId,
-          offering_id: offeringId || liveData.offering_id,
-          session_date: sessionDate,
-          link_url: liveData.class_link.trim(),
-          created_at: liveData.created_at || new Date().toISOString(),
-          updated_at: liveData.updated_at || new Date().toISOString(),
-        } as ClassSessionLink;
-      }
-    } catch (liveErr) {
-      console.warn('[db:getSessionLink] live_sessions check warning:', liveErr);
-    }
-
-    return (data as ClassSessionLink) || null;
-  } catch (err) {
-    console.warn('[db:getSessionLink] catch error:', err);
-    return null;
-  }
+  const { data, error } = await (supabase as any)
+    .from('class_session_links').select('*')
+    .eq('slot_id', slotId).eq('session_date', sessionDate).maybeSingle();
+  if (error) throw error;
+  if (data?.offering_id && offeringId && data.offering_id !== offeringId) return null;
+  return data ?? null;
 }
 
-/** Get session links for multiple slots on a given date in a single query */
 export async function getSessionLinksForSlots(
   slotIds: string[],
   sessionDate: string
@@ -856,8 +785,8 @@ export async function upsertSessionLink(
   } else if (createdBy) {
     payload.link_updated_by_role = 'teacher';
   }
-  if (options?.substituteTeacherId) payload.substitute_teacher_id = options.substituteTeacherId;
-  if (options?.substituteTeacherName) payload.substitute_teacher_name = options.substituteTeacherName;
+  if (options?.updatedByRole === 'admin' || options?.substituteTeacherId) payload.substitute_teacher_id = options?.substituteTeacherId ?? null;
+  if (options?.updatedByRole === 'admin' || options?.substituteTeacherName) payload.substitute_teacher_name = options?.substituteTeacherName ?? null;
 
   const { data, error } = await (supabase as any)
     .from('class_session_links')
@@ -867,8 +796,8 @@ export async function upsertSessionLink(
 
   const savedLink = throwOnError(data, error, 'upsertSessionLink') as ClassSessionLink;
 
-  // Trigger live session status update in background/async
-  triggerLiveSession({
+  // Scheduling coverage must not announce a future class as live.
+  if (sessionDate === getPKTNow().dateString && options?.updatedByRole !== 'admin') triggerLiveSession({
     slotId,
     sessionDate,
     linkUrl: trimmed,
@@ -916,8 +845,8 @@ export async function upsertSessionLinkBatch(
     } else if (createdBy) {
       payload.link_updated_by_role = 'teacher';
     }
-    if (options?.substituteTeacherId) payload.substitute_teacher_id = options.substituteTeacherId;
-    if (options?.substituteTeacherName) payload.substitute_teacher_name = options.substituteTeacherName;
+    if (options?.updatedByRole === 'admin' || options?.substituteTeacherId) payload.substitute_teacher_id = options?.substituteTeacherId ?? null;
+    if (options?.updatedByRole === 'admin' || options?.substituteTeacherName) payload.substitute_teacher_name = options?.substituteTeacherName ?? null;
     return payload;
   });
 
@@ -928,7 +857,7 @@ export async function upsertSessionLinkBatch(
 
   const savedLinks = throwOnError(data, error, 'upsertSessionLinkBatch') as ClassSessionLink[];
 
-  // Trigger live session status update for all slots in the batch
+  if (sessionDate !== getPKTNow().dateString) return savedLinks;
   slotIds.forEach(slotId => {
     const offeringId = metaMap.get(slotId);
     triggerLiveSession({
@@ -948,19 +877,11 @@ export async function upsertSessionLinkBatch(
 /** Delete / clear session links for multiple slots and session date */
 export async function deleteSessionLinkBatch(slotIds: string[], sessionDate: string): Promise<void> {
   if (slotIds.length === 0) return;
-  const { error } = await (supabase as any)
-    .from('class_session_links')
-    .delete()
-    .in('slot_id', slotIds)
-    .eq('session_date', sessionDate);
-
-  slotIds.forEach(slotId => {
-    endLiveSession(slotId, sessionDate).catch((err) => {
-      console.warn('[db:deleteSessionLinkBatch] end live session warning:', err);
-    });
-  });
-
+  const { data, error } = await (supabase as any)
+    .from('class_session_links').delete().in('slot_id', slotIds)
+    .eq('session_date', sessionDate).select('slot_id');
   if (error) throw error;
+  await Promise.all((data ?? []).map((row: {slot_id:string}) => endLiveSession(row.slot_id, sessionDate)));
 }
 
 /** Admin: Override or add a class link on behalf of a teacher with audit logging and student alerts */
@@ -979,12 +900,14 @@ export async function adminOverrideClassLink(params: {
   slotTimeDisplay?: string;
   classId?: string | null;
   streamId?: string | null;
-}): Promise<{ sessionLink?: ClassSessionLink; slot?: ClassSlot }> {
+}): Promise<{ sessionLink?: ClassSessionLink; slot?: ClassSlot; notificationFailed: boolean }> {
   const trimmed = params.linkUrl.trim();
   const nowIso = new Date().toISOString();
   let resultSessionLink: ClassSessionLink | undefined;
   let resultSlot: ClassSlot | undefined;
 
+  if (Boolean(params.applyToSessionDate) === Boolean(params.applyToRecurringSlot) ||
+      (params.applyToSessionDate && !params.sessionDate)) throw new Error('Choose one valid link scope.');
   // 1. Session date instance override
   if (params.applyToSessionDate && params.sessionDate) {
     if (trimmed) {
@@ -1022,48 +945,42 @@ export async function adminOverrideClassLink(params: {
       .eq('id', params.slotId)
       .select()
       .single();
-    if (error) {
-      console.warn('[adminOverrideClassLink] slot update error:', error);
-    } else {
-      resultSlot = data as ClassSlot;
-    }
+    if (error || !data) throw error || new Error('The class was not updated.');
+    resultSlot = data as ClassSlot;
   }
 
+  let notificationFailed = false;
   // 3. Optional notification to students
-  if (params.notifyStudents && trimmed && (params.classId || params.offeringId)) {
+  if (params.notifyStudents && trimmed && params.classId) {
     try {
       const subInfo = params.substituteTeacherName ? ` Substitute Teacher: ${params.substituteTeacherName}.` : '';
       const timeInfo = params.slotTimeDisplay ? ` (${params.slotTimeDisplay})` : '';
       await createAnnouncement({
         title: `Class Link Updated: ${params.subjectName || 'Class'}`,
-        body: `The meeting link for ${params.subjectName || 'your class'}${timeInfo}${params.sessionDate ? ` on ${params.sessionDate}` : ''} has been updated by administration.${subInfo} Join here: ${trimmed}`,
+        body: `The meeting link for ${params.subjectName || 'your class'}${timeInfo}${params.sessionDate ? ` on ${params.sessionDate}` : ''} has been updated by administration.${subInfo} Open your schedule to join.`,
         severity: 'crucial',
-        scope: params.classId ? 'class' : 'system',
+        scope: 'class',
         class_id: params.classId || null,
         stream_id: params.streamId || null,
         created_by: params.adminProfileId || null,
       });
     } catch (notifErr) {
+      notificationFailed = true;
       console.warn('[adminOverrideClassLink] notify students warning:', notifErr);
     }
   }
 
-  return { sessionLink: resultSessionLink, slot: resultSlot };
+  return { sessionLink: resultSessionLink, slot: resultSlot, notificationFailed };
 }
 
 /** Delete / clear a session link for a specific slot and session date */
 export async function deleteSessionLink(slotId: string, sessionDate: string): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('class_session_links')
-    .delete()
-    .eq('slot_id', slotId)
-    .eq('session_date', sessionDate);
-
-  endLiveSession(slotId, sessionDate).catch((err) => {
-    console.warn('[db:deleteSessionLink] end live session warning:', err);
-  });
-
+  const { data, error } = await (supabase as any)
+    .from('class_session_links').delete().eq('slot_id', slotId)
+    .eq('session_date', sessionDate).select('slot_id');
   if (error) throw error;
+  if (!data?.length) throw new Error('No session link removed. Refresh the schedule and try again.');
+  await endLiveSession(slotId, sessionDate);
 }
 
 // =============================================================================

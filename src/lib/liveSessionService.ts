@@ -394,7 +394,7 @@ export async function endLiveSession(slotId: string, sessionDate: string): Promi
     await (supabase as any)
       .from('live_sessions')
       .update(endPayload)
-      .or(`session_key.eq.${sessionId},slot_id.eq.${slotId}`);
+      .eq('session_key', sessionId);
   } catch (err) {
     console.warn('[LiveSessionService] Error ending session directly:', err);
   }

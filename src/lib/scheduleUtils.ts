@@ -80,7 +80,8 @@ export function getPKTNow(): PKTNow {
   const minute = parseInt(get('minute'), 10) || 0;
   const second = parseInt(get('second'), 10) || 0;
   const totalMins = hour * 60 + minute;
-  const dateString = dateFmt.format(now);
+  const dateParts = dateFmt.formatToParts(now);
+  const dateString = ['year', 'month', 'day'].map(type => dateParts.find(p => p.type === type)?.value).join('-');
 
   return { dayIndex, totalMins, hour, minute, second, dateString };
 }
@@ -428,7 +429,7 @@ export function getLinkAvailabilityStatus(
     };
   }
 
-  if (currentMins >= windowStartMins && currentMins <= endMins) {
+  if (currentMins >= windowStartMins && currentMins < endMins) {
     return {
       isAvailable: true,
       status: 'available',
