@@ -15,8 +15,8 @@ interface WeeklyGridProps {
   onToggleSelectSlot?: (slotId: string) => void;
 }
 
-const DAYS_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export const CANONICAL_PERIODS = [
   { start_time: '16:30:00', end_time: '17:00:00', label: 'Period 0' },
@@ -39,12 +39,12 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
   const isMobile = useMobile();
   const pktnow = useMemo(() => getPKTNow(), []);
   // Today's day index in Mon-first: 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri, 5=Sat
-  const todayDayIndex = pktnow.dayIndex < 6 ? pktnow.dayIndex : 0;
+  const todayDayIndex = pktnow.dayIndex;
 
   // Active day on mobile / day-view
   const [activeMobileDay, setActiveMobileDay] = useState(todayDayIndex);
   // Tablet 3-day window offset (0 = Mon-Wed, 3 = Thu-Sat)
-  const [tabletWindowOffset, setTabletWindowOffset] = useState(() => (todayDayIndex >= 3 ? 3 : 0));
+  const [tabletWindowOffset, setTabletWindowOffset] = useState(() => (todayDayIndex === 6 ? 4 : todayDayIndex >= 3 ? 3 : 0));
   // Mobile week overview toggle
   const [showMobileWeekMiniGrid, setShowMobileWeekMiniGrid] = useState(false);
 
@@ -90,7 +90,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
     const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     slots.forEach((s) => {
       const link = (sessionLinks[s.id]?.link_url || s.room_or_link || '').trim();
-      if (!link && !s.is_cancelled && s.day_of_week >= 0 && s.day_of_week < 6) {
+      if (!link && !s.is_cancelled && s.day_of_week >= 0 && s.day_of_week < 7) {
         counts[s.day_of_week] = (counts[s.day_of_week] || 0) + 1;
       }
     });
@@ -105,7 +105,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
     const startMins = timeStrToMins(slot.start_time);
     const endMins = timeStrToMins(slot.end_time || slot.start_time);
 
-    if (currentMins >= startMins && currentMins <= endMins) {
+    if (currentMins >= startMins && currentMins < endMins) {
       return { isLiveNow: true, startsSoonMins: undefined };
     }
     if (currentMins < startMins && startMins - currentMins <= 45) {
@@ -229,7 +229,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
   const isTablet = typeof window !== 'undefined' && window.innerWidth >= 640 && window.innerWidth < 1024;
   const visibleDayIndices = isTablet
     ? [tabletWindowOffset, tabletWindowOffset + 1, tabletWindowOffset + 2]
-    : [0, 1, 2, 3, 4, 5]; // Desktop shows all 6 days
+    : [0, 1, 2, 3, 4, 5, 6];
 
   return (
     <div className="space-y-3">
@@ -243,19 +243,19 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
             <div className="flex items-center bg-neutral-100 dark:bg-neutral-800 rounded-lg p-0.5 border border-neutral-200 dark:border-neutral-700">
               <button
                 type="button"
-                onClick={() => setTabletWindowOffset(0)}
+                onClick={() => setTabletWindowOffset(v => Math.max(0, v - 1))}
                 disabled={tabletWindowOffset === 0}
                 className="p-1 rounded text-neutral-600 dark:text-neutral-300 disabled:opacity-30 hover:bg-white dark:hover:bg-neutral-700"
-                title="Mon - Wed"
+                title="Previous day"
               >
                 <ChevronLeft size={16} />
               </button>
               <button
                 type="button"
-                onClick={() => setTabletWindowOffset(3)}
-                disabled={tabletWindowOffset === 3}
+                onClick={() => setTabletWindowOffset(v => Math.min(4, v + 1))}
+                disabled={tabletWindowOffset === 4}
                 className="p-1 rounded text-neutral-600 dark:text-neutral-300 disabled:opacity-30 hover:bg-white dark:hover:bg-neutral-700"
-                title="Thu - Sat"
+                title="Next day"
               >
                 <ChevronRight size={16} />
               </button>

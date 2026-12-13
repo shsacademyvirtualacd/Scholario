@@ -15,8 +15,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../features/auth/AuthContext';
-import { adminOverrideClassLink, getSessionLink, deleteSessionLink } from '../../../lib/db';
-import { formatTime12h, getPKTNow, getClosestDateForDayOfWeek } from '../../../lib/scheduleUtils';
+import { adminOverrideClassLink, getSessionLink } from '../../../lib/db';
+import { matchesDay, meetingURL, sessionDetails } from '../../../lib/classLinks';
+import { getSlotSubject, DAYS_OF_WEEK_FULL, formatTime12h, getPKTNow, getClosestDateForDayOfWeek } from '../../../lib/scheduleUtils';
 import type { ClassSlot, ClassSessionLink, Teacher } from '../../../types';
 
 interface AdminClassLinkModalProps {
@@ -50,73 +51,52 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
   const { user } = useAuth();
   const pktnow = getPKTNow();
 
-  const [sessionDate, setSessionDate] = useState<string>('');
-  const [linkUrl, setLinkUrl] = useState<string>('');
-  const [substituteTeacherId, setSubstituteTeacherId] = useState<string>('');
-  const [applyScope, setApplyScope] = useState<'both' | 'session_only' | 'slot_default'>('both');
-  const [notifyStudents, setNotifyStudents] = useState<boolean>(true);
-
-  const [isLoadingSessionLink, setIsLoadingSessionLink] = useState(false);
+  const firstDate = getClosestDateForDayOfWeek(slot?.day_of_week ?? 0, pktnow);
+  const [sessionDate, setSessionDate] = useState(firstDate);
+  const [linkUrl, setLinkUrl] = useState('');
+  const [substituteTeacherId, setSubstituteTeacherId] = useState('');
+  const [applyScope, setApplyScope] = useState<'session_only' | 'slot_default'>('session_only');
+  const [notifyStudents, setNotifyStudents] = useState(true);
   const [existingSessionLink, setExistingSessionLink] = useState<ClassSessionLink | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
-
-  // Compute default session date for the slot
+  const [loaded, setLoaded] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const dated = applyScope === 'session_only';
+  const key = slot?.id + '/' + (dated ? sessionDate : 'default');
+  const validDate = !dated || (!!slot && sessionDate >= firstDate && matchesDay(sessionDate,slot.day_of_week));
+  const isLoadingSessionLink = loaded !== key;
+  const blocked = !validDate || isLoadingSessionLink || isSaving || isRemoving;
   useEffect(() => {
     if (!open || !slot) return;
-
-    const defaultDate = slot.day_of_week === pktnow.dayIndex
-      ? pktnow.dateString
-      : getClosestDateForDayOfWeek(slot.day_of_week ?? 0, pktnow);
-
-    setSessionDate(defaultDate);
-    setSubstituteTeacherId(slot.substitute_teacher_id || '');
-  }, [open, slot?.id, slot?.day_of_week]);
-
-  // Fetch existing session link whenever slot or sessionDate changes
-  useEffect(() => {
-    if (!open || !slot?.id || !sessionDate) return;
-
-    let isMounted = true;
-    setIsLoadingSessionLink(true);
-
-    getSessionLink(slot.id, sessionDate)
-      .then((rec) => {
-        if (!isMounted) return;
-        setExistingSessionLink(rec);
-        // Pre-fill link input: prioritize session-specific link, fallback to recurring slot link
-        const currentEffective = rec?.link_url || slot.room_or_link || '';
-        setLinkUrl(currentEffective);
-        if (rec?.substitute_teacher_id) {
-          setSubstituteTeacherId(rec.substitute_teacher_id);
-        } else if (slot.substitute_teacher_id) {
-          setSubstituteTeacherId(slot.substitute_teacher_id);
-        } else {
-          setSubstituteTeacherId('');
-        }
-      })
-      .catch((err) => {
-        console.warn('[AdminClassLinkModal] fetch session link error:', err);
-      })
-      .finally(() => {
-        if (isMounted) setIsLoadingSessionLink(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [open, slot?.id, sessionDate]);
+    let current = true;
+    setLoaded('');
+    setFailed(false);
+    setLinkUrl('');
+    setExistingSessionLink(null);
+    setSubstituteTeacherId('');
+    if (!validDate) return;
+    const load = dated ? getSessionLink(slot.id, sessionDate, slot.offering_id) : Promise.resolve(null);
+    load.then(row => {
+      if (!current) return;
+      const details = sessionDetails(slot, sessionDate, row);
+      setExistingSessionLink(details.override);
+      setLinkUrl(details.link);
+      setSubstituteTeacherId(details.teacherId);
+      setLoaded(key);
+    }).catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [open, slot, key, validDate, retry]);
 
   if (!open || !slot) return null;
-
-  const subject = slot.custom_title || slot.offering?.subject_name || slot.offering?.subject || 'Class Session';
+  const subject = getSlotSubject(slot);
   const assignedTeacher = slot.offering?.teacher?.full_name || 'Assigned Teacher';
-  const effectiveLink = (linkUrl || '').trim();
-
-  // Audit trail extraction
-  const activeAuditRole = existingSessionLink?.link_updated_by_role || slot.link_updated_by_role || (existingSessionLink?.created_by ? 'teacher' : null);
-  const activeAuditTimestamp = existingSessionLink?.link_updated_at || slot.link_updated_at || existingSessionLink?.created_at;
-  const activeSubstituteName = existingSessionLink?.substitute_teacher_name || slot.substitute_teacher_name;
+  const effectiveLink = meetingURL(linkUrl);
+  const source = existingSessionLink ?? slot;
+  const activeAuditRole = source.link_updated_by_role;
+  const activeAuditTimestamp = source.link_updated_at || source.created_at;
+  const activeSubstituteName = source.substitute_teacher_name;
 
   const formatTimestamp = (ts?: string | null) => {
     if (!ts) return '';
@@ -133,94 +113,34 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
     }
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!slot.id) return;
-
-    const trimmedLink = linkUrl.trim();
-    if (trimmedLink && !trimmedLink.startsWith('http://') && !trimmedLink.startsWith('https://')) {
-      toast.error('Please enter a valid URL starting with https:// or http://');
-      return;
-    }
-
-    setIsSaving(true);
+  const save = async (remove: boolean) => {
+    if (blocked || !user || !slot.id) return;
+    if (!remove && !effectiveLink) return toast.error('Enter a complete https:// or http:// meeting URL.');
+    const substitute = remove ? undefined : teachers.find(t => t.id === substituteTeacherId && t.is_active !== false);
+    if (!remove && substituteTeacherId && !substitute) return toast.error('Choose an active teacher.');
+    if (remove && !window.confirm(dated ? 'Remove this override and restore the weekly default?' : 'Clear the weekly default? Date-specific links will stay in place.')) return;
+    const setBusy = remove ? setIsRemoving : setIsSaving;
+    setBusy(true);
     try {
-      const substituteTeacher = teachers.find((t) => t.id === substituteTeacherId);
-      const substituteTeacherName = substituteTeacher?.full_name || null;
-
-      const res = await adminOverrideClassLink({
-        slotId: slot.id,
-        sessionDate,
-        linkUrl: trimmedLink,
-        applyToSessionDate: applyScope === 'both' || applyScope === 'session_only',
-        applyToRecurringSlot: applyScope === 'both' || applyScope === 'slot_default',
+      const result = await adminOverrideClassLink({
+        slotId: slot.id, sessionDate: dated ? sessionDate : undefined,
+        linkUrl: remove ? '' : effectiveLink!,
+        applyToSessionDate: dated, applyToRecurringSlot: !dated,
         offeringId: slot.offering_id || slot.offering?.id,
-        adminProfileId: user?.id,
-        substituteTeacherId: substituteTeacherId || null,
-        substituteTeacherName,
-        notifyStudents: notifyStudents && Boolean(trimmedLink),
-        subjectName: subject,
-        slotTimeDisplay: `${formatTime12h(slot.start_time)} – ${formatTime12h(slot.end_time)}`,
+        adminProfileId: user.id,
+        substituteTeacherId: substitute?.id || null, substituteTeacherName: substitute?.full_name || null,
+        notifyStudents: notifyStudents && !remove, subjectName: subject,
+        slotTimeDisplay: `${DAYS_OF_WEEK_FULL[slot.day_of_week]} · ${formatTime12h(slot.start_time)} – ${formatTime12h(slot.end_time)} PKT`,
         classId: slot.class_id || slot.offering?.class_id,
         streamId: slot.stream_id || slot.offering?.stream_id,
       });
-
-      toast.success(
-        trimmedLink
-          ? `Class link ${substituteTeacherName ? `and substitute (${substituteTeacherName})` : ''} saved!`
-          : 'Class link removed successfully.'
-      );
-
-      onLinkUpdated?.({
-        sessionLink: res.sessionLink,
-        slot: res.slot,
-        linkUrl: trimmedLink || null,
-      });
-
+      toast.success(dated ? (remove ? 'Weekly default restored.' : 'Saved for ' + sessionDate + ' only.') : 'Weekly default updated.');
+      if (result.notificationFailed) toast.warning('The announcement could not be posted.');
+      onLinkUpdated?.({...result, linkUrl: remove ? null : effectiveLink});
       onClose();
     } catch (err: any) {
-      console.error('[AdminClassLinkModal] save error:', err);
-      toast.error(err.message || 'Failed to update class link.');
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleClearLink = async () => {
-    if (!slot.id) return;
-    setIsRemoving(true);
-    try {
-      // Clear session link for this date
-      await deleteSessionLink(slot.id, sessionDate);
-
-      // Clear recurring slot link if in both or slot_default scope
-      if (applyScope === 'both' || applyScope === 'slot_default') {
-        await adminOverrideClassLink({
-          slotId: slot.id,
-          sessionDate,
-          linkUrl: '',
-          applyToSessionDate: true,
-          applyToRecurringSlot: true,
-          offeringId: slot.offering_id,
-          adminProfileId: user?.id,
-          notifyStudents: false,
-        });
-      }
-
-      setLinkUrl('');
-      setExistingSessionLink(null);
-      toast.success('Class meeting link has been cleared.');
-
-      onLinkUpdated?.({
-        linkUrl: null,
-      });
-      onClose();
-    } catch (err: any) {
-      console.error('[AdminClassLinkModal] clear link error:', err);
-      toast.error('Failed to clear class link.');
-    } finally {
-      setIsRemoving(false);
-    }
+      toast.error(err.message || 'Could not update the class link.');
+    } finally { setBusy(false); }
   };
 
   return (
@@ -258,7 +178,61 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-5">
+        <form onSubmit={e => {e.preventDefault(); void save(false);}} className="p-6 overflow-y-auto space-y-5">
+          {/* Update Scope */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-gray-900 block">
+              Application Scope
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label
+                className={`p-2.5 border rounded-xl flex items-start gap-2 cursor-pointer transition-all ${
+                  applyScope === 'session_only'
+                    ? 'border-amber-500 bg-amber-50/60 text-amber-950 font-bold'
+                    : 'border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="applyScope" disabled={isSaving || isRemoving}
+                  value="session_only"
+                  checked={applyScope === 'session_only'}
+                  onChange={() => setApplyScope('session_only')}
+                  className="mt-0.5 text-amber-600 focus:ring-amber-500"
+                />
+                <div className="text-[11px] leading-tight">
+                  <span className="block font-black">This Session Only</span>
+                  <span className="text-[10px] text-gray-500 mt-0.5 block">
+                    Only for {sessionDate}
+                  </span>
+                </div>
+              </label>
+
+              <label
+                className={`p-2.5 border rounded-xl flex items-start gap-2 cursor-pointer transition-all ${
+                  applyScope === 'slot_default'
+                    ? 'border-amber-500 bg-amber-50/60 text-amber-950 font-bold'
+                    : 'border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="applyScope" disabled={isSaving || isRemoving}
+                  value="slot_default"
+                  checked={applyScope === 'slot_default'}
+                  onChange={() => setApplyScope('slot_default')}
+                  className="mt-0.5 text-amber-600 focus:ring-amber-500"
+                />
+                <div className="text-[11px] leading-tight">
+                  <span className="block font-black">Recurring Default</span>
+                  <span className="text-[10px] text-gray-500 mt-0.5 block">
+                    Slot default for all weeks
+                  </span>
+                </div>
+              </label>
+            </div>
+          </div>
+
           {/* Class & Teacher Details Card */}
           <div className="p-3.5 bg-gray-50 border border-gray-200/80 rounded-xl space-y-2">
             <div className="flex items-start justify-between gap-3">
@@ -337,13 +311,15 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
               )}
             </div>
             <input
-              type="date"
+              type="date" min={firstDate} step={7} disabled={!dated || isSaving || isRemoving}
               value={sessionDate}
               onChange={(e) => setSessionDate(e.target.value)}
               className="w-full text-xs font-medium px-3 py-2 border border-gray-300 rounded-xl focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-white"
             />
           </div>
 
+          {!validDate && <p role="alert">Choose a current or upcoming {DAYS_OF_WEEK_FULL[slot.day_of_week]} in Pakistan time.</p>}
+          {failed && <button type="button" className="text-red-700 underline" onClick={()=>setRetry(v=>v+1)}>Could not load this link. Retry</button>}
           {/* Meeting Link URL Input */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-gray-900 flex items-center justify-between">
@@ -351,7 +327,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
                 <Video size={13} className="text-gray-500" />
                 <span>Meeting Link URL (Zoom / Google Meet / Teams)</span>
               </span>
-              {isLoadingSessionLink && (
+              {validDate && !failed && isLoadingSessionLink && (
                 <span className="text-[11px] text-gray-400 flex items-center gap-1">
                   <Loader2 size={11} className="animate-spin" /> Loading...
                 </span>
@@ -361,7 +337,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
               <input
                 type="text"
                 placeholder="https://meet.google.com/xyz-abc or https://zoom.us/j/..."
-                value={linkUrl}
+                value={linkUrl} disabled={blocked}
                 onChange={(e) => setLinkUrl(e.target.value)}
                 className="w-full text-xs font-medium pl-3 pr-20 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 bg-white shadow-2xs"
                 autoFocus
@@ -377,7 +353,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
               )}
             </div>
             <p className="text-[11px] text-gray-500">
-              Entering a link here directly overrides any teacher link and activates this session for students immediately.
+              Students can join from 10 minutes before the scheduled start until class ends. A date-specific link takes priority over the weekly default.
             </p>
           </div>
 
@@ -388,12 +364,12 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
               <span>Substitute Teacher (Optional)</span>
             </label>
             <select
-              value={substituteTeacherId}
+              value={substituteTeacherId} disabled={blocked}
               onChange={(e) => setSubstituteTeacherId(e.target.value)}
               className="w-full text-xs font-semibold px-3 py-2 border border-amber-300 rounded-xl bg-white focus:outline-none focus:border-amber-500 text-gray-800"
             >
               <option value="">No substitute — keep assigned teacher ({assignedTeacher})</option>
-              {teachers.map((t) => (
+              {teachers.filter(t => t.is_active !== false).map((t) => (
                 <option key={t.id} value={t.id}>
                   Substitute: {t.full_name} ({t.email})
                 </option>
@@ -405,83 +381,6 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
                 {teachers.find((t) => t.id === substituteTeacherId)?.full_name}.
               </p>
             )}
-          </div>
-
-          {/* Update Scope */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-gray-900 block">
-              Application Scope
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <label
-                className={`p-2.5 border rounded-xl flex items-start gap-2 cursor-pointer transition-all ${
-                  applyScope === 'both'
-                    ? 'border-amber-500 bg-amber-50/60 text-amber-950 font-bold'
-                    : 'border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="applyScope"
-                  value="both"
-                  checked={applyScope === 'both'}
-                  onChange={() => setApplyScope('both')}
-                  className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                />
-                <div className="text-[11px] leading-tight">
-                  <span className="block font-black">Both (Recommended)</span>
-                  <span className="text-[10px] text-gray-500 mt-0.5 block">
-                    Today &amp; Recurring slot
-                  </span>
-                </div>
-              </label>
-
-              <label
-                className={`p-2.5 border rounded-xl flex items-start gap-2 cursor-pointer transition-all ${
-                  applyScope === 'session_only'
-                    ? 'border-amber-500 bg-amber-50/60 text-amber-950 font-bold'
-                    : 'border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="applyScope"
-                  value="session_only"
-                  checked={applyScope === 'session_only'}
-                  onChange={() => setApplyScope('session_only')}
-                  className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                />
-                <div className="text-[11px] leading-tight">
-                  <span className="block font-black">This Session Only</span>
-                  <span className="text-[10px] text-gray-500 mt-0.5 block">
-                    Only for {sessionDate}
-                  </span>
-                </div>
-              </label>
-
-              <label
-                className={`p-2.5 border rounded-xl flex items-start gap-2 cursor-pointer transition-all ${
-                  applyScope === 'slot_default'
-                    ? 'border-amber-500 bg-amber-50/60 text-amber-950 font-bold'
-                    : 'border-gray-200 bg-white text-gray-700 font-medium hover:bg-gray-50'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="applyScope"
-                  value="slot_default"
-                  checked={applyScope === 'slot_default'}
-                  onChange={() => setApplyScope('slot_default')}
-                  className="mt-0.5 text-amber-600 focus:ring-amber-500"
-                />
-                <div className="text-[11px] leading-tight">
-                  <span className="block font-black">Recurring Default</span>
-                  <span className="text-[10px] text-gray-500 mt-0.5 block">
-                    Slot default for all weeks
-                  </span>
-                </div>
-              </label>
-            </div>
           </div>
 
           {/* Student Notification Toggle */}
@@ -499,22 +398,22 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
                 Notify enrolled students immediately
               </span>
               <span className="text-[11px] text-blue-800 block mt-0.5">
-                Sends an instant in-app announcement &amp; notification to all students in this class with the updated meeting link and substitute teacher details.
+                Post a class announcement directing students to the schedule. The meeting URL stays out of the announcement.
               </span>
             </label>
           </div>
 
           {/* Actions */}
           <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
-            {effectiveLink ? (
+            {(dated ? existingSessionLink : slot.room_or_link) ? (
               <button
                 type="button"
-                onClick={handleClearLink}
-                disabled={isRemoving || isSaving}
+                onClick={() => void save(true)}
+                disabled={blocked}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isRemoving ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                <span>Clear Link</span>
+                <span>{dated ? 'Restore default' : 'Clear default'}</span>
               </button>
             ) : (
               <div />
@@ -531,7 +430,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSaving || isRemoving}
+                disabled={blocked || !effectiveLink}
                 className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-black text-[#111111] bg-[#F4C430] hover:bg-[#E5B520] rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isSaving ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={14} />}

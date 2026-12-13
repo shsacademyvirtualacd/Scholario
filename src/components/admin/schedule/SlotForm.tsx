@@ -1,3 +1,4 @@
+import { meetingURL } from '../../../lib/classLinks';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -494,6 +495,10 @@ export const SlotForm: React.FC<SlotFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (roomOrLink.trim() && !meetingURL(roomOrLink)) {
+      setError('Enter a complete meeting URL starting with https:// or leave it blank.');
+      return;
+    }
 
     if (!selectedClassId) {
       setError('Please select a Class / Cohort Grade first.');

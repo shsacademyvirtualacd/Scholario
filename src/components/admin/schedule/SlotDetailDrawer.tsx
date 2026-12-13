@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   X,
   Video,
@@ -13,9 +13,9 @@ import {
   Save,
   Loader2,
 } from 'lucide-react';
-import { toast } from 'sonner';
+
 import { DAYS_OF_WEEK_FULL, formatTime12h } from '../../../lib/scheduleUtils';
-import { upsertSlot } from '../../../lib/db';
+import { meetingURL } from '../../../lib/classLinks';
 import type { ClassSlot, ClassSessionLink, Teacher } from '../../../types';
 
 interface SlotDetailDrawerProps {
@@ -53,16 +53,6 @@ export const SlotDetailDrawer: React.FC<SlotDetailDrawerProps> = ({
   onDeleteSlot,
   onRefreshData,
 }) => {
-  const [quickLink, setQuickLink] = useState('');
-  const [isSavingLink, setIsSavingLink] = useState(false);
-
-  useEffect(() => {
-    if (slot) {
-      const currentLink = sessionLink?.link_url || slot.room_or_link || '';
-      setQuickLink(currentLink);
-    }
-  }, [slot, sessionLink]);
-
   if (!open || !slot) return null;
 
   const subject = slot.custom_title || slot.offering?.subject_name || slot.offering?.subject || 'Class';
@@ -71,26 +61,8 @@ export const SlotDetailDrawer: React.FC<SlotDetailDrawerProps> = ({
   const startTime = formatTime12h(slot.start_time);
   const endTime = slot.end_time ? formatTime12h(slot.end_time) : '';
   const effectiveLink = (sessionLink?.link_url || slot.room_or_link || '').trim();
-  const hasLink = Boolean(effectiveLink);
+  const hasLink = Boolean(meetingURL(effectiveLink));
   const isCancelled = slot.is_cancelled;
-
-  const handleSaveQuickLink = async () => {
-    if (!slot) return;
-    setIsSavingLink(true);
-    try {
-      await upsertSlot({
-        ...slot,
-        room_or_link: quickLink.trim() || null,
-      });
-      await onRefreshData();
-      toast.success('Meeting link updated successfully.');
-    } catch (err: any) {
-      console.error(err);
-      toast.error('Failed to update meeting link.');
-    } finally {
-      setIsSavingLink(false);
-    }
-  };
 
   return (
     <div
@@ -182,27 +154,8 @@ export const SlotDetailDrawer: React.FC<SlotDetailDrawerProps> = ({
               )}
             </div>
 
-            {/* Quick URL Input */}
-            <div className="space-y-1.5">
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={quickLink}
-                  onChange={(e) => setQuickLink(e.target.value)}
-                  placeholder="https://meet.google.com/... or zoom.us/..."
-                  className="w-full text-xs px-3 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveQuickLink}
-                  disabled={isSavingLink}
-                  className="px-3 py-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-neutral-950 rounded-lg font-bold flex items-center gap-1 shrink-0 transition-colors"
-                >
-                  {isSavingLink ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                  <span>Save</span>
-                </button>
-              </div>
-
+            <div>
+              <p className="text-xs">{(sessionLink ? sessionLink.substitute_teacher_name : slot.substitute_teacher_name) || teacherName}</p>
               {hasLink && (
                 <a
                   href={effectiveLink}
@@ -226,8 +179,8 @@ export const SlotDetailDrawer: React.FC<SlotDetailDrawerProps> = ({
                 }}
                 className="w-full text-left text-xs font-semibold text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white flex items-center justify-between p-2 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
               >
-                <span>Date-specific link or substitute teacher...</span>
-                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">Advanced</span>
+                <span>Add or edit meeting link and substitute</span>
+                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">Manage</span>
               </button>
             </div>
           </div>
