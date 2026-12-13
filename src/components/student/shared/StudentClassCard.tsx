@@ -20,8 +20,8 @@ import {
   getClosestDateForDayOfWeek,
 } from '../../../lib/scheduleUtils';
 import { getSubjectCardClasses } from '../../../lib/scheduleCardTheme';
-import { markStudentSelfAttendance, getSessionLink } from '../../../lib/db';
-import { useRealtimeTable } from '../../../hooks/useRealtimeTable';
+import { markStudentSelfAttendance } from '../../../lib/db';
+import { useClassMeeting } from '../../../hooks/useClassMeeting';
 import type { ClassSlot, Attendance } from '../../../types';
 import { formatProperName, formatBoardLabel } from '../../../utils/studentFormatting';
 
@@ -43,8 +43,8 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   isNextOrLive = false,
 }) => {
   const [pktnow, setPktnow] = useState(getPKTNow);
-  const [sessionLinkUrl, setSessionLinkUrl] = useState<string | null>(null);
-  const [substituteTeacher, setSubstituteTeacher] = useState<string | null>(null);
+
+
   const [isMarking, setIsMarking] = useState(false);
   const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance || null);
 
@@ -58,37 +58,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     setLocalAttendance(initialAttendance || null);
   }, [initialAttendance]);
 
-  // Fetch session-specific link & substitute teacher
-  const fetchLink = async () => {
-    if (!slot?.id || !effectiveSessionDate) return;
-    try {
-      const rec = await getSessionLink(slot.id, effectiveSessionDate, slot.offering_id);
-      setSessionLinkUrl(rec?.link_url || null);
-      setSubstituteTeacher(rec?.substitute_teacher_name || slot.substitute_teacher_name || null);
-    } catch (err) {
-      console.warn('[StudentClassCard] Link fetch error:', err);
-    }
-  };
-
-  useEffect(() => {
-    fetchLink();
-    const pollInterval = setInterval(fetchLink, 20_000);
-    return () => clearInterval(pollInterval);
-  }, [slot?.id, slot?.offering_id, effectiveSessionDate]);
-
-  useRealtimeTable({
-    table: 'class_session_links',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-  useRealtimeTable({
-    table: 'live_sessions',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-  const rawLink = sessionLinkUrl || slot.room_or_link || null;
+  const {link:rawLink,teacher:substituteTeacher} = useClassMeeting(slot, effectiveSessionDate);
   const effectiveLink = rawLink && rawLink.trim().length > 0 ? rawLink.trim() : null;
   const targetUrl = effectiveLink
     ? effectiveLink.startsWith('http://') || effectiveLink.startsWith('https://')
@@ -125,9 +95,9 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   const targetStartSec = startMins * 60;
   const targetEndSec = endMins * 60;
 
-  const isOngoing = isToday && currentTotalSec >= targetStartSec && currentTotalSec < targetEndSec;
-  const isFinished = isPastDate || (isToday && currentTotalSec >= targetEndSec);
-  const isUpcoming = isFutureDate || (isToday && currentTotalSec < targetStartSec);
+  const isOngoing = !slot.is_cancelled && isToday && currentTotalSec >= targetStartSec && currentTotalSec < targetEndSec;
+  const isFinished = slot.is_cancelled || isPastDate || (isToday && currentTotalSec >= targetEndSec);
+  const isUpcoming = !slot.is_cancelled && (isFutureDate || (isToday && currentTotalSec < targetStartSec));
 
   const secsUntilStart = isToday ? Math.max(0, targetStartSec - currentTotalSec) : 999999;
   const minsUntilStart = Math.floor(secsUntilStart / 60);
@@ -168,6 +138,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   };
 
   const handleJoinClass = () => {
+    if (!isToday || slot.is_cancelled || isFinished || secsUntilStart > 600) return;
     if (isOngoing && (!localAttendance || localAttendance.status === 'absent')) {
       handleMarkAttendance();
     }
@@ -349,7 +320,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
         {/* State 3: Upcoming */}
         {isUpcoming && (
           <div>
-            {effectiveLink && minsUntilStart <= 10 && isToday ? (
+            {effectiveLink && secsUntilStart <= 600 && isToday ? (
               <button
                 type="button"
                 onClick={handleJoinClass}
