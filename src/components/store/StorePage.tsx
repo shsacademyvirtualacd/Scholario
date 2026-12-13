@@ -236,6 +236,7 @@ function Review() {
     }
   }
   async function load() {
+    setOrders([]);
     const all: Order[] = [];
     let cursor;
     do {
@@ -289,7 +290,7 @@ function Review() {
       </div>
       {error && <p role="alert">{error}</p>}
       {busy && <p>Updating orders…</p>}
-      {!busy && !visible.length && <p>No matching orders.</p>}
+      {!busy && !error && !visible.length && <p>No matching orders.</p>}
       {visible.map((o) => (
         <article key={o.ref}>
           <div className="bs-line">
@@ -394,6 +395,7 @@ function StoreSession() {
   const admin = location.pathname === '/admin/store';
   const outside = location.pathname === '/store';
   const [view, change] = useState(admin ? 'review' : 'books');
+  const reviewing = admin && view === 'review';
   const [query, search] = useState('');
   const [group, filter] = useState('All');
   const [selected, select] = useState<Book>();
@@ -440,14 +442,14 @@ function StoreSession() {
   }
   useEffect(() => {
     setAccess(undefined);
-    if (!loading) void refresh();
+    if (!loading && !reviewing) void refresh();
     return () => {
       version.current++;
     };
-  }, [loading, user?.id]);
+  }, [loading, user?.id, reviewing]);
   useEffect(() => {
     const check = () => {
-      if (!loading && !selected) void refresh();
+      if (!loading && !selected && !reviewing) void refresh();
     };
     window.addEventListener('focus', check);
     const timer = setInterval(() => {
@@ -457,7 +459,7 @@ function StoreSession() {
       window.removeEventListener('focus', check);
       clearInterval(timer);
     };
-  }, [claims, loading, view, selected]);
+  }, [claims, loading, view, selected, reviewing]);
   function add(c: Claim) {
     version.current++;
     const rows = [c, ...claims.filter((x) => x.ref !== c.ref)];
@@ -508,7 +510,7 @@ function StoreSession() {
           <strong>
             {access?.included
               ? 'PDFs included with your Grade 9 tuition'
-              : access?.admin
+              : access?.admin || (admin && profile?.role === 'admin')
                 ? 'Administrator access'
                 : 'PDF only · PKR 999 per subject'}
           </strong>
@@ -544,7 +546,7 @@ function StoreSession() {
           {error} <button onClick={() => refresh()}>Retry</button>
         </p>
       )}
-      {view === 'review' && admin && access?.admin && <Review />}
+      {reviewing && user && profile?.role === 'admin' && <Review />}
       {view === 'orders' && (
         <section className="bs-review">
           <div className="bs-line">
