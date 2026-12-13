@@ -29,7 +29,7 @@ import {
   type Claim,
   type Order,
 } from './storeClient';
-import { BookStack } from './StorePreview';
+import { BookStack, FreeNotes } from './StorePreview';
 import './store.css';
 
 const file = (sku: string, claim?: Claim) =>
@@ -524,6 +524,7 @@ function StoreSession() {
         </div>
         <BookStack />
       </div>
+      {view === 'books' && <FreeNotes />}
       <nav aria-label="Store navigation">
         {[
           ['books', 'Booklets'],

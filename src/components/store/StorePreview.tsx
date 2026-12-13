@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, ShoppingBag } from 'lucide-react';
+import { Download, ArrowUpRight, ShoppingBag } from 'lucide-react';
 import { books } from './catalog';
 import './store.css';
 export function BookStack() {
@@ -11,8 +11,34 @@ export function BookStack() {
     </div>
   );
 }
+const guides = [
+  [9, 'Build the habit'],
+  [10, 'Master the finish'],
+  [11, 'Think deeper'],
+] as const;
+
+export function FreeNotes() {
+  return (
+    <section className="bs-notes" aria-label="Free study notes">
+      <h2>Free Toppers’ Study Notes</h2>
+      <p>Study routines, exam tips and planners · 18 pages each · No sign-in required</p>
+      <div>
+        {guides.map(([grade, subtitle]) => (
+          <a key={grade} href={new URL(`./Grade_${grade}_Notes_Mobile.pdf`, import.meta.url).href}
+            download={`Grade_${grade}_Notes_Mobile.pdf`}>
+            <img alt="" width="64" height="90" src={new URL(`./notes-${grade}.jpg`, import.meta.url).href} />
+            <span><strong>Grade {grade}</strong>{subtitle}
+              <b><Download size={15} /> Download free PDF</b>
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
 export default function StorePreview() {
   return (
+    <>
     <section className="bs-preview">
       <div>
         <span className="bs-kicker">
@@ -34,5 +60,7 @@ export default function StorePreview() {
       </div>
       <BookStack />
     </section>
+    <FreeNotes />
+    </>
   );
 }

@@ -586,3 +586,22 @@
   line-height: 1.6;
 }
 .bs-info .bs-print:hover { text-decoration: underline; }
+.bs-notes {
+  margin: 20px auto;
+  max-width: 1140px;
+  background: #f1f7f6;
+  border: 1px solid #d6e7e2;
+  border-radius: 20px;
+  padding: clamp(14px, 3vw, 26px);
+  color: #15344c;
+  text-align: left;
+}
+.bs-notes h2 { font-size: 21px; font-weight: 800; letter-spacing: -.03em; margin:0; }
+.bs-notes p { font-size: 14px; margin: 5px 0 16px; color: #435e68; }
+.bs-notes > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,242px),1fr)); gap:12px; }
+.bs-notes a { display:flex; gap:14px; align-items:center; background:white; border:1px solid #d6e7e2; padding:12px; border-radius:14px; text-decoration:none; color:#435e68; }
+.bs-notes a:hover, .bs-notes a:focus-visible { border-color:#08745e; }
+.bs-notes img { width:64px; height:auto; border-radius:5px; }
+.bs-notes span { display:grid; gap:3px; font-size:13px; }
+.bs-notes strong { font-size:17px; color:#15344c; }
+.bs-notes b { display:flex; gap:6px; align-items:center; margin-top:6px; color:#07634f; }
