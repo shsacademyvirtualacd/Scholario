@@ -13,6 +13,7 @@ const books: Record<string, string> = {
   'g10-english': '13710b870c7705eb018c1bfb2b84a8b085d6d526c7d320793ea6101f52b682da',
   'g11-english': '0d8140f2d21848e0b7af0677bcf36581ed9321685db676caa78eaab8ce166612',
   'g11-islamiat': 'b6b249100208c883fbf839cb1dfa4521b1b4f7013ef1a31b4a8809c9f8519f68',
+  'g10-mathematics': 'b9951c8869877dc2517d4da8de5aca39fea208f764d4deba50a8c8251fcc76a4',
   'g11-mathematics': '976f6139b6ecafa4af9c59ad2fb41511df5d350a410e2377ed0c81d57ec3f0ef',
   'g10-pakistan-studies': 'c1bc9d11b7bc39d30068922ee054315228b49faa67cc10ef0eebaa714e60a281',
   'g10-physics': '43222c4366eb2ea9c1132f18892a0505cffde01b5c39905f02448cbb12664a08',
@@ -130,6 +131,29 @@ export async function storeApi(req: Request, env: any) {
   const url = new URL(req.url);
   const action = url.pathname.split('/').pop();
   const sku = url.searchParams.get('book') || '';
+  if (req.method === 'GET' && action === 'import-edition') {
+    // A file picker for the immutable, hash-pinned edition. No listing or read access.
+    return new Response(
+      `<!doctype html><title>Scholario · Import edition</title><h1>Grade 10 Mathematics • 2027 edition</h1><p>Only exact copies of the approved PDFs are accepted. Existing books cannot be replaced.</p><input type="file" multiple accept="application/pdf"><button>Import approved PDFs</button><pre></pre><script>
+    document.querySelector('button').onclick=async function(){
+    this.disabled=true;const log=document.querySelector('pre');
+    for(const file of document.querySelector('input').files){
+    const key=file.name.split('.')[0];try{
+    const r=await fetch('/api/store/seed?book='+encodeURIComponent(key),{method:'POST',body:file});
+    log.textContent+=key+(r.ok?' ready':' failed '+r.status)+'\\n';
+    }catch{log.textContent+=key+' failed\\n'}}
+    this.disabled=false}
+    </script>`,
+      {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy':
+            "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; frame-ancestors 'none'",
+        },
+      },
+    );
+  }
   if (req.method === 'GET' && action === 'catalog') {
     const available = (
       await bucket.list({ prefix: prefix + 'files/' })
@@ -147,6 +171,21 @@ export async function storeApi(req: Request, env: any) {
       !Object.prototype.hasOwnProperty.call(books, sku)
     )
       return error('Unknown booklet.');
+    if (action === 'seed') {
+      // Immutable import. Only the exact owner-provided bytes can ever be accepted.
+      if (sku !== 'g10-mathematics' || !Object.prototype.hasOwnProperty.call(books,sku)) return error('Unknown booklet.');
+      if (await bucket.head(keyOf(sku))) return json({ ready: true });
+      if (!(Number(req.headers.get('content-length')) === 3673834))
+        return error('Wrong file.');
+      const bytes = await req.arrayBuffer();
+      if ((await hash(bytes)) !== books[sku])
+        return error('File does not match the approved edition.');
+      await bucket.put(keyOf(sku), bytes, {
+        onlyIf: { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'application/pdf' },
+      });
+      return json({ ready: true });
+    }
     const actor = await identity(req, env);
     const expected = req.headers.get('X-Store-Account');
     if (expected && expected !== (actor.id || 'guest'))
