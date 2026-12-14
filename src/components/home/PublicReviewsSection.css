@@ -1,0 +1,10 @@
+@media (prefers-reduced-motion: no-preference) {
+  .scholario-public-review-card {
+    animation: scholario-review-enter 320ms ease-out both;
+  }
+}
+
+@keyframes scholario-review-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

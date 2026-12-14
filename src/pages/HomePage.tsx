@@ -8,6 +8,7 @@ import FeaturesSection from '../components/home/FeaturesSection';
 import HowItWorksSection from '../components/home/HowItWorksSection';
 import ComparisonSection from '../components/home/ComparisonSection';
 import PricingSection from '../components/home/PricingSection';
+import PublicReviewsSection from '../components/home/PublicReviewsSection';
 import FAQSection from '../components/home/FAQSection';
 import PublicTangoGuide from '../components/home/PublicTangoGuide';
 
@@ -27,6 +28,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <HowItWorksSection onNavigate={onNavigate} />
       <ComparisonSection />
       <PricingSection />
+      <PublicReviewsSection />
       <FAQSection />
       {/* Slow-roaming Tango Cat Guide on the public home page before login */}
       <PublicTangoGuide onNavigate={onNavigate} />

@@ -1,3 +1,4 @@
+import { handleReviews } from './functions/api/reviews';
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
@@ -245,6 +246,20 @@ async function startServer() {
 
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+  app.all('/api/reviews', async (req, res) => {
+    const apiRequest = new Request(new URL(req.originalUrl, 'http://localhost'), {
+      method: req.method,
+      headers: {
+        Authorization: req.get('Authorization') || '',
+        'Content-Type': req.get('Content-Type') || '',
+      },
+      ...(req.method === 'POST' && req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
+    });
+    const response = await handleReviews(apiRequest, process.env);
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    res.status(response.status).send(await response.text());
+  });
 
   // Health check
   app.get('/api/health', (_req, res) => {

@@ -24,6 +24,7 @@ import {
 } from '../../lib/db';
 import type { Teacher, ClassOffering, ClassSlot, Enrollment, Profile } from '../../types';
 import { NotificationPermissionBanner } from '../../components/student/NotificationPermissionBanner';
+import ReviewDashboardCard from '../../components/common/ReviewDashboardCard';
 import {
   formatPKTDate,
   formatPKTTime,
@@ -337,6 +338,7 @@ const AdminDashboardPage: React.FC = () => {
 
         {/* ── Live Alerts & Notifications Permission ── */}
         <NotificationPermissionBanner role="admin" />
+        <ReviewDashboardCard role="admin" />
 
         {/* ── b) Summary Row: 4 Equal Stat Cards ── */}
         <section aria-label="Summary statistics">
