@@ -25,9 +25,10 @@ interface FooterProps {
   onOpenAbout?: () => void;
   onOpenContact?: () => void;
   onNavigate?: (page: string) => void;
+  showReviewsLink?: boolean;
 }
 
-const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
+const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact, showReviewsLink = false }) => {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const { apkInfo, isIos } = useLatestApk();
@@ -140,6 +141,13 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
                     Contact
                   </button>
                 </li>
+                {showReviewsLink && (
+                  <li>
+                    <a href="#reviews" className="inline-block py-1 text-base font-bold text-[#111111] transition-colors hover:text-black/70 sm:text-lg">
+                      Reviews
+                    </a>
+                  </li>
+                )}
                 {apkInfo && apkInfo.url && (
                   <li>
                     {isIos ? (
