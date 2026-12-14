@@ -456,6 +456,9 @@ export const StudentCheckoutPage: React.FC = () => {
 
   return (
     <StudentShell>
+      <StoreLink to="/student/scholarship-test" className="block rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-slate-900">
+        Scholarship test · Top 10 earn free Testing Center access
+      </StoreLink>
       <div className="space-y-6 max-w-5xl mx-auto">
         <SectionHeader
           title="Tuition Dues &amp; Checkout"
