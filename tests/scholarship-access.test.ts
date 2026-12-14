@@ -27,7 +27,7 @@ async function fixture(db: PGlite) {
       create schema auth; grant usage on schema auth to authenticated;
       create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
       create table auth.users(id uuid primary key,email text);
-      create table public.profiles(id uuid primary key,role text,full_name text, class_id uuid);
+      create table public.profiles(id uuid primary key,role text,full_name text, class_id uuid,stream_id uuid);
       create table public.roster(profile_id uuid,email text,role text,suspended boolean,fee_suspended boolean);
       create function public.is_admin() returns boolean language sql stable security definer
         set search_path='' as $$ select exists(select 1 from public.profiles where id=auth.uid() and role='admin') $$;
@@ -41,8 +41,9 @@ async function fixture(db: PGlite) {
       create policy fixture_self_link on public.roster for all to authenticated
         using(profile_id=auth.uid()) with check(profile_id=auth.uid());
       create table public.classes(id uuid,board_id text,grade text);
-      create table public.subjects(id uuid,name text);
-      create table public.streams(id uuid,name text);
+      create table public.subjects(id uuid default gen_random_uuid() primary key,name text unique);
+      create table public.streams(id uuid default gen_random_uuid() primary key,class_id uuid,name text,unique(class_id,name));
+      create table public.stream_subjects(stream_id uuid,subject_id uuid,primary key(stream_id,subject_id));
       create table public.teachers(id uuid,email text,is_active boolean,full_name text);
       create table public.class_offerings(id uuid primary key,class_id uuid,subject_id uuid,teacher_id uuid);
       create table public.enrollments(student_id uuid,offering_id uuid);
@@ -63,7 +64,7 @@ async function fixture(db: PGlite) {
       const role = i === 1 ? 'admin' : i === 2 ? 'teacher' : 'student';
       const email = 'member' + i + '@example.org';
       await db.query('insert into auth.users values($1,$2)', [id(i), email]);
-      await db.query('insert into profiles values($1,$2,$3,$4)', [id(i), role, 'Member ' + i, id(100)]);
+      await db.query('insert into profiles(id,role,full_name,class_id) values($1,$2,$3,$4)', [id(i), role, 'Member ' + i, id(100)]);
       if (i !== 1) await db.query('insert into roster values($1,$2,$3,$4,false)', [id(i),email,role,i === 15]);
     }
     await db.query("insert into fee_statuses values($1,'paid')", [id(3)]);
@@ -180,6 +181,7 @@ test('scholarship admin API requires an authenticated and trusted dashboard admi
       return Response.json({ role });
     }
     if (url.pathname === '/rest/v1/fee_statuses') return Response.json({ status:'unpaid' });
+    if (url.pathname === '/rest/v1/sch_live_stream_catalog') return Response.json([{grade:'9',stream_key:'biology',label:'Biology'}]);
     if (url.pathname === '/rest/v1/sch_live_attempts') return Response.json({ winner:false });
     if (url.pathname === '/rest/v1/student_section_grants' && request.method === 'POST') {
       ++writes;
@@ -268,5 +270,49 @@ test('live grade paper serves only the current question and closes duplicate sea
     assert.equal((await manage('award')).awarded,3);
     assert.equal((await execAs(5,'status')).winner,true);
     await assert.rejects(manage('award'),/already|finalized/);
+  } finally { await db.close(); }
+});
+
+test('grades cannot enter another stream and Statistics is a separate offered stream', async () => {
+  const db = new PGlite();
+  try {
+    await fixture(db);
+    await db.exec(await readFile('supabase/migrations/20261214000300_live_scholarship.sql','utf8'));
+    await db.exec(`
+      insert into streams(id,class_id,name) values('${id(501)}','${id(100)}','Science (Biology)'),
+        ('${id(502)}','${id(100)}','Science (Computer Science)');
+      update profiles set stream_id='${id(501)}' where id='${id(4)}';
+      update profiles set stream_id='${id(502)}' where id='${id(5)}';
+    `);
+    await db.exec(await readFile('supabase/migrations/20261214000400_stream_scholarship.sql','utf8'));
+    const catalog = (await db.query<{stream_key:string}>("select stream_key from sch_live_stream_catalog where grade='9' order by stream_key")).rows.map(r=>r.stream_key);
+    assert.deepEqual(catalog, ['biology','computer-science','statistics']);
+    assert.deepEqual((await db.query("select s.name from stream_subjects ss join subjects s on s.id=ss.subject_id join streams t on t.id=ss.stream_id where t.name='Statistics'")).rows,[{name:'Statistics'}]);
+    const paper = {grade:'9',title:'Live test',questions:['One','Two'],seconds:90,opens:'2035-01-01T00:00:00Z',closes:'2035-01-02T00:00:00Z'};
+    const publish = (stream: string, first: string) => db.query('select sch_live_manage($1,$2,$3)',[
+      'publish',JSON.stringify({...paper,stream,questions:[first,'Second question']}),id(1)]);
+    await db.query("insert into sch_live_papers(grade,stream_key,title,questions,seconds_per_question) values ('9','statistics','Private draft', array['Secret 1','Secret 2'],90)");
+    await db.exec(`set test.uid='${id(6)}';update profiles p set stream_id=(select id from streams where name='Statistics' and class_id='${id(100)}') where p.id='${id(6)}';set role authenticated`);
+    const beforePublish = (await db.query<{result:any}>("select sch_live_exam('start',$1) as result",[id(606)])).rows[0].result;
+    assert.equal(beforePublish.state,'unpublished');
+    assert.ok(!JSON.stringify(beforePublish).includes('Secret'));
+    await db.exec('reset role;set role service_role');
+    await assert.rejects(publish('pre-engineering','Not offered'), /offered grade and stream/);
+    await publish('biology','Biology only');
+    await publish('computer-science','Computing only');
+    await publish('statistics','Statistics only');
+    await db.exec(`reset role; update sch_live_papers set opens=now()-interval '15 minutes';
+      update profiles p set stream_id=(select id from streams where name='Statistics' and class_id='${id(100)}')
+      where p.id='${id(6)}';`);
+    for (const [student,expected,track] of [[4,'Biology only','biology'],[5,'Computing only','computer-science'],[6,'Statistics only','statistics']] as const) {
+      await db.exec(`reset role;set test.uid='${id(student)}';set role authenticated;`);
+      const {rows} = await db.query<{result:any}>("select sch_live_exam('start',$1) as result",[id(600+student)]);
+      assert.equal(rows[0].result.question,expected);
+      assert.equal(rows[0].result.stream,track);
+    }
+    await db.exec(`reset role;set test.uid='${id(7)}';set role authenticated;`);
+    const {rows} = await db.query<{result:any}>("select sch_live_exam('start',$1) as result",[id(607)]);
+    assert.equal(rows[0].result.state,'unpublished');
+    assert.equal(rows[0].result.question,undefined);
   } finally { await db.close(); }
 });
