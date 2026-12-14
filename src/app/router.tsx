@@ -1,3 +1,4 @@
+import ScholarshipIntake from '../components/home/ScholarshipIntake';
 import { StudentSectionsProvider } from '../features/auth/StudentSectionsContext';
 import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
@@ -160,6 +161,7 @@ const AppRouter: React.FC = () => (
           <Route path="/store" element={<StorePage/>}/>
           <Route path="/student/store" element={<ProtectedRoute requiredRole="student"><StoreStudentShell><StorePage/></StoreStudentShell></ProtectedRoute>}/>
           <Route path="/admin/store" element={<ProtectedRoute requiredRole="admin"><StoreAdminShell><StorePage/></StoreAdminShell></ProtectedRoute>}/>
+          <Route path="/scholarship/apply" element={<ScholarshipIntake standalone />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
