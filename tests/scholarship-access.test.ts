@@ -40,7 +40,7 @@ async function fixture(db: PGlite) {
       alter table public.roster enable row level security;
       create policy fixture_self_link on public.roster for all to authenticated
         using(profile_id=auth.uid()) with check(profile_id=auth.uid());
-      create table public.classes(id uuid,board_id text,grade text);
+      create table public.classes(id uuid primary key,board_id text,grade text);
       create table public.subjects(id uuid default gen_random_uuid() primary key,name text unique);
       create table public.streams(id uuid default gen_random_uuid() primary key,class_id uuid,name text,unique(class_id,name));
       create table public.stream_subjects(stream_id uuid,subject_id uuid,primary key(stream_id,subject_id));
@@ -317,4 +317,76 @@ test('grades cannot enter another stream and Statistics is a separate offered st
     assert.equal(rows[0].result.state,'unpublished');
     assert.equal(rows[0].result.question,undefined);
   } finally { await db.close(); }
+});
+
+test('scholarship applications require approval and match the authorized class before any questions are served', async () => {
+  const db=new PGlite();
+  try {
+    await fixture(db);
+    await db.exec(await readFile('supabase/migrations/20261214000300_live_scholarship.sql','utf8'));
+    await db.exec(`insert into streams(id,class_id,name) values('${id(701)}','${id(100)}','Science (Biology)'),
+      ('${id(702)}','${id(100)}','Computer Science');
+      update profiles set stream_id='${id(701)}' where role='student' and id<>'${id(7)}';`);
+    await db.exec(await readFile('supabase/migrations/20261214000400_stream_scholarship.sql','utf8'));
+    await db.exec(await readFile('supabase/migrations/20261214000500_scholarship_applications.sql','utf8'));
+    await db.query(`insert into sch_live_papers(grade,stream_key,title,questions,seconds_per_question,opens,closes)
+      values ('9','biology','Test',array['First private question','Second private question'],90,now()-interval '5 minutes',now()+interval '1 hour'),
+      ('9','computer-science','Computing test',array['Computing first','Computing second'],90,now()-interval '5 minutes',now()+interval '1 hour')`);
+    const actor=async(n:number)=>db.exec(`reset role;set test.uid='${id(n)}';set role authenticated;`);
+    const read=async(statement:string|null=null,accept=false)=>(await db.query<{data:any}>(
+      'select sch_exam_application($1,$2) as data',[statement,accept])).rows[0].data;
+    const start=async(n:number,operation='start')=>(await db.query<{data:any}>(
+      'select sch_live_exam($1,$2) as data',[operation,id(n+750)])).rows[0].data;
+    const decide=async(n:number,status:string,when:string,note='')=>{
+      await db.exec('reset role; set role service_role');
+      return (await db.query<{data:any}>('select sch_exam_application_review($1,$2,$3,$4,$5) as data',
+        [id(n),status,note,id(1),when])).rows[0].data;
+    };
+
+    await actor(4);
+    assert.equal((await read()).status,'not_applied');
+    await assert.rejects(start(4),/approved scholarship application/);
+    await assert.rejects(db.query("select sch_live_exam_approved_core('start',$1)",[id(754)]),/permission denied/);
+    await assert.rejects(db.query('select * from sch_exam_applications'),/permission denied/);
+    await assert.rejects(read('short',true),/20 to 600/);
+    await assert.rejects(read('I want to practice and improve my science exam results.'),/accept the exam rules/);
+    const pending=await read('I want to practice and improve my science exam results.',true);
+    assert.equal(pending.status,'pending');
+    const duplicate=await read('I will not submit a duplicate record.',true);
+    assert.equal(duplicate.submittedAt,pending.submittedAt);
+    await assert.rejects(start(4,'status'),/approved scholarship application/);
+    await assert.rejects(db.query("select sch_exam_application_review($1,'approved','',$2,$3)",[id(4),id(1),pending.submittedAt]),/permission denied/);
+    await assert.rejects(decide(4,'approved','2001-01-01T00:00:00Z'),/changed/);
+    assert.equal((await decide(4,'approved',pending.submittedAt)).status,'approved');
+    await actor(4);
+    assert.equal((await read()).status,'approved');
+    assert.equal((await start(4)).question,'First private question');
+    await assert.rejects(decide(4,'declined',pending.submittedAt),/started their exam/);
+
+    await actor(5);
+    const second=await read('Please consider my application for the scheduled test.',true);
+    await decide(5,'declined',second.submittedAt,'Check your details with the academy.');
+    await actor(5);
+    const denied=await read();
+    assert.equal(denied.status,'declined');
+    assert.equal(denied.note,'Check your details with the academy.');
+    assert.equal((await read('No same-paper reapplication once declined.',true)).status,'declined');
+    await assert.rejects(start(5),/approved scholarship application/);
+    await db.exec(`reset role;update profiles set stream_id='${id(702)}' where id='${id(5)}'`);
+    await actor(5);
+    assert.equal((await read()).status,'changed');
+    await assert.rejects(start(5),/approved scholarship application/);
+    const updated=await read('Please consider my updated computing stream.',true);
+    assert.equal(updated.status,'pending');
+    assert.notEqual(updated.submittedAt,second.submittedAt);
+    await assert.rejects(decide(5,'approved',second.submittedAt),/changed/);
+    await decide(5,'approved',updated.submittedAt);
+    await actor(5);
+    assert.equal((await start(5)).question,'Computing first');
+
+    await actor(7);
+    assert.equal((await read()).status,'unassigned');
+    await actor(15);
+    assert.equal((await read()).status,'ineligible');
+  } finally {await db.close();}
 });
