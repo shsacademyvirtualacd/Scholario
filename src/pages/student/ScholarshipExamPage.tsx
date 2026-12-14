@@ -37,6 +37,68 @@ const streamLabels: Record<string,string> = {
 const button = 'min-h-11 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
 
 export default function ScholarshipExamPage() {
+  const { application, refresh } = useStudentSections();
+  const { profile } = useAuth();
+  const [motivation, setMotivation] = useState('');
+  const [accept, setAccept] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  if (application?.status === 'approved') return <LiveScholarshipExam key={profile?.id} />;
+
+  async function submit() {
+    setSubmitting(true);
+    setError('');
+    try {
+      const { data, error } = await (supabase as any).rpc('sch_exam_application', {
+        statement: motivation.trim(), accept_rules: accept,
+      }).abortSignal(AbortSignal.timeout(8000));
+      if (error || !data || !['pending','approved'].includes(data.status))
+        throw new Error(error?.message || 'This application could not be submitted.');
+      setMotivation('');
+      setAccept(false);
+      await refresh();
+    } catch (error) { setError(error instanceof Error ? error.message : 'Try submitting again.'); }
+    finally { setSubmitting(false); }
+  }
+
+  return <StudentShell><section className={box}>
+    <div className="text-xs font-bold uppercase tracking-widest text-amber-800">Scholario scholarship</div>
+    <h1 className="text-2xl font-black">Scholarship application</h1>
+    <p className="text-sm text-neutral-700">Apply for your grade and stream’s timed exam. The academy must approve your application before the test appears here. Applying does not buy tuition or booklets.</p>
+    {application === undefined && <p role="status">Checking your application…</p>}
+    {application === null && <p role="alert">Could not load your application. Refresh and try again.</p>}
+    {application?.grade && <dl className="grid grid-cols-2 gap-3 rounded-xl bg-neutral-50 p-4 text-sm">
+      <div><dt className="font-bold">Applicant</dt><dd>{profile?.full_name || 'Your student account'}</dd></div>
+      <div><dt className="font-bold">Assigned paper</dt><dd>{application.grade==='IELTS' ? 'IELTS' : 'Grade '+application.grade} · {application.stream}</dd></div>
+    </dl>}
+    {application?.status === 'pending' && <p role="status" className="rounded-xl bg-amber-50 p-4"><strong>Application received.</strong> The scholarship test unlocks after the academy approves you.</p>}
+    {application?.status === 'declined' && <div role="status" className="rounded-xl bg-neutral-100 p-4">
+      <strong>Application not approved.</strong><p>{application.note || 'Contact the academy if you have questions about the decision.'}</p>
+    </div>}
+    {application?.status === 'closed' && <p>Applications for your assigned paper are closed or not open yet.</p>}
+    {application?.status === 'unassigned' && <p>You need an assigned grade and stream before you can apply. Contact the academy if yours is missing.</p>}
+    {application?.status === 'ineligible' && <p>Applications are only available to active Scholario students.</p>}
+    {application?.status === 'changed' && <p>Your grade or stream changed. You need a new approval for the new paper.</p>}
+    {application?.canApply && <form className="space-y-4" onSubmit={event=>{event.preventDefault(); void submit();}}>
+      <label className="block text-sm font-bold" htmlFor="sch-motivation">Why would you like to join the test session?</label>
+      <textarea id="sch-motivation" required minLength={20} maxLength={600} rows={5}
+        value={motivation} onChange={event=>setMotivation(event.target.value)}
+        className="w-full rounded-xl border border-neutral-300 p-3" aria-describedby="sch-app-hint" />
+      <p id="sch-app-hint" className="text-xs text-neutral-600">20–600 characters. Don’t include ID numbers or private financial information.</p>
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" required checked={accept} onChange={event=>setAccept(event.target.checked)} className="mt-1 size-4"/>
+        <span>I understand that approval is required, questions are timed, and leaving the exam can submit my attempt.</span>
+      </label>
+      <button className={button} disabled={submitting || !accept || motivation.trim().length<20}>
+        {submitting ? 'Submitting…' : 'Submit application'}
+      </button>
+    </form>}
+    {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+    <button type="button" className="min-h-11 text-sm font-semibold underline" onClick={()=>void refresh()} disabled={submitting}>Refresh application status</button>
+  </section></StudentShell>;
+}
+
+function LiveScholarshipExam() {
   const seat = useRef(crypto.randomUUID()).current;
   const { session } = useAuth();
   const tokenRef = useRef(session?.access_token);
