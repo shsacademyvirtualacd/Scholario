@@ -76,7 +76,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   const teacherName = formatProperName(rawTeacherName);
 
   const rawGrade = slot.offering?.grade || (slot.offering as any)?.class?.grade || '';
-  const cleanGrade = rawGrade.replace(/^grade\s+/i, '').trim();
+  const cleanGrade = String(rawGrade).replace(/^grade\s+/i, '').trim();
   const rawBoard =
     slot.offering?.board ||
     (slot.offering as any)?.class?.board?.name ||
@@ -240,6 +240,13 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
         <span>•</span>
         <span>{calcDuration(slot.start_time, slot.end_time) || '1 hr'}</span>
       </div>
+
+      {effectiveLink && (isUpcoming || isOngoing) && (
+        <div className="min-w-0 text-xs">
+          <span className="font-semibold">Meeting link</span>
+          <p className="break-all select-text">{effectiveLink}</p>
+        </div>
+      )}
 
       {/* Single State Action / Badge Slot */}
       <div className="pt-1">
