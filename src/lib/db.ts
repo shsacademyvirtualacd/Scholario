@@ -518,10 +518,11 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
   const enrolledOfferings = await getOfferingsForStudent(studentId);
   const ids = enrolledOfferings.map(o => o.id);
 
-  const [profRes, classRes, streamRes] = await Promise.all([
-    (supabase as any).from('profiles').select('class_id, stream, stream_id, class:classes(*, board:boards(*)), stream_obj:streams(*)').eq('id', studentId).maybeSingle(),
+  const [profRes, classRes, streamRes, rosterRes] = await Promise.all([
+    (supabase as any).from('profiles').select('*').eq('id', studentId).maybeSingle(),
     (supabase as any).from('classes').select('*'),
     (supabase as any).from('streams').select('*'),
+    (supabase as any).from('roster').select('class_ids').eq('role', 'student').or(`profile_id.eq.${studentId},id.eq.${studentId}`),
   ]);
   const profData = profRes.data;
   const allClasses = classRes.data || [];
@@ -532,19 +533,33 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
   const studentStreamId = profData?.stream_id || profData?.stream_obj?.id || null;
   const studentStreamName = typeof profData?.stream === 'string' && profData.stream ? profData.stream : (profData?.stream_obj?.name || allStreams.find((s: any) => s.id === studentStreamId)?.name || (enrolledOfferings[0] as any)?.stream || '');
 
-  // OPTIMIZATION: Push filters down to the database level
+  // A roster assignment may reference a class or a specific offering.
+  const rosterIds = new Set<string>((rosterRes.data || []).flatMap((r: any) =>
+    Array.isArray(r.class_ids) ? r.class_ids.filter((id: unknown) =>
+      typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id)) : []));
+  const classIds = new Set<string>(allClasses.filter((c: any) => rosterIds.has(c.id)).map((c: any) => c.id));
+  if (classId) classIds.add(classId);
+  if (profRes.error && !ids.length && !classIds.size) throw profRes.error;
+  const candidates = new Set(ids);
+  if (classIds.size || rosterIds.size) {
+    const filters = [];
+    if (classIds.size) filters.push(`class_id.in.(${[...classIds].join(',')})`);
+    if (rosterIds.size) filters.push(`id.in.(${[...rosterIds].join(',')})`);
+    const offerings = await supabase.from('class_offerings').select('id').or(filters.join(','));
+    if (offerings.error && !classIds.size && !ids.length) throw offerings.error;
+    for (const row of offerings.data || []) {
+      candidates.add(row.id);
+      if (rosterIds.has(row.id)) ids.push(row.id);
+    }
+  }
   let query = supabase
     .from('class_slots')
     .select('*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))');
 
-  let orFilters = [];
-  if (ids.length > 0) {
-    orFilters.push(`offering_id.in.(${ids.join(',')})`);
-  }
-  if (classId) {
-    orFilters.push(`class_id.eq.${classId}`);
-  }
-  
+  const orFilters = [];
+  if (candidates.size) orFilters.push(`offering_id.in.(${[...candidates].join(',')})`);
+  if (classIds.size) orFilters.push(`class_id.in.(${[...classIds].join(',')})`);
+
   if (orFilters.length > 0) {
     query = query.or(orFilters.join(','));
   } else {
@@ -573,12 +588,7 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
 
     // Determine target class and grade for this slot
     const slotClassId = r.class_id || r.offering?.class_id || r.offering?.class?.id || null;
-    const slotGrade = String(r.offering?.grade || allClasses.find((c: any) => c.id === slotClassId)?.grade || '');
-
-    // 2. Grade & Class check
-    const gradeMatches = studentGrade && slotGrade && String(studentGrade) === String(slotGrade);
-    const classMatches = classId && slotClassId && classId === slotClassId;
-    if (!gradeMatches && !classMatches) return false;
+    if (!slotClassId || !classIds.has(slotClassId)) return false;
 
     // 3. Determine stream alignment exactly like ScheduleManagerPage does
     const slotStreamId = r.stream_id || r.offering?.stream_id || null;
@@ -600,7 +610,7 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
       return true;
     }
 
-    return !slotStreamId || slotStreamId === studentStreamId;
+    return !slotStreamId || slotStreamId === 'all' || slotStreamId === studentStreamId;
   });
 
   // 4. Custom subject plan access control: strictly restrict schedule to enrolled subjects
@@ -619,7 +629,7 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
       const allowedSubs = new Set(customSubjects.map((s: string) => s.toLowerCase().trim()));
       return filtered.filter((r: any) => {
         const subName = (r.offering?.subject_name || r.offering?.subject?.name || r.subject || r.custom_title || '').toLowerCase().trim();
-        return Array.from(allowedSubs).some((allowed) => subName.includes(allowed) || allowed.includes(subName));
+        return Array.from(allowedSubs).some((allowed) => subName.length > 0 && (subName.includes(allowed) || allowed.includes(subName)));
       });
     }
   } catch {
