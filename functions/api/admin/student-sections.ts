@@ -30,44 +30,51 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
     if (actorError) throw actorError;
     if (actor?.role !== 'admin') return reply({ error: 'Administrator access is required.' }, 403);
     if (scholarship) {
+      const grade = new URL(request.url).searchParams.get('grade') ?? '9';
+      if (!['9','10','11','12'].includes(grade)) return reply({ error: 'Choose a grade from 9 to 12.' },400);
       if (request.method === 'GET') {
         const student = new URL(request.url).searchParams.get('student');
         if (student) {
           if (!uuid.test(student)) return reply({ error: 'Invalid student.' }, 400);
-          const { data, error } = await db.from('sch_scholarship_entries').select('answer')
+          const { data, error } = await db.from('sch_live_attempts').select('answers').eq('grade',grade)
             .eq('student_id', student).maybeSingle();
           if (error) throw error;
-          return data ? reply({ answer: data.answer }) : reply({ error: 'Submission not found.' }, 404);
+          return data ? reply({ answer: Object.entries(data.answers || {})
+            .sort(([a],[b])=>Number(a)-Number(b))
+            .map(([n,v])=>'Question '+n+'\n'+String(v)).join('\n\n') }) : reply({ error: 'Submission not found.' }, 404);
         }
         const url = new URL(request.url);
         const offset = Number(url.searchParams.get('offset') ?? '0');
         if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000)
           return reply({ error: 'Invalid page.' }, 400);
-        const [exam, entries] = await Promise.all([
-          db.from('sch_scholarship_exam').select('title,paper,opens,closes,awarded_at').maybeSingle(),
-          db.from('sch_scholarship_entries').select('student_id,submitted_at,score,winner,profiles(full_name)', { count: 'exact' })
-            .order('score', { ascending: false, nullsFirst: false }).order('submitted_at')
+        const [exam, entries, state] = await Promise.all([
+          db.from('sch_live_papers').select('title,questions,seconds_per_question,opens,closes').eq('grade',grade).maybeSingle(),
+          db.from('sch_live_attempts').select('student_id,started_at,finished_at,reason,score,winner,profiles(full_name)', { count: 'exact' }).eq('grade',grade)
+            .order('score', { ascending: false, nullsFirst: false }).order('started_at')
             .order('student_id').range(offset, offset + 24),
+          db.from('sch_live_state').select('awarded_at').eq('id',true).single(),
         ]);
-        if (exam.error || entries.error) throw exam.error || entries.error;
-        return reply({ exam: exam.data, entries: entries.data, count: entries.count, now: new Date().toISOString() });
+        if (exam.error || entries.error || state.error) throw exam.error || entries.error || state.error;
+        return reply({ exam: exam.data, awardedAt: state.data?.awarded_at, entries: entries.data, count: entries.count, now: new Date().toISOString() });
       }
       const body = await readBody(request, 131072);
       if (body instanceof Response) return body;
       if (body.action === 'publish' && (
         typeof body.title !== 'string' || !body.title.trim() || body.title.length > 120 ||
-        typeof body.paper !== 'string' || !body.paper.trim() || body.paper.length > 20000 ||
+        !Array.isArray(body.questions) || body.questions.length < 2 || body.questions.length > 20 ||
+        body.questions.some(q => typeof q !== 'string' || !q.trim() || q.length > 1500) ||
+        typeof body.seconds !== 'number' || !Number.isInteger(body.seconds) || body.seconds < 30 || body.seconds > 900 ||
         typeof body.opens !== 'string' || typeof body.closes !== 'string' ||
         !Number.isFinite(Date.parse(body.opens)) || !Number.isFinite(Date.parse(body.closes)) ||
-        Date.parse(body.closes) <= Date.parse(body.opens)
-      )) return reply({ error: 'Enter a title, questions, and a valid opening and closing time.' }, 400);
+        Date.parse(body.closes) - Date.parse(body.opens) < body.seconds * body.questions.length * 1000
+      )) return reply({ error: 'Set a title, 2–20 questions, 30–900 seconds each, and a window long enough for every question.' }, 400);
       if (body.action === 'score' && (
         typeof body.student !== 'string' || !uuid.test(body.student) ||
         typeof body.score !== 'number' || !Number.isInteger(body.score) || body.score < 0 || body.score > 100
       )) return reply({ error: 'Enter a whole score from 0 to 100.' }, 400);
       if (!['publish','score','award'].includes(String(body.action))) return reply({ error: 'Unknown action.' }, 400);
-      const { data, error } = await db.rpc('sch_scholarship_manage', {
-        operation: body.action, args: body, admin_id: user.id,
+      const { data, error } = await db.rpc('sch_live_manage', {
+        operation: body.action, args: { ...body, grade }, admin_id: user.id,
       });
       if (error?.code === 'P0001') return reply({ error: error.message }, 409);
       if (error) throw error;
@@ -82,7 +89,7 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
     if (request.method === 'GET') {
       const { data, error: grantError } = await db.from('student_section_grants').select('sections').eq('student_id', studentId).maybeSingle();
       if (grantError) throw grantError;
-      const { data: entry, error: entryError } = await db.from('sch_scholarship_entries')
+      const { data: entry, error: entryError } = await db.from('sch_live_attempts')
         .select('winner').eq('student_id', studentId).maybeSingle();
       if (entryError) throw entryError;
       return reply({ sections: data?.sections ?? [], paid: fee?.status === 'paid', winner: entry?.winner === true });
@@ -94,7 +101,7 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
     if (!Array.isArray(sections) || sections.length > 2 || !sections.every(isStudentSection))
       return reply({ error: 'Choose valid dashboard sections.' }, 400);
     if (sections.includes('tests')) {
-      const { data: entry, error: entryError } = await db.from('sch_scholarship_entries')
+      const { data: entry, error: entryError } = await db.from('sch_live_attempts')
         .select('winner').eq('student_id', studentId).maybeSingle();
       if (entryError) throw entryError;
       if (!entry?.winner) return reply({ error: 'Free Testing Center access is reserved for scholarship winners.' }, 409);
