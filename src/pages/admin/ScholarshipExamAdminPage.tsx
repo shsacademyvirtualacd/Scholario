@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
 import AdminShell from '../../components/admin/AdminShell';
 
@@ -12,6 +13,20 @@ const field = 'block w-full rounded-xl border border-neutral-300 p-2.5 text-sm';
 const toPKField = (value: string) => new Date(Date.parse(value) + 5 * 3600_000).toISOString().slice(0, 16);
 
 export default function ScholarshipExamAdminPage() {
+  const [params]=useSearchParams();
+  const viewingApplications=params.get('view')==='applications';
+  return <AdminShell>
+    <div className="mx-auto mb-5 flex max-w-4xl flex-wrap gap-3" aria-label="Scholarship navigation">
+      <Link className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold" aria-current={!viewingApplications?'page':undefined}
+        to="/admin/scholarship-test">Exam papers and grading</Link>
+      <Link className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold" aria-current={viewingApplications?'page':undefined}
+        to="/admin/scholarship-test?view=applications">Applications</Link>
+    </div>
+    {viewingApplications ? <ApplicationQueue /> : <ExamAdminWorkspace />}
+  </AdminShell>;
+}
+
+function ExamAdminWorkspace() {
   const { session } = useAuth();
   const token = session?.access_token;
   const [grade, setGrade] = useState('9');
@@ -57,8 +72,7 @@ export default function ScholarshipExamAdminPage() {
   const canEdit = !!data && !data.awardedAt && (!data.exam?.opens || Date.parse(data.now) < Date.parse(data.exam.opens));
   const closed = !!data?.exam?.closes && Date.parse(data.now) >= Date.parse(data.exam.closes);
 
-  return <AdminShell>
-    <div className="mx-auto max-w-4xl space-y-6">
+  return <div className="mx-auto max-w-4xl space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black">Scholarship test</h1>
@@ -171,6 +185,112 @@ export default function ScholarshipExamAdminPage() {
             });
           }}>Finalize and award top 10</button>}
       </section>}
+    </div>;
+}
+
+type Decision = 'approved' | 'declined';
+type Applicant = {
+  student_id: string; grade: string; stream_key: string; motivation: string;
+  status: 'pending' | Decision; submitted_at: string; review_note?: string | null;
+  profiles?: { full_name?: string };
+};
+
+function ApplicationQueue() {
+  const { session }=useAuth();
+  const token=session?.access_token;
+  const [entries,setEntries]=useState<Applicant[]>([]);
+  const [count,setCount]=useState(0);
+  const [offset,setOffset]=useState(0);
+  const [status,setStatus]=useState<'pending'|Decision>('pending');
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const [choice,setChoice]=useState<{ student:string; decision:Decision; note:string }>();
+  const base=endpoint+'?applications=1';
+
+  async function fetchQueue(page=offset, signal?:AbortSignal) {
+    const result=await fetch(base+'&status='+status+'&offset='+page,{
+      headers:{Authorization:'Bearer '+token},signal,
+    });
+    const data=await result.json();
+    if (!result.ok) throw new Error(data.error || 'Could not load applications.');
+    if (!signal?.aborted) { setEntries(data.applications); setCount(data.count); setOffset(page); }
+  }
+  async function refresh(page=offset) {
+    setBusy(true);
+    setNotice('');
+    try { await fetchQueue(page); }
+    catch(error) { setNotice(error instanceof Error ? error.message : 'Could not load applications.'); }
+    finally { setBusy(false); }
+  }
+  useEffect(() => {
+    if (!token) return;
+    const controller=new AbortController();
+    setBusy(true);
+    setNotice('');
+    void fetchQueue(0,controller.signal).catch(error=>{
+      if (!controller.signal.aborted) setNotice(error instanceof Error ? error.message : 'Could not load applications.');
+    }).finally(()=>{ if (!controller.signal.aborted) setBusy(false); });
+    return ()=>controller.abort();
+  },[status,token]);
+
+  async function decide(entry:Applicant) {
+    if (!choice) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const result=await fetch(base,{
+        method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({student:entry.student_id,decision:choice.decision,note:choice.note,submittedAt:entry.submitted_at}),
+      });
+      const data=await result.json();
+      if (!result.ok) throw new Error(data.error || 'Could not save the decision.');
+      await fetchQueue(entries.length===1 ? Math.max(0,offset-25) : offset);
+      setNotice(choice.decision==='approved' ? 'Approved. The student can now see the Scholarship Test.' : 'Application declined.');
+      setChoice(undefined);
+    } catch(error) { setNotice(error instanceof Error ? error.message : 'Could not save the decision.'); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="mx-auto max-w-4xl space-y-4 rounded-2xl border border-neutral-200 bg-white p-5">
+    <h1 className="text-2xl font-black">Scholarship applications</h1>
+    <p className="text-sm text-neutral-700">Review applicants before they can enter their assigned exam. Approval does not change tuition, booklet purchases, or awards.</p>
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2 text-sm font-bold">Status
+        <select className={field} aria-label="Application status" value={status} disabled={busy} onChange={event=>{
+          setEntries([]);setChoice(undefined);setStatus(event.target.value as typeof status);
+        }}>
+          <option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option>
+        </select>
+      </label>
+      <button type="button" className="min-h-11 text-sm font-semibold underline" disabled={busy} onClick={()=>void refresh()}>Refresh</button>
     </div>
-  </AdminShell>;
+    {notice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{notice}</p>}
+    {busy && entries.length===0 && <p role="status">Loading applications…</p>}
+    {!busy && entries.length===0 && !notice && <p>No {status} applications.</p>}
+    {entries.map(entry=><article key={entry.student_id} className="space-y-3 rounded-xl border border-neutral-200 p-4">
+      <div>
+        <h2 className="font-bold">{entry.profiles?.full_name || 'Student'}</h2>
+        <p className="text-sm text-neutral-700">{entry.grade==='IELTS'?'IELTS':'Grade '+entry.grade} · {entry.stream_key.replace(/-/g,' ')} · {entry.status}</p>
+      </div>
+      <p className="whitespace-pre-wrap break-words text-sm">{entry.motivation}</p>
+      {entry.review_note && <p className="rounded-lg bg-neutral-50 p-2 text-sm">Previous note: {entry.review_note}</p>}
+      {choice?.student===entry.student_id ? <form className="space-y-3" onSubmit={event=>{event.preventDefault(); void decide(entry);}}>
+        {choice.decision==='declined' && <label className="block text-sm">Reason shown to the student (optional)
+          <input className={field} value={choice.note} maxLength={240} onChange={event=>setChoice({...choice,note:event.target.value})}/>
+        </label>}
+        <p className="text-sm">{choice.decision==='approved'?'Allow this student to take their assigned scholarship test?':'Decline this application? If the student has already started, the decision will not change.'}</p>
+        <button className={button} disabled={busy}>{choice.decision==='approved'?'Confirm approval':'Confirm decline'}</button>
+        <button type="button" className="ml-3 min-h-11 underline" onClick={()=>setChoice(undefined)} disabled={busy}>Cancel</button>
+      </form> : <div className="flex flex-wrap gap-2">
+        {entry.status!=='approved' && <button type="button" className={button} disabled={busy}
+          onClick={()=>setChoice({student:entry.student_id,decision:'approved',note:''})}>Approve</button>}
+        {entry.status!=='declined' && <button type="button" className="min-h-11 rounded-xl border border-neutral-300 px-4 text-sm font-semibold" disabled={busy}
+          onClick={()=>setChoice({student:entry.student_id,decision:'declined',note:''})}>Decline</button>}
+      </div>}
+    </article>)}
+    {count>25 && <div className="flex gap-3">
+      <button type="button" className={button} disabled={busy||offset===0} onClick={()=>void refresh(Math.max(0,offset-25))}>Previous</button>
+      <button type="button" className={button} disabled={busy||offset+25>=count} onClick={()=>void refresh(offset+25)}>Next</button>
+    </div>}
+  </section>;
 }
