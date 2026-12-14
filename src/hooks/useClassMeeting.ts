@@ -14,7 +14,10 @@ export function useClassMeeting(slot: ClassSlot, date: string) {
       const row = await getSessionLink(slot.id, date, slot.offering_id);
       if (n === request.current) setResult({key, row});
     } catch {
-      if (n === request.current) setResult(undefined);
+      if (n === request.current) {
+        // Keep a successful result for this occurrence, or use the slot's own link.
+        setResult(previous => previous?.key === key ? previous : {key, row: null});
+      }
     }
   }, [key, slot.id, date, slot.offering_id]);
   useEffect(() => {
