@@ -95,3 +95,13 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
 
 export default supabase;
 
+
+// Best effort only: unload cannot guarantee delivery. The server's own
+// question and paper deadlines remain authoritative when this never arrives.
+export function sendLiveExamLeave(token: string, seat: string, question?: number, answer?: string) {
+  return fetch(supabaseUrl + '/rest/v1/rpc/sch_live_exam', {
+    method: 'POST', keepalive: true,
+    headers: { apikey: supabaseAnonKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ operation: 'leave', seat_id: seat, question_no: question ?? null, answer_text: answer ?? null }),
+  });
+}
