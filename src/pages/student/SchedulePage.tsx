@@ -71,17 +71,23 @@ export const SchedulePage: React.FC = () => {
     }
   }, [searchParams]);
 
+  const [scheduleError, setScheduleError] = useState(false);
   const fetchSlots = async () => {
     if (!studentId) return;
     try {
       setLoading(true);
+      setScheduleError(false);
       const [slots, att] = await Promise.all([
         getSlotsForStudent(studentId),
-        getAttendanceForStudent(studentId),
+        getAttendanceForStudent(studentId).catch((error) => {
+          console.warn('Attendance unavailable', error);
+          return [];
+        }),
       ]);
       setScheduleSlots(slots || []);
       setAttendanceRecords(att || []);
     } catch (err) {
+      setScheduleError(true);
       console.warn('[SchedulePage] Fetch error:', err);
     } finally {
       setLoading(false);
@@ -114,21 +120,11 @@ export const SchedulePage: React.FC = () => {
     setSearchParams({ day: String(dayIndex) });
   };
 
-  // Compute dates for the 7 days of current week based on PKT date
+  // Use the same upcoming occurrence as the teacher's meeting editor.
   const weekDayData = useMemo(() => {
-    const currentDayIdx = pktnow.dayIndex;
-    const todayDateParts = (pktnow.dateString || new Date().toISOString().slice(0, 10))
-      .split('-')
-      .map(Number);
-    const todayYear = todayDateParts[0];
-    const todayMonth = todayDateParts[1];
-    const todayDay = todayDateParts[2];
-
     return DAYS_OF_WEEK.map((d) => {
-      const dayOffset = d.index - currentDayIdx;
-      const targetDate = new Date(Date.UTC(todayYear, todayMonth - 1, todayDay + dayOffset));
-      const dateNum = targetDate.getUTCDate();
-      const dateStr = targetDate.toISOString().slice(0, 10);
+      const dateStr = getClosestDateForDayOfWeek(d.index, pktnow);
+      const dateNum = Number(dateStr.slice(-2));
       const hasClasses = scheduleSlots.some(
         (s) => !s.is_cancelled && s.day_of_week === d.index
       );
@@ -240,6 +236,13 @@ export const SchedulePage: React.FC = () => {
               <StudentClassCardSkeleton />
               <StudentClassCardSkeleton />
             </div>
+          ) : scheduleError ? (
+            <StudentEmptyState
+              icon={<RotateCcw size={28} />}
+              title="Couldn’t load your schedule"
+              description="Please check your connection and try again."
+              action={{ label: 'Retry', onClick: fetchSlots }}
+            />
           ) : activeSlots.length === 0 ? (
             <StudentEmptyState
               icon={<Calendar size={28} />}

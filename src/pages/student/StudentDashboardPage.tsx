@@ -235,7 +235,10 @@ export const StudentDashboardPage: React.FC = () => {
       setLoading(true);
       const [slotsData, attData, offsData] = await Promise.all([
         getSlotsForStudent(studentId),
-        getAttendanceForStudent(studentId),
+        getAttendanceForStudent(studentId).catch((error) => {
+          console.warn('Attendance unavailable', error);
+          return [];
+        }),
         getOfferingsForStudent(studentId),
       ]);
 
