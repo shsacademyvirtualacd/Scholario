@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Clock, Calendar, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react';
+import { Plus, Clock, Calendar, ChevronLeft, LayoutGrid } from 'lucide-react';
 import SlotCard from './SlotCard';
 import { useMobile } from '../../../hooks/useMobile';
 import { formatTime12h, timeStrToMins, getPKTNow } from '../../../lib/scheduleUtils';
@@ -36,15 +36,13 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
   selectedSlotIds = [],
   onToggleSelectSlot,
 }) => {
-  const isMobile = useMobile();
+  const isMobile = useMobile(640);
   const pktnow = useMemo(() => getPKTNow(), []);
   // Today's day index in Mon-first: 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri, 5=Sat
   const todayDayIndex = pktnow.dayIndex;
 
   // Active day on mobile / day-view
   const [activeMobileDay, setActiveMobileDay] = useState(todayDayIndex);
-  // Tablet 3-day window offset (0 = Mon-Wed, 3 = Thu-Sat)
-  const [tabletWindowOffset, setTabletWindowOffset] = useState(() => (todayDayIndex === 6 ? 4 : todayDayIndex >= 3 ? 3 : 0));
   // Mobile week overview toggle
   const [showMobileWeekMiniGrid, setShowMobileWeekMiniGrid] = useState(false);
 
@@ -223,45 +221,11 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────────
-  // TABLET VIEW (640px to 1023px): 3-day swipeable window with sticky time column
-  // ─────────────────────────────────────────────────────────────────────────────
-  const isTablet = typeof window !== 'undefined' && window.innerWidth >= 640 && window.innerWidth < 1024;
-  const visibleDayIndices = isTablet
-    ? [tabletWindowOffset, tabletWindowOffset + 1, tabletWindowOffset + 2]
-    : [0, 1, 2, 3, 4, 5, 6];
 
   return (
     <div className="space-y-3">
-      {/* Tablet 3-Day Window Controls & Mobile Mini-Grid Switcher */}
       <div className="flex items-center justify-between px-1">
-        {isTablet ? (
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
-              Showing: {SHORT_DAYS[visibleDayIndices[0]]} – {SHORT_DAYS[visibleDayIndices[2]]}
-            </span>
-            <div className="flex items-center bg-neutral-100 dark:bg-neutral-800 rounded-lg p-0.5 border border-neutral-200 dark:border-neutral-700">
-              <button
-                type="button"
-                onClick={() => setTabletWindowOffset(v => Math.max(0, v - 1))}
-                disabled={tabletWindowOffset === 0}
-                className="p-1 rounded text-neutral-600 dark:text-neutral-300 disabled:opacity-30 hover:bg-white dark:hover:bg-neutral-700"
-                title="Previous day"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setTabletWindowOffset(v => Math.min(4, v + 1))}
-                disabled={tabletWindowOffset === 4}
-                className="p-1 rounded text-neutral-600 dark:text-neutral-300 disabled:opacity-30 hover:bg-white dark:hover:bg-neutral-700"
-                title="Next day"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-        ) : showMobileWeekMiniGrid ? (
+        {isMobile && showMobileWeekMiniGrid ? (
           <button
             type="button"
             onClick={() => setShowMobileWeekMiniGrid(false)}
@@ -281,16 +245,16 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
 
       {/* ───────────────────────────────────────────────────────────────────────
           DESKTOP & TABLET TIMETABLE GRID
-          Designed to fit Mon-Sat in one viewport at 1366x768 without horizontal scroll
+          All seven days share the available width.
       ──────────────────────────────────────────────────────────────────────── */}
       <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-xs overflow-hidden">
-        <div className="overflow-x-auto max-w-full">
-          <table className="w-full border-collapse table-fixed text-xs">
+        <div className="@container/week overflow-x-auto max-w-full">
+          <table className="w-full min-w-[680px] sm:min-w-0 border-collapse table-fixed text-xs">
             {/* Sticky Day Header Row */}
             <thead>
               <tr className="bg-neutral-100/80 dark:bg-neutral-800/80 border-b border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 font-bold">
                 {/* Sticky Time Column Header */}
-                <th className="w-20 sm:w-24 p-2.5 text-center text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400 border-r border-neutral-200/80 dark:border-neutral-700/80">
+                <th className="w-16 @[1000px]/week:w-24 p-1 text-center text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400 border-r border-neutral-200/80 dark:border-neutral-700/80">
                   <div className="flex items-center justify-center gap-1">
                     <Clock size={12} />
                     <span>Time</span>
@@ -298,23 +262,25 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
                 </th>
 
                 {/* Day Columns */}
-                {visibleDayIndices.map((dayIdx) => {
+                {DAYS_NAME.map((dayName, dayIdx) => {
                   const isToday = dayIdx === todayDayIndex;
                   const missingLinks = dayMissingLinkCounts[dayIdx] || 0;
 
                   return (
                     <th
                       key={dayIdx}
-                      className={`p-2.5 text-center transition-colors border-r last:border-r-0 border-neutral-200/80 dark:border-neutral-700/80 ${
+                      aria-current={isToday ? 'date' : undefined}
+                      className={`p-1 @[1000px]/week:p-2 text-center transition-colors border-r last:border-r-0 border-neutral-200/80 dark:border-neutral-700/80 ${
                         isToday
                           ? 'bg-amber-400/15 dark:bg-amber-400/10 text-neutral-900 dark:text-amber-300'
                           : 'text-neutral-700 dark:text-neutral-300'
                       }`}
                     >
-                      <div className="flex items-center justify-center gap-1.5">
-                        <span className="text-xs font-bold">{DAYS_NAME[dayIdx]}</span>
+                      <div className="flex flex-wrap items-center justify-center gap-1">
+                        <span title={dayName} className="text-xs font-bold @[1080px]/week:hidden">{SHORT_DAYS[dayIdx]}</span>
+                        <span className="hidden @[1080px]/week:inline">{dayName}</span>
                         {isToday && (
-                          <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-400 text-neutral-950 uppercase tracking-wider">
+                          <span className="hidden @[1000px]/week:inline text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-amber-400 text-neutral-950 uppercase tracking-wider">
                             Today
                           </span>
                         )}
@@ -340,7 +306,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
                 return (
                   <tr key={period.start_time} className="hover:bg-neutral-50/40 dark:hover:bg-neutral-800/20">
                     {/* Sticky Period/Time Cell */}
-                    <td className="w-20 sm:w-24 p-2 text-center bg-neutral-50/70 dark:bg-neutral-900/90 border-r border-neutral-200/80 dark:border-neutral-700/80 text-neutral-600 dark:text-neutral-400 tabular-nums select-none">
+                    <td className="w-16 @[1000px]/week:w-24 p-1 text-center bg-neutral-50/70 dark:bg-neutral-900/90 border-r border-neutral-200/80 dark:border-neutral-700/80 text-neutral-600 dark:text-neutral-400 tabular-nums select-none">
                       <div className="font-bold text-neutral-800 dark:text-neutral-200 text-[11px]">
                         {startTimeStr}
                       </div>
@@ -350,7 +316,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
                     </td>
 
                     {/* Day Cells */}
-                    {visibleDayIndices.map((dayIdx) => {
+                    {DAYS_NAME.map((dayName, dayIdx) => {
                       const isToday = dayIdx === todayDayIndex;
                       // Find matching slots for this day and time period
                       const cellSlots = slots.filter(
@@ -362,7 +328,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
                       return (
                         <td
                           key={dayIdx}
-                          className={`p-1.5 align-top border-r last:border-r-0 border-neutral-200/80 dark:border-neutral-700/80 transition-colors ${
+                          className={`p-0.5 @[1000px]/week:p-1.5 align-top border-r last:border-r-0 border-neutral-200/80 dark:border-neutral-700/80 transition-colors ${
                             isToday ? 'bg-amber-400/[0.03] dark:bg-amber-400/[0.02]' : ''
                           }`}
                         >
@@ -393,7 +359,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
                                 type="button"
                                 onClick={() => onAddSlot(dayIdx, period.start_time, period.end_time)}
                                 className="w-full h-full min-h-[52px] rounded-lg border border-dashed border-transparent hover:border-neutral-300 dark:hover:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800/40 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 flex items-center justify-center transition-all group"
-                                title={`Schedule class on ${DAYS_NAME[dayIdx]} at ${startTimeStr}`}
+                                title={`Schedule class on ${dayName} at ${startTimeStr}`}
                               >
                                 <span className="opacity-0 group-hover:opacity-100 transition-opacity text-[11px] font-bold flex items-center gap-1">
                                   <Plus size={12} />

@@ -65,7 +65,7 @@ export const SlotCard: React.FC<SlotCardProps> = ({
   return (
     <div
       onClick={handleClick}
-      className={`relative rounded-xl p-2.5 flex flex-col justify-between transition-all duration-150 select-none border border-l-4 text-left cursor-pointer group hover:shadow-md ${
+      className={`relative rounded-xl p-2.5 sm:p-1 @[1000px]/week:p-2.5 flex flex-col justify-between transition-all duration-150 select-none border border-l-4 text-left cursor-pointer group hover:shadow-md ${
         isSelected
           ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50/90 dark:bg-blue-950/70 shadow-sm'
           : isCancelled
@@ -134,12 +134,12 @@ export const SlotCard: React.FC<SlotCardProps> = ({
                 Cancelled
               </span>
             ) : hasLink ? (
-              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded-md border border-emerald-200/80 dark:border-emerald-800/60">
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 max-w-full px-1 @[1000px]/week:px-1.5 py-0.5 rounded-md border border-emerald-200/80 dark:border-emerald-800/60">
                 <CheckCircle2 size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>Link ready</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded-md border border-amber-300 dark:border-amber-700">
+              <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 max-w-full px-1 @[1000px]/week:px-1.5 py-0.5 rounded-md border border-amber-300 dark:border-amber-700">
                 <AlertCircle size={11} className="text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>No link</span>
               </span>
@@ -148,13 +148,13 @@ export const SlotCard: React.FC<SlotCardProps> = ({
         </div>
       </div>
 
-      {/* ── Tablet & Desktop View (>= 640px): Untouched layout ── */}
+      {/* ── Tablet & Desktop View (>= 640px): Weekly grid ── */}
       <div className="hidden sm:flex sm:flex-col sm:justify-between w-full h-full">
         {/* Top: Subject + Conflict/Live Status */}
         <div>
           <div className="flex items-start justify-between gap-1.5">
             <span
-              className={`text-xs font-bold tracking-tight truncate leading-tight ${
+              className={`text-xs font-bold tracking-tight [overflow-wrap:anywhere] leading-tight ${
                 isCancelled ? 'line-through text-neutral-400 dark:text-neutral-500' : theme.title
               }`}
             >
@@ -173,7 +173,7 @@ export const SlotCard: React.FC<SlotCardProps> = ({
           </div>
 
           {/* Teacher Name */}
-          <div className="text-[11px] text-neutral-600 dark:text-neutral-400 truncate mt-0.5">
+          <div className="text-[11px] text-neutral-600 dark:text-neutral-400 [overflow-wrap:anywhere] mt-0.5">
             {teacherName}
           </div>
 
@@ -184,19 +184,19 @@ export const SlotCard: React.FC<SlotCardProps> = ({
         </div>
 
         {/* Bottom Row: Link Status (Primary Signal) + Live/Tag status */}
-        <div className="mt-2 pt-1.5 border-t border-black/5 dark:border-white/10 flex items-center justify-between gap-1 text-[10px]">
+        <div className="mt-2 pt-1.5 border-t border-black/5 dark:border-white/10 flex flex-wrap items-center justify-between gap-1 text-[10px]">
           {/* Link Status Pill - Most Obvious Signal */}
           {hasLink ? (
             <span
-              className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded-md border border-emerald-200/80 dark:border-emerald-800/60 truncate"
+              className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 max-w-full px-1 @[1000px]/week:px-1.5 py-0.5 rounded-md border border-emerald-200/80 dark:border-emerald-800/60 truncate"
               title={`Meeting link ready: ${effectiveLink}`}
             >
               <CheckCircle2 size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span className="truncate">Link ready</span>
+              <span className="whitespace-normal">Link ready</span>
             </span>
           ) : (
             <span
-              className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 truncate"
+              className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 max-w-full px-1 @[1000px]/week:px-1.5 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 truncate"
               title="No join link configured for this class! Students will not be able to join."
             >
               <AlertCircle size={11} className="text-amber-600 dark:text-amber-400 shrink-0" />
