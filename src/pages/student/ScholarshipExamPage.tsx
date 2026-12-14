@@ -1,19 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import StudentShell from '../../components/student/StudentShell';
+import { useAuth } from '../../features/auth/AuthContext';
 import { useStudentSections } from '../../features/auth/StudentSectionsContext';
-import { supabase } from '../../lib/supabase';
+import { sendLiveExamLeave, supabase } from '../../lib/supabase';
 
 type Exam = {
-  state: 'unpublished' | 'upcoming' | 'open' | 'closed' | 'awarded';
+  state: 'unpublished' | 'upcoming' | 'ready' | 'running' | 'closed' | 'submitted';
+  grade?: string;
   title?: string;
   opens?: string;
   closes?: string;
-  paper?: string;
+  now?: string;
+  total?: number;
+  seconds?: number;
+  questionNo?: number;
+  question?: string;
+  answer?: string;
+  deadline?: string;
   submittedAt?: string;
+  reason?: 'left_exam' | 'second_session' | 'time' | 'student';
   score?: number | null;
   winner?: boolean;
 };
+type Action = 'status' | 'start' | 'save' | 'finish' | 'leave';
 const pkTime = (value: string) => new Date(value).toLocaleString('en-PK', {
   timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short',
 });
@@ -21,61 +31,166 @@ const box = 'mx-auto max-w-3xl space-y-4 rounded-2xl border border-neutral-200 b
 const button = 'min-h-11 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
 
 export default function ScholarshipExamPage() {
+  const seat = useRef(crypto.randomUUID()).current;
+  const { session } = useAuth();
+  const tokenRef = useRef(session?.access_token);
+  tokenRef.current = session?.access_token;
+  const { sections, refresh } = useStudentSections();
   const [exam, setExam] = useState<Exam>();
   const [answer, setAnswer] = useState('');
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const { sections, refresh } = useStudentSections();
+  const [busy, setBusy] = useState(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  const [clock, setClock] = useState(Date.now);
+  const offset = useRef(0);
+  const current = useRef<{ exam?: Exam; answer: string }>({ answer: '' });
+  const saved = useRef('');
+  const cadence = useRef<number | undefined>(undefined);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const leaving = useRef(false);
 
-  async function load(finalAnswer?: string) {
+  const request = useCallback(async (operation: Action) => {
+    const snapshot = current.current;
+    const canWrite = ['save','finish','leave'].includes(operation) && snapshot.exam?.state === 'running';
+    // Serial requests prevent a delayed autosave response from overwriting a newer local answer.
+    const run = async () => {
+      if (operation === 'save' && snapshot.exam?.questionNo !== current.current.exam?.questionNo) return;
+      const { data, error } = await (supabase as any).rpc('sch_live_exam', {
+        operation, seat_id: seat, question_no: canWrite ? snapshot.exam?.questionNo ?? null : null,
+        answer_text: canWrite ? snapshot.answer : null,
+      }).abortSignal(AbortSignal.timeout(5000));
+      if (error) throw new Error(error.code === 'PGRST202' ? 'The live scholarship test isn’t available yet.' : error.message);
+      const next: Exam = data;
+      if (next.now) offset.current = Date.parse(next.now) - Date.now();
+      const before = current.current;
+      if (next.questionNo !== before.exam?.questionNo || next.state !== before.exam?.state) {
+        before.answer = next.answer || '';
+        saved.current = before.answer;
+        setAnswer(before.answer);
+      } else if (operation === 'save') {
+        saved.current = snapshot.answer;
+      }
+      current.current = { exam: next, answer: before.answer };
+      setClock(Date.now());
+      setExam(next);
+      if (operation === 'save' || operation === 'status') setNotice('');
+      if (next.winner) void refresh();
+    };
+    const pending = queue.current.catch(() => {}).then(run);
+    queue.current = pending;
+    try { await pending; }
+    catch (error) {
+      setNotice((error instanceof Error ? error.message : 'Could not connect.') + ' If you’re in the exam, the timer keeps running.');
+    }
+  }, [seat, refresh]);
+
+  useEffect(() => { void request('status'); }, [request]);
+  useEffect(() => {
+    if (exam?.state !== 'running') return;
+    const id = window.setInterval(() => {
+      setClock(Date.now());
+      if (current.current.exam?.state === 'running' && current.current.exam.deadline &&
+        Date.now() + offset.current >= Date.parse(current.current.exam.deadline) && !cadence.current) {
+        cadence.current = window.setTimeout(() => { cadence.current = undefined; }, 1100);
+        void request('status');
+      }
+    }, 250);
+    return () => clearInterval(id);
+  }, [exam?.state, request]);
+
+  useEffect(() => {
+    if (exam?.state !== 'running' || answer === saved.current) return;
+    const id = window.setTimeout(() => { void request('save'); }, 350);
+    return () => clearTimeout(id);
+  }, [answer, exam?.questionNo, exam?.state, request]);
+
+  useEffect(() => {
+    if (exam?.state !== 'running') return;
+    let blurTimer: number | undefined;
+    function leave() {
+      const token = tokenRef.current;
+      if (!token || leaving.current || current.current.exam?.state !== 'running') return;
+      leaving.current = true;
+      const { exam, answer } = current.current;
+      setNotice('You left the exam. Submitting your saved answers…');
+      void sendLiveExamLeave(token, seat, exam?.questionNo, answer).then(response => {
+        if (!response.ok) throw new Error();
+        return request('status');
+      }).catch(() => request('leave')).finally(() => { leaving.current = false; });
+    }
+    const hidden = () => { if (document.visibilityState === 'hidden') leave(); };
+    const blur = () => { blurTimer = window.setTimeout(() => { if (!document.hasFocus()) leave(); }, 700); };
+    const focus = () => { clearTimeout(blurTimer); void request('status'); };
+    document.addEventListener('visibilitychange',hidden);
+    window.addEventListener('pagehide',leave);
+    window.addEventListener('blur',blur);
+    window.addEventListener('focus',focus);
+    return () => {
+      clearTimeout(blurTimer);
+      document.removeEventListener('visibilitychange',hidden);
+      window.removeEventListener('pagehide',leave);
+      window.removeEventListener('blur',blur);
+      window.removeEventListener('focus',focus);
+      // In-app navigation also ends the exam. Do not submit for the normal
+      // effect cleanup after the server already finalized it.
+      const token = tokenRef.current;
+      if (token && current.current.exam?.state === 'running' && !leaving.current) {
+        const snapshot = current.current;
+        void sendLiveExamLeave(token, seat, snapshot.exam?.questionNo, snapshot.answer).catch(() => {});
+      }
+    };
+  }, [exam?.state, seat, request]);
+
+  const remaining = exam?.deadline ? Math.max(0, Math.ceil((Date.parse(exam.deadline) - clock - offset.current) / 1000)) : 0;
+  const countdown = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2,'0');
+  async function confirmed(action: 'start' | 'finish') {
     setBusy(true);
-    setNotice('');
-    try {
-      const { data, error } = await (supabase as any).rpc('sch_scholarship_student',
-        finalAnswer === undefined ? {} : { answer_text: finalAnswer });
-      if (error) throw new Error(error.code === 'PGRST202' ? 'The scholarship test isn’t available yet.' : error.message);
-      setExam(data);
-      if (data.submittedAt) setAnswer('');
-      if (data.winner) void refresh();
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not connect. Try again.');
-    } finally { setBusy(false); }
+    try { await request(action); } finally { setBusy(false); }
   }
-  useEffect(() => { void load(); }, []);
 
   return <StudentShell>
     <section className={box}>
-      <div className="text-xs font-bold uppercase tracking-widest text-amber-800">Scholario scholarship</div>
+      <div className="text-xs font-bold uppercase tracking-widest text-amber-800">Live scholarship{exam?.grade ? ' · Grade ' + exam.grade : ''}</div>
       <h1 className="text-2xl font-black">{exam?.title || 'Scholarship test'}</h1>
-      <p className="text-sm text-neutral-700">The top 10 scores earn free Testing Center access starting Dec 20. Earlier submissions break tied scores. This does not include paid booklets, classes, or a tuition discount.</p>
-      {exam?.opens && exam.closes && <p className="text-sm text-neutral-600">{pkTime(exam.opens)} to {pkTime(exam.closes)} (Pakistan time)</p>}
-      {!exam && busy && <p role="status">Loading scholarship test…</p>}
-      {exam?.state === 'unpublished' && <p>The paper hasn’t been published yet.</p>}
-      {exam?.state === 'upcoming' && <p>The questions will appear when the test opens.</p>}
-      {exam?.state === 'closed' && !exam.submittedAt && <p>The submission window has closed.</p>}
-      {exam?.submittedAt && <div role="status" className="rounded-xl bg-emerald-50 p-4 text-emerald-900">
-        <strong>Submission received.</strong> {pkTime(exam.submittedAt)} (PKT).
-        {exam.state !== 'awarded' && <p>Results will appear here after grading.</p>}
+      {exam?.state !== 'running' && <p className="text-sm text-neutral-700">The top 10 scores earn free Testing Center access no earlier than Dec 20. Paid booklets and tuition are unchanged.</p>}
+      {exam?.opens && exam.closes && exam.state !== 'running' && <p className="text-sm text-neutral-600">{pkTime(exam.opens)} to {pkTime(exam.closes)} (Pakistan time)</p>}
+      {!exam && !notice && <p role="status">Loading scholarship test…</p>}
+      {exam?.state === 'unpublished' && <p>No paper has been scheduled for your grade yet.</p>}
+      {exam?.state === 'upcoming' && <p>The paper will be available when the window opens.</p>}
+      {exam?.state === 'closed' && <p>The paper is closed or there isn’t enough time left to start.</p>}
+      {exam?.state === 'ready' && <div className="space-y-3 rounded-xl bg-amber-50 p-4">
+        <p><strong>{exam.total} questions · {exam.seconds} seconds each.</strong> You can’t return to earlier questions. Once started, the timer won’t pause.</p>
+        <p>Stay in this tab. Switching away, closing it, or opening a second exam session can submit your answers early.</p>
+        <button type="button" className={button} disabled={busy}
+          onClick={() => { if (window.confirm('Start the timed exam now?')) void confirmed('start'); }}>Start live test</button>
       </div>}
-      {exam?.state === 'awarded' && <div className="space-y-2">
-        {typeof exam.score === 'number' && <p>Your score: <strong>{exam.score} / 100</strong></p>}
-        {exam.winner ? <p>You qualified in the top 10.</p> : <p>The top 10 have been awarded access.</p>}
+      {exam?.state === 'running' && <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-neutral-100 p-3">
+          <strong>Question {exam.questionNo} of {exam.total}</strong>
+          <strong className={remaining<=15 ? 'text-rose-700 tabular-nums' : 'tabular-nums'} aria-label="Time left for this question">{countdown}</strong>
+        </div>
+        <div className="whitespace-pre-wrap break-words rounded-xl bg-neutral-50 p-4">{exam.question}</div>
+        <label className="block font-bold" htmlFor="sch-answer">Your answer</label>
+        <textarea id="sch-answer" value={answer} maxLength={2500} rows={6} disabled={!remaining || leaving.current}
+          onChange={event => {
+            current.current = { ...current.current, answer: event.target.value };
+            setAnswer(event.target.value);
+          }} className="w-full rounded-xl border border-neutral-300 p-3" />
+        <p className="text-sm text-neutral-600">{remaining ? 'Answers save while you type. The next question appears when the timer ends.' : 'Getting the next question…'}</p>
+        {confirmFinish ? <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Confirm submission">
+          <button type="button" className={button} disabled={busy || leaving.current}
+            onClick={() => void confirmed('finish')}>Submit now</button>
+          <button type="button" className="min-h-11 underline" onClick={() => setConfirmFinish(false)}>Keep answering</button>
+        </div> : <button type="button" className={button} onClick={() => setConfirmFinish(true)}>Finish and submit</button>}
+      </div>}
+      {exam?.state === 'submitted' && <div role="status" className="space-y-2 rounded-xl bg-emerald-50 p-4 text-emerald-900">
+        <p><strong>Exam submitted.</strong> {exam.reason === 'left_exam' ? 'You left the exam tab.' : exam.reason === 'second_session' ? 'Another exam session opened.' : exam.reason === 'time' ? 'The timer ended.' : ''}</p>
+        {typeof exam.score === 'number' ? <p>Your score: {exam.score} / 100</p> : <p>Results will appear after grading.</p>}
+        {exam.winner && <p>You qualified in the top 10.</p>}
         {sections.includes('tests') && <Link className="inline-block underline font-bold" to="/student/tests?tab=timed">Open Testing Center</Link>}
       </div>}
-      {exam?.state === 'open' && !exam.submittedAt && !!exam.paper && <form className="space-y-3"
-        onSubmit={event => {
-          event.preventDefault();
-          if (answer.trim() && window.confirm('Submit this answer? You won’t be able to edit it afterward.'))
-            void load(answer.trim());
-        }}>
-        <div className="whitespace-pre-wrap break-words rounded-xl bg-neutral-50 p-4">{exam.paper}</div>
-        <label className="block font-bold" htmlFor="sch-answer">Your answers</label>
-        <textarea id="sch-answer" required value={answer} maxLength={20000} rows={8}
-          onChange={e => setAnswer(e.target.value)} className="w-full rounded-xl border border-neutral-300 p-3" />
-        <button className={button} disabled={busy || !answer.trim()}>Submit scholarship test</button>
-      </form>}
-      {notice && <p role="alert" className="text-sm text-rose-700">{notice}</p>}
-      <button className="min-h-11 text-sm font-semibold underline" type="button" disabled={busy} onClick={() => void load()}>Refresh test status</button>
+      {notice && <p role="status" className="text-sm text-rose-700">{notice}</p>}
+      {exam?.state !== 'running' && <button className="min-h-11 text-sm font-semibold underline" type="button" disabled={busy} onClick={() => void request('status')}>Refresh test status</button>}
     </section>
   </StudentShell>;
 }
