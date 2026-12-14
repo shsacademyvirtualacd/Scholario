@@ -239,6 +239,8 @@ export interface TestPaper {
   due_date: string;
   board?: string | null;
   board_id?: string | null;
+  is_scholarship_test?: boolean;
+  scheduled_at?: string | null;
   published_at?: string;
   created_at: string;
   // joined

@@ -1,6 +1,7 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../../env';
 import { getAuthenticatedSupabaseClient } from '../../../_lib/supabaseAuth';
+import { checkScholarshipTestAccess } from '../../../_lib/scholarshipHandlers';
 
 export async function onRequestGet(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env, params } = context;
@@ -13,7 +14,17 @@ export async function onRequestGet(context: EventContext<Env, any, any>): Promis
   if (!auth) {
     return new Response('Unauthorized', { status: 401 });
   }
-  const { supabase } = auth;
+  const { supabase, token } = auth;
+
+  const { data: { user }, error: userErr } = await supabase.auth.getUser(token);
+  if (userErr || !user) {
+    return new Response('Unauthorized', { status: 401 });
+  }
+
+  const access = await checkScholarshipTestAccess(env as any, user.id, testId, supabase as any);
+  if (!access.allowed) {
+    return Response.json({ error: access.error || 'Access denied.' }, { status: access.status || 403 });
+  }
 
   const { data: test, error } = await (supabase as any)
     .from('tests')

@@ -505,7 +505,7 @@ const PricingSection: React.FC = () => {
                 </a>
 
                 {/* Single Compare Plans link (duplicate block removed) */}
-                <div className="text-center pt-1">
+                <div className="text-center pt-1 space-y-2">
                   <Link
                     id="pricing-compare-plans-link"
                     to={compareUrl}
@@ -518,6 +518,15 @@ const PricingSection: React.FC = () => {
                     </span>
                     <ArrowRight size={13} className="text-[#F2C230] group-hover:translate-x-1 transition-transform" />
                   </Link>
+                  <div>
+                    <Link
+                      to="/scholarship"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2C230] hover:underline transition-colors"
+                    >
+                      <span>Apply for Merit Scholarship (up to 60% tuition waiver)</span>
+                      <ArrowRight size={12} />
+                    </Link>
+                  </div>
                 </div>
               </div>
             </div>

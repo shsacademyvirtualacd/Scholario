@@ -13,6 +13,7 @@ import type { TestPaper } from '../../types';
 import { downloadTestBlob } from '../../lib/db';
 import { MathText } from '../common/MathText';
 import { getBoardDef, formatGradeDisplay } from '../../lib/taxonomy';
+import { formatPKTDateTime } from '../../utils/pktUtils';
 
 interface TeacherTestCardProps {
   test: TestPaper;
@@ -115,6 +116,11 @@ export const TeacherTestCard: React.FC<TeacherTestCardProps> = ({
             {test.stream && test.stream !== 'all' && (
               <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700 whitespace-nowrap shrink-0">
                 {test.stream}
+              </span>
+            )}
+            {test.is_scholarship_test && (
+              <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 whitespace-nowrap shrink-0">
+                Scholarship Test{test.scheduled_at ? ` • Opens: ${formatPKTDateTime(test.scheduled_at)}` : ''}
               </span>
             )}
           </div>

@@ -10,7 +10,15 @@ export default function TemporaryPasswordGate({ children }: { children: ReactNod
   const [busy, setBusy] = useState(false);
   const [changed, setChanged] = useState(false);
 
-  if (!session || session.user.app_metadata.scholario_must_change_password !== true) return <>{children}</>;
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+  if (
+    !session ||
+    session.user.app_metadata.scholario_must_change_password !== true ||
+    pathname === '/reset-password' ||
+    pathname === '/auth/confirm'
+  ) {
+    return <>{children}</>;
+  }
 
   async function leave() {
     await signOut();

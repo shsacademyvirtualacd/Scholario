@@ -153,7 +153,7 @@ export const AccountSecurityCard: React.FC = () => {
         type: 'signup',
         email: accountEmail,
         options: {
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: `${window.location.origin}/auth/confirm`,
         },
       });
 

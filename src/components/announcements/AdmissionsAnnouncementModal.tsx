@@ -53,7 +53,8 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
       p.includes('/register') ||
       p.includes('/checkout') ||
       p.includes('/unregistered') ||
-      p.includes('/onboarding')
+      p.includes('/onboarding') ||
+      p.includes('/scholarship')
     );
   }, []);
 
@@ -356,14 +357,27 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
                 <Award size={15} className="text-[#E6A900]" />
                 <span>Scholarship Tiers:</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowCalculator(!showCalculator)}
-                className="text-[11px] font-bold text-[#082B5C] dark:text-amber-300 hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <Calculator size={12} />
-                <span>{showCalculator ? 'Hide calculator' : 'Check my eligibility'}</span>
-              </button>
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleClose();
+                    navigate('/scholarship');
+                  }}
+                  className="text-[11px] font-extrabold text-[#082B5C] dark:text-[#F4C430] hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Apply Directly</span>
+                  <ArrowRight size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCalculator(!showCalculator)}
+                  className="text-[11px] font-bold text-[#082B5C] dark:text-amber-300 hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <Calculator size={12} />
+                  <span>{showCalculator ? 'Hide calculator' : 'Check my eligibility'}</span>
+                </button>
+              </div>
             </div>
 
             {/* Chips from config */}

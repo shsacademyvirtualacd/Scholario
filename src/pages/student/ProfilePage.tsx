@@ -224,6 +224,8 @@ export const ProfilePage: React.FC = () => {
         applicant_email: user?.email || '',
         board: profile.board_id || 'fbise',
         class_grade: gradeStr,
+        stream: profile.stream || undefined,
+        phone: phone.trim() || profile.phone || undefined,
         claimed_marks_percentage: marksVal,
         proof_document_url: docUrl,
         admin_notes: 'Submitted via My Profile scholarship review request',

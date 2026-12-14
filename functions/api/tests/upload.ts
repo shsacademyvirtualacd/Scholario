@@ -51,6 +51,25 @@ export async function onRequestPost(context: EventContext<Env, any, any>): Promi
   const uploaded_by = (formData.get('uploaded_by') as string | null) || userId;
   const uploaded_by_name = formData.get('uploaded_by_name') as string | null;
   const file_type = (formData.get('file_type') as 'pdf' | 'image' | 'doc' | null) || 'pdf';
+  const is_scholarship_test = String(formData.get('is_scholarship_test') || '').toLowerCase() === 'true';
+  const rawScheduledAt = (formData.get('scheduled_at') as string | null)?.trim() || null;
+  let scheduled_at: string | null = null;
+  if (is_scholarship_test) {
+    if (!rawScheduledAt) {
+      return new Response(JSON.stringify({ error: 'Scheduled date and time (PKT) are required for scholarship tests.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    const parsedTime = Date.parse(rawScheduledAt);
+    if (Number.isNaN(parsedTime)) {
+      return new Response(JSON.stringify({ error: 'Invalid scheduled_at date/time.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    scheduled_at = new Date(parsedTime).toISOString();
+  }
 
   if (!file || !title || !subject || !grade || !due_date || !teacher_name || !teacher_name.trim()) {
     return new Response(JSON.stringify({ error: 'Missing required test upload parameters (file, title, subject, grade, due_date, teacher_name)' }), {
@@ -159,6 +178,8 @@ export async function onRequestPost(context: EventContext<Env, any, any>): Promi
     answer_key_path: answerKeyPath,
     answer_key_name: answerKeyName,
     has_answer_key: Boolean(answerKeyFile),
+    is_scholarship_test,
+    scheduled_at,
   };
 
   try {

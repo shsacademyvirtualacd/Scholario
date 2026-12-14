@@ -26,6 +26,7 @@ import type {
   UnifiedQuestionType,
 } from '../../../types/writtenTest';
 import { useModalScrollLock } from '../../../hooks/useModalScrollLock';
+import { getPKTDateString, pktLocalToUtcIso } from '../../../utils/pktUtils';
 
 interface AdminCreateUnifiedTestModalProps {
   isOpen: boolean;
@@ -75,6 +76,9 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
   const [instructions, setInstructions] = useState<string>(
     'For Short and Long answer questions, write your solutions neatly on blank paper and use the in-app camera to submit a photo for each question. Browser tab switching and screenshots are strictly monitored.'
   );
+  const [isScholarshipTest, setIsScholarshipTest] = useState<boolean>(false);
+  const [scheduleDate, setScheduleDate] = useState<string>(() => getPKTDateString());
+  const [scheduleTime, setScheduleTime] = useState<string>('14:00');
 
   // ---------------------------------------------------------------------------
   // STEP 3: Question Authoring State
@@ -141,6 +145,9 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
       setMarksPerShort(4);
       setMarksPerLong(8);
       setTitle('Mid-Term Assessment & Exam');
+      setIsScholarshipTest(false);
+      setScheduleDate(getPKTDateString());
+      setScheduleTime('14:00');
       setQuestions([]);
     }
   }, [isOpen]);
@@ -254,6 +261,10 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
     }
     if (durationMinutes < 5) {
       toast.error('Test duration must be at least 5 minutes.');
+      return;
+    }
+    if (isScholarshipTest && !pktLocalToUtcIso(scheduleDate, scheduleTime)) {
+      toast.error('Please enter a valid unlock date and time in Pakistan Time (PKT).');
       return;
     }
 
@@ -410,6 +421,8 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
         created_by: profile?.id || 'admin',
         created_by_name: profile?.full_name || 'Admin',
         is_proctored: true,
+        is_scholarship_test: isScholarshipTest,
+        scheduled_at: isScholarshipTest ? pktLocalToUtcIso(scheduleDate, scheduleTime) : null,
       };
 
       const saved = await saveWrittenTest(testPayload, profile?.role || 'admin');
@@ -794,6 +807,55 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
                   onChange={(e) => setInstructions(e.target.value)}
                   className="w-full p-3 rounded-xl border border-[#E5E5E5] text-xs font-medium text-[#111111] focus:outline-hidden focus:ring-2 focus:ring-[#111111]"
                 />
+              </div>
+
+              {/* Scholarship Test Schedule (Pakistan Time) */}
+              <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 space-y-3">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isScholarshipTest}
+                    onChange={(e) => setIsScholarshipTest(e.target.checked)}
+                    className="rounded text-[#F4C430] focus:ring-[#F4C430]"
+                  />
+                  <div>
+                    <span className="text-xs font-extrabold text-[#111111] block">
+                      Mark as Scholarship Test
+                    </span>
+                    <span className="text-[11px] text-[#525252] block">
+                      Hidden from regular class tests and unlocked for approved scholarship students only from the PKT date &amp; time below.
+                    </span>
+                  </div>
+                </label>
+
+                {isScholarshipTest && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="text-[11px] font-bold text-[#111111] block mb-1">
+                        Unlock Date (PKT) <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        required={isScholarshipTest}
+                        value={scheduleDate}
+                        onChange={(e) => setScheduleDate(e.target.value)}
+                        className="w-full h-9 px-3 rounded-xl border border-amber-300 text-xs font-bold bg-white text-[#111111]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-[#111111] block mb-1">
+                        Unlock Time (Pakistan Time / PKT) <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="time"
+                        required={isScholarshipTest}
+                        value={scheduleTime}
+                        onChange={(e) => setScheduleTime(e.target.value)}
+                        className="w-full h-9 px-3 rounded-xl border border-amber-300 text-xs font-bold bg-white text-[#111111]"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

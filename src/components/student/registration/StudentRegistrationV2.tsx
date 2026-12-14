@@ -673,6 +673,9 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
             applicant_email: user.email || '',
             board: selectedBoardId,
             class_grade: gradeName,
+            stream: selectedStreamName || undefined,
+            phone: phoneValidation?.normalized || phone.trim() || undefined,
+            is_improvement: Boolean(isImprovement),
             claimed_marks_percentage: isNaN(marksVal) ? (isImprovement ? 75 : 0) : marksVal,
             proof_document_url: finalDocUrl || '',
             admin_notes: isImprovement

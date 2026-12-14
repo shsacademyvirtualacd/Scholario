@@ -49,6 +49,7 @@ export const AdminFeesPage: React.FC = () => {
   const [scholarshipFilterBoard, setScholarshipFilterBoard] = useState<string>('all');
   const [scholarshipSearch, setScholarshipSearch] = useState<string>('');
   const [processingSchId, setProcessingSchId] = useState<string | null>(null);
+  const [schCardErrors, setSchCardErrors] = useState<Record<string, string>>({});
   const [rejectModalAppId, setRejectModalAppId] = useState<string | null>(null);
   const [rejectReasonText, setRejectReasonText] = useState<string>('');
   const [verifiedMarksInputs, setVerifiedMarksInputs] = useState<Record<string, string>>({});
@@ -305,8 +306,13 @@ export const AdminFeesPage: React.FC = () => {
     try {
       setProcessingSchId(app.id);
       setError(null);
+      setSchCardErrors((prev) => {
+        const next = { ...prev };
+        delete next[app.id];
+        return next;
+      });
       const marks = parseFloat(verifiedMarksInputs[app.id] ?? app.claimed_marks_percentage.toString());
-      const defaultDiscount = marks >= 90 ? 60 : 40;
+      const defaultDiscount = app.is_improvement ? 50 : marks >= 90 ? 60 : marks >= 80 ? 40 : marks >= 70 ? 20 : 0;
       const discount = parseFloat(verifiedDiscountInputs[app.id] ?? defaultDiscount.toString());
       const notes = reviewNotesInputs[app.id] || '';
 
@@ -320,8 +326,11 @@ export const AdminFeesPage: React.FC = () => {
       showNotification(`Scholarship authorized: ${discount}% fee reduction applied.`);
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'Failed to approve scholarship application.');
-      toast.error('Approval failed: ' + err.message);
+      const msg = err?.message || 'Failed to approve scholarship application.';
+      setError(msg);
+      setSchCardErrors((prev) => ({ ...prev, [app.id]: msg }));
+      toast.error('Approval failed: ' + msg);
+      await loadData().catch(() => undefined);
     } finally {
       setProcessingSchId(null);
     }
@@ -331,6 +340,11 @@ export const AdminFeesPage: React.FC = () => {
     try {
       setProcessingSchId(appId);
       setError(null);
+      setSchCardErrors((prev) => {
+        const next = { ...prev };
+        delete next[appId];
+        return next;
+      });
       const reason = rejectReasonText.trim() || 'Eligibility criteria not met or unverified mark sheet.';
       await adminRejectScholarship(appId, reason);
       toast.success('Scholarship application rejected.');
@@ -339,8 +353,10 @@ export const AdminFeesPage: React.FC = () => {
       setRejectReasonText('');
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'Failed to reject scholarship.');
-      toast.error('Rejection failed: ' + err.message);
+      const msg = err?.message || 'Failed to reject scholarship.';
+      setError(msg);
+      setSchCardErrors((prev) => ({ ...prev, [appId]: msg }));
+      toast.error('Rejection failed: ' + msg);
     } finally {
       setProcessingSchId(null);
     }
@@ -350,13 +366,20 @@ export const AdminFeesPage: React.FC = () => {
     try {
       setProcessingSchId(appId);
       setError(null);
+      setSchCardErrors((prev) => {
+        const next = { ...prev };
+        delete next[appId];
+        return next;
+      });
       await adminRevokeScholarship(appId, 'Revoked by administrator');
       toast.success('Scholarship revoked and fee restored to standard amount.');
       showNotification('Scholarship revoked and fee restored.');
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'Failed to revoke scholarship.');
-      toast.error('Revocation failed: ' + err.message);
+      const msg = err?.message || 'Failed to revoke scholarship.';
+      setError(msg);
+      setSchCardErrors((prev) => ({ ...prev, [appId]: msg }));
+      toast.error('Revocation failed: ' + msg);
     } finally {
       setProcessingSchId(null);
     }
@@ -1043,8 +1066,36 @@ export const AdminFeesPage: React.FC = () => {
                                     <span className="badge badge-gray text-[10px]">
                                       Grade / Class {app.class_grade}
                                     </span>
+                                    {app.stream && (
+                                      <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                                        {app.stream}
+                                      </span>
+                                    )}
+                                    {(!app.student_id || app.provisioned_student_id) ? (
+                                      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                                        New Account (Created on Approval)
+                                      </span>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                        Existing Student
+                                      </span>
+                                    )}
+                                    {!app.student_id && !app.provisioned_student_id && (
+                                      app.email_confirmed === false ? (
+                                        <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">
+                                          Awaiting Email Confirmation
+                                        </span>
+                                      ) : (
+                                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                                          Email Confirmed
+                                        </span>
+                                      )
+                                    )}
                                   </div>
-                                  <p className="text-xs text-[#737373] mt-0.5">{app.applicant_email}</p>
+                                  <p className="text-xs text-[#737373] mt-0.5">
+                                    {app.applicant_email}
+                                    {(app.phone || app.student_phone) ? ` • ${app.phone || app.student_phone}` : ''}
+                                  </p>
                                 </div>
 
                                 <div>
@@ -1188,6 +1239,18 @@ export const AdminFeesPage: React.FC = () => {
                                     </div>
                                   </div>
 
+                                  {app.provisioned_student_id && isPending && (
+                                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
+                                      Student account already provisioned — retrying will rotate the temporary password and resend the approval email without creating a duplicate account.
+                                    </div>
+                                  )}
+
+                                  {schCardErrors[app.id] && (
+                                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 font-semibold">
+                                      {schCardErrors[app.id]}
+                                    </div>
+                                  )}
+
                                   <div className="flex items-center justify-end gap-2.5 pt-2">
                                     <button
                                       type="button"
@@ -1202,16 +1265,21 @@ export const AdminFeesPage: React.FC = () => {
                                     </button>
                                     <button
                                       type="button"
-                                      disabled={isProcessing}
+                                      disabled={isProcessing || (!app.student_id && !app.provisioned_student_id && app.email_confirmed === false)}
+                                      title={!app.student_id && !app.provisioned_student_id && app.email_confirmed === false ? 'Applicant must confirm their email address before approval.' : undefined}
                                       onClick={() => handleApproveScholarship(app)}
-                                      className="btn btn-gold px-5 py-2 text-xs font-bold flex items-center gap-1.5"
+                                      className="btn btn-gold px-5 py-2 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                       {isProcessing ? (
                                         <Loader2 size={14} className="animate-spin" />
                                       ) : (
                                         <Check size={14} />
                                       )}
-                                      <span>Verify & Apply {curDiscount}% Scholarship</span>
+                                      <span>
+                                        {app.provisioned_student_id
+                                          ? `Retry Email & Apply ${curDiscount}% Scholarship`
+                                          : `Verify & Apply ${curDiscount}% Scholarship`}
+                                      </span>
                                     </button>
                                   </div>
                                 </div>

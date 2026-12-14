@@ -202,21 +202,21 @@ export const ResetPasswordPage: React.FC = () => {
               {linkError || 'Please request a fresh password reset link.'}
             </p>
             <form onSubmit={handleVerifyResetCode} className="space-y-3 text-left">
-              <p className="text-sm font-semibold text-neutral-800">Have a reset code from your email?</p>
+              <p className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">Have a reset code from your email?</p>
               <div>
                 <label htmlFor="reset-email" className="block pb-1 text-sm font-medium">Email address</label>
                 <input id="reset-email" type="email" autoComplete="email" required value={resetEmail}
                   onChange={(e) => setResetEmail(e.target.value)}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm" />
+                  className="w-full rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1A1A1A] text-neutral-900 dark:text-white px-3 py-2 text-sm" />
               </div>
               <div>
                 <label htmlFor="reset-code" className="block pb-1 text-sm font-medium">One-time reset code</label>
                 <input id="reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" required
                   pattern="[0-9]{6,10}" maxLength={10} value={resetCode}
                   onChange={(e) => setResetCode(e.target.value.replace(/[^0-9]/g, ''))}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm" />
+                  className="w-full rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1A1A1A] text-neutral-900 dark:text-white px-3 py-2 text-sm" />
               </div>
-              {codeError && <p role="alert" className="text-sm text-rose-700">{codeError}</p>}
+              {codeError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{codeError}</p>}
               <button type="submit" disabled={verifyingCode}
                 className="min-h-[44px] w-full rounded-xl bg-[#F4C430] px-4 py-2 text-sm font-bold text-neutral-900 disabled:opacity-50">
                 {verifyingCode ? 'Verifying code…' : 'Verify reset code'}

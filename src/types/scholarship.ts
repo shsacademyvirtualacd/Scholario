@@ -15,11 +15,14 @@ export interface ScholarshipTier {
 
 export interface ScholarshipApplication {
   id: string;
-  student_id: string;
+  student_id: string | null;
   applicant_name: string;
   applicant_email: string;
   board: string;
   class_grade: string;
+  stream?: string | null;
+  phone?: string | null;
+  is_improvement?: boolean;
   claimed_marks_percentage: number;
   verified_marks_percentage: number | null;
   proof_document_url: string;
@@ -34,6 +37,13 @@ export interface ScholarshipApplication {
   academic_term: string;
   admin_notes?: string | null;
   review_notes?: string | null;
+  email_confirmed?: boolean;
+  email_confirmed_at?: string | null;
+  provisioned_student_id?: string | null;
+  account_provisioned_at?: string | null;
+  approval_email_sent_at?: string | null;
+  receipt_email_sent_at?: string | null;
+  admin_notified_at?: string | null;
   created_at: string;
   updated_at: string;
   // Joined or augmented data

@@ -12,6 +12,15 @@ const WRITTEN_SUBS_KEY = 'scholario_written_subs_v1';
 const WRITTEN_AUDIT_KEY = 'scholario_written_purge_audit_v1';
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
+async function getSessionAccessToken(): Promise<string> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token || '';
+  } catch {
+    return '';
+  }
+}
+
 // -----------------------------------------------------------------------------
 // LOCAL CACHE HELPERS
 // -----------------------------------------------------------------------------
@@ -205,11 +214,15 @@ export async function saveWrittenTest(
   }
   saveStoredWrittenTests(updatedList);
 
-  // 2. Sync to Express backend /api/written-tests
+  // 2. Sync to Express / Worker backend /api/written-tests with Bearer token
+  const token = await getSessionAccessToken();
   try {
     await fetch('/api/written-tests', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(test),
     });
   } catch (err) {
@@ -232,6 +245,8 @@ export async function saveWrittenTest(
         pass_marks: test.pass_marks || 10,
         file_type: test.type === 'short_question' ? 'short_question_proctored' : 'long_question_proctored',
         status: test.status,
+        is_scholarship_test: Boolean(test.is_scholarship_test),
+        scheduled_at: test.is_scholarship_test ? (test.scheduled_at || null) : null,
         instructions: JSON.stringify({
           test_type: test.type,
           is_proctored: true,
@@ -261,8 +276,11 @@ export async function getWrittenTests(filter?: {
 }): Promise<WrittenTest[]> {
   // Try fetching from server first
   let tests = getStoredWrittenTests();
+  const token = await getSessionAccessToken();
   try {
-    const res = await fetch('/api/written-tests');
+    const res = await fetch('/api/written-tests', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
     if (res.ok) {
       const data = (await res.json()) as any;
       if (Array.isArray(data.tests) && data.tests.length > 0) {
@@ -315,6 +333,8 @@ export async function getWrittenTests(filter?: {
             created_by_name: 'Admin',
             is_proctored: true,
             file_type: row.file_type,
+            is_scholarship_test: Boolean(row.is_scholarship_test),
+            scheduled_at: row.scheduled_at || null,
           };
           map.set(t.id, t);
         } catch {}
@@ -325,15 +345,19 @@ export async function getWrittenTests(filter?: {
     }
   } catch {}
 
+  const callerRoleNorm = (filter?.role || '').toLowerCase();
+  const isStaff = callerRoleNorm === 'admin' || callerRoleNorm === 'teacher';
+
   // Apply filters
   return tests.filter((t) => {
+    if (!isStaff && t.is_scholarship_test) return false;
     if (filter?.status && t.status !== filter.status) return false;
     if (filter?.type && t.type !== filter.type) return false;
     if (filter?.grade && String(t.grade) !== String(filter.grade)) return false;
     if (filter?.subject && t.subject.toLowerCase() !== filter.subject.toLowerCase()) return false;
 
     // Teacher subject-level filtering
-    if (filter?.role?.toLowerCase() === 'teacher' && filter.teacherScope && filter.teacherScope.isAssigned) {
+    if (callerRoleNorm === 'teacher' && filter?.teacherScope && filter.teacherScope.isAssigned) {
       if (!isSubjectAuthorizedForTeacher(t.subject, filter.teacherScope, t.board, t.grade)) {
         return false;
       }
@@ -353,8 +377,12 @@ export async function deleteWrittenTest(testId: string, callerRole: string = 'ad
   const updated = existing.filter((t) => t.id !== testId);
   saveStoredWrittenTests(updated);
 
+  const token = await getSessionAccessToken();
   try {
-    await fetch(`/api/written-tests/${testId}`, { method: 'DELETE' });
+    await fetch(`/api/written-tests/${testId}`, {
+      method: 'DELETE',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
   } catch {}
 
   try {

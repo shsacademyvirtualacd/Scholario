@@ -7,6 +7,36 @@ import {
   ScholarshipRevocationPayload 
 } from '../types/scholarship';
 import { computePayableFee } from './feeCalculation';
+import type { TestPaper } from '../types/database';
+import type { WrittenTest } from '../types/writtenTest';
+
+async function getAccessToken(): Promise<string> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token || '';
+  } catch {
+    return '';
+  }
+}
+
+function appendTokenToDocumentUrl(url: string | null | undefined, token: string): string {
+  if (!url || !token) return url || '';
+  if (!url.startsWith('/api/scholarships/document/')) return url;
+  if (url.includes('token=')) return url;
+  return `${url}?token=${encodeURIComponent(token)}`;
+}
+
+async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const data: any = await res.json();
+    if (data && typeof data.error === 'string' && data.error.trim()) {
+      return data.error;
+    }
+  } catch {
+    // ignore parse failure
+  }
+  return fallback;
+}
 
 export const DEFAULT_SCHOLARSHIP_TIERS: ScholarshipTier[] = [
   {
@@ -323,83 +353,178 @@ export async function uploadScholarshipProofFile(file: File): Promise<{ url: str
     throw new Error('Please select a valid document or image file.');
   }
 
-  const formData = new FormData();
-  formData.append('file', file);
-
-  try {
-    const res = await fetch('/api/scholarships/upload', {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (res.ok) {
-      const data: any = await res.json();
-      if (data.url || data.file_url) {
-        return {
-          url: data.url || data.file_url,
-          key: data.key || data.id || `doc_${Date.now()}`
-        };
-      }
-    }
-  } catch (netErr) {
-    console.warn('[scholarshipService:uploadScholarshipProofFile] Server endpoint unreachable, using client blob:', netErr);
-  }
-
-  // Fallback: create base64 data URL for offline/preview test with safe image compression
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rawResult = reader.result as string;
-      if (file.type.startsWith('image/')) {
-        try {
+  let fileToUpload = file;
+  if (file.type.startsWith('image/') && file.size > 4 * 1024 * 1024 && typeof document !== 'undefined') {
+    try {
+      fileToUpload = await new Promise<File>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
           const img = new Image();
           img.onload = () => {
             const MAX_DIM = 1920;
-            let width = img.width;
-            let height = img.height;
-            if (width > MAX_DIM || height > MAX_DIM) {
-              if (width > height) {
-                height = Math.round((height * MAX_DIM) / width);
-                width = MAX_DIM;
+            let w = img.width;
+            let h = img.height;
+            if (w > MAX_DIM || h > MAX_DIM) {
+              if (w > h) {
+                h = Math.round((h * MAX_DIM) / w);
+                w = MAX_DIM;
               } else {
-                width = Math.round((width * MAX_DIM) / height);
-                height = MAX_DIM;
+                w = Math.round((w * MAX_DIM) / h);
+                h = MAX_DIM;
               }
             }
             const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
+            canvas.width = w;
+            canvas.height = h;
             const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.drawImage(img, 0, 0, width, height);
-              const compressedUrl = canvas.toDataURL('image/jpeg', 0.85);
-              resolve({
-                url: compressedUrl,
-                key: `local_${Date.now()}_${file.name}`
-              });
-              return;
-            }
-            resolve({ url: rawResult, key: `local_${Date.now()}_${file.name}` });
+            if (!ctx) return resolve(file);
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob(
+              (blob) => {
+                if (blob) {
+                  resolve(new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg' }));
+                } else {
+                  resolve(file);
+                }
+              },
+              'image/jpeg',
+              0.85
+            );
           };
-          img.onerror = () => resolve({ url: rawResult, key: `local_${Date.now()}_${file.name}` });
-          img.src = rawResult;
-          return;
-        } catch {
-          // fallback to rawResult if canvas manipulation fails
-        }
-      }
-      resolve({
-        url: rawResult,
-        key: `local_${Date.now()}_${file.name}`
+          img.onerror = () => resolve(file);
+          img.src = reader.result as string;
+        };
+        reader.onerror = () => resolve(file);
+        reader.readAsDataURL(file);
       });
-    };
-    reader.onerror = () => reject(new Error('Failed to read document file'));
-    reader.readAsDataURL(file);
+    } catch {
+      fileToUpload = file;
+    }
+  }
+
+  const formData = new FormData();
+  formData.append('file', fileToUpload);
+
+  const res = await fetch('/api/scholarships/upload', {
+    method: 'POST',
+    body: formData,
   });
+
+  if (!res.ok) {
+    const msg = await parseErrorMessage(res, 'Could not upload marksheet document. Please retry.');
+    throw new Error(msg);
+  }
+
+  const data: any = await res.json();
+  if (data.url || data.file_url) {
+    return {
+      url: data.url || data.file_url,
+      key: data.key || data.id || `doc_${Date.now()}`,
+    };
+  }
+
+  throw new Error('Upload succeeded without returning a file URL. Please retry.');
 }
 
 /**
- * Submit a new scholarship application (Registration step or checkout)
+ * Submit a public (logged-out) merit scholarship application with confirmation email
+ */
+export async function submitPublicScholarshipApplication(payload: {
+  applicant_name: string;
+  applicant_email: string;
+  phone?: string;
+  board: string;
+  class_grade: string;
+  stream?: string;
+  claimed_marks_percentage: number;
+  is_improvement?: boolean;
+  proof_document_url?: string;
+  academic_term?: string;
+}): Promise<{ ok: boolean; email: string; message: string }> {
+  const res = await fetch('/api/scholarships/public-apply', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const msg = await parseErrorMessage(res, 'Could not submit your scholarship application. Please try again.');
+    throw new Error(msg);
+  }
+
+  return (await res.json()) as { ok: boolean; email: string; message: string };
+}
+
+/**
+ * Verify a public applicant's email confirmation token
+ */
+export async function confirmPublicScholarshipApplication(token: string): Promise<{
+  ok: boolean;
+  alreadyConfirmed?: boolean;
+  message: string;
+  application?: {
+    applicant_name: string;
+    applicant_email: string;
+    board: string;
+    class_grade: string;
+    stream?: string | null;
+    claimed_marks_percentage?: number;
+  };
+}> {
+  const res = await fetch('/api/scholarships/confirm', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+
+  if (!res.ok) {
+    const msg = await parseErrorMessage(res, 'Invalid or expired confirmation link.');
+    throw new Error(msg);
+  }
+
+  return (await res.json()) as any;
+}
+
+/**
+ * Fetch approved scholarship tests unlocked for current PKT server time
+ */
+export interface ApprovedScholarshipTestsResponse {
+  eligible: boolean;
+  isStaff?: boolean;
+  applicationStatus: string;
+  discountPercentage?: number;
+  tests: TestPaper[];
+  writtenTests: WrittenTest[];
+  upcomingCount: number;
+  nextUnlockAt: string | null;
+  nextUnlockPkt: string | null;
+  serverNowUtc: string;
+  serverNowPkt: string;
+}
+
+export async function getApprovedScholarshipTests(): Promise<ApprovedScholarshipTestsResponse> {
+  const token = await getAccessToken();
+  if (!token) {
+    throw new Error('Sign in required to view scholarship assessments.');
+  }
+
+  const res = await fetch('/api/scholarships/tests', {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!res.ok) {
+    const msg = await parseErrorMessage(res, 'Could not load scholarship assessments.');
+    throw new Error(msg);
+  }
+
+  return (await res.json()) as ApprovedScholarshipTestsResponse;
+}
+
+/**
+ * Submit a new scholarship application for a logged-in student (sends receipt + admin alert)
  */
 export async function submitScholarshipApplication(payload: {
   student_id: string;
@@ -407,6 +532,9 @@ export async function submitScholarshipApplication(payload: {
   applicant_email: string;
   board: string;
   class_grade: string;
+  stream?: string;
+  phone?: string;
+  is_improvement?: boolean;
   claimed_marks_percentage: number;
   proof_document_url: string;
   academic_term?: string;
@@ -416,158 +544,127 @@ export async function submitScholarshipApplication(payload: {
 }): Promise<ScholarshipApplication> {
   const term = payload.academic_term || 'Current Term';
   const marks = Number(payload.claimed_marks_percentage) || 0;
-  const recommendedDiscount = marks >= 90 ? 60 : marks >= 80 ? 40 : 0;
+  const recommendedDiscount = payload.is_improvement ? 50 : marks >= 90 ? 60 : marks >= 80 ? 40 : marks >= 70 ? 20 : 0;
   const baseFee = Math.max(0, Math.round(Number(payload.base_fee) || 3000));
+  const token = await getAccessToken();
+
+  // Primary path: authenticated backend endpoint guarantees receipt email + admin email + fee sync
+  let apiUnavailable = false;
+  if (token) {
+    try {
+      const srvRes = await fetch('/api/scholarships/apply', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...payload,
+          academic_term: term,
+          base_fee: baseFee,
+        }),
+      });
+
+      if (srvRes.ok) {
+        const srvData: any = await srvRes.json();
+        if (srvData?.application) {
+          const normalized: ScholarshipApplication = {
+            ...srvData.application,
+            claimed_marks_percentage: Number(srvData.application.claimed_marks_percentage ?? marks),
+            verified_marks_percentage:
+              srvData.application.verified_marks_percentage !== null
+                ? Number(srvData.application.verified_marks_percentage)
+                : null,
+            applied_discount_percentage: Number(srvData.application.applied_discount_percentage) || 0,
+            proof_document_url: appendTokenToDocumentUrl(srvData.application.proof_document_url, token),
+          };
+          const localList = getLocalApps().filter((a) => a.id !== normalized.id);
+          saveLocalApps([normalized, ...localList]);
+          return normalized;
+        }
+      } else if (srvRes.status === 404) {
+        apiUnavailable = true;
+      } else {
+        const msg = await parseErrorMessage(srvRes, 'Could not submit scholarship application.');
+        throw new Error(msg);
+      }
+    } catch (err: any) {
+      if (err instanceof TypeError) {
+        apiUnavailable = true;
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    apiUnavailable = true;
+  }
+
+  if (!apiUnavailable) {
+    throw new Error('Could not submit scholarship application.');
+  }
+
+  // Fallback only if server route is unavailable
   const feeCalc = computePayableFee({
     base_fee: baseFee,
     discount_percent: recommendedDiscount,
     discount_status: 'pending'
   });
 
-  // Check for existing pending or verified applications for this student
-  try {
-    const { data: existing } = await (supabase as any)
-      .from('scholarship_applications')
-      .select('*')
-      .eq('student_id', payload.student_id)
-      .eq('academic_term', term)
-      .in('status', ['pending', 'verified'])
-      .maybeSingle();
+  const { data: existing } = await (supabase as any)
+    .from('scholarship_applications')
+    .select('*')
+    .eq('student_id', payload.student_id)
+    .eq('academic_term', term)
+    .in('status', ['pending', 'verified'])
+    .maybeSingle();
 
-    if (existing) {
-      throw new Error(`You already have an active scholarship application (${existing.status}) for ${term}.`);
-    }
-  } catch (checkErr: any) {
-    if (checkErr.message && checkErr.message.includes('already have an active')) {
-      throw checkErr;
-    }
+  if (existing) {
+    throw new Error(`You already have an active scholarship application (${existing.status}) for ${term}.`);
   }
 
   const now = new Date().toISOString();
-  const insertData: Record<string, any> = {
+  const cleanData = {
     student_id: payload.student_id,
     applicant_name: payload.applicant_name,
     applicant_email: payload.applicant_email,
     board: payload.board,
     class_grade: payload.class_grade,
-    class: payload.class_grade,
+    stream: payload.stream || null,
+    phone: payload.phone || null,
+    is_improvement: Boolean(payload.is_improvement),
     claimed_marks_percentage: marks,
-    claimed_marks: marks,
-    matched_tier_id: payload.matched_tier_id || null,
-    verified_marks_percentage: null,
     proof_document_url: payload.proof_document_url,
-    proof_url: payload.proof_document_url,
-    status: 'pending' as const,
+    status: 'pending',
     applied_discount_percentage: 0,
     academic_term: term,
     admin_notes: payload.admin_notes || null,
+    email_confirmed: true,
+    email_confirmed_at: now,
     created_at: now,
-    updated_at: now
+    updated_at: now,
   };
 
-  let newRecord: ScholarshipApplication | null = null;
+  const { data: cleanRes, error: cleanErr } = await (supabase as any)
+    .from('scholarship_applications')
+    .insert(cleanData)
+    .select('*')
+    .single();
 
-  // Try direct database insert first
-  try {
-    const { data, error } = await (supabase as any)
-      .from('scholarship_applications')
-      .insert(insertData)
-      .select('*')
-      .single();
-
-    if (error) {
-      console.warn('[submitScholarshipApplication] Database insert warning:', error.message);
-      // If error mentions unknown column, retry with clean standard columns
-      const cleanData = {
-        student_id: payload.student_id,
-        applicant_name: payload.applicant_name,
-        applicant_email: payload.applicant_email,
-        board: payload.board,
-        class_grade: payload.class_grade,
-        claimed_marks_percentage: marks,
-        proof_document_url: payload.proof_document_url,
-        status: 'pending',
-        applied_discount_percentage: 0,
-        academic_term: term,
-        admin_notes: payload.admin_notes || null,
-        created_at: now,
-        updated_at: now
-      };
-      const { data: cleanRes, error: cleanErr } = await (supabase as any)
-        .from('scholarship_applications')
-        .insert(cleanData)
-        .select('*')
-        .single();
-      if (!cleanErr && cleanRes) {
-        newRecord = {
-          ...cleanRes,
-          class_grade: cleanRes.class_grade || cleanRes.class,
-          claimed_marks_percentage: Number(cleanRes.claimed_marks_percentage ?? cleanRes.claimed_marks),
-          verified_marks_percentage: cleanRes.verified_marks_percentage !== null ? Number(cleanRes.verified_marks_percentage) : null,
-          applied_discount_percentage: Number(cleanRes.applied_discount_percentage) || 0,
-          proof_document_url: cleanRes.proof_document_url || cleanRes.proof_url
-        };
-      }
-    } else if (data) {
-      newRecord = {
-        ...data,
-        class_grade: data.class_grade || data.class,
-        claimed_marks_percentage: Number(data.claimed_marks_percentage ?? data.claimed_marks),
-        verified_marks_percentage: data.verified_marks_percentage !== null ? Number(data.verified_marks_percentage) : null,
-        applied_discount_percentage: Number(data.applied_discount_percentage) || 0,
-        proof_document_url: data.proof_document_url || data.proof_url
-      };
-    }
-  } catch (err) {
-    console.warn('[submitScholarshipApplication] DB direct insert error:', err);
+  if (cleanErr || !cleanRes) {
+    throw new Error(cleanErr?.message || 'Could not submit scholarship application.');
   }
 
-  // If direct database insert didn't succeed (e.g. client security restrictions), invoke server route
-  if (!newRecord) {
-    try {
-      const srvRes = await fetch('/api/scholarships/apply', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...insertData,
-          base_fee: baseFee
-        })
-      });
-      if (srvRes.ok) {
-        const srvData: any = await srvRes.json();
-        if (srvData && srvData.application) {
-          newRecord = {
-            ...srvData.application,
-            claimed_marks_percentage: Number(srvData.application.claimed_marks_percentage ?? srvData.application.claimed_marks ?? marks),
-            verified_marks_percentage: null,
-            applied_discount_percentage: 0
-          };
-        }
-      }
-    } catch (srvErr) {
-      console.warn('[submitScholarshipApplication] Server route apply fallback error:', srvErr);
-    }
-  }
+  const newRecord: ScholarshipApplication = {
+    ...cleanRes,
+    claimed_marks_percentage: Number(cleanRes.claimed_marks_percentage ?? marks),
+    verified_marks_percentage: cleanRes.verified_marks_percentage !== null ? Number(cleanRes.verified_marks_percentage) : null,
+    applied_discount_percentage: Number(cleanRes.applied_discount_percentage) || 0,
+    proof_document_url: cleanRes.proof_document_url || ''
+  };
 
-  if (!newRecord) {
-    newRecord = {
-      id: `app_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      ...insertData,
-      status: 'pending' as const,
-      verified_marks_percentage: null,
-      reviewed_by: null,
-      reviewed_at: null,
-      rejection_reason: null,
-      revocation_reason: null,
-      admin_notes: null
-    } as ScholarshipApplication;
-  }
-
-  // Update local cache
-  const localList = getLocalApps().filter((a) => a.id !== newRecord!.id);
+  const localList = getLocalApps().filter((a) => a.id !== newRecord.id);
   saveLocalApps([newRecord, ...localList]);
 
-  // Update fee_statuses table with single source of truth fee math
   try {
     const feeStatusPayload = {
       student_id: payload.student_id,
@@ -581,7 +678,6 @@ export async function submitScholarshipApplication(payload: {
       payable_amount: feeCalc.payable_amount,
       updated_at: now
     };
-
     const { data: existingFee } = await (supabase as any)
       .from('fee_statuses')
       .select('id, student_id')
@@ -589,14 +685,9 @@ export async function submitScholarshipApplication(payload: {
       .maybeSingle();
 
     if (existingFee) {
-      await (supabase as any)
-        .from('fee_statuses')
-        .update(feeStatusPayload)
-        .eq('student_id', payload.student_id);
+      await (supabase as any).from('fee_statuses').update(feeStatusPayload).eq('student_id', payload.student_id);
     } else {
-      await (supabase as any)
-        .from('fee_statuses')
-        .insert(feeStatusPayload);
+      await (supabase as any).from('fee_statuses').insert(feeStatusPayload);
     }
   } catch (feeErr) {
     console.warn('[submitScholarshipApplication] fee_statuses update warning:', feeErr);
@@ -614,6 +705,8 @@ export async function getScholarshipApplications(
   statusFilter?: 'all' | 'pending' | 'verified' | 'rejected' | 'revoked'
 ): Promise<ScholarshipApplication[]> {
   try {
+    const accessToken = await getAccessToken();
+
     let query = (supabase as any)
       .from('scholarship_applications')
       .select(`
@@ -623,7 +716,8 @@ export async function getScholarshipApplications(
           full_name,
           phone,
           board_id,
-          class_id
+          class_id,
+          stream
         ),
         reviewer:profiles!scholarship_applications_reviewed_by_fkey(
           id,
@@ -640,7 +734,6 @@ export async function getScholarshipApplications(
 
     if (error) {
       console.warn('[getScholarshipApplications] Complex join notice, trying standalone select:', error.message);
-      // Fallback simple query on scholarship_applications table
       let simpleQuery = (supabase as any)
         .from('scholarship_applications')
         .select('*')
@@ -669,7 +762,7 @@ export async function getScholarshipApplications(
           try {
             const { data: profData } = await (supabase as any)
               .from('profiles')
-              .select('id, full_name, phone, board_id, class_id')
+              .select('id, full_name, phone, board_id, class_id, stream')
               .in('id', studentIds);
             (profData || []).forEach((p: any) => profileMap.set(p.id, p));
           } catch {}
@@ -681,11 +774,13 @@ export async function getScholarshipApplications(
             ...d,
             applicant_name: d.applicant_name || prof?.full_name || 'Student',
             class_grade: d.class_grade || d.class || '',
+            stream: d.stream || prof?.stream || null,
+            phone: d.phone || prof?.phone || null,
             claimed_marks_percentage: Number(d.claimed_marks_percentage ?? d.claimed_marks ?? 0),
             verified_marks_percentage: d.verified_marks_percentage !== null && d.verified_marks_percentage !== undefined ? Number(d.verified_marks_percentage) : null,
             applied_discount_percentage: Number(d.applied_discount_percentage) || 0,
-            proof_document_url: d.proof_document_url || d.proof_url || '',
-            student_phone: prof?.phone || null,
+            proof_document_url: appendTokenToDocumentUrl(d.proof_document_url || d.proof_url || '', accessToken),
+            student_phone: d.phone || prof?.phone || null,
           };
         });
 
@@ -699,11 +794,13 @@ export async function getScholarshipApplications(
         ...d,
         applicant_name: d.applicant_name || d.student?.full_name || 'Student',
         class_grade: d.class_grade || d.class || '',
+        stream: d.stream || d.student?.stream || null,
+        phone: d.phone || d.student?.phone || null,
         claimed_marks_percentage: Number(d.claimed_marks_percentage ?? d.claimed_marks ?? 0),
         verified_marks_percentage: d.verified_marks_percentage !== null && d.verified_marks_percentage !== undefined ? Number(d.verified_marks_percentage) : null,
         applied_discount_percentage: Number(d.applied_discount_percentage) || 0,
-        proof_document_url: d.proof_document_url || d.proof_url || '',
-        student_phone: d.student?.phone || null,
+        proof_document_url: appendTokenToDocumentUrl(d.proof_document_url || d.proof_url || '', accessToken),
+        student_phone: d.phone || d.student?.phone || null,
         reviewer_name: d.reviewer?.full_name || null
       }));
       saveLocalApps(mapped);
@@ -716,7 +813,6 @@ export async function getScholarshipApplications(
       details: err?.details,
       hint: err?.hint,
     });
-    // Rethrow error so AdminFeesPage knows the fetch failed and presents the Retry button
     throw err;
   }
 
@@ -733,6 +829,7 @@ export async function getStudentScholarshipApplication(
   if (!studentId) return null;
 
   try {
+    const accessToken = await getAccessToken();
     let query = (supabase as any)
       .from('scholarship_applications')
       .select('*')
@@ -750,7 +847,8 @@ export async function getStudentScholarshipApplication(
         ...item,
         claimed_marks_percentage: Number(item.claimed_marks_percentage),
         verified_marks_percentage: item.verified_marks_percentage !== null ? Number(item.verified_marks_percentage) : null,
-        applied_discount_percentage: Number(item.applied_discount_percentage) || 0
+        applied_discount_percentage: Number(item.applied_discount_percentage) || 0,
+        proof_document_url: appendTokenToDocumentUrl(item.proof_document_url || '', accessToken),
       };
     }
   } catch (err) {
@@ -764,369 +862,81 @@ export async function getStudentScholarshipApplication(
 }
 
 /**
- * Admin: Verify and approve a student's scholarship application
+ * Admin: Verify and approve a student's scholarship application (server-authoritative)
  */
 export async function approveScholarshipApplication(
   payload: ScholarshipVerificationPayload
 ): Promise<void> {
-  const now = new Date().toISOString();
-
-  // Try API route first for server-level elevation
-  try {
-    const res = await fetch(`/api/scholarships/applications/${payload.application_id}/approve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      return;
-    }
-  } catch {}
-
-  // 1. Fetch the application to get studentId
-  const { data: appData } = await (supabase as any)
-    .from('scholarship_applications')
-    .select('*')
-    .eq('id', payload.application_id)
-    .single();
-
-  const studentId = appData?.student_id;
-  const verifiedMarks = Number(payload.verified_marks_percentage);
-  const discountPct = Number(payload.discount_percentage);
-
-  // 2. Update scholarship_applications row
-  await (supabase as any)
-    .from('scholarship_applications')
-    .update({
-      status: 'verified',
-      verified_marks_percentage: verifiedMarks,
-      applied_discount_percentage: discountPct,
-      reviewed_by: payload.reviewer_id || null,
-      reviewed_at: now,
-      admin_notes: payload.notes || null,
-      updated_at: now
-    })
-    .eq('id', payload.application_id);
-
-  // 3. Update fee_statuses row for the student using single source of truth
-  if (studentId) {
-    const { data: existingFee } = await (supabase as any)
-      .from('fee_statuses')
-      .select('*')
-      .eq('student_id', studentId)
-      .maybeSingle();
-
-    const baseFee = Number(existingFee?.base_fee) || 3000;
-    const feeCalc = computePayableFee({
-      base_fee: baseFee,
-      discount_percent: discountPct,
-      discount_status: 'verified'
-    });
-
-    const feeUpdateData = {
-      scholarship_status: 'verified',
-      scholarship_discount_percentage: discountPct,
-      scholarship_application_id: payload.application_id,
-      base_fee: feeCalc.base_fee,
-      discount_percent: feeCalc.discount_percent,
-      discount_status: 'verified',
-      payable_amount: feeCalc.payable_amount,
-      updated_at: now
-    };
-
-    if (existingFee) {
-      await (supabase as any)
-        .from('fee_statuses')
-        .update(feeUpdateData)
-        .eq('student_id', studentId);
-    } else {
-      await (supabase as any)
-        .from('fee_statuses')
-        .insert({
-          student_id: studentId,
-          status: 'unpaid',
-          ...feeUpdateData
-        });
-    }
-
-    // 4. Log in fee_audit_trail
-    try {
-      await (supabase as any).from('fee_audit_trail').insert({
-        student_id: studentId,
-        status_from: 'scholarship_review',
-        status_to: 'scholarship_verified',
-        changed_by: payload.reviewer_id || null,
-        notes: `Merit Scholarship Approved: ${discountPct}% tuition discount applied based on verified marks (${verifiedMarks}%). Payable: PKR ${feeCalc.payable_amount.toLocaleString()} (original: PKR ${feeCalc.base_fee.toLocaleString()}). ${payload.notes ? 'Note: ' + payload.notes : ''}`,
-        changed_at: now
-      });
-    } catch (auditErr) {
-      console.warn('[approveScholarshipApplication] fee_audit_trail insert notice:', auditErr);
-    }
-
-    // 5. Send in-app notification to student
-    try {
-      await (supabase as any).from('notifications').insert({
-        recipient_id: studentId,
-        type: 'announcement',
-        title: '🎉 Merit Scholarship Approved!',
-        message: `Congratulations! Your scholarship application has been verified. A ${discountPct}% tuition discount has been applied to your account. Your payable tuition fee is PKR ${feeCalc.payable_amount.toLocaleString()}.`,
-        severity: 'crucial',
-        is_read: false,
-        created_at: now
-      });
-    } catch (notifErr) {
-      console.warn('[approveScholarshipApplication] Notification insert notice:', notifErr);
-    }
+  const token = await getAccessToken();
+  if (!token) {
+    throw new Error('Your sign-in expired. Please sign in again.');
   }
 
-  // Update local cache
-  const localApps = getLocalApps().map((a) =>
-    a.id === payload.application_id
-      ? {
-          ...a,
-          status: 'verified' as const,
-          verified_marks_percentage: verifiedMarks,
-          applied_discount_percentage: discountPct,
-          reviewed_by: payload.reviewer_id || null,
-          reviewed_at: now,
-          admin_notes: payload.notes || null,
-          updated_at: now
-        }
-      : a
-  );
-  saveLocalApps(localApps);
+  const res = await fetch(`/api/scholarships/applications/${payload.application_id}/approve`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const msg = await parseErrorMessage(res, 'Failed to approve scholarship application.');
+    throw new Error(msg);
+  }
 }
 
 /**
- * Admin: Reject a student's scholarship application
+ * Admin: Reject a student's scholarship application (server-authoritative)
  */
 export async function rejectScholarshipApplication(
   payload: ScholarshipRejectionPayload
 ): Promise<void> {
-  const now = new Date().toISOString();
-
-  // Try API route first
-  try {
-    const res = await fetch(`/api/scholarships/applications/${payload.application_id}/reject`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      return;
-    }
-  } catch {}
-
-  const { data: appData } = await (supabase as any)
-    .from('scholarship_applications')
-    .select('*')
-    .eq('id', payload.application_id)
-    .single();
-
-  const studentId = appData?.student_id;
-
-  // 1. Update scholarship_applications row
-  await (supabase as any)
-    .from('scholarship_applications')
-    .update({
-      status: 'rejected',
-      rejection_reason: payload.rejection_reason,
-      reviewed_by: payload.reviewer_id || null,
-      reviewed_at: now,
-      applied_discount_percentage: 0,
-      updated_at: now
-    })
-    .eq('id', payload.application_id);
-
-  // 2. Update fee_statuses using single source of truth
-  if (studentId) {
-    const { data: existingFee } = await (supabase as any)
-      .from('fee_statuses')
-      .select('*')
-      .eq('student_id', studentId)
-      .maybeSingle();
-
-    const baseFee = Number(existingFee?.base_fee) || 3000;
-    const feeCalc = computePayableFee({
-      base_fee: baseFee,
-      discount_percent: 0,
-      discount_status: 'rejected'
-    });
-
-    await (supabase as any)
-      .from('fee_statuses')
-      .update({
-        scholarship_status: 'rejected',
-        scholarship_discount_percentage: 0,
-        base_fee: feeCalc.base_fee,
-        discount_percent: 0,
-        discount_status: 'rejected',
-        payable_amount: feeCalc.payable_amount,
-        updated_at: now
-      })
-      .eq('student_id', studentId);
-
-    // 3. Log audit trail
-    try {
-      await (supabase as any).from('fee_audit_trail').insert({
-        student_id: studentId,
-        status_from: 'scholarship_review',
-        status_to: 'scholarship_rejected',
-        changed_by: payload.reviewer_id || null,
-        notes: `Merit Scholarship Rejected: ${payload.rejection_reason}. Standard tuition payable: PKR ${feeCalc.payable_amount.toLocaleString()}.`,
-        changed_at: now
-      });
-    } catch (auditErr) {
-      console.warn('[rejectScholarshipApplication] fee_audit_trail notice:', auditErr);
-    }
-
-    // 4. Send in-app notification to student
-    try {
-      await (supabase as any).from('notifications').insert({
-        recipient_id: studentId,
-        type: 'announcement',
-        title: 'Scholarship Application Update',
-        message: `Your scholarship application was reviewed and could not be approved at this time. Reason: ${payload.rejection_reason}. Your standard tuition fee (PKR ${feeCalc.payable_amount.toLocaleString()}) remains payable.`,
-        severity: 'normal',
-        is_read: false,
-        created_at: now
-      });
-    } catch (notifErr) {
-      console.warn('[rejectScholarshipApplication] Notification notice:', notifErr);
-    }
+  const token = await getAccessToken();
+  if (!token) {
+    throw new Error('Your sign-in expired. Please sign in again.');
   }
 
-  // Update local cache
-  const localApps = getLocalApps().map((a) =>
-    a.id === payload.application_id
-      ? {
-          ...a,
-          status: 'rejected' as const,
-          rejection_reason: payload.rejection_reason,
-          reviewed_by: payload.reviewer_id || null,
-          reviewed_at: now,
-          applied_discount_percentage: 0,
-          updated_at: now
-        }
-      : a
-  );
-  saveLocalApps(localApps);
+  const res = await fetch(`/api/scholarships/applications/${payload.application_id}/reject`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const msg = await parseErrorMessage(res, 'Failed to reject scholarship application.');
+    throw new Error(msg);
+  }
 }
 
 /**
- * Admin: Revoke a previously approved scholarship
+ * Admin: Revoke a previously approved scholarship (server-authoritative)
  */
 export async function revokeScholarship(
   payload: ScholarshipRevocationPayload
 ): Promise<void> {
-  const now = new Date().toISOString();
-
-  // Try API route first
-  try {
-    const res = await fetch(`/api/scholarships/applications/${payload.application_id}/revoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (res.ok) {
-      return;
-    }
-  } catch {}
-
-  const { data: appData } = await (supabase as any)
-    .from('scholarship_applications')
-    .select('*')
-    .eq('id', payload.application_id)
-    .single();
-
-  const studentId = appData?.student_id;
-
-  // 1. Update scholarship_applications row
-  await (supabase as any)
-    .from('scholarship_applications')
-    .update({
-      status: 'revoked',
-      revocation_reason: payload.revocation_reason,
-      applied_discount_percentage: 0,
-      reviewed_by: payload.reviewer_id || null,
-      reviewed_at: now,
-      updated_at: now
-    })
-    .eq('id', payload.application_id);
-
-  // 2. Update fee_statuses: reset discount to 0 using single source of truth
-  if (studentId) {
-    const { data: existingFee } = await (supabase as any)
-      .from('fee_statuses')
-      .select('*')
-      .eq('student_id', studentId)
-      .maybeSingle();
-
-    const baseFee = Number(existingFee?.base_fee) || 3000;
-    const feeCalc = computePayableFee({
-      base_fee: baseFee,
-      discount_percent: 0,
-      discount_status: 'revoked'
-    });
-
-    await (supabase as any)
-      .from('fee_statuses')
-      .update({
-        scholarship_status: 'revoked',
-        scholarship_discount_percentage: 0,
-        base_fee: feeCalc.base_fee,
-        discount_percent: 0,
-        discount_status: 'revoked',
-        payable_amount: feeCalc.payable_amount,
-        updated_at: now
-      })
-      .eq('student_id', studentId);
-
-    // 3. Log audit trail
-    try {
-      await (supabase as any).from('fee_audit_trail').insert({
-        student_id: studentId,
-        status_from: 'scholarship_verified',
-        status_to: 'scholarship_revoked',
-        changed_by: payload.reviewer_id || null,
-        notes: `Merit Scholarship Revoked: ${payload.revocation_reason}. Tuition fee reverted to standard base rate (PKR ${feeCalc.payable_amount.toLocaleString()}).`,
-        changed_at: now
-      });
-    } catch (auditErr) {
-      console.warn('[revokeScholarship] fee_audit_trail notice:', auditErr);
-    }
-
-    // 4. Send notification
-    try {
-      await (supabase as any).from('notifications').insert({
-        recipient_id: studentId,
-        type: 'announcement',
-        title: 'Scholarship Status Update: Revoked',
-        message: `Your scholarship discount has been revoked: ${payload.revocation_reason}. Tuition fee dues have been restored to standard pricing.`,
-        severity: 'crucial',
-        is_read: false,
-        created_at: now
-      });
-    } catch (notifErr) {
-      console.warn('[revokeScholarship] Notification notice:', notifErr);
-    }
+  const token = await getAccessToken();
+  if (!token) {
+    throw new Error('Your sign-in expired. Please sign in again.');
   }
 
-  // Update local cache
-  const localApps = getLocalApps().map((a) =>
-    a.id === payload.application_id
-      ? {
-          ...a,
-          status: 'revoked' as const,
-          revocation_reason: payload.revocation_reason,
-          applied_discount_percentage: 0,
-          reviewed_by: payload.reviewer_id || null,
-          reviewed_at: now,
-          updated_at: now
-        }
-      : a
-  );
-  saveLocalApps(localApps);
+  const res = await fetch(`/api/scholarships/applications/${payload.application_id}/revoke`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const msg = await parseErrorMessage(res, 'Failed to revoke scholarship.');
+    throw new Error(msg);
+  }
 }
 
 /**

@@ -2119,9 +2119,10 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
 
     const rows = (data as TestPaper[]) || [];
     
-    // Strict scoping: visibility is intersection of board, grade AND stream (excluding legacy MCQ rows)
+    // Strict scoping: visibility is intersection of board, grade AND stream (excluding legacy MCQ rows and scheduled scholarship tests)
     const filtered = rows.filter((t) => {
       if ((t as any).file_type === 'mcq_proctored') return false;
+      if (t.is_scholarship_test === true) return false;
       const testBoard = (t.board || t.board_id || 'fbise').toLowerCase();
       if (isIelts) {
         if (testBoard !== 'ielts') return false;
@@ -2423,6 +2424,8 @@ export async function uploadTestPaperToR2(
     uploaded_by?: string | null;
     uploaded_by_name?: string | null;
     file_type?: 'pdf' | 'image' | 'doc';
+    is_scholarship_test?: boolean;
+    scheduled_at?: string | null;
   },
   onProgress?: (pct: number) => void
 ): Promise<any> {
@@ -2445,6 +2448,12 @@ export async function uploadTestPaperToR2(
     if (payload.uploaded_by) formData.append('uploaded_by', payload.uploaded_by);
     if (payload.uploaded_by_name) formData.append('uploaded_by_name', payload.uploaded_by_name);
     formData.append('file_type', payload.file_type || 'pdf');
+    if (payload.is_scholarship_test) {
+      formData.append('is_scholarship_test', 'true');
+      if (payload.scheduled_at) {
+        formData.append('scheduled_at', payload.scheduled_at);
+      }
+    }
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/tests/upload');

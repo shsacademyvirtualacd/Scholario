@@ -14,16 +14,23 @@ let pgPool: pg.Pool | null = null;
 
 function getPgPool(): pg.Pool | null {
   if (pgPool) return pgPool;
+  const isPlaceholder =
+    !DB_URL ||
+    DB_URL.includes('[') ||
+    DB_URL.includes('YOUR_') ||
+    DB_URL.includes('placeholder');
+  if (isPlaceholder) return null;
   try {
-    if (DB_URL) {
-      pgPool = new Pool({
-        connectionString: DB_URL,
-        ssl: { rejectUnauthorized: false },
-        max: 10,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 5000,
-      });
-    }
+    pgPool = new Pool({
+      connectionString: DB_URL,
+      ssl: { rejectUnauthorized: false },
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+    });
+    pgPool.on('error', (err) => {
+      console.warn('[adminDataTools] Postgres Pool Error:', err.message);
+    });
   } catch (err) {
     console.warn('[adminDataTools] Failed to initialize pg.Pool:', err);
   }

@@ -95,17 +95,17 @@ export default function AuthConfirmPage() {
                 <label htmlFor="confirm-email" className="block pb-1 text-sm font-medium">Email address</label>
                 <input ref={emailInput} id="confirm-email" type="email" autoComplete="email" required
                   value={email} onChange={(event) => setEmail(event.target.value)}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm" />
+                  className="w-full rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1A1A1A] text-neutral-900 dark:text-white px-3 py-2 text-sm" />
               </div>
               <div>
                 <label htmlFor="confirm-code" className="block pb-1 text-sm font-medium">Email verification code</label>
                 <input id="confirm-code" type="text" inputMode="numeric" autoComplete="one-time-code"
                   pattern="[0-9]{6,10}" maxLength={10} required value={code}
                   onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ''))}
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm" />
+                  className="w-full rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1A1A1A] text-neutral-900 dark:text-white px-3 py-2 text-sm" />
               </div>
-              {codeError && <p role="alert" className="text-sm text-rose-700">{codeError}</p>}
-              {notice && <p role="status" className="text-sm text-neutral-700">{notice}</p>}
+              {codeError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{codeError}</p>}
+              {notice && <p role="status" className="text-sm text-neutral-700 dark:text-neutral-300">{notice}</p>}
               <button type="submit" disabled={Boolean(busy)} className="min-h-[44px] w-full rounded-xl bg-[#F4C430] px-4 py-2 text-sm font-bold text-neutral-900 disabled:opacity-50">
                 {busy === 'verify' ? 'Verifying…' : 'Verify email'}
               </button>

@@ -15,6 +15,7 @@ import {
   HelpCircle,
   LogOut,
   ShieldCheck,
+  Award,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -140,6 +141,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
         { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
+        { icon: Award, label: 'Scholarship', path: '/student/scholarship' },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
     },
@@ -171,6 +173,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         const isBlocked =
           feeStatus !== 'paid' &&
           item.path !== '/student/checkout' &&
+          item.path !== '/student/scholarship' &&
           item.path !== '/dashboard/policies' &&
           item.path !== '/policies';
         return {
@@ -254,6 +257,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                   const isBlocked =
                     feeStatus !== 'paid' &&
                     path !== '/student/checkout' &&
+                    path !== '/student/scholarship' &&
                     path !== '/dashboard/policies' &&
                     path !== '/policies';
                   const isDisabled = disabled || isBlocked;

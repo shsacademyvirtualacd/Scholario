@@ -37,6 +37,8 @@ export interface WrittenTest {
   created_by_name: string;
   is_proctored: boolean;
   file_type?: string;
+  is_scholarship_test?: boolean;
+  scheduled_at?: string | null;
 }
 
 export interface WrittenQuestionAnswer {

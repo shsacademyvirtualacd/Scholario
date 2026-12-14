@@ -275,7 +275,7 @@ const SITE = 'https://scholario.me';
 const SUPPORT = 'support@scholario.me';
 const responseHeaders = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 
-type EmailHookEnv = Pick<Env, 'SEND_EMAIL_HOOK_SECRET' | 'RESEND_API_KEY' | 'RESEND_FROM' | 'SUPABASE_URL' | 'VITE_SUPABASE_URL'>;
+type EmailHookEnv = Pick<Env, 'SEND_EMAIL_HOOK_SECRET' | 'RESEND_API_KEY' | 'RESEND_FROM' | 'SUPABASE_URL' | 'VITE_SUPABASE_URL' | 'SCHOLARIO_PROVISIONING_SUPABASE_URL' | 'VITE_DATABASE_URL'>;
 type JsonRecord = Record<string, unknown>;
 type Delivery = { email: string; tokenHash: string; token: string };
 
@@ -300,7 +300,13 @@ function errorResponse(status: number, message: string, retryAfter?: string) {
 
 function projectOrigin(env: EmailHookEnv) {
   try {
-    const url = new URL(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '');
+    const rawUrl =
+      env.SUPABASE_URL ||
+      env.VITE_SUPABASE_URL ||
+      env.SCHOLARIO_PROVISIONING_SUPABASE_URL ||
+      env.VITE_DATABASE_URL ||
+      '';
+    const url = new URL(rawUrl);
     return url.protocol === 'https:' && !url.username && !url.password &&
       url.pathname === '/' && !url.search && !url.hash ? url.origin : null;
   } catch {
@@ -366,7 +372,7 @@ async function sendEmail(delivery: Delivery, link: string, action: string, recip
     const provider = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(2200),
+      signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}`, 'Idempotency-Key': key },
       body: JSON.stringify({ from, to: [delivery.email], reply_to: SUPPORT, ...template }),
     });

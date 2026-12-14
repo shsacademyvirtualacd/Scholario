@@ -44,8 +44,9 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole 
     return <Navigate to={destination} replace />;
   }
 
-  // Student authorization gating (fee-based): must be paid to visit pages other than checkout
-  if (profile?.role === 'student' && feeStatus !== 'paid' && location.pathname !== '/student/checkout') {
+  // Student authorization gating (fee-based): allow checkout, policies, and scholarship area when unpaid
+  const allowedUnpaidPaths = ['/student/checkout', '/student/scholarship', '/dashboard/policies'];
+  if (profile?.role === 'student' && feeStatus !== 'paid' && !allowedUnpaidPaths.includes(location.pathname)) {
     return <Navigate to="/student/checkout" replace />;
   }
 

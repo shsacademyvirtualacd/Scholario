@@ -94,6 +94,51 @@ export function formatPKTTime(
 }
 
 /**
+ * Formats date and time in PKT with PKT suffix
+ * e.g. "Dec 14, 2026, 02:30 PM PKT"
+ */
+export function formatPKTDateTime(input?: Date | string | number | null): string {
+  if (!input) return '—';
+  const d = input instanceof Date ? input : new Date(input);
+  if (isNaN(d.getTime())) return '—';
+
+  const datePart = formatPKTDate(d, 'medium');
+  const timePart = formatPKTTime(d, false);
+  return `${datePart}, ${timePart} PKT`;
+}
+
+/**
+ * Converts YYYY-MM-DD and HH:mm in Pakistan Standard Time (UTC+5) to a UTC ISO string
+ */
+export function pktLocalToUtcIso(dateStr: string, timeStr: string): string {
+  const cleanDate = (dateStr || '').trim();
+  const cleanTime = (timeStr || '').trim();
+  if (!cleanDate || !cleanTime) return '';
+  const normalizedTime = cleanTime.length === 5 ? `${cleanTime}:00` : cleanTime;
+  const parsed = new Date(`${cleanDate}T${normalizedTime}+05:00`);
+  if (isNaN(parsed.getTime())) return '';
+  return parsed.toISOString();
+}
+
+/**
+ * Converts a UTC ISO timestamp into YYYY-MM-DD and HH:mm input strings in PKT (UTC+5)
+ */
+export function utcIsoToPktDateTimeInputs(iso?: string | null): { date: string; time: string } {
+  if (!iso) return { date: '', time: '' };
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return { date: '', time: '' };
+
+  const date = getPKTDateString(d);
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: PKT_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+  return { date, time };
+}
+
+/**
  * Formats duration seconds into human-readable e.g. "2h 45m" or "15m"
  */
 export function formatDurationHuman(seconds: number): string {

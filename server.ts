@@ -26,6 +26,21 @@ import {
   stripTangoStarsUnicode,
   truncateByCodePoints,
 } from './src/data/academyKnowledge';
+import { handleAuthEmail } from './functions/api/auth-email';
+import { handleManualStudent } from './functions/api/admin/manual-student';
+import {
+  checkScholarshipTestAccess,
+  handleApproveScholarship,
+  handlePublicScholarshipApply,
+  handlePublicScholarshipConfirm,
+  handleRejectScholarship,
+  handleRevokeScholarship,
+  handleScholarshipDocumentGet,
+  handleScholarshipProofUpload,
+  handleScholarshipTestsGet,
+  handleStudentScholarshipApply,
+  handleWrittenTestsRequest,
+} from './functions/_lib/scholarshipHandlers';
 const { Pool } = pg;
 
 const rawDbUrl = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
@@ -239,12 +254,148 @@ function getGeminiClient(): GoogleGenAI | null {
   return geminiClient;
 }
 
+function getNodeHandlerEnv(): Record<string, any> {
+  return {
+    ...process.env,
+    SCHOLARIO_PROVISIONING_SUPABASE_URL:
+      process.env.SCHOLARIO_PROVISIONING_SUPABASE_URL ||
+      process.env.SUPABASE_URL ||
+      process.env.VITE_SUPABASE_URL ||
+      process.env.VITE_DATABASE_URL,
+    SCHOLARIO_PROVISIONING_SERVICE_KEY:
+      process.env.SCHOLARIO_PROVISIONING_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
+  };
+}
+
+function toWebRequest(req: express.Request, overrideBody?: BodyInit | null): Request {
+  const host = req.headers.host || 'localhost:3000';
+  const proto = (req.headers['x-forwarded-proto'] as string) || 'http';
+  const url = `${proto}://${host}${req.originalUrl}`;
+  const headers = new Headers();
+  for (const [key, val] of Object.entries(req.headers)) {
+    if (typeof val === 'string') headers.set(key, val);
+    else if (Array.isArray(val)) headers.set(key, val.join(', '));
+  }
+  const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+  let body: BodyInit | undefined;
+  if (hasBody) {
+    if (overrideBody !== undefined && overrideBody !== null) {
+      body = overrideBody;
+    } else if (Buffer.isBuffer(req.body) || typeof req.body === 'string') {
+      body = req.body;
+    } else if (req.body && typeof req.body === 'object') {
+      body = JSON.stringify(req.body);
+      headers.delete('content-length');
+      headers.set('content-type', 'application/json');
+    }
+  }
+  return new Request(url, {
+    method: req.method,
+    headers,
+    body,
+  });
+}
+
+async function sendWebResponse(webRes: Response, res: express.Response) {
+  res.status(webRes.status);
+  webRes.headers.forEach((value, key) => {
+    if (key.toLowerCase() !== 'transfer-encoding') {
+      res.setHeader(key, value);
+    }
+  });
+  const buf = Buffer.from(await webRes.arrayBuffer());
+  res.send(buf);
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  // Auth email webhook MUST read raw bytes before express.json() parses/re-serializes JSON
+  app.post('/api/auth-email', express.raw({ type: '*/*', limit: '64kb' }), async (req, res) => {
+    try {
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body || ''));
+      const webRes = await handleAuthEmail(toWebRequest(req, rawBody), getNodeHandlerEnv());
+      await sendWebResponse(webRes, res);
+    } catch {
+      res.status(500).json({ error: { http_code: 500, message: 'Email sending failed.' } });
+    }
+  });
+
+  // Multipart scholarship proof upload also reads raw multipart stream cleanly before JSON parser
+  app.post('/api/scholarships/upload', express.raw({ type: '*/*', limit: '15mb' }), async (req, res) => {
+    try {
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+      const webRes = await handleScholarshipProofUpload(
+        toWebRequest(req, rawBody),
+        getNodeHandlerEnv(),
+        fileStorage as any
+      );
+      await sendWebResponse(webRes, res);
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Proof upload failed.' });
+    }
+  });
+
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+  app.all('/api/admin/manual-student', async (req, res) => {
+    const webRes = await handleManualStudent(toWebRequest(req), process.env as any, 'create');
+    await sendWebResponse(webRes, res);
+  });
+
+  app.post('/api/auth/change-temporary-password', async (req, res) => {
+    const webRes = await handleManualStudent(toWebRequest(req), getNodeHandlerEnv(), 'rotate');
+    await sendWebResponse(webRes, res);
+  });
+
+  app.get('/api/scholarships/document/*key', async (req, res) => {
+    const prefix = '/api/scholarships/document/';
+    const rawKey = req.path.startsWith(prefix) ? req.path.slice(prefix.length) : '';
+    const webRes = await handleScholarshipDocumentGet(
+      toWebRequest(req),
+      getNodeHandlerEnv(),
+      rawKey,
+      fileStorage as any
+    );
+    await sendWebResponse(webRes, res);
+  });
+
+  app.post('/api/scholarships/public-apply', async (req, res) => {
+    const webRes = await handlePublicScholarshipApply(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.post('/api/scholarships/confirm', async (req, res) => {
+    const webRes = await handlePublicScholarshipConfirm(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.post('/api/scholarships/apply', async (req, res) => {
+    const webRes = await handleStudentScholarshipApply(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.get('/api/scholarships/tests', async (req, res) => {
+    const webRes = await handleScholarshipTestsGet(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.post('/api/scholarships/applications/:id/approve', async (req, res) => {
+    const webRes = await handleApproveScholarship(toWebRequest(req), getNodeHandlerEnv(), req.params.id);
+    await sendWebResponse(webRes, res);
+  });
+
+  app.post('/api/scholarships/applications/:id/reject', async (req, res) => {
+    const webRes = await handleRejectScholarship(toWebRequest(req), getNodeHandlerEnv(), req.params.id);
+    await sendWebResponse(webRes, res);
+  });
+
+  app.post('/api/scholarships/applications/:id/revoke', async (req, res) => {
+    const webRes = await handleRevokeScholarship(toWebRequest(req), getNodeHandlerEnv(), req.params.id);
+    await sendWebResponse(webRes, res);
+  });
 
   // Health check
   app.get('/api/health', (_req, res) => {
@@ -1733,7 +1884,22 @@ Transcribe what the person said verbatim.
         teacher_name,
         uploaded_by,
         uploaded_by_name,
+        is_scholarship_test: rawIsSch,
+        scheduled_at: rawScheduledAt,
       } = req.body;
+
+      const is_scholarship_test = String(rawIsSch || '').toLowerCase() === 'true';
+      let scheduled_at: string | null = null;
+      if (is_scholarship_test) {
+        if (!rawScheduledAt || !String(rawScheduledAt).trim()) {
+          return res.status(400).json({ error: 'Scheduled date and time (PKT) are required for scholarship tests.' });
+        }
+        const parsedMs = Date.parse(String(rawScheduledAt).trim());
+        if (Number.isNaN(parsedMs)) {
+          return res.status(400).json({ error: 'Invalid scheduled_at timestamp.' });
+        }
+        scheduled_at = new Date(parsedMs).toISOString();
+      }
 
       if (!file || !title || !subject || !grade || !due_date || !teacher_name || !teacher_name.trim()) {
         return res.status(400).json({ error: 'Missing required parameters (file, title, subject, grade, due_date, teacher_name)' });
@@ -1771,6 +1937,8 @@ Transcribe what the person said verbatim.
         due_date,
         published_at: nowIso,
         created_at: nowIso,
+        is_scholarship_test,
+        scheduled_at,
       };
 
       try {
@@ -1801,6 +1969,32 @@ Transcribe what the person said verbatim.
     res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition, Content-Type, Accept-Ranges');
     const { testId } = req.params;
+
+    if (isSupabaseConfigured) {
+      const { data: testMeta } = await (supabaseServer as any)
+        .from('tests')
+        .select('id, is_scholarship_test, scheduled_at')
+        .eq('id', testId)
+        .maybeSingle();
+
+      if (testMeta?.is_scholarship_test) {
+        const authHdr = String(req.headers.authorization || '');
+        const bearerMatch = /^Bearer\s+([^\s]+)$/i.exec(authHdr);
+        const token = bearerMatch?.[1] || String(req.query.token || '').trim();
+        if (!token) {
+          return res.status(401).json({ error: 'Sign in required to view scholarship tests.' });
+        }
+        const { data: { user }, error: userErr } = await supabaseServer.auth.getUser(token);
+        if (userErr || !user) {
+          return res.status(401).json({ error: 'Invalid or expired session.' });
+        }
+        const access = await checkScholarshipTestAccess(getNodeHandlerEnv(), user.id, testId, supabaseServer as any);
+        if (!access.allowed) {
+          return res.status(access.status || 403).json({ error: access.error || 'Access denied.' });
+        }
+      }
+    }
+
     const stored = fileStorage.get(testId);
     if (stored) {
       res.setHeader('Content-Type', stored.mimeType || 'application/pdf');
@@ -1825,8 +2019,34 @@ Transcribe what the person said verbatim.
   });
 
   // ── Tests Download ──────────────────────────────────
-  app.get('/api/tests/dl/:testId', (req, res) => {
+  app.get('/api/tests/dl/:testId', async (req, res) => {
     const { testId } = req.params;
+
+    if (isSupabaseConfigured) {
+      const { data: testMeta } = await (supabaseServer as any)
+        .from('tests')
+        .select('id, is_scholarship_test, scheduled_at')
+        .eq('id', testId)
+        .maybeSingle();
+
+      if (testMeta?.is_scholarship_test) {
+        const authHdr = String(req.headers.authorization || '');
+        const bearerMatch = /^Bearer\s+([^\s]+)$/i.exec(authHdr);
+        const token = bearerMatch?.[1] || String(req.query.token || '').trim();
+        if (!token) {
+          return res.status(401).json({ error: 'Sign in required to download scholarship tests.' });
+        }
+        const { data: { user }, error: userErr } = await supabaseServer.auth.getUser(token);
+        if (userErr || !user) {
+          return res.status(401).json({ error: 'Invalid or expired session.' });
+        }
+        const access = await checkScholarshipTestAccess(getNodeHandlerEnv(), user.id, testId, supabaseServer as any);
+        if (!access.allowed) {
+          return res.status(access.status || 403).json({ error: access.error || 'Access denied.' });
+        }
+      }
+    }
+
     const stored = fileStorage.get(testId);
     if (stored) {
       res.setHeader('Content-Type', stored.mimeType);
@@ -1982,32 +2202,34 @@ Transcribe what the person said verbatim.
   }
 
   // ── Short & Long Question Written Tests APIs ─────────
-  app.get('/api/written-tests', (req, res) => {
-    const list = Array.from(writtenTests.values());
-    return res.json({ tests: list });
+  app.get('/api/written-tests', async (req, res) => {
+    const webRes = await handleWrittenTestsRequest(toWebRequest(req), getNodeHandlerEnv(), '/api/written-tests', writtenTests);
+    await sendWebResponse(webRes, res);
   });
 
-  app.post('/api/written-tests', express.json(), (req, res) => {
-    const test = req.body;
-    if (!test || !test.id) return res.status(400).json({ error: 'Invalid test payload' });
-    writtenTests.set(test.id, test);
-    return res.json({ success: true, test });
+  app.post('/api/written-tests', async (req, res) => {
+    const webRes = await handleWrittenTestsRequest(toWebRequest(req), getNodeHandlerEnv(), '/api/written-tests', writtenTests);
+    await sendWebResponse(webRes, res);
   });
 
-  app.post('/api/written-tests/publish/:id', (req, res) => {
-    const { id } = req.params;
-    const test = writtenTests.get(id);
-    if (!test) return res.status(404).json({ error: 'Test not found' });
-    test.status = 'published';
-    test.published_at = new Date().toISOString();
-    writtenTests.set(id, test);
-    return res.json({ success: true, test });
+  app.post('/api/written-tests/publish/:id', async (req, res) => {
+    const webRes = await handleWrittenTestsRequest(
+      toWebRequest(req),
+      getNodeHandlerEnv(),
+      `/api/written-tests/publish/${req.params.id}`,
+      writtenTests
+    );
+    await sendWebResponse(webRes, res);
   });
 
-  app.delete('/api/written-tests/:id', (req, res) => {
-    const { id } = req.params;
-    writtenTests.delete(id);
-    return res.json({ success: true });
+  app.delete('/api/written-tests/:id', async (req, res) => {
+    const webRes = await handleWrittenTestsRequest(
+      toWebRequest(req),
+      getNodeHandlerEnv(),
+      `/api/written-tests/${req.params.id}`,
+      writtenTests
+    );
+    await sendWebResponse(webRes, res);
   });
 
   // ── Exam Submissions Camera Photo Upload (Cloudflare R2) ─

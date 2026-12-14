@@ -10,7 +10,7 @@ const corsHeaders = {
 
 // ─── 2. Hardcoded Recipient (Never from client) ─────────────────────────────
 const SUPPORT_RECIPIENT_EMAIL = "support@scholario.me";
-const FROM_EMAIL = "Scholario Contact <noreply@scholario.me>";
+const FROM_EMAIL = Deno.env.get("RESEND_FROM") || "Scholario Contact <no-reply@scholario.me>";
 
 // ─── 3. Timezone Utility (Asia/Karachi PKT) ─────────────────────────────────
 function getPKTTimestamp(): string {
