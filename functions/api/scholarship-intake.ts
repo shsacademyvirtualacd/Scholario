@@ -97,8 +97,8 @@ export async function handleDashboardScholarshipApplication(req:Request,env:Inta
   const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
   if(!token) return reply({error:'Sign in first.'},401);
   const db=getDb(env);
-  const url=env.SCHOLARIO_PROVISIONING_SUPABASE_URL, key=env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
-  if(!db || !url || !key) return reply({error:'Scholarship applications are temporarily unavailable.'},503);
+  const dbUrl=env.SCHOLARIO_PROVISIONING_SUPABASE_URL, key=env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
+  if(!db || !dbUrl || !key) return reply({error:'Scholarship applications are temporarily unavailable.'},503);
   try {
     const {data:{user},error}=await db.auth.getUser(token);
     if(error || !user || !user.email || !user.email_confirmed_at) return reply({error:'Sign in with a verified email address.'},401);
@@ -107,7 +107,7 @@ export async function handleDashboardScholarshipApplication(req:Request,env:Inta
     if(motivation.length<20 || motivation.length>600 || form?.accept!==true)
       return reply({error:'Enter 20 to 600 characters and accept the exam rules.'},400);
     // PostgREST authorizes the request with the student’s JWT, not the service identity.
-    const studentDb=createClient(url,key,{...opt,global:{headers:{Authorization:'Bearer '+token}}});
+    const studentDb=createClient(dbUrl,key,{...opt,global:{headers:{Authorization:'Bearer '+token}}});
     const result=await studentDb.rpc('sch_exam_application',{statement:motivation,accept_rules:true});
     if(result.error?.code==='P0001') return reply({error:result.error.message},409);
     if(result.error) throw result.error;
