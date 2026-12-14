@@ -390,3 +390,50 @@ test('scholarship applications require approval and match the authorized class b
     assert.equal((await read()).status,'ineligible');
   } finally {await db.close();}
 });
+
+test('front-page scholarship application needs verified email and admin approval, and never unlocks paid sections',async()=>{
+  const db=new PGlite();
+  try {
+    await fixture(db);
+    await db.exec(`alter table auth.users add column raw_app_meta_data jsonb;
+      alter table profiles add column plan_type text,add column onboarding_complete boolean;
+      alter table roster add column id text primary key default gen_random_uuid()::text,add column full_name text,add column class_ids uuid[];
+      alter table fee_statuses add unique(student_id);
+      create function public.generate_unique_student_id() returns text language sql as $$ select gen_random_uuid()::text $$;
+      insert into streams(id,class_id,name) values('${id(701)}','${id(100)}','Science (Biology)');
+    `);
+    for (const name of ['20261214000300_live_scholarship','20261214000400_stream_scholarship','20261214000500_scholarship_applications','20261214000600_public_scholarship_intake'])
+      await db.exec(await readFile('supabase/migrations/'+name+'.sql','utf8'));
+    await db.exec(`insert into sch_live_papers(grade,stream_key,title,questions,seconds_per_question,opens,closes)
+      values('9','biology','Test',array['private question one','private question two'],90,now()-interval '1 minute',now()+interval '1 hour');`);
+    const query=async<T>(sql:string,args:unknown[]=[]) => (await db.query<{value:T}>(sql,args)).rows[0].value;
+    await db.exec('set role anon');
+    await assert.rejects(db.query('select * from sch_public_applications'),/permission denied/);
+    await assert.rejects(db.query('select sch_intake_verify(gen_random_uuid())'),/permission denied/);
+    await db.exec('reset role; set role service_role');
+    assert.equal(await query("select sch_intake_limit('test-ip',1) value"),true);
+    assert.equal(await query("select sch_intake_limit('test-ip',1) value"),false);
+    const submit=(email:string)=>query<string|null>("select sch_intake_submit($1,'Example Student',$2,'biology','I would like to sit the scholarship exam.') value",[email,id(100)]);
+    assert.equal(await submit('member3@example.org'),null);
+    const a=await submit('entrant@example.org');
+    assert.ok(a);
+    assert.equal(await submit('entrant@example.org'),a);
+    await assert.rejects(query("select sch_intake_review($1,$2,'approved') value",[a,id(1)]),/verified application/);
+    assert.equal(await query('select sch_intake_verify($1) value',[a]),a);
+    await assert.rejects(query("select sch_intake_review($1,$2,'approved') value",[a,id(2)]),/Administrator access/);
+    await assert.rejects(query("select sch_intake_review($1,$2,'approved') value",[a,id(1)]),/existing student account/);
+    await db.exec('reset role');
+    await db.query("insert into auth.users(id,email,raw_app_meta_data) values($1,'entrant@example.org',jsonb_build_object('scholarship_intake',$2::text))",[id(900),a]);
+    await db.exec('set role service_role');
+    assert.equal(await query("select sch_intake_review($1,$2,'approved') value",[a,id(1)]),id(900));
+    assert.equal(await query("select sch_intake_review($1,$2,'approved') value",[a,id(1)]),id(900));
+    await assert.rejects(query("select sch_intake_review($1,$2,'declined') value",[a,id(1)]),/already has a decision/);
+    await db.exec('reset role');
+    assert.equal(await query('select status value from fee_statuses where student_id=$1',[id(900)]),'unpaid');
+    assert.equal(await query('select count(*)::int value from enrollments where student_id=$1',[id(900)]),0);
+    assert.equal(await query('select count(*)::int value from student_section_grants where student_id=$1',[id(900)]),0);
+    await db.exec(`set test.uid='${id(900)}';set role authenticated`);
+    assert.equal(await query("select sch_exam_application()->>'status' value"),'approved');
+    assert.equal(await query("select sch_live_exam('start',$1)->>'question' value",[id(901)]),'private question one');
+  }finally{await db.close();}
+});
