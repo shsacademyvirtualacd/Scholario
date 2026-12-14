@@ -8,6 +8,7 @@ import { sendLiveExamLeave, supabase } from '../../lib/supabase';
 type Exam = {
   state: 'unpublished' | 'upcoming' | 'ready' | 'running' | 'closed' | 'submitted';
   grade?: string;
+  stream?: string;
   title?: string;
   opens?: string;
   closes?: string;
@@ -28,6 +29,11 @@ const pkTime = (value: string) => new Date(value).toLocaleString('en-PK', {
   timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short',
 });
 const box = 'mx-auto max-w-3xl space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 sm:p-8';
+const streamLabels: Record<string,string> = {
+  'pre-medical':'Pre-Medical','pre-engineering':'Pre-Engineering',ics:'ICS','computer-science':'Computer Science',
+  biology:'Biology',general:'General / Humanities','general-science':'General Science',commerce:'Commerce (I.Com)',
+  humanities:'Humanities / Arts',statistics:'Statistics','ielts-academic':'Academic','ielts-general':'General Training',
+};
 const button = 'min-h-11 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
 
 export default function ScholarshipExamPage() {
@@ -150,12 +156,12 @@ export default function ScholarshipExamPage() {
 
   return <StudentShell>
     <section className={box}>
-      <div className="text-xs font-bold uppercase tracking-widest text-amber-800">Live scholarship{exam?.grade ? ' · Grade ' + exam.grade : ''}</div>
+      <div className="text-xs font-bold uppercase tracking-widest text-amber-800">Live scholarship{exam?.grade ? ' · ' + (exam.grade === 'IELTS' ? exam.grade : 'Grade ' + exam.grade) : ''}{exam?.stream && streamLabels[exam.stream] ? ' · ' + streamLabels[exam.stream] : ''}</div>
       <h1 className="text-2xl font-black">{exam?.title || 'Scholarship test'}</h1>
       {exam?.state !== 'running' && <p className="text-sm text-neutral-700">The top 10 scores earn free Testing Center access no earlier than Dec 20. Paid booklets and tuition are unchanged.</p>}
       {exam?.opens && exam.closes && exam.state !== 'running' && <p className="text-sm text-neutral-600">{pkTime(exam.opens)} to {pkTime(exam.closes)} (Pakistan time)</p>}
       {!exam && !notice && <p role="status">Loading scholarship test…</p>}
-      {exam?.state === 'unpublished' && <p>No paper has been scheduled for your grade yet.</p>}
+      {exam?.state === 'unpublished' && <p>{exam.stream ? 'No paper has been scheduled for your stream yet.' : 'A grade and stream must be assigned before you can take the scholarship test. Contact the academy if yours is missing.'}</p>}
       {exam?.state === 'upcoming' && <p>The paper will be available when the window opens.</p>}
       {exam?.state === 'closed' && <p>The paper is closed or there isn’t enough time left to start.</p>}
       {exam?.state === 'ready' && <div className="space-y-3 rounded-xl bg-amber-50 p-4">
