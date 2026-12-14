@@ -30,6 +30,7 @@ import {
 } from '../../lib/scheduleUtils';
 import { useMobile } from '../../hooks/useMobile';
 import { NotificationPermissionBanner } from '../../components/student/NotificationPermissionBanner';
+import ReviewDashboardCard from '../../components/common/ReviewDashboardCard';
 import DashboardNoticeModal from '../../components/announcements/DashboardNoticeModal';
 import ConcurrentLiveLinkEditor from '../../components/teacher/ConcurrentLiveLinkEditor';
 
@@ -704,6 +705,7 @@ export const TeacherDashboardPage: React.FC = () => {
 
       {/* ── Browser Notification Permission Banner for Class Reminders ── */}
       <NotificationPermissionBanner role="teacher" />
+      <ReviewDashboardCard role="teacher" />
 
       {/* ── Metrics Strip: Compact row on mobile (<640px), 3-col grid on tablet/desktop (>=640px) ── */}
       {loading ? (
