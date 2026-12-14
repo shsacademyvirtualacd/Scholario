@@ -31,6 +31,31 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
     if (actor?.role !== 'admin') return reply({ error: 'Administrator access is required.' }, 403);
     if (scholarship) {
       const options = new URL(request.url).searchParams;
+      if (options.get('applications') === '1') {
+        if (request.method === 'GET') {
+          const status = options.get('status') || 'pending';
+          const offset = Number(options.get('offset') || '0');
+          if (!['pending','approved','declined'].includes(status) || !Number.isSafeInteger(offset) || offset<0 || offset>100000)
+            return reply({ error:'Invalid application list.' },400);
+          const { data, count, error } = await db.from('sch_exam_applications')
+            .select('student_id,grade,stream_key,motivation,status,submitted_at,decided_at,review_note,profiles(full_name)',{count:'exact'})
+            .eq('status',status).order('submitted_at').order('student_id').range(offset,offset+24);
+          if (error) throw error;
+          return reply({ applications:data, count });
+        }
+        const body = await readBody(request,4096);
+        if (body instanceof Response) return body;
+        if (typeof body.student!=='string' || !uuid.test(body.student) ||
+          !['approved','declined'].includes(String(body.decision)) || typeof body.submittedAt!=='string' ||
+          !Number.isFinite(Date.parse(body.submittedAt)) || typeof body.note!=='string' || body.note.length>240)
+          return reply({error:'Choose an application and a valid decision.'},400);
+        const {data,error} = await db.rpc('sch_exam_application_review',{
+          target:body.student,decision:body.decision,note:body.note,reviewer:user.id,expected_time:body.submittedAt,
+        });
+        if (error?.code==='P0001') return reply({error:error.message},409);
+        if (error) throw error;
+        return reply(data);
+      }
       const grade = options.get('grade') ?? '9';
       if (!['9','10','11','12','IELTS'].includes(grade)) return reply({ error: 'Choose an offered grade or IELTS.' },400);
       const {data:tracks,error:trackError} = await db.from('sch_live_stream_catalog')
