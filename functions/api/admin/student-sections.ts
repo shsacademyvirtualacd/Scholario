@@ -30,13 +30,21 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
     if (actorError) throw actorError;
     if (actor?.role !== 'admin') return reply({ error: 'Administrator access is required.' }, 403);
     if (scholarship) {
-      const grade = new URL(request.url).searchParams.get('grade') ?? '9';
-      if (!['9','10','11','12'].includes(grade)) return reply({ error: 'Choose a grade from 9 to 12.' },400);
+      const options = new URL(request.url).searchParams;
+      const grade = options.get('grade') ?? '9';
+      if (!['9','10','11','12','IELTS'].includes(grade)) return reply({ error: 'Choose an offered grade or IELTS.' },400);
+      const {data:tracks,error:trackError} = await db.from('sch_live_stream_catalog')
+        .select('grade,stream_key,label').order('grade').order('label');
+      if (trackError) throw trackError;
+      const forGrade = tracks?.filter(track => track.grade === grade) ?? [];
+      const stream = options.get('stream') || forGrade[0]?.stream_key;
+      if (!stream || !forGrade.some(track=>track.stream_key === stream))
+        return reply({ error: 'Choose an offered stream for this grade.' },400);
       if (request.method === 'GET') {
         const student = new URL(request.url).searchParams.get('student');
         if (student) {
           if (!uuid.test(student)) return reply({ error: 'Invalid student.' }, 400);
-          const { data, error } = await db.from('sch_live_attempts').select('answers').eq('grade',grade)
+          const { data, error } = await db.from('sch_live_attempts').select('answers').eq('grade',grade).eq('stream_key',stream)
             .eq('student_id', student).maybeSingle();
           if (error) throw error;
           return data ? reply({ answer: Object.entries(data.answers || {})
@@ -48,14 +56,14 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
         if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000)
           return reply({ error: 'Invalid page.' }, 400);
         const [exam, entries, state] = await Promise.all([
-          db.from('sch_live_papers').select('title,questions,seconds_per_question,opens,closes').eq('grade',grade).maybeSingle(),
-          db.from('sch_live_attempts').select('student_id,started_at,finished_at,reason,score,winner,profiles(full_name)', { count: 'exact' }).eq('grade',grade)
+          db.from('sch_live_papers').select('title,questions,seconds_per_question,opens,closes').eq('grade',grade).eq('stream_key',stream).maybeSingle(),
+          db.from('sch_live_attempts').select('student_id,started_at,finished_at,reason,score,winner,profiles(full_name)', { count: 'exact' }).eq('grade',grade).eq('stream_key',stream)
             .order('score', { ascending: false, nullsFirst: false }).order('started_at')
             .order('student_id').range(offset, offset + 24),
           db.from('sch_live_state').select('awarded_at').eq('id',true).single(),
         ]);
         if (exam.error || entries.error || state.error) throw exam.error || entries.error || state.error;
-        return reply({ exam: exam.data, awardedAt: state.data?.awarded_at, entries: entries.data, count: entries.count, now: new Date().toISOString() });
+        return reply({ tracks, stream, exam: exam.data, awardedAt: state.data?.awarded_at, entries: entries.data, count: entries.count, now: new Date().toISOString() });
       }
       const body = await readBody(request, 131072);
       if (body instanceof Response) return body;
@@ -74,7 +82,7 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
       )) return reply({ error: 'Enter a whole score from 0 to 100.' }, 400);
       if (!['publish','score','award'].includes(String(body.action))) return reply({ error: 'Unknown action.' }, 400);
       const { data, error } = await db.rpc('sch_live_manage', {
-        operation: body.action, args: { ...body, grade }, admin_id: user.id,
+        operation: body.action, args: { ...body, grade, stream }, admin_id: user.id,
       });
       if (error?.code === 'P0001') return reply({ error: error.message }, 409);
       if (error) throw error;
