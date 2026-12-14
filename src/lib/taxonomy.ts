@@ -579,6 +579,13 @@ export const BALOCHISTAN_GRADES: GradeDef[] = [
   },
 ];
 
+// A Statistics stream, not a required subject in other streams. Teacher
+// assignments and individual student enrollments remain managed separately.
+for (const grade of [...FBISE_GRADES,...SINDH_GRADES,...PUNJAB_GRADES,...KPK_GRADES,...BALOCHISTAN_GRADES]) {
+  if (['9','10','11','12'].includes(grade.grade) && !grade.streams.some(stream=>stream.name==='Statistics'))
+    grade.streams.push({ name:'Statistics', subjects:['Statistics'] });
+}
+
 // GRADES default alias (FBISE for backward compatibility)
 export const GRADES: GradeDef[] = FBISE_GRADES;
 

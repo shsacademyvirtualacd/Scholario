@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../../features/auth/AuthContext';
 import AdminShell from '../../components/admin/AdminShell';
 
-type Exam = { title: string; questions: string[]; seconds_per_question: number; opens: string; closes: string };
+type Exam = { title: string; questions: string[]; seconds_per_question: number; opens: string | null; closes: string | null };
 type Entry = { student_id: string; started_at: string; reason?: string; score: number | null; winner: boolean; profiles?: { full_name: string } };
-type Data = { exam: Exam | null; entries: Entry[]; count: number; now: string; awardedAt?: string };
+type Track = { grade: string; stream_key: string; label: string };
+type Data = { tracks: Track[]; stream: string; exam: Exam | null; entries: Entry[]; count: number; now: string; awardedAt?: string };
 const endpoint = '/api/admin/scholarship-exam';
 const button = 'min-h-11 rounded-xl bg-neutral-900 px-4 py-2 font-bold text-white disabled:opacity-40';
 const field = 'block w-full rounded-xl border border-neutral-300 p-2.5 text-sm';
@@ -14,6 +15,8 @@ export default function ScholarshipExamAdminPage() {
   const { session } = useAuth();
   const token = session?.access_token;
   const [grade, setGrade] = useState('9');
+  const [stream, setStream] = useState('');
+  const [tracks, setTracks] = useState<Track[]>([]);
   const [data, setData] = useState<Data>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -22,7 +25,7 @@ export default function ScholarshipExamAdminPage() {
   const [grading, setGrading] = useState<{ student: string; answer: string; score: string }>();
 
   async function request(path: string, body?: Record<string, unknown>) {
-    const response = await fetch(endpoint + '?grade=' + grade + (path ? '&' + path.slice(1) : ''), {
+    const response = await fetch(endpoint + '?grade=' + encodeURIComponent(grade) + ((stream || data?.stream) ? '&stream=' + encodeURIComponent(stream || data?.stream || '') : '') + (path ? '&' + path.slice(1) : ''), {
       method: body ? 'PUT' : 'GET',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -34,12 +37,13 @@ export default function ScholarshipExamAdminPage() {
   async function refresh(loadDraft = false, page = offset) {
     const next = await request('?offset=' + page) as Data;
     setData(next);
+    setTracks(next.tracks);
     setOffset(page);
     if (loadDraft) {
       const exam = next.exam;
       setDraft(exam ? { title: exam.title, paper: exam.questions.join('\n---\n'), seconds: String(exam.seconds_per_question),
-        opens: toPKField(exam.opens), closes: toPKField(exam.closes) }
-        : { title: 'Grade ' + grade + ' Scholarship Test', paper: '', seconds: '120', opens: '', closes: '' });
+        opens: exam.opens ? toPKField(exam.opens) : '', closes: exam.closes ? toPKField(exam.closes) : '' }
+        : { title: (grade === 'IELTS' ? 'IELTS' : 'Grade ' + grade) + ' · ' + (next.tracks.find(track=>track.grade===grade&&track.stream_key===next.stream)?.label || 'Stream') + ' Scholarship Test', paper: '', seconds: '120', opens: '', closes: '' });
     }
   }
   async function perform(task: () => Promise<void>) {
@@ -49,9 +53,9 @@ export default function ScholarshipExamAdminPage() {
     catch (error) { setNotice(error instanceof Error ? error.message : 'Try again.'); }
     finally { setBusy(false); }
   }
-  useEffect(() => { if (token) void perform(() => refresh(true, 0)); }, [token, grade]);
-  const canEdit = !!data && !data.awardedAt && (!data.exam || Date.parse(data.now) < Date.parse(data.exam.opens));
-  const closed = !!data?.exam && Date.parse(data.now) >= Date.parse(data.exam.closes);
+  useEffect(() => { if (token) void perform(() => refresh(true, 0)); }, [token, grade, stream]);
+  const canEdit = !!data && !data.awardedAt && (!data.exam?.opens || Date.parse(data.now) < Date.parse(data.exam.opens));
+  const closed = !!data?.exam?.closes && Date.parse(data.now) >= Date.parse(data.exam.closes);
 
   return <AdminShell>
     <div className="mx-auto max-w-4xl space-y-6">
@@ -59,20 +63,32 @@ export default function ScholarshipExamAdminPage() {
         <div>
           <h1 className="text-2xl font-black">Scholarship test</h1>
           <p className="max-w-2xl text-sm text-neutral-700">
-            Schedule a live paper for each grade. Grade each submission out of 100, then award the top 10 overall.
+            Schedule a distinct live paper for each grade and stream. Grade each submission out of 100, then award the top 10 overall.
             Faster completion breaks tied scores. Awards unlock Testing Center only, from Dec 20.
           </p>
         </div>
         <button type="button" className="min-h-11 text-sm font-semibold underline" disabled={busy}
           onClick={() => void perform(() => refresh(true))}>Refresh</button>
       </header>
-      <label className="block max-w-xs text-sm font-bold">Grade
-        <select className={field} value={grade} disabled={busy} onChange={event => {
-          setData(undefined); setGrading(undefined); setGrade(event.target.value);
-        }}>{['9','10','11','12'].map(g=><option key={g} value={g}>Grade {g}</option>)}</select>
-      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-bold">Grade or program
+          <select className={field} value={grade} disabled={busy} onChange={event => {
+            setData(undefined); setGrading(undefined); setStream(''); setGrade(event.target.value);
+          }}>{[...new Set(tracks.length ? tracks.map(track=>track.grade) : ['9','10','11','12','IELTS'])]
+            .sort((a,b)=>Number.isNaN(Number(a)) ? 1 : Number.isNaN(Number(b)) ? -1 : Number(a)-Number(b))
+            .map(g=><option key={g} value={g}>{g==='IELTS' ? g : 'Grade ' + g}</option>)}</select>
+        </label>
+        <label className="block text-sm font-bold">Stream
+          <select className={field} value={stream || data?.stream || ''} disabled={busy || !data} onChange={event => {
+            setData(undefined); setGrading(undefined); setStream(event.target.value);
+          }}>{!data && <option value="">Loading streams…</option>}
+            {tracks.filter(track=>track.grade===grade).map(track=>
+              <option key={track.stream_key} value={track.stream_key}>{track.label}</option>)}</select>
+        </label>
+      </div>
       {notice && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">{notice}</p>}
       {!data && busy && <p role="status">Loading scholarship test…</p>}
+      {data?.exam && !data.exam.opens && <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold">Private draft. Students cannot see these questions until the scheduled opening time.</p>}
       {canEdit && <form className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-5"
         onSubmit={event => {
           event.preventDefault();
@@ -104,9 +120,9 @@ export default function ScholarshipExamAdminPage() {
             <input type="datetime-local" className={field} required value={draft.closes} onChange={e => setDraft({ ...draft, closes: e.target.value })} />
           </label>
         </div>
-        <button className={button} disabled={busy}>{data?.exam ? 'Update scheduled paper' : 'Schedule scholarship test'}</button>
+        <button className={button} disabled={busy}>{data?.exam?.opens ? 'Update scheduled paper' : 'Schedule scholarship test'}</button>
       </form>}
-      {data?.exam && <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-5">
+      {data?.exam?.opens && <section className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-bold">Submissions · {data.count}</h2>
         {!closed && <p className="text-sm">Grading opens when the exam closes.</p>}
         {data.awardedAt && <p className="text-sm font-bold text-emerald-800">Awards finalized.</p>}
