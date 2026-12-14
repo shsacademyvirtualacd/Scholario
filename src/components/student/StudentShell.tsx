@@ -50,7 +50,7 @@ interface NavGroup {
 
 export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
   const { profile, signOut, feeStatus } = useAuth();
-  const { sections } = useStudentSections();
+  const { sections, application } = useStudentSections();
   const { unreadCount } = useUnreadChatCount();
   const navigate = useNavigate();
   const location = useLocation();
@@ -144,7 +144,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
         { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
-        { icon: FileCheck2, label: 'Scholarship Test', path: '/student/scholarship-test' },
+        { icon: FileCheck2, label: application?.status === 'approved' ? 'Scholarship Test' : 'Scholarship Application', path: '/student/scholarship-test' },
         { icon: ShoppingBag, label: 'Store', path: '/student/store' },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
@@ -168,7 +168,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
       ],
     },
-  ], [unreadCount]);
+  ], [unreadCount, application?.status]);
 
   const drawerNavGroups = React.useMemo(() => {
     return NAV_GROUPS.map((group) => ({
