@@ -31,6 +31,7 @@ import {
   computeAttendanceStreak,
 } from '../../lib/db';
 import NotificationPermissionBanner from '../../components/student/NotificationPermissionBanner';
+import ReviewDashboardCard from '../../components/common/ReviewDashboardCard';
 import DashboardNoticeModal from '../../components/announcements/DashboardNoticeModal';
 import { pageCache } from '../../lib/pageCache';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
@@ -324,6 +325,7 @@ export const StudentDashboardPage: React.FC = () => {
     <StudentShell>
       <div className="space-y-6 max-w-7xl mx-auto">
         <NotificationPermissionBanner />
+        <ReviewDashboardCard role="student" />
 
         {/* ── Page Header & Greeting ── */}
         <StudentPageHeader
