@@ -26,7 +26,7 @@ const LandingShell: React.FC = () => {
       <JsonLdSchema includeCourses includeFaq />
       <Navbar onNavigate={handleNavigate} />
       <HomePage onNavigate={handleNavigate} />
-      <Footer onNavigate={handleNavigate} />
+      <Footer onNavigate={handleNavigate} showReviewsLink />
       <AdmissionsAnnouncementModal />
     </div>
   );
