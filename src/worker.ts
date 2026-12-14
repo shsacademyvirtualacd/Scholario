@@ -31,6 +31,7 @@ import {
 } from '../functions/apk/[filename]';
 import { handleManualStudent } from '../functions/api/admin/manual-student';
 import { handleAuthEmail } from '../functions/api/auth-email';
+import { handleReviews } from '../functions/api/reviews';
 import {
   onRequestPost as syncNotesPostHandler,
   onRequestOptions as syncNotesOptionsHandler,
@@ -65,6 +66,7 @@ export interface Env {
   SCHOLARIO_PROVISIONING_SUPABASE_URL?: string;
   SCHOLARIO_PROVISIONING_SERVICE_KEY?: string;
   SCHOLARIO_PROVISIONING_OWNER_IDS?: string;
+  SCHOLARIO_REVIEW_ADMIN_IDS?: string;
   SCHOLARIO_PROVISIONING_PASSWORD_KEY?: string;
 }
 
@@ -75,6 +77,7 @@ export default {
     // Normalize path by stripping trailing slashes for routing checks
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (normalizedPath === '/api/reviews') return handleReviews(request, env);
     if (normalizedPath === '/api/my-timetable') return ownTimetable(request,env);
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request,env);
     if (normalizedPath === '/api/admin/manual-student') return handleManualStudent(request, env, 'create');
