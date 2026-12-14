@@ -3,22 +3,45 @@ import { useAuth } from './AuthContext';
 import { supabase } from '../../lib/supabase';
 import { isStudentSection, type StudentSection } from '../../lib/studentSections';
 
-type Access = { sections: StudentSection[]; checking: boolean; refresh: () => Promise<void> };
-const Context = createContext<Access>({ sections: [], checking: false, refresh: async () => {} });
+export type ExamApplication = {
+  status: 'ineligible' | 'unassigned' | 'closed' | 'not_applied' | 'pending' | 'approved' | 'declined' | 'changed';
+  canApply: boolean;
+  grade?: string;
+  stream?: string;
+  closes?: string;
+  submittedAt?: string;
+  note?: string;
+};
+type Access = {
+  sections: StudentSection[]; checking: boolean;
+  application: ExamApplication | null | undefined;
+  refresh: () => Promise<void>;
+};
+const Context = createContext<Access>({ sections: [], checking: false, application: undefined, refresh: async () => {} });
 export const useStudentSections = () => useContext(Context);
 
 export function StudentSectionsProvider({ children }: { children: ReactNode }) {
   const { profile, feeStatus } = useAuth();
-  const id = profile?.role === 'student' && feeStatus !== 'paid' ? profile.id : null;
-  const [snapshot, setSnapshot] = useState<{ id: string; sections: StudentSection[] }>();
+  const id = profile?.role === 'student' ? profile.id : null;
+  const [snapshot, setSnapshot] = useState<{ id: string; sections: StudentSection[]; application: ExamApplication | null }>();
   const refresh = useCallback(async () => {
     if (!id) return;
-    try {
-      const { data, error } = await (supabase as any).rpc('sch_my_extra_student_sections').abortSignal(AbortSignal.timeout(6000));
-      setSnapshot({ id, sections: !error && Array.isArray(data) ? data.filter(isStudentSection) : [] });
-    } catch {
-      setSnapshot({ id, sections: [] });
-    }
+    const read = async (name: string) => {
+      try {
+        const { data, error } = await (supabase as any).rpc(name).abortSignal(AbortSignal.timeout(6000));
+        return error ? null : data;
+      } catch { return null; }
+    };
+    const [sections, application] = await Promise.all([
+      read('sch_my_extra_student_sections'),
+      read('sch_exam_application'),
+    ]);
+    setSnapshot(previous => ({
+      id,
+      sections: Array.isArray(sections) ? sections.filter(isStudentSection) : [],
+      // A failed refresh must not unmount an already-running approved exam.
+      application: application || (previous?.id === id ? previous.application : null),
+    }));
   }, [id]);
   useEffect(() => {
     if (!id) { setSnapshot(undefined); return; }
@@ -31,7 +54,8 @@ export function StudentSectionsProvider({ children }: { children: ReactNode }) {
 
   return <Context.Provider value={{
     sections: id && snapshot?.id === id ? snapshot.sections : [],
-    checking: !!id && snapshot?.id !== id,
+    checking: !!id && feeStatus !== 'paid' && snapshot?.id !== id,
+    application: id && snapshot?.id === id ? snapshot.application : undefined,
     refresh,
   }}>{children}</Context.Provider>;
 }
