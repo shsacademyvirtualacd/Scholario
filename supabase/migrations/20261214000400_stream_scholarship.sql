@@ -55,6 +55,7 @@ returns text language sql immutable set search_path='' as $$
     else null end;
 $$;
 revoke all on function public.sch_stream_key(text,text) from public,anon,authenticated;
+grant execute on function public.sch_stream_key(text,text) to service_role;
 
 -- Canonical labels remove duplicates where different boards use aliases.
 create view public.sch_live_stream_catalog as
