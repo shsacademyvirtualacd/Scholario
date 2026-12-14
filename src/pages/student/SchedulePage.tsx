@@ -37,6 +37,7 @@ export const SchedulePage: React.FC = () => {
   const { profile } = useAuth();
   const studentId = profile?.id || '';
 
+  const chosen = React.useRef(searchParams.has('day'));
   const [scheduleSlots, setScheduleSlots] = useState<ClassSlot[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,6 +86,12 @@ export const SchedulePage: React.FC = () => {
         }),
       ]);
       setScheduleSlots(slots || []);
+      if (!chosen.current && slots?.length) {
+        const today = getPKTNow().dayIndex;
+        const next = Array.from({length:7},(_,i)=>(today+i)%7)
+          .find(day=>slots.some(s=>!s.is_cancelled && s.day_of_week===day));
+        if (next !== undefined) setActiveDay(next);
+      }
       setAttendanceRecords(att || []);
     } catch (err) {
       setScheduleError(true);
@@ -116,6 +123,7 @@ export const SchedulePage: React.FC = () => {
   });
 
   const handleSelectDay = (dayIndex: number) => {
+    chosen.current = true;
     setActiveDay(dayIndex);
     setSearchParams({ day: String(dayIndex) });
   };

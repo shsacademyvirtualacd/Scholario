@@ -239,7 +239,7 @@ export const StudentDashboardPage: React.FC = () => {
           console.warn('Attendance unavailable', error);
           return [];
         }),
-        getOfferingsForStudent(studentId),
+        getOfferingsForStudent(studentId).catch(() => []),
       ]);
 
       setScheduleSlots(slotsData || []);
