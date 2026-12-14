@@ -1,3 +1,5 @@
+import { useStudentSections } from '../../features/auth/StudentSectionsContext';
+import { canOpenStudentPath } from '../../lib/studentSections';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -48,6 +50,7 @@ interface NavGroup {
 
 export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
   const { profile, signOut, feeStatus } = useAuth();
+  const { sections } = useStudentSections();
   const { unreadCount } = useUnreadChatCount();
   const navigate = useNavigate();
   const location = useLocation();
@@ -141,6 +144,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
         { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
+        { icon: FileCheck2, label: 'Scholarship Test', path: '/student/scholarship-test' },
         { icon: ShoppingBag, label: 'Store', path: '/student/store' },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
@@ -171,10 +175,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       title: group.title,
       items: group.items.map((item) => {
         const isBlocked =
-          feeStatus !== 'paid' &&
-          item.path !== '/student/checkout' && item.path !== '/student/store' &&
-          item.path !== '/dashboard/policies' &&
-          item.path !== '/policies';
+          !canOpenStudentPath(item.path, feeStatus === 'paid', sections);
         return {
           icon: item.icon,
           label: item.label,
@@ -184,7 +185,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         };
       }),
     }));
-  }, [NAV_GROUPS, feeStatus]);
+  }, [NAV_GROUPS, feeStatus, sections]);
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-[#0E0E10] flex" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
@@ -254,10 +255,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                 {group.items.map(({ icon: Icon, label, path, badge, disabled }) => {
                   const isActive = isPathActive(path);
                   const isBlocked =
-                    feeStatus !== 'paid' &&
-                    path !== '/student/checkout' && path !== '/student/store' &&
-                    path !== '/dashboard/policies' &&
-                    path !== '/policies';
+                    !canOpenStudentPath(path, feeStatus === 'paid', sections);
                   const isDisabled = disabled || isBlocked;
 
                   return (
