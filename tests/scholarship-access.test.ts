@@ -21,15 +21,13 @@ test('student route grants leave enrollment, payment and bookstore policies sepa
   assert.equal(canOpenStudentPath('/student/tests', false, ['notes']), false);
 });
 
-test('scholarship is submitted privately, graded once closed and awards exactly ten', async () => {
-  const db = new PGlite();
-  try {
+async function fixture(db: PGlite) {
     await db.exec(`
       create role anon; create role authenticated; create role service_role bypassrls;
       create schema auth; grant usage on schema auth to authenticated;
       create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
       create table auth.users(id uuid primary key,email text);
-      create table public.profiles(id uuid primary key,role text,full_name text);
+      create table public.profiles(id uuid primary key,role text,full_name text, class_id uuid);
       create table public.roster(profile_id uuid,email text,role text,suspended boolean,fee_suspended boolean);
       create function public.is_admin() returns boolean language sql stable security definer
         set search_path='' as $$ select exists(select 1 from public.profiles where id=auth.uid() and role='admin') $$;
@@ -65,13 +63,19 @@ test('scholarship is submitted privately, graded once closed and awards exactly 
       const role = i === 1 ? 'admin' : i === 2 ? 'teacher' : 'student';
       const email = 'member' + i + '@example.org';
       await db.query('insert into auth.users values($1,$2)', [id(i), email]);
-      await db.query('insert into profiles values($1,$2,$3)', [id(i), role, 'Member ' + i]);
+      await db.query('insert into profiles values($1,$2,$3,$4)', [id(i), role, 'Member ' + i, id(100)]);
       if (i !== 1) await db.query('insert into roster values($1,$2,$3,$4,false)', [id(i),email,role,i === 15]);
     }
     await db.query("insert into fee_statuses values($1,'paid')", [id(3)]);
     await db.exec(await readFile('supabase/migrations/20261213000100_session.sql', 'utf8'));
     const sql = await readFile(migration, 'utf8');
     await db.exec(sql);
+}
+
+test('scholarship is submitted privately, graded once closed and awards exactly ten', async () => {
+  const db = new PGlite();
+  try {
+    await fixture(db);
     const role = async (n: number) => db.exec(`reset role; set test.uid='${id(n)}'; set role authenticated;`);
     const student = async (n: number, text?: string) => {
       await role(n);
@@ -176,12 +180,12 @@ test('scholarship admin API requires an authenticated and trusted dashboard admi
       return Response.json({ role });
     }
     if (url.pathname === '/rest/v1/fee_statuses') return Response.json({ status:'unpaid' });
-    if (url.pathname === '/rest/v1/sch_scholarship_entries') return Response.json({ winner:false });
+    if (url.pathname === '/rest/v1/sch_live_attempts') return Response.json({ winner:false });
     if (url.pathname === '/rest/v1/student_section_grants' && request.method === 'POST') {
       ++writes;
       return new Response(null,{status:201});
     }
-    if (url.pathname === '/rest/v1/rpc/sch_scholarship_manage') {
+    if (url.pathname === '/rest/v1/rpc/sch_live_manage') {
       ++writes;
       const body = await request.json();
       assert.equal(body.admin_id,id(1));
@@ -202,4 +206,67 @@ test('scholarship admin API requires an authenticated and trusted dashboard admi
   assert.equal((await request('student-sections?student='+id(4),1,{sections:['notes']})).status,200);
   assert.equal((await request('scholarship-exam',1,{action:'award'})).status,200);
   assert.equal(writes,2);
+});
+
+test('live grade paper serves only the current question and closes duplicate seats', async () => {
+  const db = new PGlite();
+  try {
+    await fixture(db);
+    await db.exec(await readFile('supabase/migrations/20261214000300_live_scholarship.sql','utf8'));
+    const execAs = async (student: number, action: string, seat = id(200), step: number | null = null, text: string | null = null) => {
+      await db.exec(`reset role; set test.uid='${id(student)}';set role authenticated`);
+      return (await db.query<{result:any}>('select sch_live_exam($1,$2,$3,$4) as result',[action,seat,step,text])).rows[0].result;
+    };
+    const manage = async (action: string, args: object = {}) => {
+      await db.exec('reset role;set role service_role');
+      return (await db.query<{result:any}>('select sch_live_manage($1,$2,$3) as result',[action,JSON.stringify(args),id(1)])).rows[0].result;
+    };
+    const paper = {grade:'9',title:'Grade 9 live test',questions:['First private question','Second private question'],seconds:90,
+      opens:'2035-01-01T00:00:00Z',closes:'2035-01-02T00:00:00Z'};
+    await manage('publish',paper);
+    const waiting = await execAs(4,'status');
+    assert.equal(waiting.state,'upcoming');
+    assert.equal(waiting.question,null);
+    await assert.rejects(db.query('select * from sch_live_papers'),/permission denied/);
+    await db.exec("reset role; update sch_live_papers set opens=now()-interval '1 hour'");
+    const start = await execAs(4,'start');
+    assert.equal(start.question,'First private question');
+    assert.equal(start.questionNo,1);
+    assert.ok(!JSON.stringify(start).includes('Second private question'));
+    await execAs(4,'save',id(200),2,'Early next answer must be rejected');
+    await execAs(4,'save',id(200),1,'My first answer');
+    await db.exec("reset role; update sch_live_attempts set started_at=started_at-interval '100 seconds',ends_at=ends_at-interval '100 seconds'");
+    const second = await execAs(4,'status');
+    assert.equal(second.question,'Second private question');
+    assert.equal(second.questionNo,2);
+    await execAs(4,'save',id(200),1,'Late first answer must be rejected');
+    await execAs(4,'save',id(200),2,'My second answer');
+    const duplicate = await execAs(4,'status',id(201));
+    assert.equal(duplicate.state,'submitted');
+    assert.equal(duplicate.reason,'second_session');
+    assert.equal(duplicate.question,null);
+    await execAs(4,'leave',id(200),2,'Too late to overwrite');
+    await db.exec('reset role');
+    const row = await db.query<{answers:Record<string,string>}>('select answers from sch_live_attempts where student_id=$1',[id(4)]);
+    assert.deepEqual(row.rows[0].answers,{'1':'My first answer','2':'My second answer'});
+
+    assert.equal((await execAs(5,'start')).state,'running');
+    const left = await execAs(5,'leave',id(200),1,'Preserved on leave');
+    assert.equal(left.state,'submitted');
+    assert.equal(left.reason,'left_exam');
+
+    await execAs(6,'start');
+    await db.exec(`reset role; update sch_live_attempts set started_at=started_at-interval '200 seconds',ends_at=ends_at-interval '200 seconds' where student_id='${id(6)}'`);
+    const expired = await execAs(6,'status');
+    assert.equal(expired.reason,'time');
+    assert.equal(expired.state,'submitted');
+    assert.equal(expired.question,null);
+    await assert.rejects(manage('award'),/all scheduled class papers/);
+    await db.exec("reset role; update sch_live_papers set closes=now()");
+    await assert.rejects(manage('award'),/Grade all class papers/);
+    for(const n of [4,5,6]) await manage('score',{student:id(n),score:100,grade:'9'});
+    assert.equal((await manage('award')).awarded,3);
+    assert.equal((await execAs(5,'status')).winner,true);
+    await assert.rejects(manage('award'),/already|finalized/);
+  } finally { await db.close(); }
 });
