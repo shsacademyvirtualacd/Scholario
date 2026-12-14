@@ -257,8 +257,8 @@ export const TeacherDashboardPage: React.FC = () => {
     if (initSlots && allSlots.length === 0 && mounted) setAllSlots(initSlots);
 
     Promise.all([
-      getOfferingsForTeacher(teacherId),
-      getStudentsForTeacher(teacherId),
+      getOfferingsForTeacher(teacherId).catch(() => []),
+      getStudentsForTeacher(teacherId).catch(() => []),
       getSlotsForTeacher(teacherId),
     ]).then(([offs, studs, slots]) => {
       if (!mounted) return;
@@ -295,8 +295,8 @@ export const TeacherDashboardPage: React.FC = () => {
     onAny: async () => {
       if (!teacherId) return;
       const [offs, studs, slots] = await Promise.all([
-        getOfferingsForTeacher(teacherId),
-        getStudentsForTeacher(teacherId),
+        getOfferingsForTeacher(teacherId).catch(() => []),
+        getStudentsForTeacher(teacherId).catch(() => []),
         getSlotsForTeacher(teacherId),
       ]);
       setOfferings(offs);

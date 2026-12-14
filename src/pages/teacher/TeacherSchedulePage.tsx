@@ -90,6 +90,7 @@ export const TeacherSchedulePage: React.FC = () => {
   };
 
   const [activeDay, setActiveDay] = useState<number>(getInitialDay());
+  const chosen = React.useRef(searchParams.has('day'));
   const [scheduleSlots, setScheduleSlots] = useState<ClassSlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -102,7 +103,13 @@ export const TeacherSchedulePage: React.FC = () => {
     setFetchError(null);
     try {
       const slots = await getSlotsForTeacher(teacherId);
-      setScheduleSlots(slots);
+      setScheduleSlots(slots || []);
+      if (!chosen.current && slots?.length) {
+        const today = getPKTNow().dayIndex;
+        const next = Array.from({length:7},(_,i)=>(today+i)%7)
+          .find(day=>slots.some(s=>!s.is_cancelled && s.day_of_week===day));
+        if (next !== undefined) setActiveDay(next);
+      }
     } catch (err: any) {
       console.error('[TeacherSchedulePage] fetchSlots error:', err);
       setFetchError(err?.message || 'Failed to load schedule. Please try refreshing.');
@@ -261,14 +268,14 @@ export const TeacherSchedulePage: React.FC = () => {
         {DAYS_OF_WEEK.map((day) => (
           <button
             key={day.index}
-            onClick={() => setActiveDay(day.index)}
+            onClick={() => { chosen.current = true; setActiveDay(day.index); }}
             className={`flex-1 min-w-[90px] py-2.5 rounded-lg text-xs font-bold transition-all ${
               activeDay === day.index
                 ? 'bg-slate-900 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
                 : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-neutral-800 dark:text-slate-300 dark:hover:bg-neutral-700'
             }`}
           >
-            {day.label}
+            {day.label} ({scheduleSlots.filter(s=>!s.is_cancelled && s.day_of_week===day.index).length})
           </button>
         ))}
       </div>
