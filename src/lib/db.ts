@@ -480,17 +480,63 @@ export async function getAllSlots(): Promise<ClassSlot[]> {
   }));
 }
 
+// Preserve RLS-visible classes and supplement them with verified account assignments.
+let timetableRequest: {id:string; expires:number; result:Promise<any[]>} | undefined;
+async function accountTimetable(id:string, role:'student'|'teacher'):Promise<any[]> {
+  const {data:{session}} = await supabase.auth.getSession();
+  if (!session || session.user.id !== id) return [];
+  const identity = role + ':' + id;
+  if (timetableRequest?.id === identity && timetableRequest.expires > Date.now()) return timetableRequest.result;
+  const result = (async () => {
+    const res = await fetch('/api/my-timetable', {
+      headers:{Authorization:'Bearer ' + session.access_token}, cache:'no-store',
+      signal:AbortSignal.timeout(8000)
+    });
+    if (!res.ok) throw new Error('Timetable unavailable');
+    const body = await res.json();
+    if (body.id !== id || body.role !== role || !Array.isArray(body.slots)) return [];
+    return body.slots.map((s:any)=>({...s,offering:mapOffering(s.offering)}));
+  })();
+  timetableRequest = {id:identity,expires:Date.now()+5000,result};
+  return result;
+}
+
+async function loadTimetable(id:string, role:'student'|'teacher', direct:Promise<ClassSlot[]>):Promise<ClassSlot[]> {
+  const [local,remote] = await Promise.allSettled([direct,accountTimetable(id,role)]);
+  const rows = new Map<string,ClassSlot>();
+  for (const source of [remote,local]) {
+    if (source.status !== 'fulfilled') continue;
+    for (const row of source.value) {
+      const prev = rows.get(row.id);
+      rows.set(row.id,{...prev,...row,offering:row.offering || prev?.offering,
+        day_of_week:Number(row.day_of_week) as ClassSlot['day_of_week']});
+    }
+  }
+  if (!rows.size && local.status === 'rejected') throw local.reason;
+  if (!rows.size && remote.status === 'rejected') throw remote.reason;
+  return [...rows.values()].sort((a,b)=>a.day_of_week-b.day_of_week || a.start_time.localeCompare(b.start_time));
+}
+
 /** Teacher: get slots for this teacher's assigned offerings */
 export async function getSlotsForTeacher(teacherId?: string): Promise<ClassSlot[]> {
-  if (!teacherId) {
-    return getAllSlots();
-  }
+  if (!teacherId) return getAllSlots();
+  return loadTimetable(teacherId,'teacher',directTeacherSlots(teacherId));
+}
+
+async function directTeacherSlots(teacherId:string):Promise<ClassSlot[]> {
   try {
-    const teacherOfferings = await getOfferingsForTeacher(teacherId);
+    const [teacherOfferings, assignment] = await Promise.all([
+      getOfferingsForTeacher(teacherId), resolveTeacherCandidateIds(teacherId)
+    ]);
     const offeringIds = new Set(teacherOfferings.map((o) => o.id));
-    if (offeringIds.size === 0) return [];
     const allSlots = await getAllSlots();
-    return allSlots.filter((s) => s.offering_id && offeringIds.has(s.offering_id));
+    return allSlots.filter((s) => {
+      if (s.offering_id && (offeringIds.has(s.offering_id) || assignment.rosterClassIds.has(s.offering_id))) return true;
+      const owner = s.offering?.teacher_id;
+      if (owner) return assignment.ids.has(owner);
+      const classId = s.class_id || s.offering?.class_id;
+      return !!classId && assignment.rosterClassIds.has(classId);
+    });
   } catch (err) {
     console.warn('[getSlotsForTeacher] fallback query:', err);
     let query = supabase
@@ -515,6 +561,10 @@ export async function getSlotsForTeacher(teacherId?: string): Promise<ClassSlot[
 
 /** Student: get slots for this student's enrolled offerings */
 export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]> {
+  return loadTimetable(studentId,'student',directStudentSlots(studentId));
+}
+
+async function directStudentSlots(studentId:string):Promise<ClassSlot[]> {
   const enrolledOfferings = await getOfferingsForStudent(studentId);
   const ids = enrolledOfferings.map(o => o.id);
 
@@ -545,7 +595,7 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
     const filters = [];
     if (classIds.size) filters.push(`class_id.in.(${[...classIds].join(',')})`);
     if (rosterIds.size) filters.push(`id.in.(${[...rosterIds].join(',')})`);
-    const offerings = await supabase.from('class_offerings').select('id').or(filters.join(','));
+    const offerings = await supabase.from('class_offerings').select('id').or(filters.join(',')).returns<{id:string}[]>();
     if (offerings.error && !classIds.size && !ids.length) throw offerings.error;
     for (const row of offerings.data || []) {
       candidates.add(row.id);
@@ -733,6 +783,15 @@ export async function getSessionLink(
   const { data, error } = await (supabase as any)
     .from('class_session_links').select('*')
     .eq('slot_id', slotId).eq('session_date', sessionDate).maybeSingle();
+  if (!data?.link_url) {
+    const {data:{session}} = await supabase.auth.getSession();
+    if (session) {
+      const rows = await accountTimetable(session.user.id,'student').catch(()=>[]);
+      const slot = rows.find(s=>s.id === slotId && !s.is_cancelled && (!offeringId || s.offering_id === offeringId));
+      const saved = slot?.sessionLinks?.find((r:ClassSessionLink)=>r.session_date === sessionDate && r.slot_id === slotId);
+      if (saved?.link_url) return saved;
+    }
+  }
   if (error) throw error;
   if (data?.offering_id && offeringId && data.offering_id !== offeringId) return null;
   return data ?? null;
