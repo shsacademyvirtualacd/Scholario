@@ -1,12 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { isStudentSection } from '../../../src/lib/studentSections';
 import type { ReviewEnv } from '../reviews';
+import { notifyDashboardDecision, type IntakeEnv } from '../scholarship-intake';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function handleStudentSections(request: Request, env: ReviewEnv): Promise<Response> {
+export async function handleStudentSections(request: Request, env: ReviewEnv & IntakeEnv): Promise<Response> {
   if (!['GET', 'PUT'].includes(request.method)) return reply({ error: 'Method not allowed.' }, 405);
   const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) return reply({ error: 'Sign in to continue.' }, 401);
@@ -54,7 +55,13 @@ export async function handleStudentSections(request: Request, env: ReviewEnv): P
         });
         if (error?.code==='P0001') return reply({error:error.message},409);
         if (error) throw error;
-        return reply(data);
+        const {data: reviewed} = await db.from('sch_exam_applications').select('status,decided_at')
+          .eq('student_id',body.student).maybeSingle();
+        const email = reviewed?.status===body.decision && reviewed?.decided_at
+          ? await notifyDashboardDecision(env,db,body.student,reviewed.decided_at,String(body.decision))
+            .catch(()=>({emailAccepted:false,adminEmailAccepted:false}))
+          : {emailAccepted:false,adminEmailAccepted:false};
+        return reply({...data,...email});
       }
       const grade = options.get('grade') ?? '9';
       if (!['9','10','11','12','IELTS'].includes(grade)) return reply({ error: 'Choose an offered grade or IELTS.' },400);
@@ -175,6 +182,6 @@ async function readBody(request: Request, limit: number): Promise<Record<string,
     return reply({ error: 'Invalid request.' }, 400);
 }
 
-export function onRequest({ request, env }: { request: Request; env: ReviewEnv }) {
+export function onRequest({ request, env }: { request: Request; env: ReviewEnv & IntakeEnv }) {
   return handleStudentSections(request, env);
 }

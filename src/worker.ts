@@ -1,3 +1,4 @@
+import { handleScholarshipIntake, handleDashboardScholarshipApplication } from '../functions/api/scholarship-intake';
 import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { createClient } from '@supabase/supabase-js';
 import {storeApi} from './storeApi';
@@ -80,6 +81,9 @@ export default {
 
     if (['/api/admin/student-sections','/api/admin/scholarship-exam'].includes(normalizedPath))
       return handleStudentSections(request, env);
+    if (normalizedPath === '/api/scholarship/dashboard-application') return handleDashboardScholarshipApplication(request, env);
+    if (normalizedPath === '/api/scholarship/apply') return handleScholarshipIntake(request, env);
+    if (normalizedPath === '/api/admin/scholarship-intake') return handleScholarshipIntake(request, env, true);
     if (normalizedPath === '/api/reviews') return handleReviews(request, env);
     if (normalizedPath === '/api/my-timetable') return ownTimetable(request,env);
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request,env);

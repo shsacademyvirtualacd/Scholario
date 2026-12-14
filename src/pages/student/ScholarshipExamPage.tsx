@@ -38,22 +38,26 @@ const button = 'min-h-11 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-bold t
 
 export default function ScholarshipExamPage() {
   const { application, refresh } = useStudentSections();
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
   const [motivation, setMotivation] = useState('');
   const [accept, setAccept] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState('');
   if (application?.status === 'approved') return <LiveScholarshipExam key={profile?.id} />;
 
   async function submit() {
     setSubmitting(true);
     setError('');
     try {
-      const { data, error } = await (supabase as any).rpc('sch_exam_application', {
-        statement: motivation.trim(), accept_rules: accept,
-      }).abortSignal(AbortSignal.timeout(8000));
-      if (error || !data || !['pending','approved'].includes(data.status))
-        throw new Error(error?.message || 'This application could not be submitted.');
+      if (!session?.access_token) throw new Error('Sign in to submit your application.');
+      const response = await fetch('/api/scholarship/dashboard-application', {
+        method: 'POST', headers: { Authorization: 'Bearer '+session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({motivation,accept}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'This application could not be submitted.');
+      setReceipt(data.emailAccepted ? 'Check your email for the receipt.' : 'Your application was saved, but the receipt could not be sent.');
       setMotivation('');
       setAccept(false);
       await refresh();
@@ -93,6 +97,7 @@ export default function ScholarshipExamPage() {
         {submitting ? 'Submitting…' : 'Submit application'}
       </button>
     </form>}
+    {receipt && <p role="status" className="text-sm">{receipt}</p>}
     {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
     <button type="button" className="min-h-11 text-sm font-semibold underline" onClick={()=>void refresh()} disabled={submitting}>Refresh application status</button>
   </section></StudentShell>;
