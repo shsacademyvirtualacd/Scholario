@@ -1,3 +1,4 @@
+import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { createClient } from '@supabase/supabase-js';
 import {storeApi} from './storeApi';
 import { onRequestPost as uploadHandler } from '../functions/api/notes/upload';
@@ -77,6 +78,8 @@ export default {
     // Normalize path by stripping trailing slashes for routing checks
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (['/api/admin/student-sections','/api/admin/scholarship-exam'].includes(normalizedPath))
+      return handleStudentSections(request, env);
     if (normalizedPath === '/api/reviews') return handleReviews(request, env);
     if (normalizedPath === '/api/my-timetable') return ownTimetable(request,env);
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request,env);
@@ -692,6 +695,8 @@ async function ownTimetable(request: Request, env: Env): Promise<Response> {
         if (row.is_active !== false && (!row.user_id || row.user_id === user.id)) teacherIds.add(row.id);
       }
     } else {
+      const fee = await read(db.from('fee_statuses').select('status').eq('student_id', user.id).maybeSingle());
+      if (fee?.status !== 'paid') return reply({},403);
       const enrolled = await read(db.from('enrollments').select('offering_id').eq('student_id',user.id));
       for (const entry of enrolled) explicit.add(entry.offering_id);
     }
