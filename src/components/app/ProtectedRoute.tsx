@@ -1,3 +1,5 @@
+import { useStudentSections } from '../../features/auth/StudentSectionsContext';
+import { canOpenStudentPath, unpaidStudentHome } from '../../lib/studentSections';
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -11,8 +13,9 @@ interface ProtectedRouteProps {
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
   const { session, profile, loading, feeStatus } = useAuth();
   const location = useLocation();
+  const { sections, checking } = useStudentSections();
 
-  if (loading) {
+  if (loading || (checking && requiredRole === 'student')) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA]">
         <div className="flex flex-col items-center gap-4">
@@ -44,9 +47,8 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole 
     return <Navigate to={destination} replace />;
   }
 
-  // Student authorization gating (fee-based): must be paid to visit pages other than checkout
-  if (profile?.role === 'student' && feeStatus !== 'paid' && !['/student/checkout','/student/store'].includes(location.pathname)) {
-    return <Navigate to="/student/checkout" replace />;
+  if (profile.role === 'student' && !canOpenStudentPath(location.pathname, feeStatus === 'paid', sections)) {
+    return <Navigate to={unpaidStudentHome(sections)} replace />;
   }
 
   return <>{children}</>;
