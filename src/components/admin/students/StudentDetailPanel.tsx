@@ -1,3 +1,4 @@
+import StudentSectionEditor from './StudentSectionEditor';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -156,6 +157,7 @@ export const StudentDetailPanel: React.FC<StudentDetailPanelProps> = ({ student 
 
   return (
     <div className="space-y-6 w-full max-w-full overflow-hidden">
+      <StudentSectionEditor key={student.id} id={student.id} />
       {/* Header Profile card */}
       <div className="flex flex-col items-center text-center pb-5 border-b border-neutral-100 dark:border-neutral-800 w-full">
         <div className="w-16 h-16 rounded-full bg-neutral-50 dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 border-2 border-neutral-200 dark:border-neutral-700 flex items-center justify-center text-xl font-bold mb-3 shadow-inner">

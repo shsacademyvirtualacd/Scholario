@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { canOpenStudentPath, unpaidStudentHome } from '../src/lib/studentSections';
+import { handleStudentSections } from '../functions/api/admin/student-sections';
+
+const migration = 'supabase/migrations/20261214000200_student_section_access.sql';
+const id = (n: number) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
+
+test('student route grants leave enrollment, payment and bookstore policies separate', () => {
+  assert.equal(canOpenStudentPath('/student/scholarship-test', false, []), true);
+  assert.equal(unpaidStudentHome([]), '/student/checkout');
+  assert.equal(unpaidStudentHome(['tests']), '/student/tests?tab=timed');
+  assert.equal(canOpenStudentPath('/student/tests', false, ['tests']), true);
+  for (const path of ['/student', '/student/notes', '/student/schedule', '/student/chat', '/student/sage']) {
+    assert.equal(canOpenStudentPath(path, false, ['tests']), false);
+    assert.equal(canOpenStudentPath(path, true, []), true);
+  }
+  assert.equal(canOpenStudentPath('/student/notes', false, ['notes']), true);
+  assert.equal(canOpenStudentPath('/student/tests', false, ['notes']), false);
+});
+
+test('scholarship is submitted privately, graded once closed and awards exactly ten', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role bypassrls;
+      create schema auth; grant usage on schema auth to authenticated;
+      create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+      create table auth.users(id uuid primary key,email text);
+      create table public.profiles(id uuid primary key,role text,full_name text);
+      create table public.roster(profile_id uuid,email text,role text,suspended boolean,fee_suspended boolean);
+      create function public.is_admin() returns boolean language sql stable security definer
+        set search_path='' as $$ select exists(select 1 from public.profiles where id=auth.uid() and role='admin') $$;
+      create table public.fee_statuses(student_id uuid,status text);
+      alter table public.fee_statuses enable row level security;
+      grant select,insert,update on public.fee_statuses to authenticated;
+      create policy fixture_self_fee on public.fee_statuses for all to authenticated using(student_id=auth.uid() or public.is_admin())
+        with check(student_id=auth.uid() or public.is_admin());
+      grant select,update on public.roster to authenticated;
+      alter table public.roster enable row level security;
+      create policy fixture_self_link on public.roster for all to authenticated
+        using(profile_id=auth.uid()) with check(profile_id=auth.uid());
+      create table public.classes(id uuid,board_id text,grade text);
+      create table public.subjects(id uuid,name text);
+      create table public.streams(id uuid,name text);
+      create table public.teachers(id uuid,email text,is_active boolean,full_name text);
+      create table public.class_offerings(id uuid primary key,class_id uuid,subject_id uuid,teacher_id uuid);
+      create table public.enrollments(student_id uuid,offering_id uuid);
+      insert into classes values('${id(100)}','fbise','9');
+      insert into subjects values('${id(101)}','Physics');
+      insert into class_offerings values('${id(102)}','${id(100)}','${id(101)}','${id(2)}');
+      insert into teachers values('${id(2)}','member2@example.org',true,'Teacher Name');
+      insert into enrollments values('${id(4)}','${id(102)}');
+    `);
+    for (const name of ['tests','test_submissions','notes','class_slots','class_session_links']) {
+      await db.exec(`create table ${name}(description text);
+        insert into ${name} values('fixture');
+        alter table ${name} enable row level security;
+        grant select, insert on ${name} to authenticated;
+        create policy baseline on ${name} for all to authenticated using(true) with check(true);`);
+    }
+    for (let i = 1; i <= 15; i++) {
+      const role = i === 1 ? 'admin' : i === 2 ? 'teacher' : 'student';
+      const email = 'member' + i + '@example.org';
+      await db.query('insert into auth.users values($1,$2)', [id(i), email]);
+      await db.query('insert into profiles values($1,$2,$3)', [id(i), role, 'Member ' + i]);
+      if (i !== 1) await db.query('insert into roster values($1,$2,$3,$4,false)', [id(i),email,role,i === 15]);
+    }
+    await db.query("insert into fee_statuses values($1,'paid')", [id(3)]);
+    await db.exec(await readFile('supabase/migrations/20261213000100_session.sql', 'utf8'));
+    const sql = await readFile(migration, 'utf8');
+    await db.exec(sql);
+    const role = async (n: number) => db.exec(`reset role; set test.uid='${id(n)}'; set role authenticated;`);
+    const student = async (n: number, text?: string) => {
+      await role(n);
+      return (await db.query<{data: any}>('select sch_scholarship_student($1) as data',[text ?? null])).rows[0].data;
+    };
+    const manager = async (action: string, args: object = {}) => {
+      await db.exec('reset role;set role service_role');
+      return (await db.query<{data: any}>('select sch_scholarship_manage($1,$2,$3) as data',
+        [action,JSON.stringify(args),id(1)])).rows[0].data;
+    };
+    const nRows = async (name: string) => (await db.query('select * from ' + name)).rows.length;
+    const grants = async () => (await db.query<{sections: string[]}>('select sch_my_extra_student_sections() as sections')).rows[0].sections;
+
+    await role(3);
+    assert.equal(await nRows('tests'),1);
+    assert.equal(await nRows('notes'),1);
+    assert.equal(await nRows('class_slots'),1);
+    await role(2);
+    await assert.doesNotReject(db.query("select session_center('list')"));
+    await role(4);
+    assert.equal(await nRows('tests'),0);
+    assert.equal(await nRows('notes'),0);
+    assert.equal(await nRows('class_slots'),0);
+    await assert.rejects(db.query("insert into fee_statuses values($1,'paid')",[id(4)]), /row-level security/);
+    await assert.rejects(db.query("update roster set fee_suspended=true where profile_id=$1",[id(4)]), /administrator/);
+    await assert.rejects(db.query("insert into test_submissions values('not allowed')"), /row-level security/);
+    await assert.rejects(db.query("select session_center('list')"), /access is not enabled/);
+    await assert.rejects(db.query("select sch_session_center_core('list','{}')"), /permission denied/);
+    await assert.rejects(db.query('select * from sch_scholarship_entries'), /permission denied/);
+    await assert.rejects(db.query("select sch_scholarship_manage('award','{}',$1)",[id(1)]), /permission denied/);
+    assert.equal((await student(4)).state,'unpublished');
+    await assert.rejects(student(15),/active student/);
+    await manager('publish',{title:'December',paper:'Question one',opens:'2035-01-01T00:00:00Z',closes:'2035-01-02T00:00:00Z'});
+    const upcoming = await student(4);
+    assert.equal(upcoming.state,'upcoming');
+    assert.equal(upcoming.paper,null);
+    await assert.rejects(student(4,'before the opening'), /not accepting/);
+    await assert.rejects(manager('award'), /until the scholarship test closes/);
+    await db.exec("reset role; update sch_scholarship_exam set opens=now()-interval '15 minutes'");
+    assert.equal((await student(4)).paper,'Question one');
+    for (let n=4;n<=14;n++) assert.ok((await student(n,'Final answer '+n)).submittedAt);
+    const second = await student(4,'Try to replace');
+    assert.equal(second.paper,null);
+    assert.equal(second.score,null);
+    await db.exec("reset role; update sch_scholarship_exam set closes=clock_timestamp()");
+    await assert.rejects(student(4,'after closing'), /not accepting/);
+    await assert.rejects(manager('award'), /Grade every submission/);
+    await assert.rejects(manager('score',{student:id(4),score:101}), /whole score/);
+    for (let n=4;n<=14;n++) await manager('score',{student:id(n),score:n===4 ? 100 : 80});
+    assert.equal((await student(4)).score,null);
+    assert.equal((await manager('award')).awarded,10);
+    await assert.rejects(manager('award'), /already been finalized/);
+    assert.equal((await student(4)).winner,true);
+    assert.equal((await student(14)).winner,false);
+    assert.equal((await student(4)).score,100);
+    await db.exec('reset role');
+    assert.equal((await db.query('select answer from sch_scholarship_entries where student_id=$1',[id(4)])).rows[0].answer,'Final answer 4');
+    assert.equal((await db.query('select * from fee_statuses')).rows.length,1);
+    await role(4);
+    const after20 = Date.now() >= Date.parse('2026-12-19T19:00:00Z');
+    assert.equal((await grants()).includes('tests'),after20);
+    // Exercise the same rule on the other side of the time boundary in this fixture only.
+    await db.exec('reset role');
+    const fn = (await db.query<{definition:string}>("select pg_get_functiondef('public.sch_student_section_allowed(text)'::regprocedure) as definition")).rows[0].definition;
+    await db.exec(fn.replace(/2026-12-20 00:00:00\+05/g,'2020-12-20 00:00:00+05'));
+    await role(4);
+    assert.deepEqual(await grants(), ['tests']);
+    assert.equal(await nRows('tests'),1);
+    assert.equal(await nRows('notes'),0);
+    assert.equal(await nRows('class_slots'),0);
+    await db.query("insert into test_submissions values('submitted')");
+    const papers = await db.query<{result:any}>("select session_center('list') as result");
+    assert.equal(papers.rows[0].result.staff,false);
+    assert.equal(Object.keys(papers.rows[0].result.courses).length,1);
+
+    await role(14);
+    assert.deepEqual(await grants(), []);
+    assert.equal(await nRows('tests'),0);
+    await db.exec('reset role');
+    await db.query("update student_section_grants set sections='{}' where student_id=$1",[id(4)]);
+    await role(4);
+    assert.deepEqual(await grants(), []);
+    assert.equal(await nRows('tests'),0);
+  } finally {
+    await db.close();
+  }
+});
+
+test('scholarship admin API requires an authenticated and trusted dashboard admin', async t => {
+  const oldFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = oldFetch; });
+  const env = { SUPABASE_URL:'https://db.invalid', SUPABASE_SERVICE_ROLE_KEY:'fixture-only',
+    SCHOLARIO_PROVISIONING_OWNER_IDS:id(1) };
+  let writes = 0;
+  globalThis.fetch = async (input, init) => {
+    const request = new Request(input,init);
+    const url = new URL(request.url);
+    if (url.pathname === '/auth/v1/user')
+      return Response.json({ id:request.headers.get('Authorization')?.replace('Bearer ',''), app_metadata:{} });
+    if (url.pathname === '/rest/v1/profiles') {
+      const role = url.searchParams.get('id') === 'eq.' + id(1) ? 'admin' : 'student';
+      return Response.json({ role });
+    }
+    if (url.pathname === '/rest/v1/fee_statuses') return Response.json({ status:'unpaid' });
+    if (url.pathname === '/rest/v1/sch_scholarship_entries') return Response.json({ winner:false });
+    if (url.pathname === '/rest/v1/student_section_grants' && request.method === 'POST') {
+      ++writes;
+      return new Response(null,{status:201});
+    }
+    if (url.pathname === '/rest/v1/rpc/sch_scholarship_manage') {
+      ++writes;
+      const body = await request.json();
+      assert.equal(body.admin_id,id(1));
+      return Response.json({ok:true,awarded:10});
+    }
+    throw new Error('Unrecognized requested fixture');
+  };
+  const request = (path:string, actor:number|null, body:object) => handleStudentSections(new Request('https://scholario.me/api/admin/' + path, {
+    method:'PUT', headers:actor ? {Authorization:'Bearer ' + id(actor)} : {},
+    body:JSON.stringify(body),
+  }),env);
+  assert.equal((await request('scholarship-exam',null,{action:'award'})).status,401);
+  assert.equal((await request('scholarship-exam',4,{action:'award'})).status,403);
+  assert.equal((await request('scholarship-exam',1,{action:'score',student:id(4),score:101})).status,400);
+  assert.equal((await request('student-sections?student='+id(4),1,{sections:['tests']})).status,409);
+  assert.equal((await request('student-sections?student='+id(4),1,{sections:['booklets']})).status,400);
+  assert.equal(writes,0);
+  assert.equal((await request('student-sections?student='+id(4),1,{sections:['notes']})).status,200);
+  assert.equal((await request('scholarship-exam',1,{action:'award'})).status,200);
+  assert.equal(writes,2);
+});
