@@ -1,3 +1,4 @@
+import { handleStudentSections } from './functions/api/admin/student-sections';
 import { handleReviews } from './functions/api/reviews';
 import express from 'express';
 import path from 'path';
@@ -246,6 +247,17 @@ async function startServer() {
 
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+  app.all(['/api/admin/student-sections', '/api/admin/scholarship-exam'], async (req, res) => {
+    const request = new Request(new URL(req.originalUrl, 'http://localhost'), {
+      method: req.method,
+      headers: { Authorization: req.get('Authorization') || '', 'Content-Type': req.get('Content-Type') || '' },
+      ...(req.method === 'PUT' && req.body !== undefined ? { body: JSON.stringify(req.body) } : {}),
+    });
+    const response = await handleStudentSections(request, process.env);
+    response.headers.forEach((value, name) => res.set(name, value));
+    res.status(response.status).send(await response.text());
+  });
 
   app.all('/api/reviews', async (req, res) => {
     const apiRequest = new Request(new URL(req.originalUrl, 'http://localhost'), {
