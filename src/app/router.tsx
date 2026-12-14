@@ -1,3 +1,4 @@
+import { StudentSectionsProvider } from '../features/auth/StudentSectionsContext';
 import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
@@ -41,6 +42,8 @@ import LandingShell from '../pages/public/LandingShell';
 
 // ─── Dashboards (lazy) ──────────────────────
 const StorePage = lazyWithRetry(() => import('../components/store/StorePage'), 'StorePage');
+const ScholarshipExamPage = lazyWithRetry(() => import('../pages/student/ScholarshipExamPage'), 'ScholarshipExamPage');
+const ScholarshipExamAdminPage = lazyWithRetry(() => import('../pages/admin/ScholarshipExamAdminPage'), 'ScholarshipExamAdminPage');
 const StoreStudentShell = React.lazy(()=>import('../components/student/StudentShell'));
 const StoreAdminShell = React.lazy(()=>import('../components/admin/AdminShell'));
 const StudentDashboardPage = lazyWithRetry(() => import('../pages/student/StudentDashboardPage'), 'StudentDashboardPage');
@@ -145,6 +148,7 @@ const AppRouter: React.FC = () => (
     <CookieConsentBanner />
     <Toaster position="top-right" richColors closeButton />
     <AuthProvider>
+    <StudentSectionsProvider>
      <TemporaryPasswordGate>
       <LiveSessionNotificationListener />
       <TeacherLiveReminderListener />
@@ -193,6 +197,7 @@ const AppRouter: React.FC = () => (
           <Route path="/leadership" element={<LeadershipPage />} />
 
           {/* Student Portal */}
+          <Route path="/student/scholarship-test" element={<ProtectedRoute requiredRole="student"><ScholarshipExamPage /></ProtectedRoute>} />
           <Route
             path="/student"
             element={<ProtectedRoute requiredRole="student"><StudentDashboardPage /></ProtectedRoute>}
@@ -255,6 +260,7 @@ const AppRouter: React.FC = () => (
           />
 
           {/* Admin Panel */}
+          <Route path="/admin/scholarship-test" element={<ProtectedRoute requiredRole="admin"><ScholarshipExamAdminPage /></ProtectedRoute>} />
           <Route
             path="/admin"
             element={<ProtectedRoute requiredRole="admin"><AdminDashboardPage /></ProtectedRoute>}
@@ -403,6 +409,7 @@ const AppRouter: React.FC = () => (
         </Routes>
       </Suspense>
      </TemporaryPasswordGate>
+    </StudentSectionsProvider>
     </AuthProvider>
   </BrowserRouter>
 );
