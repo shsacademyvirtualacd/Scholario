@@ -1,3 +1,4 @@
+import ScholarshipPublicQueue from './ScholarshipPublicQueue';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -15,14 +16,17 @@ const toPKField = (value: string) => new Date(Date.parse(value) + 5 * 3600_000).
 export default function ScholarshipExamAdminPage() {
   const [params]=useSearchParams();
   const viewingApplications=params.get('view')==='applications';
+  const viewingPublic=params.get('view')==='public-applications';
   return <AdminShell>
     <div className="mx-auto mb-5 flex max-w-4xl flex-wrap gap-3" aria-label="Scholarship navigation">
-      <Link className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold" aria-current={!viewingApplications?'page':undefined}
+      <Link className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold" aria-current={!viewingApplications&&!viewingPublic?'page':undefined}
         to="/admin/scholarship-test">Exam papers and grading</Link>
       <Link className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold" aria-current={viewingApplications?'page':undefined}
-        to="/admin/scholarship-test?view=applications">Applications</Link>
+        to="/admin/scholarship-test?view=applications">Dashboard applications</Link>
+      <Link className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold" aria-current={viewingPublic?'page':undefined}
+        to="/admin/scholarship-test?view=public-applications">Front-page applications</Link>
     </div>
-    {viewingApplications ? <ApplicationQueue /> : <ExamAdminWorkspace />}
+    {viewingPublic ? <ScholarshipPublicQueue /> : viewingApplications ? <ApplicationQueue /> : <ExamAdminWorkspace />}
   </AdminShell>;
 }
 
@@ -245,7 +249,9 @@ function ApplicationQueue() {
       const data=await result.json();
       if (!result.ok) throw new Error(data.error || 'Could not save the decision.');
       await fetchQueue(entries.length===1 ? Math.max(0,offset-25) : offset);
-      setNotice(choice.decision==='approved' ? 'Approved. The student can now see the Scholarship Test.' : 'Application declined.');
+      setNotice((choice.decision==='approved' ? 'Approved. The student can now see the Scholarship Test.' : 'Application declined.') +
+        (data.emailAccepted ? ' Student email accepted for delivery.' : ' Student email could not be sent.') +
+        (data.adminEmailAccepted ? '' : ' Admin email could not be sent.'));
       setChoice(undefined);
     } catch(error) { setNotice(error instanceof Error ? error.message : 'Could not save the decision.'); }
     finally { setBusy(false); }
