@@ -1,3 +1,4 @@
+import { createClient } from '@supabase/supabase-js';
 import {storeApi} from './storeApi';
 import { onRequestPost as uploadHandler } from '../functions/api/notes/upload';
 import { onRequestGet as viewHandler } from '../functions/api/notes/view/[noteId]';
@@ -74,6 +75,7 @@ export default {
     // Normalize path by stripping trailing slashes for routing checks
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (normalizedPath === '/api/my-timetable') return ownTimetable(request,env);
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request,env);
     if (normalizedPath === '/api/admin/manual-student') return handleManualStudent(request, env, 'create');
     if (normalizedPath === '/api/auth/change-temporary-password') return handleManualStudent(request, env, 'rotate');
@@ -647,3 +649,92 @@ export default {
     return new Response('Not Found', { status: 404 });
   }
 };
+
+// Resolve identities on the server. Never accept a profile ID or a role from the caller.
+async function ownTimetable(request: Request, env: Env): Promise<Response> {
+  const reply = (data: unknown, status = 200) =>
+    Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
+  if (request.method !== 'GET') return reply({}, 405);
+  const token = /^Bearer (\S+)$/i.exec(request.headers.get('Authorization') || '')?.[1];
+  if (!token) return reply({}, 401);
+  const url = env.SCHOLARIO_PROVISIONING_SUPABASE_URL;
+  const key = env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
+  if (!url || !key) return reply({}, 503);
+  try {
+    const db = createClient(url, key, {auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const {data:{user},error} = await db.auth.getUser(token);
+    if (error || !user?.email || !user.email_confirmed_at) return reply({}, 401);
+    const read = async (query: any) => {
+      const result = await query;
+      if (result.error) throw result.error;
+      return result.data;
+    };
+    const email = user.email.toLowerCase();
+    const [profile, roster] = await Promise.all([
+      read(db.from('profiles').select('*').eq('id',user.id).maybeSingle()),
+      read(db.from('roster').select('id,profile_id,role,class_ids,suspended,fee_suspended').eq('email',email).maybeSingle())
+    ]);
+    if (!profile || !roster || roster.suspended || roster.fee_suspended ||
+        roster.role !== profile.role || !['student','teacher'].includes(roster.role) ||
+        (roster.profile_id && roster.profile_id !== user.id)) return reply({},403);
+
+    const teacher = roster.role === 'teacher';
+    // Roster class IDs can be user-editable. Never elevate them to privileged access.
+    const teacherIds = new Set<string>();
+    const explicit = new Set<string>();
+    if (teacher) {
+      teacherIds.add(user.id);
+      const records = await read(db.from('teachers').select('*').eq('email',email));
+      for (const row of records) {
+        if (row.is_active !== false && (!row.user_id || row.user_id === user.id)) teacherIds.add(row.id);
+      }
+    } else {
+      const enrolled = await read(db.from('enrollments').select('offering_id').eq('student_id',user.id));
+      for (const entry of enrolled) explicit.add(entry.offering_id);
+    }
+    const filters = [];
+    const safe = (ids: Set<string>) => [...ids].filter(id => typeof id === 'string' && /^[a-z0-9_-]+$/i.test(id)).join(',');
+    if (safe(explicit)) filters.push('id.in.(' + safe(explicit) + ')');
+    if (teacher) filters.push('teacher_id.in.(' + safe(teacherIds) + ')');
+    // Class-only membership can show timetable details, never private meeting URLs.
+    const cohort = !teacher && /^[a-f0-9-]{36}$/i.test(profile.class_id || '') ? profile.class_id : null;
+    if (cohort) filters.push('class_id.eq.'+cohort);
+    const offerings = filters.length ? await read(db.from('class_offerings')
+      .select('id,class_id,stream_id,teacher_id,subject_id,subject:subjects(name),class:classes(id,grade,board_id),teacher:teachers(id,full_name)')
+      .or(filters.join(','))) : [];
+    const normalize = (s: unknown) => String(s || '').toLowerCase().trim();
+    const subjects = new Set((Array.isArray(profile.subjects) ? profile.subjects : []).map(normalize));
+    const courses = new Map<string,any>();
+    for (const o of offerings) {
+      if (teacher && !teacherIds.has(o.teacher_id)) continue;
+      if (!teacher && ((!explicit.has(o.id) && (!cohort || o.class_id !== cohort ||
+          (o.stream_id && o.stream_id !== profile.stream_id))) ||
+          (profile.plan_type === 'custom' && !subjects.has(normalize(o.subject?.name))))) continue;
+      courses.set(o.id,o);
+    }
+    const conditions = [];
+    if (courses.size) conditions.push('offering_id.in.(' + [...courses.keys()].join(',') + ')');
+    if (cohort && profile.plan_type !== 'custom') conditions.push('class_id.eq.'+cohort);
+    const rows = conditions.length ? await read(db.from('class_slots')
+      .select('id,offering_id,class_id,stream_id,custom_title,day_of_week,start_time,end_time,room_or_link,is_cancelled')
+      .or(conditions.join(',')).order('day_of_week').order('start_time')) : [];
+    const slots = rows.filter((s:any) => (courses.has(s.offering_id) ||
+      (!s.offering_id && cohort && s.class_id === cohort && profile.plan_type !== 'custom')) &&
+      (teacher || !s.stream_id || s.stream_id === 'all' || s.stream_id === profile.stream_id ||
+        (explicit.has(s.offering_id) && courses.get(s.offering_id)?.stream_id === s.stream_id))).map((s:any) => ({...s,room_or_link:teacher || explicit.has(s.offering_id) ? s.room_or_link : null,day_of_week:Number(s.day_of_week),offering:courses.get(s.offering_id)}));
+    const today = new Date(Date.now()+5*3600000);
+    const end = new Date(today.getTime()+6*86400000);
+    const links = slots.length ? await db.from('class_session_links')
+      .select('slot_id,session_date,offering_id,link_url,substitute_teacher_name')
+      .in('slot_id', slots.filter((s:any)=>!s.is_cancelled && (teacher || explicit.has(s.offering_id))).map((s:any)=>s.id))
+      .gte('session_date',today.toISOString().slice(0,10)).lte('session_date',end.toISOString().slice(0,10)) : null;
+    for (const slot of slots) {
+      slot.sessionLinks = (links?.data || []).filter(row => row.slot_id === slot.id &&
+        (!row.offering_id || row.offering_id === slot.offering_id) &&
+        (new Date(row.session_date+'T00:00:00Z').getUTCDay()+6)%7 === slot.day_of_week);
+    }
+    return reply({id:user.id,role:roster.role,slots});
+  } catch {
+    return reply({error:'Timetable lookup failed'},503);
+  }
+}
