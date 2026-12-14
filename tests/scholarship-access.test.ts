@@ -285,8 +285,10 @@ test('grades cannot enter another stream and Statistics is a separate offered st
       update profiles set stream_id='${id(502)}' where id='${id(5)}';
     `);
     await db.exec(await readFile('supabase/migrations/20261214000400_stream_scholarship.sql','utf8'));
+    await db.exec('set role service_role');
     const catalog = (await db.query<{stream_key:string}>("select stream_key from sch_live_stream_catalog where grade='9' order by stream_key")).rows.map(r=>r.stream_key);
     assert.deepEqual(catalog, ['biology','computer-science','statistics']);
+    await db.exec('reset role');
     assert.deepEqual((await db.query("select s.name from stream_subjects ss join subjects s on s.id=ss.subject_id join streams t on t.id=ss.stream_id where t.name='Statistics'")).rows,[{name:'Statistics'}]);
     const paper = {grade:'9',title:'Live test',questions:['One','Two'],seconds:90,opens:'2035-01-01T00:00:00Z',closes:'2035-01-02T00:00:00Z'};
     const publish = (stream: string, first: string) => db.query('select sch_live_manage($1,$2,$3)',[
