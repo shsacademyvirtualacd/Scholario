@@ -18,6 +18,97 @@ import Logo from '../../components/ui/Logo';
 import RevisionTestSession from '../../components/home/RevisionTestSession';
 import { normalizeEmail, mapAuthError, evaluatePasswordStrength } from '../../utils/authErrors';
 
+// Decorative, self-contained vector artwork: no video, WebGL, or network requests.
+const RegisterLearningScene = () => (
+  <div className="register-learning-scene" aria-hidden="true" data-testid="register-learning-scene">
+    <style>{`
+      .register-learning-scene { display: none; }
+      @media (min-width: 64rem) and (any-pointer: fine) {
+        .register-learning-scene {
+          position: relative; display: grid; place-items: center; isolation: isolate;
+          width: min(100%, 34rem); height: clamp(12rem, 42vh, 26rem); margin-inline: auto;
+          perspective: 850px; pointer-events: none;
+        }
+      }
+      .register-learning-scene::before {
+        content: ''; position: absolute; z-index: -1; inset: 6% -12%;
+        background: radial-gradient(ellipse at 50% 64%, #f4c43023, transparent 64%);
+      }
+      .register-learning-atlas {
+        width: 100%; height: 100%; overflow: visible; transform-origin: center;
+        animation: register-atlas-float 4.2s ease-in-out 1 both;
+      }
+      .register-learning-signal {
+        transform-box: fill-box; transform-origin: center;
+        animation: register-atlas-signal 4.2s ease-in-out 1 both;
+      }
+      .register-learning-signal--late { animation-delay: .45s; }
+      @keyframes register-atlas-float {
+        0%, 100% { transform: translate3d(0, 0, 0) rotateY(-5deg) rotateX(3deg); }
+        50% { transform: translate3d(0, -9px, 18px) rotateY(5deg) rotateX(-3deg); }
+      }
+      @keyframes register-atlas-signal {
+        0%, 100% { opacity: .75; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.22); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .register-learning-atlas, .register-learning-signal { animation: none; }
+      }
+    `}</style>
+    <svg className="register-learning-atlas" viewBox="0 0 520 382" fill="none" focusable="false">
+      <defs>
+        <linearGradient id="register-book-gold" x1="134" y1="160" x2="250" y2="349" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FDEDB5" /><stop offset=".58" stopColor="#E9AE3A" /><stop offset="1" stopColor="#80521E" />
+        </linearGradient>
+        <linearGradient id="register-book-ivory" x1="374" y1="162" x2="277" y2="330" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFFAE8" /><stop offset=".59" stopColor="#F9DF91" /><stop offset="1" stopColor="#C58829" />
+        </linearGradient>
+        <linearGradient id="register-book-edge" x1="96" y1="259" x2="394" y2="333" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#674119" /><stop offset=".5" stopColor="#B98133" /><stop offset="1" stopColor="#463019" />
+        </linearGradient>
+        <radialGradient id="register-orbit-shadow">
+          <stop stopColor="#D3982A" stopOpacity=".27" /><stop offset="1" stopColor="#D3982A" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="register-orbit-lines" x1="105" y1="44" x2="411" y2="233" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#E8D6AF" stopOpacity=".72" /><stop offset=".62" stopColor="#ECAF40" /><stop offset="1" stopColor="#DB9B33" stopOpacity=".4" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="260" cy="336" rx="224" ry="34" fill="url(#register-orbit-shadow)" />
+      <ellipse cx="260" cy="329" rx="189" ry="29" stroke="#EAC363" strokeOpacity=".19" />
+      <ellipse cx="260" cy="330" rx="220" ry="42" stroke="#EAC363" strokeOpacity=".13" strokeDasharray="2 8" />
+
+      {/* A constellation rises from the spine, inspired by the motion reference. */}
+      <g stroke="url(#register-orbit-lines)" strokeWidth="1.6" strokeLinecap="round">
+        <path d="M260 271 259 153 172 96 106 137m153 16 86-68 72 45m-158 23-13-103m13 103 104 20 54-43m-245-34-29-34" />
+        <path d="M111 217c-27-24-21-51 5-73m308 31c20 21 14 43-14 64" strokeDasharray="2 8" opacity=".6" />
+      </g>
+      <circle cx="259" cy="153" r="22" fill="#E8AE48" fillOpacity=".12" />
+      <circle className="register-learning-signal" cx="259" cy="153" r="11" fill="#FFD575" stroke="#FFF0BA" strokeWidth="2" />
+      <circle cx="172" cy="96" r="7" fill="#EABA56" />
+      <circle className="register-learning-signal register-learning-signal--late" cx="106" cy="137" r="7" fill="#F0D790" />
+      <circle cx="144" cy="62" r="4" fill="#F2D58F" />
+      <circle cx="246" cy="50" r="5" fill="#FFE8A1" />
+      <circle className="register-learning-signal" cx="345" cy="85" r="9" fill="#F8C965" stroke="#FFE7AE" strokeWidth="1.5" />
+      <circle cx="417" cy="130" r="6" fill="#F9DB92" />
+      <circle cx="363" cy="173" r="4" fill="#ECB454" />
+      <path d="M75 173v16m-8-8h16M398 63v14m-7-7h14M301 37v12m-6-6h12" stroke="#F4DC9C" strokeOpacity=".65" strokeWidth="1.4" strokeLinecap="round" />
+
+      {/* Closed edges, layered paper, then the two illuminated page faces. */}
+      <path d="M71 246Q163 227 259 270Q350 226 449 245L466 284Q355 267 260 328Q162 266 53 286Z" fill="#231A11" stroke="#B9863E" strokeWidth="2.5" />
+      <path d="M62 247Q161 225 260 268Q356 228 458 247L457 275Q350 262 260 320Q164 264 60 277Z" fill="url(#register-book-edge)" />
+      <path d="M65 259Q164 244 260 299Q350 245 454 258M64 268Q164 253 260 309Q354 253 454 267" stroke="#F2CA76" strokeOpacity=".57" strokeWidth="1.5" />
+      <path d="M260 269Q179 196 101 190L61 249Q176 247 260 304Z" fill="url(#register-book-gold)" stroke="#FFE7AD" strokeWidth="2" />
+      <path d="M260 269Q342 196 418 190L457 249Q344 246 260 304Z" fill="url(#register-book-ivory)" stroke="#FFF1BD" strokeWidth="2" />
+      <path d="M260 270v33" stroke="#86591D" strokeWidth="2" />
+      <path d="M260 305v13" stroke="#F7CC72" strokeOpacity=".7" strokeWidth="2" />
+      <g stroke="#664417" strokeOpacity=".48" strokeWidth="2" strokeLinecap="round">
+        <path d="M107 211Q167 211 225 253m-128-27q62-1 126 41m-134-26q61-1 105 23" />
+        <path d="M413 211q-61 0-117 42m128-26q-66-1-125 40m136-25q-50-1-102 23" />
+      </g>
+    </svg>
+  </div>
+);
+
 export const RegisterPage: React.FC = () => {
   const {
     signInWithGoogle,
@@ -593,7 +684,7 @@ export const RegisterPage: React.FC = () => {
 
       {/* ─── Right panel — branding (desktop only) ─── */}
       <div
-        className="hidden lg:flex flex-1 flex-col justify-between p-12 xl:p-16 relative overflow-hidden"
+        className="hidden lg:flex flex-1 min-w-0 flex-col justify-between gap-5 px-10 py-7 xl:px-16 xl:py-10 self-start sticky top-0 h-dvh min-h-[36rem] isolate overflow-hidden"
         style={{
           background: 'linear-gradient(135deg, #111111 0%, #1a1a1a 60%, #0d0d0d 100%)',
         }}
@@ -615,18 +706,21 @@ export const RegisterPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Center content */}
-        <div className="relative z-10 max-w-sm">
-          <h2 className="text-4xl font-extrabold text-white tracking-tight leading-tight mb-5">
+        {/* Keep the artwork and copy together while the left column scrolls. */}
+        <div className="relative z-10 min-h-0">
+          <RegisterLearningScene />
+          <div className="max-w-sm">
+          <h2 className="text-3xl xl:text-4xl font-extrabold text-white tracking-tight leading-tight mb-3">
             Start your learning<br />
             <span style={{ color: '#F4C430' }}>journey today.</span>
           </h2>
           <p className="text-[#A3A3A3] text-sm xl:text-base leading-relaxed">
             Join Pakistan's premier academy platform. Access structured notes, live timetables, and automated testing with verified performance tracking.
           </p>
+          </div>
         </div>
 
-        <div className="relative z-10 flex items-center justify-between text-xs text-[#737373]">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#737373]">
           <p>© {new Date().getFullYear()} Scholario</p>
           <span className="flex items-center gap-1.5 text-[#A3A3A3]">
             <ShieldCheck size={14} className="text-[#F4C430]" />
