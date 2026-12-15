@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Video,
   VideoOff,
@@ -20,7 +20,8 @@ import {
   getClosestDateForDayOfWeek,
 } from '../../../lib/scheduleUtils';
 import { getSubjectCardClasses } from '../../../lib/scheduleCardTheme';
-import { markStudentSelfAttendance, getSessionLink } from '../../../lib/db';
+import { markStudentSelfAttendance } from '../../../lib/db';
+import { supabase } from '../../../lib/supabase';
 import { useRealtimeTable } from '../../../hooks/useRealtimeTable';
 import type { ClassSlot, Attendance } from '../../../types';
 import { formatProperName, formatBoardLabel } from '../../../utils/studentFormatting';
@@ -43,8 +44,8 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   isNextOrLive = false,
 }) => {
   const [pktnow, setPktnow] = useState(getPKTNow);
-  const [sessionLinkUrl, setSessionLinkUrl] = useState<string | null>(null);
-  const [substituteTeacher, setSubstituteTeacher] = useState<string | null>(null);
+  const [meeting, setMeeting] = useState<{key: string; link: string | null; teacher?: string | null}>();
+  const requestId = useRef(0);
   const [isMarking, setIsMarking] = useState(false);
   const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance || null);
 
@@ -58,43 +59,11 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     setLocalAttendance(initialAttendance || null);
   }, [initialAttendance]);
 
-  // Fetch session-specific link & substitute teacher
-  const fetchLink = async () => {
-    if (!slot?.id || !effectiveSessionDate) return;
-    try {
-      const rec = await getSessionLink(slot.id, effectiveSessionDate, slot.offering_id);
-      setSessionLinkUrl(rec?.link_url || null);
-      setSubstituteTeacher(rec?.substitute_teacher_name || slot.substitute_teacher_name || null);
-    } catch (err) {
-      console.warn('[StudentClassCard] Link fetch error:', err);
-    }
-  };
-
-  useEffect(() => {
-    fetchLink();
-    const pollInterval = setInterval(fetchLink, 20_000);
-    return () => clearInterval(pollInterval);
-  }, [slot?.id, slot?.offering_id, effectiveSessionDate]);
-
-  useRealtimeTable({
-    table: 'class_session_links',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-  useRealtimeTable({
-    table: 'live_sessions',
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-  const rawLink = sessionLinkUrl || slot.room_or_link || null;
-  const effectiveLink = rawLink && rawLink.trim().length > 0 ? rawLink.trim() : null;
-  const targetUrl = effectiveLink
-    ? effectiveLink.startsWith('http://') || effectiveLink.startsWith('https://')
-      ? effectiveLink
-      : `https://${effectiveLink}`
-    : '';
+  const key = [studentId, slot.id, effectiveSessionDate].join(':');
+  const freshMeeting = meeting?.key === key ? meeting : undefined;
+  const effectiveLink = freshMeeting?.link || null;
+  const targetUrl = effectiveLink || '';
+  const substituteTeacher = freshMeeting?.teacher || slot.substitute_teacher_name || null;
 
   const subject = getSlotSubject(slot);
   const rawTeacherName =
@@ -132,6 +101,43 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   const secsUntilStart = isToday ? Math.max(0, targetStartSec - currentTotalSec) : 999999;
   const minsUntilStart = Math.floor(secsUntilStart / 60);
 
+  const joinWindow = !slot.is_cancelled && isToday &&
+    currentTotalSec >= targetStartSec - 600 && currentTotalSec < targetEndSec;
+  const fetchLink = async () => {
+    if (!joinWindow || !studentId || !slot.id) return;
+    const n = ++requestId.current;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || session.user.id !== studentId) return;
+      const params = new URLSearchParams({ slot: slot.id, date: effectiveSessionDate });
+      const res = await fetch('/api/student-class-meeting?' + params, {
+        headers: { Authorization: 'Bearer ' + session.access_token },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (n !== requestId.current) return;
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) setMeeting({ key, link: null });
+        return;
+      }
+      const body = await res.json();
+      if (n === requestId.current) setMeeting({ key, link: body.link || null, teacher: body.teacher });
+    } catch { /* Keep the last verified link for this occurrence on a temporary failure. */ }
+  };
+  useEffect(() => {
+    if (!joinWindow) return;
+    void fetchLink();
+    const timer = setInterval(fetchLink, 15_000);
+    return () => { ++requestId.current; clearInterval(timer); };
+  }, [key, joinWindow]);
+  useRealtimeTable({
+    table: 'class_session_links',
+    filter: 'slot_id=eq.' + slot.id,
+    debounceMs: 500,
+    onAny: fetchLink,
+  });
+
+
   // Ticker: update once a minute normally, or every 1 second in the last 10 minutes
   useEffect(() => {
     const isUnder10Min = isToday && minsUntilStart <= 10 && minsUntilStart >= 0;
@@ -168,6 +174,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   };
 
   const handleJoinClass = () => {
+    if (!joinWindow || !targetUrl) return;
     if (isOngoing && (!localAttendance || localAttendance.status === 'absent')) {
       handleMarkAttendance();
     }
@@ -349,7 +356,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
         {/* State 3: Upcoming */}
         {isUpcoming && (
           <div>
-            {effectiveLink && minsUntilStart <= 10 && isToday ? (
+            {effectiveLink && joinWindow ? (
               <button
                 type="button"
                 onClick={handleJoinClass}
