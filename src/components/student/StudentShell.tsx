@@ -8,6 +8,7 @@ import {
   FileCheck2,
   Bell,
   CreditCard,
+  ShoppingBag,
   Bot,
   ClipboardCheck,
   PanelLeftClose,
@@ -161,6 +162,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       title: 'ACCOUNT',
       items: [
         { icon: CreditCard, label: 'Tuition & Fees', path: '/student/checkout' },
+        { icon: ShoppingBag, label: 'Store', path: '/student/store' },
         { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
       ],
     },
@@ -173,6 +175,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         const isBlocked =
           feeStatus !== 'paid' &&
           item.path !== '/student/checkout' &&
+          item.path !== '/student/store' &&
           item.path !== '/student/scholarship' &&
           item.path !== '/dashboard/policies' &&
           item.path !== '/policies';
@@ -257,6 +260,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                   const isBlocked =
                     feeStatus !== 'paid' &&
                     path !== '/student/checkout' &&
+                    path !== '/student/store' &&
                     path !== '/student/scholarship' &&
                     path !== '/dashboard/policies' &&
                     path !== '/policies';
