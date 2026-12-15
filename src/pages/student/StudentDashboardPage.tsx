@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   BookMarked,
   CheckCircle2,
@@ -343,6 +343,15 @@ export const StudentDashboardPage: React.FC = () => {
             </button>
           }
         />
+
+        <Link to="/student/store?view=included" className="flex items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900 hover:border-amber-400 sm:p-5">
+          <BookMarked size={24} className="shrink-0 text-amber-700" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-black">My booklets</h2>
+            <p className="text-sm text-slate-700">Download included PDFs for your grade. Printed copies are sold separately.</p>
+          </div>
+          <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
+        </Link>
 
         {/* ── Compact Stat Row (3 Tiles: Attendance Rate, Streak, Term Remaining) ── */}
         <SectionErrorBoundary name="Student Stats">
