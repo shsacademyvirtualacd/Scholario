@@ -1,3 +1,4 @@
+import { createClient } from '@supabase/supabase-js';
 import { storeApi } from './storeApi';
 import { onRequestPost as uploadHandler } from '../functions/api/notes/upload';
 import { onRequestGet as viewHandler } from '../functions/api/notes/view/[noteId]';
@@ -87,6 +88,7 @@ export default {
     // Normalize path by stripping trailing slashes for routing checks
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request, env);
+    if (normalizedPath === '/api/student-class-meeting') return ownStudentMeeting(request, env);
 
     if (normalizedPath === '/api/admin/manual-student') return handleManualStudent(request, env, 'create');
     if (normalizedPath === '/api/auth/change-temporary-password') {
@@ -715,3 +717,78 @@ export default {
     return new Response('Not Found', { status: 404 });
   }
 };
+
+export async function ownStudentMeeting(request: Request, env: Env, now = new Date()): Promise<Response> {
+  const respond = (data: unknown, status = 200) =>
+    Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
+  if (request.method !== 'GET') return respond({}, 405);
+  const token = /^Bearer (\S+)$/i.exec(request.headers.get('Authorization') || '')?.[1];
+  if (!token) return respond({}, 401);
+  const params = new URL(request.url).searchParams;
+  const slotId = params.get('slot');
+  if (!slotId || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(slotId)) return respond({}, 400);
+  const utc = new Date(now.getTime() + 5 * 3600000);
+  const date = utc.toISOString().slice(0, 10);
+  if (params.get('date') !== date) return respond({ link: null });
+  const serviceURL = env.SCHOLARIO_PROVISIONING_SUPABASE_URL || env.SUPABASE_URL || env.VITE_SUPABASE_URL || env.VITE_DATABASE_URL;
+  const serviceKey = env.SCHOLARIO_PROVISIONING_SERVICE_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceURL || !serviceKey) return respond({}, 503);
+
+  try {
+    const db = createClient(serviceURL, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: { user }, error } = await db.auth.getUser(token);
+    if (error || !user?.email || !user.email_confirmed_at) return respond({}, 401);
+    const read = async (query: any) => {
+      const result = await query;
+      if (result.error) throw result.error;
+      return result.data;
+    };
+    const [profile, roster, tuition, slot] = await Promise.all([
+      read(db.from('profiles').select('role,plan_type,subjects').eq('id', user.id).maybeSingle()),
+      read(db.from('roster').select('role,profile_id,suspended,fee_suspended').eq('email', user.email.toLowerCase()).maybeSingle()),
+      read(db.from('fee_statuses').select('status').eq('student_id', user.id).maybeSingle()),
+      read(db.from('class_slots').select('id,offering_id,day_of_week,start_time,end_time,is_cancelled,room_or_link').eq('id', slotId).maybeSingle()),
+    ]);
+    if (profile?.role !== 'student' || roster?.role !== 'student' ||
+        (roster.profile_id && roster.profile_id !== user.id) || roster.suspended ||
+        roster.fee_suspended || tuition?.status !== 'paid' || !slot?.offering_id) return respond({}, 403);
+
+    const enrollment = await read(db.from('enrollments').select('offering_id')
+      .eq('student_id', user.id).eq('offering_id', slot.offering_id).maybeSingle());
+    if (!enrollment) return respond({}, 403);
+    if (profile.plan_type === 'custom') {
+      const offering = await read(db.from('class_offerings').select('subject:subjects(name)').eq('id', slot.offering_id).maybeSingle());
+      const subject = String(offering?.subject?.name || '').trim().toLowerCase();
+      if (!subject || !Array.isArray(profile.subjects) ||
+          !profile.subjects.some((s: unknown) => String(s).trim().toLowerCase() === subject)) return respond({}, 403);
+    }
+
+    const seconds = (value: unknown) => {
+      const match = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(String(value || ''));
+      if (!match || Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] || 0) > 59) return NaN;
+      return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] || 0);
+    };
+    const start = seconds(slot.start_time);
+    const end = seconds(slot.end_time);
+    const current = utc.getUTCHours() * 3600 + utc.getUTCMinutes() * 60 + utc.getUTCSeconds();
+    if (slot.is_cancelled || Number(slot.day_of_week) !== (utc.getUTCDay() + 6) % 7 ||
+        !Number.isFinite(start) || !Number.isFinite(end) || end <= start ||
+        current < start - 600 || current >= end) return respond({ link: null });
+
+    const record = await read(db.from('class_session_links').select('offering_id,link_url,substitute_teacher_name')
+      .eq('slot_id', slotId).eq('session_date', date).maybeSingle());
+    const exact = record && (!record.offering_id || record.offering_id === slot.offering_id) ? record : null;
+    const normalizeURL = (value: unknown) => {
+      const s = String(value || '').trim();
+      if (!s || /[\s\\]/.test(s)) return null;
+      try {
+        const href = new URL(/^https?:\/\//i.test(s) ? s : /^[a-z0-9.-]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(s) ? 'https://' + s : '');
+        return /^https?:$/.test(href.protocol) && href.hostname && !href.username && !href.password ? href.href : null;
+      } catch { return null; }
+    };
+    const link = normalizeURL(exact?.link_url) || normalizeURL(slot.room_or_link);
+    return respond({ link, teacher: link && exact?.link_url ? exact.substitute_teacher_name || null : null });
+  } catch {
+    return respond({}, 503);
+  }
+}
