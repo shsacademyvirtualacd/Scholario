@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, X, LogIn, UserPlus, ExternalLink, Download, Smartphone } from 'lucide-react';
+import { ShoppingBag, Menu, X, LogIn, UserPlus, ExternalLink, Download, Smartphone } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useLatestApk } from '../../hooks/useLatestApk';
@@ -244,6 +244,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               </Link>
             </div>
 
+            <Link to="/store" className="hidden lg:inline-flex items-center gap-1.5 font-bold text-sm px-2 py-2 text-slate-900"><ShoppingBag size={16}/>Store</Link>
             {/* Desktop Right: Sign in, Register & Apply */}
             <div className="hidden lg:flex items-center gap-3">
               {/* Get the app outlined button on desktop (hidden if no apk metadata) */}
@@ -467,6 +468,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                 menuOpen ? 'opacity-100 translate-y-0 delay-200' : 'opacity-0 translate-y-2'
               }`}
             >
+              <Link to="/store" onClick={()=>setMenuOpen(false)} className="flex items-center justify-center gap-2 h-12 rounded-full bg-amber-50 text-slate-950 font-bold border border-amber-300"><ShoppingBag size={18}/>Store</Link>
               {/* Sign in button: transparent background with 1px border rgba(255,255,255,0.30) in dark */}
               <button
                 id="nav-signin-btn"
