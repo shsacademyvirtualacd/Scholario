@@ -41,6 +41,9 @@ import { CookieConsentBanner } from '../components/common/CookieConsentBanner';
 
 // ─── Marketing page (eager — entry point) ───
 import LandingShell from '../pages/public/LandingShell';
+const StorePage = lazyWithRetry(() => import('../components/store/StorePage'), 'StorePage');
+const StoreStudentShell = React.lazy(()=>import('../components/student/StudentShell'));
+const StoreAdminShell = React.lazy(()=>import('../components/admin/AdminShell'));
 
 // ─── Dashboards (lazy) ──────────────────────
 const StudentDashboardPage = lazyWithRetry(() => import('../pages/student/StudentDashboardPage'), 'StudentDashboardPage');
@@ -156,6 +159,9 @@ const AppRouter: React.FC = () => (
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/store" element={<StorePage/>}/>
+          <Route path="/student/store" element={<ProtectedRoute requiredRole="student"><StoreStudentShell><StorePage/></StoreStudentShell></ProtectedRoute>}/>
+          <Route path="/admin/store" element={<ProtectedRoute requiredRole="admin"><StoreAdminShell><StorePage/></StoreAdminShell></ProtectedRoute>}/>
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/auth/confirm" element={<AuthConfirmPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
