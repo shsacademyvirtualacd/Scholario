@@ -380,20 +380,21 @@ function Review() {
 }
 export function StorePage() {
   const {user, loading} = useAuth();
-  const {pathname} = useLocation();
+  const {pathname, search} = useLocation();
   useEffect(() => {
     // The legacy list mixed accounts. Never assign it to the next visitor.
     try { localStorage.removeItem('scholario.booklets.v1'); } catch { /* blocked storage */ }
     if (user) remember([]);
   }, [user?.id]);
   if (loading) return <p role="status">Checking Store access…</p>;
-  return <StoreSession key={pathname + ':' + (user?.id || 'guest')} />;
+  return <StoreSession key={pathname + search + ':' + (user?.id || 'guest')} />;
 }
 function StoreSession() {
   const { profile, user, loading } = useAuth();
   const location = useLocation();
   const admin = location.pathname === '/admin/store';
   const outside = location.pathname === '/store';
+  const includedOnly = location.pathname === '/student/store' && new URLSearchParams(location.search).get('view') === 'included';
   const [view, change] = useState(admin ? 'review' : 'books');
   const reviewing = admin && view === 'review';
   const [query, search] = useState('');
@@ -424,8 +425,15 @@ function StoreSession() {
       if (v !== version.current) return;
       setAccess({ ...rights, ...catalog });
       if (user) {
-        const {orders} = await api('mine', {}, undefined, user.id);
-        if (v === version.current) setClaims(orders);
+        try {
+          const {orders} = await api('mine', {}, undefined, user.id);
+          if (v === version.current) setClaims(orders);
+        } catch {
+          if (v === version.current) {
+            setClaims([]);
+            warn('Order history is temporarily unavailable. Verified PDF access still works.');
+          }
+        }
       } else {
         const updated = await Promise.all(saved().map(async ({ref, secret}) => ({
           ...(await api('status', {ref,secret}, undefined, '')), secret,
@@ -483,7 +491,8 @@ function StoreSession() {
     }
   }
   const [grade, chooseGrade] = useState(0);
-  const visible = books.filter(
+  const listedBooks = includedOnly ? books.filter(b => access?.grades.includes(b.grade) && access.available.includes(b.sku)) : books;
+  const visible = listedBooks.filter(
     (b) =>
       (!grade || b.grade === grade) && (group === 'All' || b.group === group) &&
       b.title.toLowerCase().includes(query.trim().toLowerCase()),
@@ -506,7 +515,7 @@ function StoreSession() {
           <span className="bs-kicker">
             <ShoppingBag size={15} /> SCHOLARIO STORE
           </span>
-          <h1>FBISE booklets</h1>
+          <h1>{includedOnly ? 'My included PDFs' : 'FBISE booklets'}</h1>
           <p>Grades 9–11 · 2026–27 editions</p>
           <strong>
             {access?.grades?.length
@@ -518,13 +527,20 @@ function StoreSession() {
           <p>Physical copy · PKR 3,499 each, sold separately</p>
           <p>
             {access?.grades?.length
-              ? 'Select your grade to download included PDFs.'
+              ? 'Download the PDFs covered by your tuition below.'
               : 'Paid tuition includes PDFs for your grade. Guests can buy individual subjects without signing in.'}
           </p>
         </div>
         <BookStack />
       </div>
-      {view === 'books' && <FreeNotes />}
+      {location.pathname === '/student/store' && (
+        <p className="bs-line">
+          <Link className="bs-button" to={includedOnly ? '/student/store' : '/student/store?view=included'}>
+            {includedOnly ? 'Browse all booklets' : 'My included PDFs'}
+          </Link>
+        </p>
+      )}
+      {view === 'books' && !includedOnly && <FreeNotes />}
       <nav aria-label="Store navigation">
         {[
           ['books', 'Booklets'],
@@ -653,16 +669,16 @@ function StoreSession() {
       {view === 'books' && (
         <>
           <div className="bs-tools" role="group" aria-label="Filter by grade" style={{marginTop:18,flexWrap:'wrap'}}>
-            {[0,9,10,11].map(g => (
+            {[0, ...new Set(listedBooks.map(b => b.grade))].map(g => (
               <button key={g} aria-pressed={grade === g}
                 onClick={() => {chooseGrade(g); filter('All'); search('');}}>
-                {g ? 'Grade ' + g : 'All grades'} ({books.filter(b => !g || b.grade === g).length})
+                {g ? 'Grade ' + g : 'All grades'} ({listedBooks.filter(b => !g || b.grade === g).length})
               </button>
             ))}
           </div>
           <div className="bs-line bs-filters">
             <div className="bs-tools">
-              {['All', ...new Set(books.filter(b => !grade || b.grade === grade).map(b => b.group))].map((k) => (
+              {['All', ...new Set(listedBooks.filter(b => !grade || b.grade === grade).map(b => b.group))].map((k) => (
                 <button
                   aria-pressed={group === k}
                   key={k}
@@ -755,18 +771,18 @@ function StoreSession() {
           </div>
           {!visible.length && (
             <p>
-              No matching subjects.{' '}
+              {includedOnly && !access ? 'Checking for included PDFs…' : includedOnly && !listedBooks.length ? 'No PDFs are included for this account right now. Check that tuition is verified and that FBISE booklets are available for your grade.' : 'No matching subjects.'}{' '}
               <button
                 onClick={() => {
                   chooseGrade(0); filter('All');
                   search('');
                 }}
               >
-                Show all booklets
+                Clear filters
               </button>
             </p>
           )}
-          <aside className="bs-steps">
+          {!includedOnly && <aside className="bs-steps">
             <div>
               <ShoppingBag />
               <h3>Choose a PDF</h3>
@@ -787,7 +803,7 @@ function StoreSession() {
                 Return to My orders or ask the academy for WhatsApp delivery.
               </p>
             </div>
-          </aside>
+          </aside>}
         </>
       )}
       <footer className="bs-line">
