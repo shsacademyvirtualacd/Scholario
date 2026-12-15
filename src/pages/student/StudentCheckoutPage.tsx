@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CreditCard,
   AlertCircle,
@@ -460,6 +461,11 @@ export const StudentCheckoutPage: React.FC = () => {
           title="Tuition Dues &amp; Checkout"
           description={`View your active session dues (${config.sessionLabel}), transfer details, and verification status. Access is gated until verification completes.`}
         />
+
+        <Link to="/student/store" className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-slate-900 hover:border-amber-400">
+          <span>Browse booklets. Buy individual PDFs without paying tuition.</span>
+          <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
+        </Link>
 
         {error && (
           <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 flex items-center gap-2.5">
