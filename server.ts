@@ -47,6 +47,7 @@ import {
   handleDashboardScholarshipApplication,
   handleScholarshipIntake,
 } from './functions/api/scholarship-intake';
+import { handleStudentClassMeeting } from './functions/api/student-class-meeting';
 const { Pool } = pg;
 
 const rawDbUrl = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
@@ -431,6 +432,11 @@ async function startServer() {
 
   app.all('/api/admin/scholarship-intake', async (req, res) => {
     const webRes = await handleScholarshipIntake(toWebRequest(req), getNodeHandlerEnv(), true);
+    await sendWebResponse(webRes, res);
+  });
+
+  app.get('/api/student-class-meeting', async (req, res) => {
+    const webRes = await handleStudentClassMeeting(toWebRequest(req), getNodeHandlerEnv());
     await sendWebResponse(webRes, res);
   });
 

@@ -44,7 +44,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   isNextOrLive = false,
 }) => {
   const [pktnow, setPktnow] = useState(getPKTNow);
-  const [meeting, setMeeting] = useState<{key: string; link: string | null; teacher?: string | null}>();
+  const [meeting, setMeeting] = useState<{key: string; hasLink: boolean; link: string | null; teacher?: string | null}>();
   const requestId = useRef(0);
   const [isMarking, setIsMarking] = useState(false);
   const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance || null);
@@ -62,6 +62,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   const key = [studentId, slot.id, effectiveSessionDate].join(':');
   const freshMeeting = meeting?.key === key ? meeting : undefined;
   const effectiveLink = freshMeeting?.link || null;
+  const hasLink = Boolean(effectiveLink || freshMeeting?.hasLink);
   const targetUrl = effectiveLink || '';
   const substituteTeacher = freshMeeting?.teacher || slot.substitute_teacher_name || null;
 
@@ -104,7 +105,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   const joinWindow = !slot.is_cancelled && isToday &&
     currentTotalSec >= targetStartSec - 600 && currentTotalSec < targetEndSec;
   const fetchLink = async () => {
-    if (!joinWindow || !studentId || !slot.id) return;
+    if (!studentId || !slot.id || slot.is_cancelled || isFinished) return;
     const n = ++requestId.current;
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -117,22 +118,39 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       });
       if (n !== requestId.current) return;
       if (!res.ok) {
-        if (res.status === 401 || res.status === 403) setMeeting({ key, link: null });
+        if (res.status === 401 || res.status === 403) setMeeting({ key, hasLink: false, link: null });
         return;
       }
       const body = await res.json();
-      if (n === requestId.current) setMeeting({ key, link: body.link || null, teacher: body.teacher });
+      if (n === requestId.current) {
+        const nextLink = body.link || null;
+        setMeeting({
+          key,
+          hasLink: Boolean(body.hasLink || nextLink),
+          link: nextLink,
+          teacher: body.teacher,
+        });
+      }
     } catch { /* Keep the last verified link for this occurrence on a temporary failure. */ }
   };
   useEffect(() => {
-    if (!joinWindow) return;
+    if (!studentId || !slot.id || slot.is_cancelled || isFinished) return;
     void fetchLink();
-    const timer = setInterval(fetchLink, 15_000);
+    if (!isToday) {
+      return () => { ++requestId.current; };
+    }
+    const timer = setInterval(fetchLink, joinWindow ? 15_000 : 30_000);
     return () => { ++requestId.current; clearInterval(timer); };
-  }, [key, joinWindow]);
+  }, [key, joinWindow, isToday, isFinished, slot.is_cancelled]);
   useRealtimeTable({
     table: 'class_session_links',
     filter: 'slot_id=eq.' + slot.id,
+    debounceMs: 500,
+    onAny: fetchLink,
+  });
+  useRealtimeTable({
+    table: 'class_slots',
+    filter: 'id=eq.' + slot.id,
     debounceMs: 500,
     onAny: fetchLink,
   });
@@ -368,7 +386,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
                   Starts in {renderCountdown()}
                 </span>
               </button>
-            ) : effectiveLink ? (
+            ) : hasLink ? (
               <div
                 title="Class link is ready. Unlocks 10 minutes before class start time."
                 className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 flex items-center justify-between"

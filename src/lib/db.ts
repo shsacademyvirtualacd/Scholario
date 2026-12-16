@@ -353,31 +353,45 @@ async function resolveTeacherCandidateIds(teacherId: string): Promise<{ ids: Set
 
   try {
     const [teacherRes, rosterRes] = await Promise.all([
-      (supabase as any)
-        .from('teachers')
-        .select('id, user_id')
-        .or(`id.eq.${teacherId},user_id.eq.${teacherId}`),
+      (async () => {
+        const res = await (supabase as any)
+          .from('teachers')
+          .select('id, user_id, email');
+        if (!res?.error) return res;
+        return (supabase as any)
+          .from('teachers')
+          .select('id, email');
+      })(),
       (supabase as any)
         .from('roster')
-        .select('id, profile_id, class_ids, role')
+        .select('id, profile_id, email, class_ids, role')
         .eq('role', 'teacher'),
     ]);
 
-    if (teacherRes?.data && Array.isArray(teacherRes.data)) {
-      teacherRes.data.forEach((t: any) => {
-        if (t.id) ids.add(t.id);
-        if (t.user_id) ids.add(t.user_id);
-      });
-    }
-
+    const matchedEmails = new Set<string>();
     if (rosterRes?.data && Array.isArray(rosterRes.data)) {
       rosterRes.data.forEach((r: any) => {
         if (r.id === teacherId || r.profile_id === teacherId) {
           if (r.id) ids.add(r.id);
           if (r.profile_id) ids.add(r.profile_id);
+          if (r.email) matchedEmails.add(String(r.email).trim().toLowerCase());
           if (Array.isArray(r.class_ids)) {
             r.class_ids.forEach((cid: string) => rosterClassIds.add(cid));
           }
+        }
+      });
+    }
+
+    if (teacherRes?.data && Array.isArray(teacherRes.data)) {
+      teacherRes.data.forEach((t: any) => {
+        const emailNorm = t.email ? String(t.email).trim().toLowerCase() : '';
+        if (
+          t.id === teacherId ||
+          t.user_id === teacherId ||
+          (emailNorm && matchedEmails.has(emailNorm))
+        ) {
+          if (t.id) ids.add(t.id);
+          if (t.user_id) ids.add(t.user_id);
         }
       });
     }
@@ -825,6 +839,16 @@ export async function getSessionLinksForSlots(
   }
 }
 
+const isUuidValue = (val?: string | null): val is string =>
+  Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim()));
+
+const isMissingColumnError = (err: any): boolean =>
+  Boolean(
+    err &&
+    (/42703|PGRST204/i.test(String(err.code || '')) ||
+      /column .* does not exist|Could not find the .* column/i.test(String(err.message || '')))
+  );
+
 /** Upsert a live class link for a specific class slot and session date */
 export async function upsertSessionLink(
   slotId: string,
@@ -841,29 +865,48 @@ export async function upsertSessionLink(
 ): Promise<ClassSessionLink> {
   const trimmed = linkUrl.trim();
   const nowIso = new Date().toISOString();
-  const payload: any = {
+  const validCreatedBy = isUuidValue(createdBy) ? createdBy.trim() : null;
+  const validUpdatedBy = isUuidValue(options?.updatedBy) ? options!.updatedBy!.trim() : validCreatedBy;
+  const validOfferingId = isUuidValue(offeringId) ? offeringId.trim() : null;
+  const validSubTeacherId = isUuidValue(options?.substituteTeacherId) ? options!.substituteTeacherId!.trim() : null;
+
+  const basePayload: any = {
     slot_id: slotId,
     session_date: sessionDate,
     link_url: trimmed,
     updated_at: nowIso,
+  };
+  if (validOfferingId) basePayload.offering_id = validOfferingId;
+  if (validCreatedBy) basePayload.created_by = validCreatedBy;
+
+  const fullPayload: any = {
+    ...basePayload,
     link_updated_at: nowIso,
   };
-  if (offeringId) payload.offering_id = offeringId;
-  if (createdBy) payload.created_by = createdBy;
-  if (options?.updatedBy || createdBy) payload.link_updated_by = options?.updatedBy || createdBy;
+  if (validUpdatedBy) fullPayload.link_updated_by = validUpdatedBy;
   if (options?.updatedByRole) {
-    payload.link_updated_by_role = options.updatedByRole;
-  } else if (createdBy) {
-    payload.link_updated_by_role = 'teacher';
+    fullPayload.link_updated_by_role = options.updatedByRole;
+  } else if (validCreatedBy) {
+    fullPayload.link_updated_by_role = 'teacher';
   }
-  if (options?.substituteTeacherId) payload.substitute_teacher_id = options.substituteTeacherId;
-  if (options?.substituteTeacherName) payload.substitute_teacher_name = options.substituteTeacherName;
+  if (validSubTeacherId) fullPayload.substitute_teacher_id = validSubTeacherId;
+  if (options?.substituteTeacherName) fullPayload.substitute_teacher_name = options.substituteTeacherName;
 
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('class_session_links')
-    .upsert(payload, { onConflict: 'slot_id,session_date' })
+    .upsert(fullPayload, { onConflict: 'slot_id,session_date' })
     .select()
     .single();
+
+  if (error && isMissingColumnError(error)) {
+    const fallbackRes = await (supabase as any)
+      .from('class_session_links')
+      .upsert(basePayload, { onConflict: 'slot_id,session_date' })
+      .select()
+      .single();
+    data = fallbackRes.data;
+    error = fallbackRes.error;
+  }
 
   const savedLink = throwOnError(data, error, 'upsertSessionLink') as ClassSessionLink;
 
@@ -872,8 +915,8 @@ export async function upsertSessionLink(
     slotId,
     sessionDate,
     linkUrl: trimmed,
-    offeringId,
-    teacherId: options?.substituteTeacherId || createdBy,
+    offeringId: validOfferingId,
+    teacherId: validSubTeacherId || validCreatedBy,
   }).catch((err) => {
     console.warn('[db:upsertSessionLink] live session trigger warning:', err);
   });
@@ -898,33 +941,52 @@ export async function upsertSessionLinkBatch(
   const trimmed = linkUrl.trim();
   const nowIso = new Date().toISOString();
   const metaMap = new Map(slotsMetadata.map(m => [m.slotId, m.offeringId]));
+  const validCreatedBy = isUuidValue(createdBy) ? createdBy.trim() : null;
+  const validUpdatedBy = isUuidValue(options?.updatedBy) ? options!.updatedBy!.trim() : validCreatedBy;
+  const validSubTeacherId = isUuidValue(options?.substituteTeacherId) ? options!.substituteTeacherId!.trim() : null;
 
-  const payloads = slotIds.map(slotId => {
+  const basePayloads = slotIds.map(slotId => {
     const offeringId = metaMap.get(slotId);
     const payload: any = {
       slot_id: slotId,
       session_date: sessionDate,
       link_url: trimmed,
       updated_at: nowIso,
+    };
+    if (isUuidValue(offeringId)) payload.offering_id = offeringId.trim();
+    if (validCreatedBy) payload.created_by = validCreatedBy;
+    return payload;
+  });
+
+  const payloads = basePayloads.map(base => {
+    const payload: any = {
+      ...base,
       link_updated_at: nowIso,
     };
-    if (offeringId) payload.offering_id = offeringId;
-    if (createdBy) payload.created_by = createdBy;
-    if (options?.updatedBy || createdBy) payload.link_updated_by = options?.updatedBy || createdBy;
+    if (validUpdatedBy) payload.link_updated_by = validUpdatedBy;
     if (options?.updatedByRole) {
       payload.link_updated_by_role = options.updatedByRole;
-    } else if (createdBy) {
+    } else if (validCreatedBy) {
       payload.link_updated_by_role = 'teacher';
     }
-    if (options?.substituteTeacherId) payload.substitute_teacher_id = options.substituteTeacherId;
+    if (validSubTeacherId) payload.substitute_teacher_id = validSubTeacherId;
     if (options?.substituteTeacherName) payload.substitute_teacher_name = options.substituteTeacherName;
     return payload;
   });
 
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('class_session_links')
     .upsert(payloads, { onConflict: 'slot_id,session_date' })
     .select();
+
+  if (error && isMissingColumnError(error)) {
+    const fallbackRes = await (supabase as any)
+      .from('class_session_links')
+      .upsert(basePayloads, { onConflict: 'slot_id,session_date' })
+      .select();
+    data = fallbackRes.data;
+    error = fallbackRes.error;
+  }
 
   const savedLinks = throwOnError(data, error, 'upsertSessionLinkBatch') as ClassSessionLink[];
 

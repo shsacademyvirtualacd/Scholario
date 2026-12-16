@@ -42,6 +42,7 @@ import {
   formatTime12h,
   isSlotOngoing,
   timeStrToMins,
+  getClosestDateForDayOfWeek,
 } from '../../lib/scheduleUtils';
 import { StudentPageHeader } from '../../components/student/shared/StudentPageHeader';
 import { StudentClassCard } from '../../components/student/shared/StudentClassCard';
@@ -304,6 +305,11 @@ export const StudentDashboardPage: React.FC = () => {
     widgetState.type === 'ongoing'
       ? widgetState.activeSlot
       : widgetState.nextSlot;
+  const activeOrNextSessionDate = activeOrNextSlot
+    ? (activeOrNextSlot.day_of_week === pktnow.dayIndex
+        ? todayDateStr
+        : getClosestDateForDayOfWeek(activeOrNextSlot.day_of_week ?? 0, pktnow))
+    : todayDateStr;
 
   // Filter remaining today's classes so the Next Class hero is not duplicated below
   const remainingTodayClasses = todayClasses.filter(
@@ -434,21 +440,25 @@ export const StudentDashboardPage: React.FC = () => {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                    {widgetState.type === 'ongoing' ? '● Live Right Now' : 'Up Next Today'}
+                    {widgetState.type === 'ongoing'
+                      ? '● Live Right Now'
+                      : activeOrNextSlot.day_of_week === pktnow.dayIndex
+                      ? 'Up Next Today'
+                      : 'Up Next'}
                   </span>
                 </div>
                 <StudentClassCard
                   slot={activeOrNextSlot}
                   studentId={studentId}
-                  sessionDate={todayDateStr}
+                  sessionDate={activeOrNextSessionDate}
                   attendanceRecord={safeAttendance.find(
-                    (a) => a.slot_id === activeOrNextSlot.id && a.session_date === todayDateStr
+                    (a) => a.slot_id === activeOrNextSlot.id && a.session_date === activeOrNextSessionDate
                   )}
                   onAttendanceMarked={(slotId, rec) => {
                     setAttendanceRecords((prev) => [
                       rec,
                       ...prev.filter(
-                        (p) => !(p.slot_id === slotId && p.session_date === todayDateStr)
+                        (p) => !(p.slot_id === slotId && p.session_date === activeOrNextSessionDate)
                       ),
                     ]);
                   }}
