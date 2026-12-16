@@ -131,7 +131,7 @@ const ScholarshipConfirmPage: React.FC = () => {
             </p>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <Link
-                to="/scholarship"
+                to="/scholarship/apply"
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold"
               >
                 <span>Submit Scholarship Application</span>

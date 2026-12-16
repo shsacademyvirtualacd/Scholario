@@ -22,6 +22,8 @@ import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useUnreadChatCount } from '../../hooks/useUnreadChatCount';
 import { useSidebarNav } from '../../hooks/useSidebarNav';
+import { useStudentSections } from '../../features/auth/StudentSectionsContext';
+import { canOpenStudentPath } from '../../lib/studentSections';
 import { AnnouncementBanner } from '../common/AnnouncementBanner';
 import { formatProperName, formatBoardLabel } from '../../utils/studentFormatting';
 import QuickStartModal from './QuickStartModal';
@@ -49,6 +51,7 @@ interface NavGroup {
 
 export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
   const { profile, signOut, feeStatus } = useAuth();
+  const { sections, application } = useStudentSections();
   const { unreadCount } = useUnreadChatCount();
   const navigate = useNavigate();
   const location = useLocation();
@@ -108,6 +111,9 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
     if (path === '/student') {
       return activeNav === '/student';
     }
+    if (path === '/student/scholarship-test') {
+      return activeNav.startsWith('/student/scholarship');
+    }
     if (path === '/dashboard/policies') {
       return isPolicyPath(activeNav);
     }
@@ -142,7 +148,11 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
         { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
-        { icon: Award, label: 'Scholarship', path: '/student/scholarship' },
+        {
+          icon: Award,
+          label: application?.status === 'approved' ? 'Scholarship Test' : 'Scholarship Application',
+          path: '/student/scholarship-test',
+        },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
     },
@@ -166,19 +176,13 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
       ],
     },
-  ], [unreadCount]);
+  ], [unreadCount, application?.status]);
 
   const drawerNavGroups = React.useMemo(() => {
     return NAV_GROUPS.map((group) => ({
       title: group.title,
       items: group.items.map((item) => {
-        const isBlocked =
-          feeStatus !== 'paid' &&
-          item.path !== '/student/checkout' &&
-          item.path !== '/student/store' &&
-          item.path !== '/student/scholarship' &&
-          item.path !== '/dashboard/policies' &&
-          item.path !== '/policies';
+        const isBlocked = !canOpenStudentPath(item.path, feeStatus === 'paid', sections);
         return {
           icon: item.icon,
           label: item.label,
@@ -188,7 +192,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         };
       }),
     }));
-  }, [NAV_GROUPS, feeStatus]);
+  }, [NAV_GROUPS, feeStatus, sections]);
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-[#0E0E10] flex" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
@@ -257,13 +261,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
               <div className="space-y-0.5">
                 {group.items.map(({ icon: Icon, label, path, badge, disabled }) => {
                   const isActive = isPathActive(path);
-                  const isBlocked =
-                    feeStatus !== 'paid' &&
-                    path !== '/student/checkout' &&
-                    path !== '/student/store' &&
-                    path !== '/student/scholarship' &&
-                    path !== '/dashboard/policies' &&
-                    path !== '/policies';
+                  const isBlocked = !canOpenStudentPath(path, feeStatus === 'paid', sections);
                   const isDisabled = disabled || isBlocked;
 
                   return (

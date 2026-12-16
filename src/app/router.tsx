@@ -2,6 +2,7 @@ import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '../features/auth/AuthContext';
+import { StudentSectionsProvider } from '../features/auth/StudentSectionsContext';
 import TemporaryPasswordGate from '../components/app/TemporaryPasswordGate';
 import ProtectedRoute from '../components/app/ProtectedRoute';
 import { useAuth } from '../features/auth/AuthContext';
@@ -25,7 +26,7 @@ import UnregisteredPage from '../pages/public/UnregisteredPage';
 import PlanComparisonPage from '../pages/public/PlanComparisonPage';
 import NotFoundPage from '../pages/public/NotFoundPage';
 
-const PublicScholarshipPage = lazyWithRetry(() => import('../pages/public/PublicScholarshipPage'), 'PublicScholarshipPage');
+const ScholarshipIntake = lazyWithRetry(() => import('../components/home/ScholarshipIntake'), 'ScholarshipIntake');
 const ScholarshipConfirmPage = lazyWithRetry(() => import('../pages/public/ScholarshipConfirmPage'), 'ScholarshipConfirmPage');
 
 // ─── Legal Pages (lazy) ────────────────────────
@@ -52,7 +53,7 @@ const AdminDashboardPage   = lazyWithRetry(() => import('../pages/admin/AdminDas
 // ─── Student sub-pages (lazy) ────────────────
 const NotesPage      = lazyWithRetry(() => import('../pages/student/NotesPage'), 'NotesPage');
 const StudentTestsPage = lazyWithRetry(() => import('../pages/student/TestsPage'), 'StudentTestsPage');
-const ScholarshipAreaPage = lazyWithRetry(() => import('../pages/student/ScholarshipAreaPage'), 'ScholarshipAreaPage');
+const ScholarshipExamPage = lazyWithRetry(() => import('../pages/student/ScholarshipExamPage'), 'ScholarshipExamPage');
 const SchedulePage   = lazyWithRetry(() => import('../pages/student/SchedulePage'), 'SchedulePage');
 const AttendancePage = lazyWithRetry(() => import('../pages/student/AttendancePage'), 'AttendancePage');
 const ProfilePage    = lazyWithRetry(() => import('../pages/student/ProfilePage'), 'StudentProfilePage');
@@ -65,6 +66,7 @@ const TeacherAttendancePage = lazyWithRetry(() => import('../pages/teacher/Teach
 const StaffAttendancePage = lazyWithRetry(() => import('../pages/staff/StaffAttendancePage'), 'StaffAttendancePage');
 const TeacherNotesPage = lazyWithRetry(() => import('../pages/teacher/TeacherNotesPage'), 'TeacherNotesPage');
 const TeacherTestsPage = lazyWithRetry(() => import('../pages/teacher/TeacherTestsPage'), 'TeacherTestsPage');
+const TeacherScholarshipPage = lazyWithRetry(() => import('../pages/teacher/TeacherScholarshipPage'), 'TeacherScholarshipPage');
 const TeacherSchedulePage = lazyWithRetry(() => import('../pages/teacher/TeacherSchedulePage'), 'TeacherSchedulePage');
 const TeacherAnnouncementsPage = lazyWithRetry(() => import('../pages/teacher/TeacherAnnouncementsPage'), 'TeacherAnnouncementsPage');
 const TeacherProfilePage = lazyWithRetry(() => import('../pages/teacher/ProfilePage'), 'TeacherProfilePage');
@@ -85,6 +87,7 @@ const TeachersPage         = lazyWithRetry(() => import('../pages/admin/Teachers
 const StudentsAdminPage    = lazyWithRetry(() => import('../pages/admin/StudentsAdminPage'), 'StudentsAdminPage');
 const NotesManagerPage     = lazyWithRetry(() => import('../pages/admin/NotesManagerPage'), 'NotesManagerPage');
 const AdminTestsPage       = lazyWithRetry(() => import('../pages/admin/AdminTestsPage'), 'AdminTestsPage');
+const ScholarshipExamAdminPage = lazyWithRetry(() => import('../pages/admin/ScholarshipExamAdminPage'), 'ScholarshipExamAdminPage');
 const AttendanceAdminPage  = lazyWithRetry(() => import('../pages/admin/AttendanceAdminPage'), 'AttendanceAdminPage');
 const AdminAnnouncementsPage = lazyWithRetry(() => import('../pages/admin/AdminAnnouncementsPage'), 'AdminAnnouncementsPage');
 const SiteAnnouncementsPage = lazyWithRetry(() => import('../pages/admin/SiteAnnouncementsPage'), 'SiteAnnouncementsPage');
@@ -150,6 +153,7 @@ const AppRouter: React.FC = () => (
     <Toaster position="top-right" richColors closeButton />
     <AuthProvider>
      <TemporaryPasswordGate>
+      <StudentSectionsProvider>
       <LiveSessionNotificationListener />
       <TeacherLiveReminderListener />
       <AdminLiveNotificationListener />
@@ -166,7 +170,8 @@ const AppRouter: React.FC = () => (
           <Route path="/auth/confirm" element={<AuthConfirmPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/unregistered" element={<UnregisteredPage />} />
-          <Route path="/scholarship" element={<PublicScholarshipPage />} />
+          <Route path="/scholarship/apply" element={<ScholarshipIntake standalone />} />
+          <Route path="/scholarship" element={<Navigate to="/scholarship/apply" replace />} />
           <Route path="/scholarship/confirm" element={<ScholarshipConfirmPage />} />
           <Route path="/enrollment/compare" element={<PlanComparisonPage />} />
           <Route path="/policies" element={<PoliciesIndexPage />} />
@@ -216,8 +221,12 @@ const AppRouter: React.FC = () => (
             element={<ProtectedRoute requiredRole="student"><StudentTestsPage /></ProtectedRoute>}
           />
           <Route
+            path="/student/scholarship-test"
+            element={<ProtectedRoute requiredRole="student"><ScholarshipExamPage /></ProtectedRoute>}
+          />
+          <Route
             path="/student/scholarship"
-            element={<ProtectedRoute requiredRole="student"><ScholarshipAreaPage /></ProtectedRoute>}
+            element={<Navigate to="/student/scholarship-test" replace />}
           />
           <Route
             path="/student/self-testing"
@@ -296,6 +305,10 @@ const AppRouter: React.FC = () => (
           <Route
             path="/admin/tests"
             element={<ProtectedRoute requiredRole="admin"><AdminTestsPage /></ProtectedRoute>}
+          />
+          <Route
+            path="/admin/scholarship-test"
+            element={<ProtectedRoute requiredRole="admin"><ScholarshipExamAdminPage /></ProtectedRoute>}
           />
           <Route
             path="/admin/question-bank"
@@ -384,6 +397,10 @@ const AppRouter: React.FC = () => (
             element={<ProtectedRoute requiredRole="teacher"><TeacherTestsPage /></ProtectedRoute>}
           />
           <Route
+            path="/teacher/scholarship-test"
+            element={<ProtectedRoute requiredRole="teacher"><TeacherScholarshipPage /></ProtectedRoute>}
+          />
+          <Route
             path="/teacher/schedule"
             element={<ProtectedRoute requiredRole="teacher"><TeacherSchedulePage /></ProtectedRoute>}
           />
@@ -412,6 +429,7 @@ const AppRouter: React.FC = () => (
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
+      </StudentSectionsProvider>
      </TemporaryPasswordGate>
     </AuthProvider>
   </BrowserRouter>

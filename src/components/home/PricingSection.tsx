@@ -520,7 +520,7 @@ const PricingSection: React.FC = () => {
                   </Link>
                   <div>
                     <Link
-                      to="/scholarship"
+                      to="/scholarship/apply"
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2C230] hover:underline transition-colors"
                     >
                       <span>Apply for Merit Scholarship (up to 60% tuition waiver)</span>

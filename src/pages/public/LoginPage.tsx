@@ -549,7 +549,7 @@ const LoginPage: React.FC = () => {
               </Link>
               {' '}or{' '}
               <Link
-                to="/scholarship"
+                to="/scholarship/apply"
                 className="font-bold text-[#D4A017] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#D4A017] rounded"
               >
                 apply for scholarship

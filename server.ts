@@ -41,6 +41,12 @@ import {
   handleStudentScholarshipApply,
   handleWrittenTestsRequest,
 } from './functions/_lib/scholarshipHandlers';
+import { handleStudentSections } from './functions/api/admin/student-sections';
+import { handleTeacherScholarshipExam } from './functions/api/teacher/scholarship-exam';
+import {
+  handleDashboardScholarshipApplication,
+  handleScholarshipIntake,
+} from './functions/api/scholarship-intake';
 const { Pool } = pg;
 
 const rawDbUrl = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
@@ -394,6 +400,37 @@ async function startServer() {
 
   app.post('/api/scholarships/applications/:id/revoke', async (req, res) => {
     const webRes = await handleRevokeScholarship(toWebRequest(req), getNodeHandlerEnv(), req.params.id);
+    await sendWebResponse(webRes, res);
+  });
+
+  // ── Live Timed Scholarship Exam, Teacher Checking, Intake & Section Access ──
+  app.all('/api/admin/student-sections', async (req, res) => {
+    const webRes = await handleStudentSections(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.all('/api/admin/scholarship-exam', async (req, res) => {
+    const webRes = await handleStudentSections(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.all('/api/teacher/scholarship-exam', async (req, res) => {
+    const webRes = await handleTeacherScholarshipExam(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.all('/api/scholarship/dashboard-application', async (req, res) => {
+    const webRes = await handleDashboardScholarshipApplication(toWebRequest(req), getNodeHandlerEnv());
+    await sendWebResponse(webRes, res);
+  });
+
+  app.all('/api/scholarship/apply', async (req, res) => {
+    const webRes = await handleScholarshipIntake(toWebRequest(req), getNodeHandlerEnv(), false);
+    await sendWebResponse(webRes, res);
+  });
+
+  app.all('/api/admin/scholarship-intake', async (req, res) => {
+    const webRes = await handleScholarshipIntake(toWebRequest(req), getNodeHandlerEnv(), true);
     await sendWebResponse(webRes, res);
   });
 

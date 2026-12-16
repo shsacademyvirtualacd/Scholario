@@ -1,6 +1,8 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
+import { useStudentSections } from '../../features/auth/StudentSectionsContext';
+import { canOpenStudentPath } from '../../lib/studentSections';
 import type { Role } from '../../types';
 
 interface ProtectedRouteProps {
@@ -10,6 +12,7 @@ interface ProtectedRouteProps {
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
   const { session, profile, loading, feeStatus } = useAuth();
+  const { sections, checking } = useStudentSections();
   const location = useLocation();
 
   if (loading) {
@@ -44,9 +47,21 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole 
     return <Navigate to={destination} replace />;
   }
 
-  // Student authorization gating (fee-based): allow checkout, policies, and scholarship area when unpaid
-  const allowedUnpaidPaths = ['/student/checkout', '/student/store', '/student/scholarship', '/dashboard/policies'];
-  if (profile?.role === 'student' && feeStatus !== 'paid' && !allowedUnpaidPaths.includes(location.pathname)) {
+  // Student authorization gating (fee-based + extra section grants like Top-10 Testing Center access)
+  if (
+    profile?.role === 'student' &&
+    !canOpenStudentPath(location.pathname, feeStatus === 'paid', sections)
+  ) {
+    if (checking) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA]">
+          <div className="flex flex-col items-center gap-4">
+            <div className="w-10 h-10 rounded-full border-2 border-[#E5E5E5] border-t-[#F4C430] animate-spin" />
+            <span className="text-sm text-[#737373] font-medium">Checking access…</span>
+          </div>
+        </div>
+      );
+    }
     return <Navigate to="/student/checkout" replace />;
   }
 

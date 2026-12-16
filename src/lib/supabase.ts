@@ -93,5 +93,27 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   },
 });
 
+export const sendLiveExamLeave = (
+  token: string,
+  seat: string,
+  questionNo?: number,
+  answer?: string,
+) =>
+  fetch(`${supabaseUrl}/rest/v1/rpc/sch_live_exam`, {
+    method: 'POST',
+    keepalive: true,
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      operation: 'leave',
+      seat_id: seat,
+      question_no: questionNo ?? null,
+      answer_text: answer ?? null,
+    }),
+  });
+
 export default supabase;
 

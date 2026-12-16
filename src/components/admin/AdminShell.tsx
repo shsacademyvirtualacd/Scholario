@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Smartphone,
   ShieldCheck,
+  Award,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -75,6 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { icon: BookMarked, label: 'Notes', path: '/admin/notes' },
       { icon: FileCheck2, label: 'Testing Center', path: '/admin/tests' },
+      { icon: Award, label: 'Scholarship Test', path: '/admin/scholarship-test' },
       { icon: ShoppingBag, label: 'Store', path: '/admin/store' },
     ],
   },

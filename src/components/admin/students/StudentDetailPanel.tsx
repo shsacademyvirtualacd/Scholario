@@ -20,6 +20,7 @@ import { getStudentBoardLabel, getStudentGradeLabel, getStudentStreamLabel } fro
 import { formatStudentId } from '../../../lib/studentId';
 import { getStudentSubjectPlanSync } from '../../../lib/subjectEnrollmentService';
 import { formatReferralSourceDisplay, formatJoiningGoalsDisplay } from '../../../config/registrationSurvey';
+import StudentSectionEditor from './StudentSectionEditor';
 
 interface StudentDetailPanelProps {
   student: Profile;
@@ -301,6 +302,9 @@ export const StudentDetailPanel: React.FC<StudentDetailPanelProps> = ({ student 
           </div>
         </div>
       </div>
+
+      {/* Dashboard Section Access */}
+      <StudentSectionEditor id={student.id} />
 
       {/* Admission Survey */}
       <div className="space-y-3 w-full">

@@ -47,6 +47,12 @@ import {
   handleStudentScholarshipApply,
   handleWrittenTestsRequest,
 } from '../functions/_lib/scholarshipHandlers';
+import { handleStudentSections } from '../functions/api/admin/student-sections';
+import { handleTeacherScholarshipExam } from '../functions/api/teacher/scholarship-exam';
+import {
+  handleDashboardScholarshipApplication,
+  handleScholarshipIntake,
+} from '../functions/api/scholarship-intake';
 
 export interface Env {
   NOTES_BUCKET: any;
@@ -159,6 +165,23 @@ export default {
     // ── Written Proctored Tests (/api/written-tests*) ──
     if (normalizedPath === '/api/written-tests' || normalizedPath.startsWith('/api/written-tests/')) {
       return await handleWrittenTestsRequest(request, env, normalizedPath);
+    }
+
+    // ── Live Timed Scholarship Exam, Teacher Checking, Intake & Section Access ──
+    if (normalizedPath === '/api/admin/student-sections' || normalizedPath === '/api/admin/scholarship-exam') {
+      return await handleStudentSections(request, env);
+    }
+    if (normalizedPath === '/api/teacher/scholarship-exam') {
+      return await handleTeacherScholarshipExam(request, env);
+    }
+    if (normalizedPath === '/api/scholarship/dashboard-application') {
+      return await handleDashboardScholarshipApplication(request, env);
+    }
+    if (normalizedPath === '/api/scholarship/apply') {
+      return await handleScholarshipIntake(request, env, false);
+    }
+    if (normalizedPath === '/api/admin/scholarship-intake') {
+      return await handleScholarshipIntake(request, env, true);
     }
 
     // ── Android APK Upload & Distribution Endpoints ──
