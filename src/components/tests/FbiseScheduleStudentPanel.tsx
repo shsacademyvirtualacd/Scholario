@@ -19,10 +19,13 @@ import {
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
   getFbiseEntryCountdownPKT,
+  getNormalizedEntryPhase,
   listFbiseEntriesForStudentWithStats,
   normalizeFbiseGrade,
+  sortScheduleEntriesAscending,
   type FbisePhase,
   type FbiseScheduleEntry,
+  type StudentScheduleFilterStats,
 } from '../../lib/fbiseScheduleImportService';
 
 interface FbiseScheduleStudentPanelProps {
@@ -49,6 +52,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
 }) => {
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
   const [gradePublishedCount, setGradePublishedCount] = useState<number>(0);
+  const [filterStats, setFilterStats] = useState<StudentScheduleFilterStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [phaseFilter, setPhaseFilter] = useState<'all' | FbisePhase>('all');
@@ -68,6 +72,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
       });
       setEntries(result.entries);
       setGradePublishedCount(result.gradePublishedCount);
+      setFilterStats(result.filterStats);
     } catch (err: any) {
       setError(err?.message || 'Could not load your test schedule.');
     } finally {
@@ -85,9 +90,15 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   }, []);
 
   const filtered = useMemo(() => {
-    if (phaseFilter === 'all') return entries;
-    return entries.filter((e) => e.phase === phaseFilter);
+    const sorted = sortScheduleEntriesAscending(entries);
+    if (phaseFilter === 'all') return sorted;
+    return sorted.filter((e) => getNormalizedEntryPhase(e) === phaseFilter);
   }, [entries, phaseFilter]);
+
+  const droppedByPhase = useMemo(
+    () => (phaseFilter === 'all' ? 0 : Math.max(0, entries.length - filtered.length)),
+    [entries.length, filtered.length, phaseFilter]
+  );
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, FbiseScheduleEntry[]>();
@@ -158,28 +169,62 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
           {error}
         </div>
       ) : groupedByDate.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-8 text-center space-y-1.5">
+        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-6 sm:p-8 text-center space-y-3">
           <Calendar className="w-8 h-8 text-violet-400 mx-auto" />
-          <p className="text-base font-bold text-slate-900">
-            No tests published for {gradeLabel} yet
-          </p>
-          <p className="text-xs text-slate-600">
-            {gradePublishedCount} published {gradePublishedCount === 1 ? 'row' : 'rows'} found for{' '}
-            {gradeLabel}
-            {phaseFilter !== 'all' ? ' — try switching phase filter to All.' : '.'}
-          </p>
+          <div className="space-y-1">
+            <p className="text-base font-bold text-slate-900">
+              No tests published for {gradeLabel} yet
+            </p>
+            <p className="text-xs text-slate-600">
+              {gradePublishedCount} published {gradePublishedCount === 1 ? 'row' : 'rows'} found for{' '}
+              {gradeLabel}
+              {phaseFilter !== 'all' ? ' — try switching phase filter to All.' : '.'}
+            </p>
+          </div>
+          <div className="mx-auto max-w-md rounded-xl bg-[#F7F5FF] border border-violet-100 p-3 text-left text-xs text-slate-700 space-y-1">
+            <p className="font-bold text-slate-900">
+              Filter breakdown ({filterStats?.totalPublished ?? 0} total published):
+            </p>
+            <p>
+              • Removed by grade: <span className="font-semibold">{filterStats?.droppedByGrade ?? 0}</span>
+            </p>
+            <p>
+              • Removed by stream: <span className="font-semibold">{filterStats?.droppedByStream ?? 0}</span>
+              {filterStats?.streamIgnoredForGrade
+                ? ' (ignored for Grades 9–10)'
+                : filterStats?.mappedStudentStream
+                ? ` (mapped to ${filterStats.mappedStudentStream})`
+                : ''}
+            </p>
+            <p>
+              • Removed by phase: <span className="font-semibold">{droppedByPhase}</span>
+            </p>
+            <p>
+              • Removed by date: <span className="font-semibold">{filterStats?.droppedByDate ?? 0}</span>
+            </p>
+            {(filterStats?.droppedByBoard ?? 0) > 0 && (
+              <p>
+                • Removed by board: <span className="font-semibold">{filterStats?.droppedByBoard}</span>
+              </p>
+            )}
+          </div>
         </div>
       ) : (
         <div className="space-y-5">
           {groupedByDate.map(([dateKey, dayEntries]) => {
             const isTodayGroup = dateKey === todayPKT;
             const isPastGroup = /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && dateKey < todayPKT;
+            const isUpcomingGroup = /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && dateKey > todayPKT;
             return (
               <section key={dateKey} className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 px-1">
                   <h3
                     className={`text-xs font-bold uppercase tracking-wider ${
-                      isTodayGroup ? 'text-violet-700' : 'text-slate-500'
+                      isTodayGroup
+                        ? 'text-violet-700'
+                        : isUpcomingGroup
+                        ? 'text-indigo-700'
+                        : 'text-slate-500'
                     }`}
                   >
                     {dateKey === 'tba' ? 'Date TBA' : formatScheduleDateChip(dateKey)}
@@ -187,6 +232,11 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                   {isTodayGroup && (
                     <span className="px-2 py-0.5 rounded-md bg-violet-600 text-white text-[10px] font-bold">
                       Today
+                    </span>
+                  )}
+                  {isUpcomingGroup && (
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                      Upcoming
                     </span>
                   )}
                 </div>
@@ -198,7 +248,9 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                     const isLive = entry.status === 'live' || cd.isLive;
                     const isToday = entry.test_date === todayPKT;
                     const isPast = entry.status === 'closed' || (cd.isPast && !isLive) || isPastGroup;
-                    const phaseStyle = FBISE_PHASE_CHIP_STYLE[entry.phase] || FBISE_PHASE_CHIP_STYLE.custom;
+                    const isUpcoming = !isPast && !isToday && !isLive;
+                    const normalizedPhase = getNormalizedEntryPhase(entry);
+                    const phaseStyle = FBISE_PHASE_CHIP_STYLE[normalizedPhase] || FBISE_PHASE_CHIP_STYLE.custom;
 
                     return (
                       <article
@@ -208,9 +260,9 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                             ? 'border-emerald-400 ring-2 ring-emerald-100 shadow-sm'
                             : isToday
                             ? 'border-violet-400 ring-2 ring-violet-100 shadow-sm'
-                            : isPast
-                            ? 'border-slate-200 opacity-65'
-                            : 'border-violet-100 shadow-xs'
+                            : isUpcoming
+                            ? 'border-indigo-200 shadow-xs'
+                            : 'border-slate-200 bg-slate-50/60 opacity-80'
                         }`}
                       >
                         {/* Top line: Subject (largest bold) + Countdown */}
@@ -236,7 +288,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                         {/* Shared colored chips */}
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${phaseStyle}`}>
-                            {entry.phase_label || FBISE_PHASE_LABELS[entry.phase]}
+                            {entry.phase_label || FBISE_PHASE_LABELS[normalizedPhase]}
                           </span>
                           <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${FBISE_GRADE_CHIP_STYLE}`}>
                             Grade {normalizeFbiseGrade(entry.grade) || entry.grade}

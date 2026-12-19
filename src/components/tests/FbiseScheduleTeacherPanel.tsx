@@ -20,12 +20,17 @@ import {
   formatRelativeCountdownPKT,
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
-  listFbiseEntriesForTeacher,
+  getNormalizedEntryPhase,
+  isGeneralSubjectText,
+  listFbiseEntriesForTeacherWithStats,
   normalizeFbiseGrade,
+  normalizeSubjectForMatch,
+  sortScheduleEntriesAscending,
   updateFbiseEntry,
   type FbiseEntryStatus,
   type FbiseScheduleEntry,
   type FbiseSetupStatus,
+  type TeacherScheduleFilterStats,
 } from '../../lib/fbiseScheduleImportService';
 import type { TeacherAssignedScope } from '../../lib/db';
 import type { ClassOffering, TestPaper } from '../../types';
@@ -46,6 +51,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
   teacherScope = null,
 }) => {
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
+  const [filterStats, setFilterStats] = useState<TeacherScheduleFilterStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [gradeFilter, setGradeFilter] = useState<string>('all');
@@ -96,8 +102,13 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
     setLoading(true);
     setError(null);
     try {
-      const rows = await listFbiseEntriesForTeacher(teacherUserId, teacherRecordId, scopeGradesAndSubjects);
-      setEntries(rows);
+      const result = await listFbiseEntriesForTeacherWithStats(
+        teacherUserId,
+        teacherRecordId,
+        scopeGradesAndSubjects
+      );
+      setEntries(result.entries);
+      setFilterStats(result.filterStats);
     } catch (err: any) {
       setError(err?.message || 'Could not load your test schedule.');
     } finally {
@@ -123,19 +134,35 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
     };
   }, [entries]);
 
-  const filtered = useMemo(() => {
-    return entries.filter((e) => {
-      if (gradeFilter !== 'all' && normalizeFbiseGrade(e.grade) !== gradeFilter) return false;
-      if (subjectFilter !== 'all' && e.subject.trim().toLowerCase() !== subjectFilter.toLowerCase()) {
-        return false;
+  const { filtered, uiDroppedByGrade, uiDroppedBySubject } = useMemo(() => {
+    const sorted = sortScheduleEntriesAscending(entries);
+    const normFilterSubject = normalizeSubjectForMatch(subjectFilter);
+    let droppedGrade = 0;
+    let droppedSubject = 0;
+    const out: FbiseScheduleEntry[] = [];
+
+    for (const e of sorted) {
+      if (gradeFilter !== 'all' && normalizeFbiseGrade(e.grade) !== gradeFilter) {
+        droppedGrade += 1;
+        continue;
       }
-      return true;
-    });
+      if (subjectFilter !== 'all' && !isGeneralSubjectText(e.subject)) {
+        const eSub = normalizeSubjectForMatch(e.subject);
+        if (!eSub.includes(normFilterSubject) && !normFilterSubject.includes(eSub)) {
+          droppedSubject += 1;
+          continue;
+        }
+      }
+      out.push(e);
+    }
+
+    return { filtered: out, uiDroppedByGrade: droppedGrade, uiDroppedBySubject: droppedSubject };
   }, [entries, gradeFilter, subjectFilter]);
 
   const sections = useMemo(() => {
     const todayPKT = getPKTTodayString();
     const todayMs = new Date(`${todayPKT}T00:00:00+05:00`).getTime();
+    const past: FbiseScheduleEntry[] = [];
     const today: FbiseScheduleEntry[] = [];
     const thisWeek: FbiseScheduleEntry[] = [];
     const later: FbiseScheduleEntry[] = [];
@@ -147,7 +174,9 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
         ? 999
         : Math.round((targetMs - todayMs) / 86400000);
 
-      if (diffDays === 0) {
+      if (diffDays < 0) {
+        past.push(entry);
+      } else if (diffDays === 0) {
         today.push(entry);
       } else if (diffDays > 0 && diffDays <= 7) {
         thisWeek.push(entry);
@@ -157,9 +186,10 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
     });
 
     return [
+      { key: 'past', title: 'Past', items: past },
       { key: 'today', title: 'Today', items: today },
-      { key: 'this_week', title: 'This week', items: thisWeek },
-      { key: 'later', title: 'Later', items: later },
+      { key: 'this_week', title: 'This week (Upcoming)', items: thisWeek },
+      { key: 'later', title: 'Later (Upcoming)', items: later },
     ];
   }, [filtered]);
 
@@ -312,21 +342,61 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
           {error}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-8 text-center space-y-1.5">
+        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-6 sm:p-8 text-center space-y-3">
           <Calendar className="w-8 h-8 text-violet-400 mx-auto" />
-          <p className="text-base font-bold text-slate-900">No published tests match your classes yet</p>
-          <p className="text-xs text-slate-600">
-            Published schedule rows for your taught grades and subjects will appear here automatically.
-          </p>
+          <div className="space-y-1">
+            <p className="text-base font-bold text-slate-900">No published tests match your classes yet</p>
+            <p className="text-xs text-slate-600">
+              Published schedule rows for your assigned grades and subjects (plus General rows) will appear here automatically.
+            </p>
+          </div>
+          <div className="mx-auto max-w-md rounded-xl bg-[#F7F5FF] border border-violet-100 p-3 text-left text-xs text-slate-700 space-y-1">
+            <p className="font-bold text-slate-900">
+              Filter breakdown ({filterStats?.totalPublished ?? 0} total published):
+            </p>
+            <p>
+              • Removed by grade:{' '}
+              <span className="font-semibold">{(filterStats?.droppedByGrade ?? 0) + uiDroppedByGrade}</span>
+              {filterStats?.assignedGrades?.length
+                ? ` (assigned: ${filterStats.assignedGrades.join(', ')})`
+                : ''}
+            </p>
+            <p>
+              • Removed by subject/stream:{' '}
+              <span className="font-semibold">{(filterStats?.droppedBySubject ?? 0) + uiDroppedBySubject}</span>
+              {filterStats?.assignedSubjects?.length
+                ? ` (matching: ${filterStats.assignedSubjects.join(', ')} + General)`
+                : ''}
+            </p>
+            <p>
+              • Removed by phase: <span className="font-semibold">0</span>
+            </p>
+            <p>
+              • Removed by date: <span className="font-semibold">{filterStats?.droppedByDate ?? 0}</span>
+            </p>
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
           {sections.map((section) => {
             if (section.items.length === 0) return null;
+            const isTodaySection = section.key === 'today';
+            const isUpcomingSection = section.key === 'this_week' || section.key === 'later';
+            const isPastSection = section.key === 'past';
             return (
               <section key={section.key} className="space-y-2.5">
                 <div className="flex items-center justify-between px-1">
-                  <h3 className="text-sm font-bold text-slate-900">{section.title}</h3>
+                  <h3
+                    className={`text-sm font-bold ${
+                      isTodaySection
+                        ? 'text-violet-700'
+                        : isUpcomingSection
+                        ? 'text-indigo-700'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    {section.title}
+                  </h3>
                   <span className="text-xs font-semibold text-slate-500">{section.items.length}</span>
                 </div>
 
@@ -334,12 +404,21 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                   {section.items.map((entry) => {
                     const hasTest = Boolean(entry.linked_test_id || entry.test_url);
                     const countdown = formatRelativeCountdownPKT(entry, nowMs);
-                    const phaseStyle = FBISE_PHASE_CHIP_STYLE[entry.phase] || FBISE_PHASE_CHIP_STYLE.custom;
+                    const normalizedPhase = getNormalizedEntryPhase(entry);
+                    const phaseStyle = FBISE_PHASE_CHIP_STYLE[normalizedPhase] || FBISE_PHASE_CHIP_STYLE.custom;
 
                     return (
                       <article
                         key={entry.id}
-                        className="rounded-2xl bg-white border border-violet-100 p-4 shadow-xs flex flex-col justify-between gap-3"
+                        className={`rounded-2xl bg-white border p-4 shadow-xs flex flex-col justify-between gap-3 ${
+                          isTodaySection
+                            ? 'border-violet-400 ring-2 ring-violet-100'
+                            : isUpcomingSection
+                            ? 'border-indigo-200'
+                            : isPastSection
+                            ? 'border-slate-200 bg-slate-50/60 opacity-80'
+                            : 'border-violet-100'
+                        }`}
                       >
                         <div className="space-y-2.5">
                           {/* Subject largest bold + Countdown */}
@@ -347,7 +426,15 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                             <h4 className="text-lg font-extrabold text-slate-900 leading-snug break-words min-w-0">
                               {entry.subject}
                             </h4>
-                            <span className="text-xs font-bold shrink-0 px-2.5 py-1 rounded-lg border bg-indigo-50 text-indigo-700 border-indigo-200">
+                            <span
+                              className={`text-xs font-bold shrink-0 px-2.5 py-1 rounded-lg border ${
+                                isTodaySection
+                                  ? 'bg-violet-50 text-violet-700 border-violet-200'
+                                  : isPastSection
+                                  ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                              }`}
+                            >
                               {countdown}
                             </span>
                           </div>
@@ -355,7 +442,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                           {/* Chips */}
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${phaseStyle}`}>
-                              {entry.phase_label || FBISE_PHASE_LABELS[entry.phase]}
+                              {entry.phase_label || FBISE_PHASE_LABELS[normalizedPhase]}
                             </span>
                             <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${FBISE_GRADE_CHIP_STYLE}`}>
                               Grade {normalizeFbiseGrade(entry.grade) || entry.grade}

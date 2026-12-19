@@ -79,10 +79,19 @@ test('student isolation, teacher setup reminders, and PKT countdown behave corre
     ),
     true
   );
+  // Grades 9 and 10 ignore stream completely
   assert.equal(
     doesEntryMatchStudent(
       { board_id: 'fbise', grade: '10', stream: 'Computer', status: 'published' },
       { boardId: 'fbise', grade: '10', stream: 'Biology' }
+    ),
+    true
+  );
+  // Grades 11 and 12 still filter by mapped stream
+  assert.equal(
+    doesEntryMatchStudent(
+      { board_id: 'fbise', grade: '11', stream: 'ICS', status: 'published' },
+      { boardId: 'fbise', grade: '11', stream: 'Pre-Medical' }
     ),
     false
   );
@@ -400,4 +409,131 @@ test('visibility normalization, teacher scope matching, shared formatters, and R
     assert.doesNotMatch(body, /\bJOIN\b/i);
     assert.doesNotMatch(body, /\bFROM\s+public\./i);
   }
+});
+
+test('student stream mapping, Grade 9-10 bypass, phase normalization, teacher General rows, and filter stats work', async () => {
+  const {
+    doesBoardMatchForSchedule,
+    doesEntryMatchTeacherScope,
+    filterStudentScheduleEntriesWithStats,
+    filterTeacherScheduleEntriesWithStats,
+    getNormalizedEntryPhase,
+    mapStudentStreamForMatch,
+  } = await import('../src/lib/fbiseScheduleImportService');
+
+  assert.equal(mapStudentStreamForMatch('Biology'), 'Pre-Medical');
+  assert.equal(mapStudentStreamForMatch('Chemistry'), 'Pre-Medical');
+  assert.equal(mapStudentStreamForMatch('Physics'), 'Pre-Medical');
+  assert.equal(mapStudentStreamForMatch('  pre-medical  '), 'Pre-Medical');
+  assert.equal(mapStudentStreamForMatch('Computer Science'), 'ICS');
+  assert.equal(mapStudentStreamForMatch('Pre-Engineering'), 'Pre-Engineering');
+  assert.equal(mapStudentStreamForMatch('General'), '');
+  assert.equal(mapStudentStreamForMatch(null), '');
+
+  // Board UUID vs slug does not falsely drop rows, federal matches fbise
+  assert.equal(doesBoardMatchForSchedule('fbise', '12345678-1234-1234-1234-1234567890ab'), true);
+  assert.equal(doesBoardMatchForSchedule('fbise', 'federal'), true);
+  assert.equal(doesBoardMatchForSchedule('fbise', 'punjab'), false);
+
+  // Phase normalization falls back to phase_label when phase is custom or empty
+  assert.equal(getNormalizedEntryPhase({ phase: 'custom', phase_label: 'R1 Test' }), 'round_1');
+  assert.equal(getNormalizedEntryPhase({ phase: '' as any, phase_label: 'Full Length Paper' }), 'flp');
+  assert.equal(getNormalizedEntryPhase({ phase: 'round_2', phase_label: '' }), 'round_2');
+
+  const mkRow = (overrides: Record<string, any>) => ({
+    id: overrides.id || 'r1',
+    batch_id: null,
+    board_id: 'fbise',
+    session_name: 'General',
+    grade: '9',
+    stream: '',
+    phase: 'round_1',
+    phase_label: 'Round 1',
+    subject: 'Biology',
+    test_date: '2026-01-01',
+    start_time: '16:00',
+    end_time: '17:30',
+    duration_minutes: 90,
+    total_marks: 60,
+    syllabus: null,
+    instructions: null,
+    teacher_id: null,
+    teacher_user_id: null,
+    teacher_name: null,
+    setup_status: 'pending_setup',
+    linked_test_id: null,
+    test_url: null,
+    material_url: null,
+    result_summary: null,
+    status: 'published',
+    source_row_number: 1,
+    created_by: null,
+    updated_by: null,
+    created_at: '',
+    updated_at: '',
+    ...overrides,
+  });
+
+  // Grade 9 ignores stream completely, keeps past dates, sorts ascending
+  const g9Result = filterStudentScheduleEntriesWithStats(
+    [
+      mkRow({ id: 'late', grade: '9', stream: 'ICS', test_date: '2027-04-17' }),
+      mkRow({ id: 'past', grade: '9', stream: 'Pre-Engineering', test_date: '2025-01-10', status: 'Published' }),
+      mkRow({ id: 'g10', grade: '10', stream: 'Biology', test_date: '2027-01-15' }),
+    ] as any,
+    { boardId: '12345678-1234-1234-1234-1234567890ab', grade: 'Grade 9', stream: 'Biology' }
+  );
+  assert.deepEqual(g9Result.entries.map((e) => e.id), ['past', 'late']);
+  assert.equal(g9Result.gradePublishedCount, 2);
+  assert.equal(g9Result.filterStats.droppedByGrade, 1);
+  assert.equal(g9Result.filterStats.droppedByStream, 0);
+  assert.equal(g9Result.filterStats.droppedByBoard, 0);
+  assert.equal(g9Result.filterStats.droppedByDate, 0);
+  assert.equal(g9Result.filterStats.streamIgnoredForGrade, true);
+
+  // Grade 11 maps Biology -> Pre-Medical and includes General/empty/null
+  const g11Result = filterStudentScheduleEntriesWithStats(
+    [
+      mkRow({ id: 'premed', grade: '11', stream: 'Pre-Medical' }),
+      mkRow({ id: 'gen', grade: '11', stream: 'General' }),
+      mkRow({ id: 'empty', grade: '11', stream: null }),
+      mkRow({ id: 'ics', grade: '11', stream: 'ICS' }),
+    ] as any,
+    { boardId: 'fbise', grade: '11', stream: 'Biology' }
+  );
+  assert.deepEqual(g11Result.entries.map((e) => e.id).sort(), ['empty', 'gen', 'premed']);
+  assert.equal(g11Result.filterStats.droppedByStream, 1);
+  assert.equal(g11Result.filterStats.mappedStudentStream, 'Pre-Medical');
+
+  // Teacher matches subject text contains (case-insensitive) AND General rows
+  assert.equal(
+    doesEntryMatchTeacherScope(
+      { grade: '9', subject: 'Applied Physics (Part I)', status: 'published', teacher_user_id: null, teacher_id: null },
+      { teacherUserId: 't-u', grades: ['9'], subjects: ['physics'] }
+    ),
+    true
+  );
+  assert.equal(
+    doesEntryMatchTeacherScope(
+      { grade: '9', subject: 'General', status: 'published', teacher_user_id: null, teacher_id: null },
+      { teacherUserId: 't-u', grades: ['9'], subjects: ['Physics'] }
+    ),
+    true
+  );
+
+  const teacherResult = filterTeacherScheduleEntriesWithStats(
+    [
+      mkRow({ id: 'match', grade: '9', subject: 'Physics Paper A' }),
+      mkRow({ id: 'general', grade: '9', subject: 'General Assembly Test' }),
+      mkRow({ id: 'wrong-sub', grade: '9', subject: 'Urdu' }),
+      mkRow({ id: 'wrong-grade', grade: '12', subject: 'Physics' }),
+    ] as any,
+    't-u',
+    null,
+    { grades: ['9'], subjects: ['Physics'] }
+  );
+  assert.deepEqual(teacherResult.entries.map((e) => e.id).sort(), ['general', 'match']);
+  assert.equal(teacherResult.filterStats.droppedByGrade, 1);
+  assert.equal(teacherResult.filterStats.droppedBySubject, 1);
+  assert.equal(teacherResult.filterStats.droppedByDate, 0);
 });
