@@ -383,21 +383,22 @@ export async function deleteWrittenTest(
     token = refreshed?.data?.session?.access_token || '';
   }
 
-  const qs = options?.force ? '?force=true' : '';
+  const qs = options?.force ? '?force=true&confirmed=true' : '';
   const res = await fetch(`/api/written-tests/${encodeURIComponent(testId)}${qs}`, {
     method: 'DELETE',
+    credentials: 'same-origin',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    let msg = text || `HTTP ${res.status}`;
+    let msg = `Could not delete test (HTTP ${res.status}).`;
     let parsed: any = null;
     try {
       parsed = JSON.parse(text);
       if (parsed?.error) msg = parsed.error;
     } catch {}
-    const err: any = new Error(`Test delete failed: ${msg}`);
+    const err: any = new Error(msg);
     err.status = res.status;
     err.code = parsed?.code;
     err.submissionCount = parsed?.submissionCount;

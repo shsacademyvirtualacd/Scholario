@@ -2720,7 +2720,7 @@ export async function deleteTestPaper(
     throw new Error('Test delete failed: Unauthorized — missing sign-in token. Please sign in again.');
   }
 
-  const qs = options?.force ? '?force=true' : '';
+  const qs = options?.force ? '?force=true&confirmed=true' : '';
   const response = await fetch(`/api/tests/del/${encodeURIComponent(testId)}${qs}`, {
     method: 'DELETE',
     credentials: 'same-origin',
@@ -2729,13 +2729,13 @@ export async function deleteTestPaper(
 
   if (!response.ok) {
     const errText = await response.text();
-    let errMsg = errText || `HTTP ${response.status}`;
+    let errMsg = `Could not delete test (HTTP ${response.status}).`;
     let parsed: any = null;
     try {
       parsed = JSON.parse(errText);
       if (parsed.error) errMsg = parsed.error;
     } catch {}
-    const err: any = new Error(`Test delete failed: ${errMsg}`);
+    const err: any = new Error(errMsg);
     err.status = response.status;
     err.code = parsed?.code;
     err.submissionCount = parsed?.submissionCount;

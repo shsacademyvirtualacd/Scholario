@@ -12,6 +12,7 @@ export interface ConfirmModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  autoCloseOnConfirm?: boolean;
   children?: React.ReactNode;
 }
 
@@ -24,6 +25,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   danger = false,
+  autoCloseOnConfirm = true,
   children,
 }) => {
   const [isPending, setIsPending] = useState(false);
@@ -64,7 +66,9 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     setError(null);
     try {
       await onConfirm();
-      onClose();
+      if (autoCloseOnConfirm) {
+        onClose();
+      }
     } catch (err: any) {
       console.error('Confirmation action failed:', err);
       setError(err?.message || 'Operation failed. Please try again.');

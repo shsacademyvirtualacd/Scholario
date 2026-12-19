@@ -106,7 +106,8 @@ export async function onRequestDelete(context: EventContext<Env, any, any>): Pro
   }
 
   const url = new URL(request.url);
-  const forceDelete = url.searchParams.get('force') === 'true';
+  const forceDelete =
+    url.searchParams.get('force') === 'true' || url.searchParams.get('confirmed') === 'true';
 
   // Preserve student records unless admin explicitly confirms force deletion
   let submissionCount = 0;
@@ -115,10 +116,8 @@ export async function onRequestDelete(context: EventContext<Env, any, any>): Pro
     .select('id', { count: 'exact', head: true })
     .eq('test_id', testId);
   if (subCountRes.error && !isMissingTableError(subCountRes.error)) {
-    return json(
-      { error: `Could not verify existing submissions: ${subCountRes.error.message}` },
-      500
-    );
+    console.error('[tests/del] submission count error:', subCountRes.error);
+    return json({ error: 'Could not verify existing student submissions.' }, 500);
   }
   submissionCount = Number(subCountRes.count || 0);
 
@@ -142,7 +141,7 @@ export async function onRequestDelete(context: EventContext<Env, any, any>): Pro
       .join(' and ');
     return json(
       {
-        error: `Cannot delete test while ${detail} exist. Preserve student records by archiving it, or confirm permanent removal as admin.`,
+        error: `This test has ${detail}. Confirm permanent deletion to remove them.`,
         code: 'HAS_SUBMISSIONS',
         submissionCount,
         answerCount,
@@ -152,38 +151,60 @@ export async function onRequestDelete(context: EventContext<Env, any, any>): Pro
     );
   }
 
+  let deletedViaRpc = false;
   if (forceDelete && isAdmin) {
-    if (answerCount > 0) {
-      const { error: delAnsErr } = await db.from('test_answers').delete().eq('test_id', testId);
-      if (delAnsErr && !isMissingTableError(delAnsErr)) {
-        return json({ error: `Failed to clear test answers: ${delAnsErr.message}` }, 500);
+    // Prefer single-transaction RPC when installed in Supabase
+    const rpcRes = await db.rpc('admin_force_delete_test', { p_test_id: testId });
+    if (!rpcRes.error) {
+      deletedViaRpc = true;
+    } else {
+      const rpcCode = String(rpcRes.error?.code || '');
+      const rpcMsg = String(rpcRes.error?.message || '');
+      const missingRpc =
+        rpcCode === '42883' ||
+        rpcCode === 'PGRST202' ||
+        /could not find the function|function .* does not exist/i.test(rpcMsg);
+      if (!missingRpc) {
+        console.error('[tests/del] admin_force_delete_test RPC error:', rpcRes.error);
+        return json({ error: 'Could not permanently delete this test and its submissions.' }, 500);
       }
-    }
-    if (submissionCount > 0) {
-      const { error: delSubErr } = await db.from('test_submissions').delete().eq('test_id', testId);
-      if (delSubErr && !isMissingTableError(delSubErr)) {
-        return json({ error: `Failed to clear test submissions: ${delSubErr.message}` }, 500);
+
+      // Fallback ordered cleanup when RPC migration has not been run yet
+      for (const childTable of ['test_grades', 'test_answers', 'test_submission_files', 'test_submissions']) {
+        const { error: childErr } = await db.from(childTable).delete().eq('test_id', testId);
+        if (childErr && !isMissingTableError(childErr)) {
+          console.error(`[tests/del] failed clearing ${childTable}:`, childErr);
+          return json({ error: 'Could not remove related student records for this test.' }, 500);
+        }
       }
+      // Safely unlink schedule references if present
+      await db.from('test_sessions').update({ test_id: null }).eq('test_id', testId);
+      await db.from('test_schedule_entries').update({ linked_test_id: null }).eq('linked_test_id', testId);
     }
   }
 
-  const { data: deletedRows, error: delErr } = await db
-    .from('tests')
-    .delete()
-    .eq('id', testId)
-    .select('id');
+  if (!deletedViaRpc) {
+    const { data: deletedRows, error: delErr } = await db
+      .from('tests')
+      .delete()
+      .eq('id', testId)
+      .select('id');
 
-  if (delErr) {
-    return json({ error: `Database delete failed: ${delErr.message}` }, 500);
-  }
-  if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
-    return json(
-      {
-        error:
-          'Delete blocked: no test row was removed. Check Supabase DELETE policy on public.tests or account permissions.',
-      },
-      403
-    );
+    if (delErr) {
+      console.error('[tests/del] database delete error:', delErr);
+      const isFk = String(delErr?.code || '') === '23503' || /foreign key/i.test(String(delErr?.message || ''));
+      return json(
+        {
+          error: isFk
+            ? 'Could not delete test because related student records still exist.'
+            : 'Could not delete test. Please try again.',
+        },
+        isFk ? 409 : 500
+      );
+    }
+    if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+      return json({ error: 'Delete blocked by database permissions.' }, 403);
+    }
   }
 
   // Delete R2 asset only AFTER the database row is confirmed removed

@@ -2165,38 +2165,66 @@ Transcribe what the person said verbatim.
         return res.status(403).json({ error: 'Forbidden: Teachers can only delete their own tests.' });
       }
 
-      const forceDelete = String(req.query.force || '') === 'true';
+      const forceDelete =
+        String(req.query.force || '') === 'true' || String(req.query.confirmed || '') === 'true';
       const { count: subCount } = await (supabaseServer as any)
         .from('test_submissions')
         .select('id', { count: 'exact', head: true })
         .eq('test_id', testId);
       if (Number(subCount || 0) > 0 && (!forceDelete || !isAdmin)) {
         return res.status(409).json({
-          error: `Cannot delete test while ${subCount} student submission(s) exist. Confirm permanent removal as admin.`,
+          error: `This test has ${subCount} student submission(s). Confirm permanent deletion to remove them.`,
           code: 'HAS_SUBMISSIONS',
           submissionCount: Number(subCount),
           canForceDelete: isAdmin,
         });
       }
-      if (forceDelete && isAdmin && Number(subCount || 0) > 0) {
-        await (supabaseServer as any).from('test_submissions').delete().eq('test_id', testId);
+
+      let deletedViaRpc = false;
+      if (forceDelete && isAdmin) {
+        const rpcRes = await (supabaseServer as any).rpc('admin_force_delete_test', {
+          p_test_id: testId,
+        });
+        if (!rpcRes.error) {
+          deletedViaRpc = true;
+        } else {
+          const rpcCode = String(rpcRes.error?.code || '');
+          const rpcMsg = String(rpcRes.error?.message || '');
+          const missingRpc =
+            rpcCode === '42883' ||
+            rpcCode === 'PGRST202' ||
+            /could not find the function|function .* does not exist/i.test(rpcMsg);
+          if (!missingRpc) {
+            console.error('[tests/del] RPC error:', rpcRes.error);
+            return res.status(500).json({ error: 'Could not permanently delete this test and its submissions.' });
+          }
+          for (const childTable of ['test_grades', 'test_answers', 'test_submission_files', 'test_submissions']) {
+            await (supabaseServer as any).from(childTable).delete().eq('test_id', testId);
+          }
+          await (supabaseServer as any).from('test_sessions').update({ test_id: null }).eq('test_id', testId);
+          await (supabaseServer as any).from('test_schedule_entries').update({ linked_test_id: null }).eq('linked_test_id', testId);
+        }
       }
 
-      const { data: deletedRows, error: delErr } = await (supabaseServer as any)
-        .from('tests')
-        .delete()
-        .eq('id', testId)
-        .select('id');
-      if (delErr) {
-        return res.status(500).json({ error: `Database delete failed: ${delErr.message}` });
-      }
-      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
-        return res.status(403).json({ error: 'Delete blocked: no test row removed (check RLS policy).' });
+      if (!deletedViaRpc) {
+        const { data: deletedRows, error: delErr } = await (supabaseServer as any)
+          .from('tests')
+          .delete()
+          .eq('id', testId)
+          .select('id');
+        if (delErr) {
+          console.error('[tests/del] delete error:', delErr);
+          return res.status(500).json({ error: 'Could not delete test. Please try again.' });
+        }
+        if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+          return res.status(403).json({ error: 'Delete blocked by database permissions.' });
+        }
       }
       fileStorage.delete(testId);
       return res.json({ success: true, deletedId: testId });
     } catch (delErr: any) {
-      return res.status(500).json({ error: delErr?.message || 'Test delete failed.' });
+      console.error('[tests/del] unexpected error:', delErr);
+      return res.status(500).json({ error: 'Could not delete test. Please try again.' });
     }
   });
 

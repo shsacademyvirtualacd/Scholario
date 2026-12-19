@@ -67,9 +67,12 @@ test('writtenTestService and AdminTestsPage propagate delete errors and require 
 
   const adminPage = read('src/pages/admin/AdminTestsPage.tsx');
   assert.match(adminPage, /HAS_SUBMISSIONS/);
-  assert.match(adminPage, /Permanently Delete All/);
+  assert.match(adminPage, /Delete permanently/);
+  assert.match(adminPage, /autoCloseOnConfirm=\{false\}/);
+  assert.match(adminPage, /Test deleted/);
   assert.match(adminPage, /await fetchData\(\)/);
   assert.doesNotMatch(adminPage, /window\.confirm/);
+  assert.doesNotMatch(adminPage, /existing student submissions\. Confirm again/);
 });
 
 test('20261219180000 migration is strictly additive, zero-JOIN RLS, and enables Sunday day_of_week', () => {

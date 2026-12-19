@@ -2097,7 +2097,10 @@ export async function handleWrittenTestsRequest(
         return json({ error: 'Only administrators can delete written tests.' }, 403);
       }
 
-      const forceDelete = new URL(request.url).searchParams.get('force') === 'true';
+      const reqUrl = new URL(request.url);
+      const forceDelete =
+        reqUrl.searchParams.get('force') === 'true' ||
+        reqUrl.searchParams.get('confirmed') === 'true';
       const { count: subCount, error: subErr } = await service
         .from('test_submissions')
         .select('id', { count: 'exact', head: true })
@@ -2105,7 +2108,7 @@ export async function handleWrittenTestsRequest(
       if (!subErr && Number(subCount || 0) > 0 && !forceDelete) {
         return json(
           {
-            error: `Cannot delete test while ${subCount} student submission(s) exist. Confirm permanent removal to delete submissions too.`,
+            error: `This test has ${subCount} student submission(s). Confirm permanent deletion to remove them.`,
             code: 'HAS_SUBMISSIONS',
             submissionCount: Number(subCount),
             canForceDelete: true,
@@ -2113,18 +2116,44 @@ export async function handleWrittenTestsRequest(
           409
         );
       }
-      if (forceDelete && Number(subCount || 0) > 0) {
-        await service.from('test_submissions').delete().eq('test_id', id);
+
+      let deletedViaRpc = false;
+      if (forceDelete) {
+        const rpcRes = await service.rpc('admin_force_delete_test', { p_test_id: id });
+        if (!rpcRes.error) {
+          deletedViaRpc = true;
+        } else {
+          const rpcCode = String(rpcRes.error?.code || '');
+          const rpcMsg = String(rpcRes.error?.message || '');
+          const missingRpc =
+            rpcCode === '42883' ||
+            rpcCode === 'PGRST202' ||
+            /could not find the function|function .* does not exist/i.test(rpcMsg);
+          if (!missingRpc) {
+            console.error('[written-tests/del] RPC error:', rpcRes.error);
+            return json({ error: 'Could not permanently delete this test and its submissions.' }, 500);
+          }
+          for (const childTable of ['test_grades', 'test_answers', 'test_submission_files', 'test_submissions']) {
+            await service.from(childTable).delete().eq('test_id', id);
+          }
+          await service.from('test_sessions').update({ test_id: null }).eq('test_id', id);
+          await service.from('test_schedule_entries').update({ linked_test_id: null }).eq('linked_test_id', id);
+        }
       }
 
-      const { data: deletedRows, error: delErr } = await service
-        .from('tests')
-        .delete()
-        .eq('id', id)
-        .select('id');
-      if (delErr) return json({ error: `Database delete failed: ${delErr.message}` }, 500);
-      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
-        return json({ error: 'Delete blocked: test row was not removed (check RLS policy on public.tests).' }, 403);
+      if (!deletedViaRpc) {
+        const { data: deletedRows, error: delErr } = await service
+          .from('tests')
+          .delete()
+          .eq('id', id)
+          .select('id');
+        if (delErr) {
+          console.error('[written-tests/del] delete error:', delErr);
+          return json({ error: 'Could not delete test. Please try again.' }, 500);
+        }
+        if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+          return json({ error: 'Delete blocked by database permissions.' }, 403);
+        }
       }
     }
 

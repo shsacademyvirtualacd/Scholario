@@ -103,8 +103,11 @@ export const AdminTestsPage: React.FC = () => {
     title: string;
     type: 'written' | 'standard';
     force?: boolean;
+    submissionCount?: number;
+    answerCount?: number;
     warningNote?: string;
   } | null>(null);
+  const deleteInFlightRef = useRef<{ id: string; force: boolean } | null>(null);
 
   // Lock background scroll for modals
   const isAnyInspectionModalOpen = Boolean(viewingWrittenTest);
@@ -162,48 +165,74 @@ export const AdminTestsPage: React.FC = () => {
     }
   };
 
-  // Safe delete flow with ConfirmModal
+  // Safe delete flow with ConfirmModal (keeps force/confirmed flag until request completes)
   const triggerDelete = (id: string, title: string, type: 'written' | 'standard') => {
     setActiveMenuId(null);
-    setItemToDelete({ id, title, type });
+    deleteInFlightRef.current = null;
+    setItemToDelete({ id, title, type, force: false });
     setConfirmDeleteOpen(true);
   };
 
   const executeDelete = async () => {
     if (!itemToDelete) return;
+    const isForced = Boolean(
+      itemToDelete.force ||
+        (deleteInFlightRef.current?.id === itemToDelete.id && deleteInFlightRef.current.force)
+    );
+    deleteInFlightRef.current = { id: itemToDelete.id, force: isForced };
     try {
       if (itemToDelete.type === 'written') {
         await deleteWrittenTest(itemToDelete.id, profile?.role || 'admin', {
-          force: Boolean(itemToDelete.force),
+          force: isForced,
         });
         setWrittenTests((prev) => prev.filter((t) => t.id !== itemToDelete.id));
         if (selectedWrittenTestId === itemToDelete.id) {
           setSelectedWrittenTestId(null);
         }
-        toast.success(`Written test "${itemToDelete.title}" deleted.`);
       } else {
-        await deleteTestPaper(itemToDelete.id, { force: Boolean(itemToDelete.force) });
+        await deleteTestPaper(itemToDelete.id, { force: isForced });
         setTests((prev) => prev.filter((t) => t.id !== itemToDelete.id));
         if (selectedTestId === itemToDelete.id) {
           setSelectedTestId(null);
         }
-        toast.success(`Test paper "${itemToDelete.title}" deleted.`);
       }
+      deleteInFlightRef.current = null;
       setConfirmDeleteOpen(false);
       setItemToDelete(null);
+      toast.success('Test deleted');
       await fetchData();
     } catch (err: any) {
-      if (err?.code === 'HAS_SUBMISSIONS' && err?.canForceDelete && !itemToDelete.force) {
-        setItemToDelete({
-          ...itemToDelete,
-          force: true,
-          warningNote: `${err.message} Click "Permanently Delete All" to remove this test and its student submissions.`,
-        });
-        toast.warning('This test has existing student submissions. Confirm again only if you intend to delete them permanently.');
+      if (err?.code === 'HAS_SUBMISSIONS' && err?.canForceDelete && !isForced) {
+        const subCount = Number(err.submissionCount || 0);
+        const ansCount = Number(err.answerCount || 0);
+        const countParts = [
+          `${subCount} ${subCount === 1 ? 'submission' : 'submissions'}`,
+          ansCount > 0 ? `${ansCount} ${ansCount === 1 ? 'answer record' : 'answer records'}` : null,
+        ].filter(Boolean);
+        deleteInFlightRef.current = { id: itemToDelete.id, force: true };
+        setItemToDelete((prev) =>
+          prev
+            ? {
+                ...prev,
+                force: true,
+                submissionCount: subCount,
+                answerCount: ansCount,
+                warningNote: `This test has ${countParts.join(' and ')}. Deleting it will permanently remove ${
+                  subCount === 1 ? 'that submission' : 'all of them'
+                } along with the test.`,
+              }
+            : null
+        );
         return;
       }
       console.error('Delete error:', err);
-      toast.error(err?.message || 'Failed to delete test.');
+      const rawMsg = String(err?.message || '');
+      const readableMsg =
+        !rawMsg || /postgres|relation |constraint |syntax error|duplicate key|pgrst/i.test(rawMsg)
+          ? 'Could not delete test. Please try again.'
+          : rawMsg;
+      toast.error(readableMsg);
+      throw new Error(readableMsg);
     }
   };
 
@@ -962,21 +991,23 @@ export const AdminTestsPage: React.FC = () => {
         {/* ── CONFIRM DELETE MODAL ── */}
         <ConfirmModal
           open={confirmDeleteOpen}
+          autoCloseOnConfirm={false}
           onClose={() => {
+            deleteInFlightRef.current = null;
             setConfirmDeleteOpen(false);
             setItemToDelete(null);
           }}
           onConfirm={executeDelete}
           title={
             itemToDelete?.force
-              ? `Permanently delete "${itemToDelete?.title}" and submissions?`
+              ? `Permanently delete "${itemToDelete?.title}"?`
               : `Delete "${itemToDelete?.title}"?`
           }
           description={
             itemToDelete?.warningNote ||
-            'Are you sure you want to delete this test? If student submissions exist, you will be warned before anything is removed.'
+            'Are you sure you want to delete this test? If student submissions exist, you will be asked to confirm before anything is removed.'
           }
-          confirmLabel={itemToDelete?.force ? 'Permanently Delete All' : 'Delete Test'}
+          confirmLabel={itemToDelete?.force ? 'Delete permanently' : 'Delete Test'}
           cancelLabel="Cancel"
           danger={true}
         />
