@@ -15,14 +15,15 @@ import {
   FBISE_PHASE_LABELS,
   FBISE_SESSION_CHIP_STYLE,
   FBISE_STREAM_CHIP_STYLE,
-  deriveStreamFromSubjects,
   formatRelativeCountdownPKT,
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
+  formatStreamLabel,
   getFbiseEntryCountdownPKT,
   getNormalizedEntryPhase,
   listFbiseEntriesForStudent,
   normalizeFbiseGrade,
+  resolveStudentNormalizedStream,
   sortScheduleEntriesAscending,
   type FbisePhase,
   type FbiseScheduleEntry,
@@ -61,7 +62,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   const normalizedGrade = normalizeFbiseGrade(studentGrade);
   const gradeLabel = normalizedGrade ? `Grade ${normalizedGrade}` : 'your grade';
   const effectiveStream = useMemo(
-    () => String(studentStream || '').trim() || deriveStreamFromSubjects(studentSubjects),
+    () => resolveStudentNormalizedStream(studentStream, studentSubjects),
     [studentStream, studentSubjects]
   );
 
@@ -119,7 +120,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
           <h2 className="text-xl font-bold text-slate-900 leading-tight">Your Test Schedule</h2>
           <p className="text-sm text-slate-600 mt-0.5">
             {normalizedGrade ? `Grade ${normalizedGrade}` : 'Grade —'}
-            {effectiveStream ? ` · ${effectiveStream}` : ''}
+            {effectiveStream && effectiveStream !== 'general' ? ` · ${formatStreamLabel(effectiveStream)}` : ''}
           </p>
         </div>
         <button

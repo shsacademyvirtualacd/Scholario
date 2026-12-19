@@ -60,7 +60,6 @@ import { getAllTeachers, getAllTests, getTaxonomy, getTeacherAssignedScope } fro
 import {
   FBISE_PHASE_CHIP_STYLE,
   FBISE_PHASE_LABELS,
-  deriveStreamFromSubjects,
   formatRelativeCountdownPKT,
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
@@ -69,6 +68,8 @@ import {
   listFbiseEntriesForTeacher,
   listPublishedFbiseEntries,
   normalizeFbiseGrade,
+  normalizeStream,
+  resolveStudentNormalizedStream,
   type FbisePhase,
   type FbiseScheduleEntry,
 } from '../../lib/fbiseScheduleImportService';
@@ -348,8 +349,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
         setSchedulePhaseMap(buildSchedulePhaseMap(scheduleRows));
         setSessions([...data, ...scheduleRows.map(mapScheduleEntryToSession)]);
       } else {
-        const effectiveStudentStream =
-          String(studentStream || '').trim() || deriveStreamFromSubjects(studentSubjects);
+        const effectiveStudentStream = resolveStudentNormalizedStream(studentStream, studentSubjects);
         const [data, scheduleRows, subMap] = await Promise.all([
           getTestSessionsForStudent({
             classId: studentClassId,
@@ -456,7 +456,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       if (statusFilter !== 'all' && s.status !== statusFilter) return false;
       if (boardFilter !== 'all' && s.board_id.toLowerCase() !== boardFilter.toLowerCase()) return false;
       if (gradeFilter !== 'all' && normalizeGradeKey(s.grade) !== normalizeGradeKey(gradeFilter)) return false;
-      if (streamFilter !== 'all' && (s.stream || '').toLowerCase() !== streamFilter.toLowerCase()) return false;
+      if (streamFilter !== 'all' && normalizeStream(s.stream) !== normalizeStream(streamFilter)) return false;
       if (subjectFilter !== 'all' && s.subject.toLowerCase() !== subjectFilter.toLowerCase()) return false;
       if (teacherFilter !== 'all' && (s.teacher_name || '').toLowerCase() !== teacherFilter.toLowerCase()) return false;
       if (dateFilter && s.session_date !== dateFilter) return false;

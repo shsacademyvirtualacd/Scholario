@@ -34,7 +34,7 @@ import {
   getWrittenSubmissions,
 } from '../../lib/writtenTestService';
 import { getEnrolledSubjectsForStudent } from '../../lib/taxonomy';
-import { deriveStreamFromSubjects } from '../../lib/fbiseScheduleImportService';
+import { resolveStudentNormalizedStream } from '../../lib/fbiseScheduleImportService';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import type { TestPaper, TestSubmission } from '../../types';
@@ -173,8 +173,7 @@ export const TestsPage: React.FC = () => {
   }, [profile, offerings]);
 
   const effectiveStudentStream = useMemo(() => {
-    const saved = String(studentStream || '').trim();
-    return saved || deriveStreamFromSubjects(enrolledSubjects);
+    return resolveStudentNormalizedStream(studentStream, enrolledSubjects);
   }, [studentStream, enrolledSubjects]);
 
   const subjectOptions = useMemo(() => {

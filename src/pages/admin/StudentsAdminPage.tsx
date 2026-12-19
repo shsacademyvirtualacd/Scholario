@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { UI_VERSION_BADGE } from '../../utils/version';
 import { Link } from 'react-router-dom';
 import {
   Search,
@@ -409,7 +410,7 @@ export const StudentsAdminPage: React.FC = () => {
                 Students
               </h1>
               <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-[#F4C430]/20 text-[#B45309] dark:text-[#F4C430] border border-[#F4C430]/40 shrink-0">
-                UI v2
+                {UI_VERSION_BADGE}
               </span>
             </div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">

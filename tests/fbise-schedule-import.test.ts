@@ -421,28 +421,45 @@ test('student stream mapping, strict filtering for all grades, subject fallback,
     filterTeacherScheduleEntriesWithStats,
     getNormalizedEntryPhase,
     mapStudentStreamForMatch,
+    normalizeStream,
   } = await import('../src/lib/fbiseScheduleImportService');
 
-  assert.equal(mapStudentStreamForMatch('Biology'), 'Medical');
-  assert.equal(mapStudentStreamForMatch('  pre-medical  '), 'Medical');
-  assert.equal(mapStudentStreamForMatch('Computer Science'), 'Computer');
-  assert.equal(mapStudentStreamForMatch('ICS'), 'Computer');
-  assert.equal(mapStudentStreamForMatch('Pre-Engineering'), 'Pre-Engineering');
-  assert.equal(mapStudentStreamForMatch('General'), '');
-  assert.equal(mapStudentStreamForMatch(null), '');
+  assert.equal(normalizeStream('Biology'), 'medical');
+  assert.equal(normalizeStream('  bio  '), 'medical');
+  assert.equal(normalizeStream('Medical'), 'medical');
+  assert.equal(normalizeStream('Pre-Medical'), 'medical');
+  assert.equal(normalizeStream('Pre Medical'), 'medical');
+  assert.equal(normalizeStream('Computer'), 'computer');
+  assert.equal(normalizeStream('Computer Science'), 'computer');
+  assert.equal(normalizeStream('CS'), 'computer');
+  assert.equal(normalizeStream('ICS'), 'computer');
+  assert.equal(normalizeStream('Pre-Engineering'), 'pre-engineering');
+  assert.equal(normalizeStream('Engineering'), 'pre-engineering');
+  assert.equal(normalizeStream('General'), 'general');
+  assert.equal(normalizeStream(''), 'general');
+  assert.equal(normalizeStream(null), 'general');
 
-  assert.equal(deriveStreamFromSubjects(['Physics', 'Biology', 'Chemistry']), 'Medical');
-  assert.equal(deriveStreamFromSubjects(['Mathematics', 'Computer Science']), 'Computer');
-  assert.equal(deriveStreamFromSubjects(['Mathematics', 'Pre-Engineering']), 'Pre-Engineering');
-  assert.equal(deriveStreamFromSubjects(['English', 'Urdu']), '');
+  assert.equal(mapStudentStreamForMatch('Biology'), 'medical');
+  assert.equal(mapStudentStreamForMatch('  pre-medical  '), 'medical');
+  assert.equal(mapStudentStreamForMatch('Computer Science'), 'computer');
+  assert.equal(mapStudentStreamForMatch('ICS'), 'computer');
+  assert.equal(mapStudentStreamForMatch('Pre-Engineering'), 'pre-engineering');
+  assert.equal(mapStudentStreamForMatch('General'), 'general');
+  assert.equal(mapStudentStreamForMatch(null), 'general');
+
+  assert.equal(deriveStreamFromSubjects(['Physics', 'Biology', 'Chemistry']), 'medical');
+  assert.equal(deriveStreamFromSubjects(['Mathematics', 'Computer Science']), 'computer');
+  assert.equal(deriveStreamFromSubjects(['Mathematics', 'Pre-Engineering']), 'pre-engineering');
+  assert.equal(deriveStreamFromSubjects(['English', 'Urdu']), 'general');
 
   const streamOr = buildStreamOrFilter(['Biology']);
   assert.match(streamOr, /stream\.is\.null/);
-  assert.match(streamOr, /stream\.eq\./);
+  assert.match(streamOr, /stream\.eq\.""/);
   assert.match(streamOr, /stream\.ilike\.general/);
-  assert.match(streamOr, /stream\.ilike\.Medical/);
-  assert.match(streamOr, /stream\.ilike\.Pre-Medical/);
-  assert.match(streamOr, /stream\.ilike\.Biology/);
+  assert.match(streamOr, /stream\.ilike\.medical/);
+  assert.match(streamOr, /stream\.ilike\.pre-medical/);
+  assert.match(streamOr, /stream\.ilike\."pre medical"/);
+  assert.match(streamOr, /stream\.ilike\.biology/);
 
   // Board UUID vs slug does not falsely drop rows, federal matches fbise
   assert.equal(doesBoardMatchForSchedule('fbise', '12345678-1234-1234-1234-1234567890ab'), true);
@@ -506,7 +523,7 @@ test('student stream mapping, strict filtering for all grades, subject fallback,
   assert.equal(g9Result.filterStats.droppedByBoard, 0);
   assert.equal(g9Result.filterStats.droppedByDate, 0);
   assert.equal(g9Result.filterStats.streamIgnoredForGrade, false);
-  assert.equal(g9Result.filterStats.mappedStudentStream, 'Medical');
+  assert.equal(g9Result.filterStats.mappedStudentStream, 'medical');
 
   // Unknown stream student sees only General/empty/null rows, never stream-specific rows
   const unknownResult = filterStudentScheduleEntriesWithStats(
@@ -520,7 +537,7 @@ test('student stream mapping, strict filtering for all grades, subject fallback,
   );
   assert.deepEqual(unknownResult.entries.map((e) => e.id).sort(), ['gen', 'nulls']);
 
-  // Grade 11 maps Biology -> Medical and includes General/empty/null
+  // Grade 11 maps Biology -> medical and includes General/empty/null
   const g11Result = filterStudentScheduleEntriesWithStats(
     [
       mkRow({ id: 'premed', grade: '11', stream: 'Pre-Medical' }),
@@ -532,7 +549,7 @@ test('student stream mapping, strict filtering for all grades, subject fallback,
   );
   assert.deepEqual(g11Result.entries.map((e) => e.id).sort(), ['empty', 'gen', 'premed']);
   assert.equal(g11Result.filterStats.droppedByStream, 1);
-  assert.equal(g11Result.filterStats.mappedStudentStream, 'Medical');
+  assert.equal(g11Result.filterStats.mappedStudentStream, 'medical');
 
   // Teacher matches subject text contains (case-insensitive) AND General rows
   assert.equal(
@@ -570,6 +587,8 @@ test('student stream mapping, strict filtering for all grades, subject fallback,
 
 test('student/teacher portals remove debug breakdown, queries filter server-side with pagination, strict RLS blocks drafts, and Test Sessions includes schedule rows', async () => {
   const { getGradeQueryVariants } = await import('../src/lib/fbiseScheduleImportService');
+  const { UI_VERSION_BADGE } = await import('../src/utils/version');
+  assert.equal(UI_VERSION_BADGE, 'UI V3');
   assert.ok(getGradeQueryVariants('Grade 9').includes('9'));
   assert.ok(getGradeQueryVariants('Grade 9').includes('IX'));
   assert.ok(!getGradeQueryVariants('Grade 9').includes('10'));
@@ -589,14 +608,30 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
   assert.match(adminPanel, /isAdminRole &&/);
   assert.match(adminPanel, /Filter breakdown/);
 
+  for (const badgeFile of [
+    'src/components/student/shared/StudentPageHeader.tsx',
+    'src/pages/student/StudentAnnouncementsPage.tsx',
+    'src/pages/student/StudentChatPage.tsx',
+    'src/pages/student/StudentSagePage.tsx',
+    'src/pages/admin/AdminChatPage.tsx',
+    'src/pages/admin/AdminSagePage.tsx',
+    'src/pages/admin/NotesManagerPage.tsx',
+    'src/pages/admin/StudentsAdminPage.tsx',
+    'src/pages/admin/TeachersPage.tsx',
+  ]) {
+    const content = read(badgeFile);
+    assert.match(content, /UI_VERSION_BADGE/);
+    assert.doesNotMatch(content, /badge="UI v2"|>\s*UI v2\s*</i);
+  }
+
   const svc = read('src/lib/fbiseScheduleImportService.ts');
   assert.match(svc, /\.in\('grade',\s*gradeVariants\)/);
   assert.match(svc, /\.or\(streamOrFilter\)/);
   assert.match(svc, /\.range\(from,\s*from \+ SCHEDULE_PAGE_SIZE - 1\)/);
 
   const sessionSvc = read('src/lib/testSessionService.ts');
-  assert.match(sessionSvc, /canonicalizeStreamForSession/);
-  assert.match(sessionSvc, /deriveStreamFromSubjectsForSession/);
+  assert.match(sessionSvc, /normalizeStream/);
+  assert.match(sessionSvc, /resolveStudentNormalizedStream/);
 
   const sessions = read('src/components/tests/TestSessionsSection.tsx');
   assert.match(sessions, /listFbiseEntriesForStudent/);
@@ -624,7 +659,7 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
     assert.doesNotMatch(body, /\bFROM\s+public\./i);
   }
 
-  const streamSql = read('supabase/migrations/20261219230000_test_schedule_stream_rls.sql');
+  const streamSql = read('supabase/migrations/20261219231000_normalize_stream_rls.sql');
   const streamCodeOnly = streamSql
     .split('\n')
     .map((l) => l.replace(/--.*$/, ''))
@@ -632,11 +667,9 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
   assert.doesNotMatch(streamCodeOnly, /\bDROP\s+TABLE\b/i);
   assert.doesNotMatch(streamCodeOnly, /\bTRUNCATE\b/i);
   assert.doesNotMatch(streamCodeOnly, /\bDELETE\s+FROM\b/i);
-  assert.match(streamCodeOnly, /normalize_fbise_stream_sql/);
+  assert.match(streamCodeOnly, /public\.normalize_stream\(/);
   assert.match(streamCodeOnly, /my_student_stream/);
   assert.match(streamCodeOnly, /my_teacher_assigned_streams/);
-  assert.match(streamCodeOnly, /my_teacher_assigned_subjects/);
-  assert.match(streamCodeOnly, /subject_matches_my_teacher_scope/);
   assert.match(streamCodeOnly, /student select own grade stream published/);
   assert.match(streamCodeOnly, /teacher select assigned scope published/);
   assert.match(streamCodeOnly, /admin all/);

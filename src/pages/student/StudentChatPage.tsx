@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { UI_VERSION_BADGE } from '../../utils/version';
 import StudentShell from '../../components/student/StudentShell';
 import StudentPageHeader from '../../components/student/shared/StudentPageHeader';
 import { ChatView } from '../../components/chat/ChatView';
@@ -27,7 +28,7 @@ export const StudentChatPage: React.FC = () => {
         <StudentPageHeader
           title="Chat"
           description="Direct messaging with your teachers and academy administration."
-          badge="UI v2"
+          badge={UI_VERSION_BADGE}
         />
 
         {/* Chat System Container */}

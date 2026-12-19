@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { UI_VERSION_BADGE } from '../../utils/version';
 import {
   Megaphone,
   Calendar,
@@ -157,7 +158,7 @@ export const StudentAnnouncementsPage: React.FC = () => {
       <div className="space-y-4 max-w-5xl mx-auto">
         <StudentPageHeader
           title="Announcements"
-          badge="UI v2"
+          badge={UI_VERSION_BADGE}
           description="Official broadcasts, schedule updates, and test notifications from your academy."
         />
 

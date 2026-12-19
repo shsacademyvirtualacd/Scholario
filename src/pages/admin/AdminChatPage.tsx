@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { UI_VERSION_BADGE } from '../../utils/version';
 import { Shield, Radio, Users, RefreshCw } from 'lucide-react';
 import AdminShell from '../../components/admin/AdminShell';
 import { ChatView } from '../../components/chat/ChatView';
@@ -40,7 +41,7 @@ export const AdminChatPage: React.FC = () => {
                 Scholario Chat
               </h1>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#F4C430]/20 text-[#B45309] dark:text-[#FBBF24] border border-[#F4C430]/40 shrink-0">
-                UI v2
+                {UI_VERSION_BADGE}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[#737373] dark:text-[#A1A1AA] mt-1 font-medium">

@@ -1,4 +1,5 @@
 import React from 'react';
+import { UI_VERSION_BADGE } from '../../utils/version';
 import { Database, Bot, ShieldCheck } from 'lucide-react';
 import AdminShell from '../../components/admin/AdminShell';
 import SageChatView from '../../components/sage/SageChatView';
@@ -16,7 +17,7 @@ export const AdminSagePage: React.FC = () => {
                 Sage AI
               </h1>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#F4C430]/20 text-[#B45309] dark:text-[#FBBF24] border border-[#F4C430]/40 shrink-0">
-                UI v2
+                {UI_VERSION_BADGE}
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[#737373] dark:text-[#A1A1AA] mt-1 font-medium">

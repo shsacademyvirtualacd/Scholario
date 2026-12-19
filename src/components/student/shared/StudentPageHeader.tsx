@@ -1,4 +1,5 @@
 import React from 'react';
+import { UI_VERSION_BADGE } from '../../../utils/version';
 
 interface StudentPageHeaderProps {
   title: string;
@@ -51,7 +52,7 @@ export const StudentPageHeader: React.FC<StudentPageHeaderProps> = ({
             </span>
           ) : (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-amber-400/15 text-amber-600 dark:text-amber-400 border border-amber-400/30">
-              UI v2
+              {UI_VERSION_BADGE}
             </span>
           )}
         </div>
