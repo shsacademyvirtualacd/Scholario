@@ -144,16 +144,18 @@ export function formatCommentDatePKT(iso: string): string {
 }
 
 function normalizeRow(row: any): ShsComment {
+  const authorName = row.author_name || row.display_name || 'Student';
+  const commentText = row.comment_text || row.body || '';
   return {
     id: String(row.id),
     user_id: row.user_id ?? null,
-    author_name: String(row.author_name || 'Student'),
+    author_name: String(authorName),
     author_role: (row.author_role || 'student') as ShsCommentRole,
     author_class: row.author_class ?? null,
-    comment_text: String(row.comment_text || ''),
-    status: (row.status || 'pending') as ShsCommentStatus,
+    comment_text: String(commentText),
+    status: (row.status || 'approved') as ShsCommentStatus,
     is_featured: Boolean(row.is_featured),
-    created_by: row.created_by ?? null,
+    created_by: row.created_by ?? row.user_id ?? null,
     created_at: String(row.created_at || ''),
     updated_at: String(row.updated_at || row.created_at || ''),
   };
@@ -162,12 +164,22 @@ function normalizeRow(row: any): ShsComment {
 /** Public & authenticated read of approved comments (featured first, then newest). */
 export async function fetchApprovedComments(): Promise<ShsComment[]> {
   requireSupabase();
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('shs_comments')
     .select('*')
     .eq('status', 'approved')
     .order('is_featured', { ascending: false })
     .order('created_at', { ascending: false });
+
+  if (error && /is_featured|42703|PGRST204/i.test(String(error.message || error.code || ''))) {
+    const fallback = await (supabase as any)
+      .from('shs_comments')
+      .select('*')
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false });
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     throw new Error(formatCommentError(error, 'Failed to load comments.'));
@@ -179,11 +191,21 @@ export async function fetchApprovedComments(): Promise<ShsComment[]> {
 export async function fetchMyComments(userId: string): Promise<ShsComment[]> {
   requireSupabase();
   if (!userId) return [];
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('shs_comments')
     .select('*')
     .or(`user_id.eq.${userId},created_by.eq.${userId}`)
     .order('created_at', { ascending: false });
+
+  if (error && /created_by|42703|PGRST204/i.test(String(error.message || error.code || ''))) {
+    const fallback = await (supabase as any)
+      .from('shs_comments')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     throw new Error(formatCommentError(error, 'Failed to load your submitted comments.'));
@@ -228,6 +250,8 @@ export async function submitStudentOrTeacherComment(
   const textError = validateCommentText(input.commentText);
   if (textError) throw new Error(textError);
 
+  const cleanName = input.authorName.trim();
+  const cleanText = input.commentText.trim();
   const cleanClass = input.authorClass?.trim().slice(0, AUTHOR_CLASS_MAX_LEN) || null;
 
   const { data, error } = await (supabase as any)
@@ -235,10 +259,12 @@ export async function submitStudentOrTeacherComment(
     .insert({
       user_id: input.userId,
       created_by: input.userId,
-      author_name: input.authorName.trim(),
+      display_name: cleanName,
+      author_name: cleanName,
       author_role: input.authorRole,
       author_class: cleanClass,
-      comment_text: input.commentText.trim(),
+      body: cleanText,
+      comment_text: cleanText,
       status: 'pending',
       is_featured: false,
     })
@@ -261,6 +287,8 @@ export async function adminCreateComment(input: AdminCreateCommentInput): Promis
   const textError = validateCommentText(input.commentText);
   if (textError) throw new Error(textError);
 
+  const cleanName = input.authorName.trim();
+  const cleanText = input.commentText.trim();
   const cleanClass = input.authorClass?.trim().slice(0, AUTHOR_CLASS_MAX_LEN) || null;
 
   const { data, error } = await (supabase as any)
@@ -268,10 +296,12 @@ export async function adminCreateComment(input: AdminCreateCommentInput): Promis
     .insert({
       user_id: null,
       created_by: input.createdBy ?? null,
-      author_name: input.authorName.trim(),
+      display_name: cleanName,
+      author_name: cleanName,
       author_role: input.authorRole,
       author_class: cleanClass,
-      comment_text: input.commentText.trim(),
+      body: cleanText,
+      comment_text: cleanText,
       status: input.status ?? 'approved',
       is_featured: Boolean(input.isFeatured),
     })
@@ -297,7 +327,9 @@ export async function adminUpdateComment(
   if (patch.authorName !== undefined) {
     const err = validateAuthorName(patch.authorName);
     if (err) throw new Error(err);
-    payload.author_name = patch.authorName.trim();
+    const cleanName = patch.authorName.trim();
+    payload.display_name = cleanName;
+    payload.author_name = cleanName;
   }
   if (patch.authorRole !== undefined) {
     payload.author_role = patch.authorRole;
@@ -308,7 +340,9 @@ export async function adminUpdateComment(
   if (patch.commentText !== undefined) {
     const err = validateCommentText(patch.commentText);
     if (err) throw new Error(err);
-    payload.comment_text = patch.commentText.trim();
+    const cleanText = patch.commentText.trim();
+    payload.body = cleanText;
+    payload.comment_text = cleanText;
   }
   if (patch.status !== undefined) {
     payload.status = patch.status;

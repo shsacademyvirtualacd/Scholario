@@ -428,12 +428,12 @@ export async function sendClassLinkPostedPush(
       const g = (params.gradeId || className).replace(/^grade\s*/i, '').trim();
       const { data: gradeProfiles } = await (supabase as any)
         .from('profiles')
-        .select('id, grade, class_id')
+        .select('id, class_id, class:classes(grade, name)')
         .eq('role', 'student');
       if (gradeProfiles) {
         studentUserIds = gradeProfiles
           .filter((p: any) => {
-            const pGrade = String(p.grade || p.class_id || '').replace(/^grade\s*/i, '').trim();
+            const pGrade = String(p.class?.grade || p.class?.name || p.class_id || '').replace(/^grade\s*/i, '').trim();
             return !g || pGrade === g || pGrade.includes(g);
           })
           .map((p: any) => p.id);

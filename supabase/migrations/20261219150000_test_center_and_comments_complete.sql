@@ -3,18 +3,15 @@
 --            + SHS Community Comments Section (public.shs_comments)
 -- File: supabase/migrations/20261219150000_test_center_and_comments_complete.sql
 --
--- VERIFIED AGAINST LIVE SCHEMA:
--- - public.profiles: id:uuid, role, full_name, class_id:uuid, board, grade,
---   stream, subject, batch (NO grade_level column)
--- - public.classes: id:uuid, board_id:text, grade:text, display_name:text,
---   teacher_id:uuid, subject:text, batch
--- - public.class_offerings: id:uuid, teacher_id:uuid, class_id:uuid, subject...
--- - public.class_slots: id:uuid, offering_id:uuid, day_of_week:smallint,
---   start_time:time, end_time (NO class_id, NO teacher_id)
--- - public.class_session_links: id:uuid, slot_id:uuid, offering_id:uuid,
---   session_date:date, meeting_url, posted_by (additive link_url/created_by too)
--- - public.tests: id:TEXT, title, instructions, subject, grade, stream, offering_id:uuid
--- - public.test_submissions: exists
+-- SUPERSEDED BY: supabase/migrations/20261219160000_align_live_schema_complete.sql
+-- Run 20261219160000_align_live_schema_complete.sql on live Supabase instead.
+--
+-- Aligned live column facts (project rxgrxjlyrfzojvirkhdc):
+-- - public.class_slots HAS class_id, stream_id, custom_title (NO teacher_id, NO updated_at)
+-- - public.class_session_links uses link_url and created_by
+-- - public.tests.id is TEXT (so test_sessions.test_id is TEXT)
+-- - public.test_sessions & public.shs_comments already exist live and are
+--   aligned additively via ALTER TABLE ... ADD COLUMN IF NOT EXISTS in 20261219160000.
 --
 -- SAFETY:
 -- - Strictly additive, idempotent, and re-runnable on live production.
@@ -223,8 +220,8 @@ $$;
 
 -- -----------------------------------------------------------------------------
 -- 3. Schedule persistence: public.class_slots
---    NOTE: class_slots has NO class_id and NO teacher_id.
---          Class & teacher ALWAYS resolve via offering_id -> class_offerings.
+--    NOTE: class_slots has class_id, stream_id, custom_title, and NO teacher_id.
+--          Teacher ownership ALWAYS resolves via offering_id -> class_offerings.
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.class_slots
   ADD COLUMN IF NOT EXISTS link_updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
@@ -318,14 +315,11 @@ CREATE POLICY "slots: teacher update own"
 
 -- -----------------------------------------------------------------------------
 -- 4. Teacher class link visibility: public.class_session_links
---    Supports BOTH live columns (meeting_url, posted_by) AND app columns
---    (link_url, created_by) additively with zero data loss.
+--    Uses live link_url and created_by columns.
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.class_session_links
   ADD COLUMN IF NOT EXISTS link_url TEXT,
-  ADD COLUMN IF NOT EXISTS meeting_url TEXT,
   ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-  ADD COLUMN IF NOT EXISTS posted_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS link_updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS link_updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()),
   ADD COLUMN IF NOT EXISTS link_updated_by_role TEXT DEFAULT 'teacher',
@@ -333,19 +327,6 @@ ALTER TABLE public.class_session_links
   ADD COLUMN IF NOT EXISTS substitute_teacher_name TEXT,
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now());
-
--- Additive backfill ONLY where target is NULL (never overwrites or deletes)
-UPDATE public.class_session_links
-SET link_url = meeting_url
-WHERE link_url IS NULL AND meeting_url IS NOT NULL;
-
-UPDATE public.class_session_links
-SET meeting_url = link_url
-WHERE meeting_url IS NULL AND link_url IS NOT NULL;
-
-UPDATE public.class_session_links
-SET created_by = posted_by
-WHERE created_by IS NULL AND posted_by IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_class_session_links_session_date
   ON public.class_session_links (session_date);
@@ -425,7 +406,6 @@ CREATE POLICY "session_links: admin or teacher insert"
          OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
-    OR posted_by = auth.uid()
   );
 
 DROP POLICY IF EXISTS "session_links: admin or teacher update" ON public.class_session_links;
@@ -450,7 +430,6 @@ CREATE POLICY "session_links: admin or teacher update"
          OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
-    OR posted_by = auth.uid()
   )
   WITH CHECK (
     public.is_admin()
@@ -470,7 +449,6 @@ CREATE POLICY "session_links: admin or teacher update"
          OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
-    OR posted_by = auth.uid()
   );
 
 DROP POLICY IF EXISTS "session_links: admin or teacher delete" ON public.class_session_links;
@@ -495,7 +473,6 @@ CREATE POLICY "session_links: admin or teacher delete"
          OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
-    OR posted_by = auth.uid()
   );
 
 -- -----------------------------------------------------------------------------

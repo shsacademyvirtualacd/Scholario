@@ -136,9 +136,26 @@ function isMissingOptionalColumnError(err: any): boolean {
   return (
     code === '42703' ||
     code === 'PGRST204' ||
-    /column .* (duration_minutes|visibility) .* does not exist/i.test(msg) ||
-    /could not find the '(duration_minutes|visibility)' column/i.test(msg)
+    /column .* (duration_minutes|visibility|session_date|start_time|end_time|board_id|grade|stream_id|test_link|material_link) .* does not exist/i.test(msg) ||
+    /could not find the '(duration_minutes|visibility|session_date|start_time|end_time|board_id|grade|stream_id|test_link|material_link)' column/i.test(msg)
   );
+}
+
+function derivePKTParts(iso?: string | null): { date: string; time: string } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const pkt = new Date(d.getTime() + 5 * 3600000);
+  const date = pkt.toISOString().slice(0, 10);
+  const time = pkt.toISOString().slice(11, 19);
+  return { date, time };
+}
+
+function toPKTIso(dateStr?: string | null, timeStr?: string | null): string | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const hhmm = String(timeStr || '').slice(0, 5);
+  if (!/^\d{2}:\d{2}$/.test(hhmm)) return null;
+  return `${dateStr}T${hhmm}:00+05:00`;
 }
 
 export function formatPKTDateLabel(dateStr: string): string {
@@ -216,12 +233,27 @@ function cleanTextId(val?: string | null): string | null {
 }
 
 function normalizeRow(row: any): TestSession {
+  const startParts = derivePKTParts(row.starts_at);
+  const endParts = derivePKTParts(row.ends_at);
+
+  const sessionDate = row.session_date || startParts?.date || getPKTTodayString();
+  const startTime = row.start_time || startParts?.time || '09:00:00';
+  const endTime = row.end_time || endParts?.time || '10:00:00';
   const duration =
     typeof row.duration_minutes === 'number' && row.duration_minutes > 0
       ? row.duration_minutes
-      : computeDurationMinutes(row.start_time, row.end_time);
+      : computeDurationMinutes(startTime, endTime);
+
   return {
     ...row,
+    board_id: row.board_id || row.board || 'fbise',
+    grade: row.grade || '',
+    stream_id: row.stream_id ?? null,
+    session_date: sessionDate,
+    start_time: startTime,
+    end_time: endTime,
+    test_link: row.test_link ?? row.test_url ?? null,
+    material_link: row.material_link ?? row.material_url ?? null,
     duration_minutes: duration,
     visibility: (row.visibility || 'class_only') as TestSessionVisibility,
     status: (row.status || 'draft') as TestSessionStatus,
@@ -250,9 +282,16 @@ function cleanSessionPayload(input: TestSessionInput, includeOptionalCols = true
     throw new Error('Material link must be a valid http(s) URL.');
   }
 
+  const boardClean = (input.board_id || 'fbise').trim().toLowerCase();
+  const testUrl = normalizeOptionalUrl(input.test_link);
+  const materialUrl = normalizeOptionalUrl(input.material_link);
+  const startsAtIso = toPKTIso(input.session_date, startHHMM);
+  const endsAtIso = toPKTIso(input.session_date, endHHMM);
+
   const base: Record<string, any> = {
     title: input.title.trim(),
-    board_id: (input.board_id || 'fbise').trim().toLowerCase(),
+    board: boardClean,
+    board_id: boardClean,
     class_id: isUuid(input.class_id) ? input.class_id.trim() : null,
     grade: normalizeGradeKey(input.grade) || input.grade.trim(),
     stream_id: isUuid(input.stream_id) ? input.stream_id.trim() : null,
@@ -261,11 +300,15 @@ function cleanSessionPayload(input: TestSessionInput, includeOptionalCols = true
     session_date: input.session_date,
     start_time: `${startHHMM}:00`,
     end_time: `${endHHMM}:00`,
+    starts_at: startsAtIso,
+    ends_at: endsAtIso,
     teacher_id: isUuid(input.teacher_id) ? input.teacher_id.trim() : null,
     teacher_name: input.teacher_name?.trim() || null,
     test_id: cleanTextId(input.test_id),
-    test_link: normalizeOptionalUrl(input.test_link),
-    material_link: normalizeOptionalUrl(input.material_link),
+    test_link: testUrl,
+    test_url: testUrl,
+    material_link: materialUrl,
+    material_url: materialUrl,
     instructions: input.instructions?.trim() || null,
     status: input.status,
     created_by: isUuid(input.created_by) ? input.created_by.trim() : null,
@@ -283,11 +326,19 @@ function cleanSessionPayload(input: TestSessionInput, includeOptionalCols = true
 
 /** Admin: list all test sessions */
 export async function getAllTestSessions(): Promise<TestSession[]> {
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('test_sessions')
     .select('*')
     .order('session_date', { ascending: false })
     .order('start_time', { ascending: true });
+  if (error && isMissingOptionalColumnError(error)) {
+    const fallback = await (supabase as any)
+      .from('test_sessions')
+      .select('*')
+      .order('starts_at', { ascending: false });
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error) throw error;
   return (data || []).map(normalizeRow);
 }
@@ -298,11 +349,19 @@ export async function getTestSessionsForTeacher(params: {
   teacherEmail?: string | null;
   offerings?: ClassOffering[];
 }): Promise<TestSession[]> {
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('test_sessions')
     .select('*')
     .order('session_date', { ascending: false })
     .order('start_time', { ascending: true });
+  if (error && isMissingOptionalColumnError(error)) {
+    const fallback = await (supabase as any)
+      .from('test_sessions')
+      .select('*')
+      .order('starts_at', { ascending: false });
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error) throw error;
 
   const rows = (data || []).map(normalizeRow);
@@ -347,12 +406,21 @@ export async function getTestSessionsForStudent(params: {
   streamId?: string | null;
   stream?: string | null;
 }): Promise<TestSession[]> {
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('test_sessions')
     .select('*')
     .in('status', ['published', 'live'])
     .order('session_date', { ascending: true })
     .order('start_time', { ascending: true });
+  if (error && isMissingOptionalColumnError(error)) {
+    const fallback = await (supabase as any)
+      .from('test_sessions')
+      .select('*')
+      .in('status', ['published', 'live'])
+      .order('starts_at', { ascending: true });
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error) throw error;
 
   const studentGradeKey = normalizeGradeKey(params.grade);
@@ -473,8 +541,16 @@ export async function updateTestSession(
 
   if (role === 'teacher') {
     if (patch.test_id !== undefined) updateFields.test_id = cleanTextId(patch.test_id);
-    if (patch.test_link !== undefined) updateFields.test_link = normalizeOptionalUrl(patch.test_link);
-    if (patch.material_link !== undefined) updateFields.material_link = normalizeOptionalUrl(patch.material_link);
+    if (patch.test_link !== undefined) {
+      const normalized = normalizeOptionalUrl(patch.test_link);
+      updateFields.test_link = normalized;
+      updateFields.test_url = normalized;
+    }
+    if (patch.material_link !== undefined) {
+      const normalized = normalizeOptionalUrl(patch.material_link);
+      updateFields.material_link = normalized;
+      updateFields.material_url = normalized;
+    }
     if (patch.instructions !== undefined) updateFields.instructions = patch.instructions?.trim() || null;
     if (patch.status !== undefined) updateFields.status = patch.status;
   } else {
@@ -482,7 +558,11 @@ export async function updateTestSession(
       if (!patch.title.trim()) throw new Error('Session title is required.');
       updateFields.title = patch.title.trim();
     }
-    if (patch.board_id !== undefined) updateFields.board_id = patch.board_id.trim().toLowerCase();
+    if (patch.board_id !== undefined) {
+      const cleanBoard = patch.board_id.trim().toLowerCase();
+      updateFields.board_id = cleanBoard;
+      updateFields.board = cleanBoard;
+    }
     if (patch.class_id !== undefined) updateFields.class_id = isUuid(patch.class_id) ? patch.class_id.trim() : null;
     if (patch.grade !== undefined) updateFields.grade = normalizeGradeKey(patch.grade) || patch.grade.trim();
     if (patch.stream_id !== undefined) updateFields.stream_id = isUuid(patch.stream_id) ? patch.stream_id.trim() : null;
@@ -494,12 +574,26 @@ export async function updateTestSession(
     if (patch.session_date !== undefined) updateFields.session_date = patch.session_date;
     if (patch.start_time !== undefined) updateFields.start_time = `${patch.start_time.slice(0, 5)}:00`;
     if (patch.end_time !== undefined) updateFields.end_time = `${patch.end_time.slice(0, 5)}:00`;
+    if (patch.session_date !== undefined && patch.start_time !== undefined) {
+      updateFields.starts_at = toPKTIso(patch.session_date, patch.start_time);
+    }
+    if (patch.session_date !== undefined && patch.end_time !== undefined) {
+      updateFields.ends_at = toPKTIso(patch.session_date, patch.end_time);
+    }
     if (patch.duration_minutes !== undefined) updateFields.duration_minutes = patch.duration_minutes;
     if (patch.teacher_id !== undefined) updateFields.teacher_id = isUuid(patch.teacher_id) ? patch.teacher_id.trim() : null;
     if (patch.teacher_name !== undefined) updateFields.teacher_name = patch.teacher_name?.trim() || null;
     if (patch.test_id !== undefined) updateFields.test_id = cleanTextId(patch.test_id);
-    if (patch.test_link !== undefined) updateFields.test_link = normalizeOptionalUrl(patch.test_link);
-    if (patch.material_link !== undefined) updateFields.material_link = normalizeOptionalUrl(patch.material_link);
+    if (patch.test_link !== undefined) {
+      const normalized = normalizeOptionalUrl(patch.test_link);
+      updateFields.test_link = normalized;
+      updateFields.test_url = normalized;
+    }
+    if (patch.material_link !== undefined) {
+      const normalized = normalizeOptionalUrl(patch.material_link);
+      updateFields.material_link = normalized;
+      updateFields.material_url = normalized;
+    }
     if (patch.instructions !== undefined) updateFields.instructions = patch.instructions?.trim() || null;
     if (patch.visibility !== undefined) updateFields.visibility = patch.visibility;
     if (patch.status !== undefined) updateFields.status = patch.status;
@@ -549,7 +643,7 @@ export async function deleteTestSession(id: string): Promise<void> {
 export async function getStudentsForTestSession(session: TestSession): Promise<TestSessionStudent[]> {
   let query = (supabase as any)
     .from('profiles')
-    .select('id,full_name,email,stream,class_id,class:classes(grade)')
+    .select('id,full_name,stream,stream_id,board_id,class_id,class:classes(grade,board_id)')
     .eq('role', 'student')
     .order('full_name', { ascending: true });
 
@@ -578,7 +672,7 @@ export async function getStudentsForTestSession(session: TestSession): Promise<T
     .map((p: any) => ({
       id: p.id,
       full_name: p.full_name || 'Student',
-      email: p.email || '',
+      email: '',
       grade: p.class?.grade || session.grade,
       stream: p.stream || null,
     }));
@@ -589,7 +683,7 @@ export async function getSubmissionsForTestSession(session: TestSession): Promis
   if (!session.test_id) return [];
   const { data, error } = await (supabase as any)
     .from('test_submissions')
-    .select('*, student:profiles(full_name, email)')
+    .select('*, student:profiles(full_name)')
     .eq('test_id', session.test_id)
     .order('submitted_at', { ascending: false });
   if (error) throw error;

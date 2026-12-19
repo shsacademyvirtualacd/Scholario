@@ -7,6 +7,7 @@ import TeacherSubmissionsPanel from '../../components/teacher/TeacherSubmissions
 import TestViewerModal from '../../components/common/TestViewerModal';
 import StudentResultsView from '../../components/tests/StudentResultsView';
 import TestSessionsSection from '../../components/tests/TestSessionsSection';
+import FbiseScheduleTeacherPanel from '../../components/tests/FbiseScheduleTeacherPanel';
 import { TeacherIELTSWritingGrading } from '../../components/ielts/TeacherIELTSWritingGrading';
 import {
   getTestsForTeacher,
@@ -23,10 +24,17 @@ export const TeacherTestsPage: React.FC = () => {
   const { user, profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Tab navigation: 'test-sessions' (default) vs 'class-test' vs 'student-results' vs 'ielts-writing'
+  // Tab navigation: 'test-sessions' (default) vs 'fbise-schedule' vs 'class-test' vs 'student-results' vs 'ielts-writing'
   const rawTab = searchParams.get('tab');
-  const activeTab: 'test-sessions' | 'class-test' | 'student-results' | 'ielts-writing' =
-    rawTab === 'ielts-writing' || rawTab === 'ielts'
+  const activeTab:
+    | 'test-sessions'
+    | 'fbise-schedule'
+    | 'class-test'
+    | 'student-results'
+    | 'ielts-writing' =
+    rawTab === 'fbise-schedule'
+      ? 'fbise-schedule'
+      : rawTab === 'ielts-writing' || rawTab === 'ielts'
       ? 'ielts-writing'
       : rawTab === 'class-test' || rawTab === 'tests'
       ? 'class-test'
@@ -34,7 +42,9 @@ export const TeacherTestsPage: React.FC = () => {
       ? 'student-results'
       : 'test-sessions';
 
-  const setActiveTab = (tab: 'test-sessions' | 'class-test' | 'student-results' | 'ielts-writing') => {
+  const setActiveTab = (
+    tab: 'test-sessions' | 'fbise-schedule' | 'class-test' | 'student-results' | 'ielts-writing'
+  ) => {
     const newParams = new URLSearchParams(searchParams);
     if (tab === 'test-sessions') {
       newParams.delete('tab');
@@ -179,6 +189,18 @@ export const TeacherTestsPage: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveTab('fbise-schedule')}
+          className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+            activeTab === 'fbise-schedule'
+              ? 'bg-violet-600 text-white shadow-xs'
+              : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
+          }`}
+        >
+          <BookOpen size={15} className={activeTab === 'fbise-schedule' ? 'text-white' : 'text-violet-600'} />
+          <span>Scheduled Tasks</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('class-test')}
           className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
             activeTab === 'class-test'
@@ -240,6 +262,12 @@ export const TeacherTestsPage: React.FC = () => {
           currentUserId={profile?.id}
           teacherEmail={user?.email || (profile as any)?.email}
           teacherOfferings={offerings}
+        />
+      ) : activeTab === 'fbise-schedule' ? (
+        <FbiseScheduleTeacherPanel
+          teacherUserId={profile?.id || user?.id || ''}
+          teacherRecordId={profile?.id || null}
+          availableTests={tests}
         />
       ) : activeTab === 'ielts-writing' && isIeltsAuthorized ? (
         <TeacherIELTSWritingGrading isTeacher={true} teacherScope={teacherScope} />

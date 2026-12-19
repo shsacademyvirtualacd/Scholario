@@ -546,27 +546,24 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
   const studentStreamId = profData?.stream_id || profData?.stream_obj?.id || null;
   const studentStreamName = typeof profData?.stream === 'string' && profData.stream ? profData.stream : (profData?.stream_obj?.name || allStreams.find((s: any) => s.id === studentStreamId)?.name || (enrolledOfferings[0] as any)?.stream || '');
 
-  // Resolve all offering IDs belonging to the student's class (live class_slots has NO class_id column)
-  const offeringIdSet = new Set<string>(ids);
-  if (classId) {
-    const { data: classOfferingsData } = await (supabase as any)
-      .from('class_offerings')
-      .select('id')
-      .eq('class_id', classId);
-    (classOfferingsData || []).forEach((co: any) => {
-      if (co?.id) offeringIdSet.add(co.id);
-    });
-  }
+  // Live class_slots has BOTH offering_id and class_id columns
+  let query = supabase
+    .from('class_slots')
+    .select('*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))');
 
-  const targetOfferingIds = Array.from(offeringIdSet);
-  if (targetOfferingIds.length === 0) {
+  const orFilters: string[] = [];
+  if (ids.length > 0) {
+    orFilters.push(`offering_id.in.(${ids.join(',')})`);
+  }
+  if (classId) {
+    orFilters.push(`class_id.eq.${classId}`);
+  }
+  if (orFilters.length === 0) {
     return [];
   }
 
-  const { data, error } = await supabase
-    .from('class_slots')
-    .select('*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))')
-    .in('offering_id', targetOfferingIds)
+  const { data, error } = await query
+    .or(orFilters.join(','))
     .order('day_of_week')
     .order('start_time');
 
@@ -656,6 +653,9 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
 const CLASS_SLOT_CORE_COLUMNS = [
   'id',
   'offering_id',
+  'custom_title',
+  'class_id',
+  'stream_id',
   'day_of_week',
   'start_time',
   'end_time',
@@ -664,8 +664,6 @@ const CLASS_SLOT_CORE_COLUMNS = [
 ] as const;
 
 const CLASS_SLOT_OPTIONAL_COLUMNS = [
-  'custom_title',
-  'stream_id',
   'link_updated_by',
   'link_updated_at',
   'link_updated_by_role',
@@ -681,7 +679,7 @@ function sanitizeClassSlotPayload(raw: any, includeOptional = true): Record<stri
   for (const key of allowed) {
     if (key in raw && raw[key] !== undefined) {
       if (key === 'id' && !raw[key]) continue;
-      if ((key === 'offering_id' || key === 'stream_id') && (raw[key] === '' || raw[key] === 'all')) {
+      if ((key === 'offering_id' || key === 'class_id' || key === 'stream_id') && (raw[key] === '' || raw[key] === 'all')) {
         clean[key] = null;
       } else {
         clean[key] = raw[key];
@@ -854,13 +852,7 @@ export async function getSessionLink(
   offeringId?: string | null
 ): Promise<ClassSessionLink | null> {
   try {
-    const normalizeLinkRow = (row: any): ClassSessionLink => ({
-      ...row,
-      link_url: (row?.link_url || row?.meeting_url || '').trim(),
-      created_by: row?.created_by ?? row?.posted_by ?? null,
-    });
-
-    // 1. Direct query on class_session_links by slot_id + session_date
+    // 1. Direct query on class_session_links by slot_id + session_date (live columns: link_url, created_by)
     const { data, error } = await (supabase as any)
       .from('class_session_links')
       .select('*')
@@ -873,9 +865,8 @@ export async function getSessionLink(
       console.warn('[db:getSessionLink] slot query error:', error.message);
     }
 
-    const slotUrl = (data?.link_url || data?.meeting_url || '').trim();
-    if (data && slotUrl.length > 0) {
-      return normalizeLinkRow(data);
+    if (data?.link_url && data.link_url.trim().length > 0) {
+      return data as ClassSessionLink;
     }
 
     // 2. Query by offering_id on class_session_links if available
@@ -888,9 +879,8 @@ export async function getSessionLink(
         .limit(1)
         .maybeSingle();
 
-      const offUrl = (offData?.link_url || offData?.meeting_url || '').trim();
-      if (offData && offUrl.length > 0) {
-        return normalizeLinkRow(offData);
+      if (offData?.link_url && offData.link_url.trim().length > 0) {
+        return offData as ClassSessionLink;
       }
     }
 

@@ -135,7 +135,7 @@ export async function isTeacherAssignedToStudent(teacherId: string, studentId: s
 
     // Check cross-reference between teachers table and profiles table
     const [profRes, teacherRes] = await Promise.all([
-      (supabase as any).from('profiles').select('id, phone, email').eq('id', teacherId).maybeSingle(),
+      (supabase as any).from('profiles').select('id, phone').eq('id', teacherId).maybeSingle(),
       (supabase as any).from('teachers').select('id, phone, email').eq('id', teacherId).maybeSingle(),
     ]);
 
@@ -147,7 +147,7 @@ export async function isTeacherAssignedToStudent(teacherId: string, studentId: s
       const { data: matchedTeachers } = await (supabase as any)
         .from('teachers')
         .select('id')
-        .or(`id.eq.${prof.id}${prof.email ? `,email.ilike.${prof.email}` : ''}${prof.phone ? `,phone.eq.${prof.phone}` : ''}`);
+        .or(`id.eq.${prof.id}${prof.phone ? `,phone.eq.${prof.phone}` : ''}`);
       if (matchedTeachers) {
         matchedTeachers.forEach((t: any) => possibleIds.add(t.id));
       }
@@ -157,7 +157,7 @@ export async function isTeacherAssignedToStudent(teacherId: string, studentId: s
       const { data: matchedProfiles } = await (supabase as any)
         .from('profiles')
         .select('id')
-        .or(`id.eq.${tRec.id}${tRec.email ? `,email.ilike.${tRec.email}` : ''}${tRec.phone ? `,phone.eq.${tRec.phone}` : ''}`);
+        .or(`id.eq.${tRec.id}${tRec.phone ? `,phone.eq.${tRec.phone}` : ''}`);
       if (matchedProfiles) {
         matchedProfiles.forEach((p: any) => possibleIds.add(p.id));
       }

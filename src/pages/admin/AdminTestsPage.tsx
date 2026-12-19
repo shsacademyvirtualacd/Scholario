@@ -31,6 +31,7 @@ import TestUploadModal from '../../components/teacher/TestUploadModal';
 import TestViewerModal from '../../components/common/TestViewerModal';
 import StudentResultsView from '../../components/tests/StudentResultsView';
 import TestSessionsSection from '../../components/tests/TestSessionsSection';
+import FbiseScheduleAdminPanel from '../../components/tests/FbiseScheduleAdminPanel';
 import AdminCreateUnifiedTestModal from '../../components/admin/tests/AdminCreateUnifiedTestModal';
 import { WrittenTestSubmissionsList } from '../../components/teacher/WrittenTestSubmissionsList';
 import ConfirmModal from '../../components/admin/ConfirmModal';
@@ -52,16 +53,20 @@ export const AdminTestsPage: React.FC = () => {
   const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Tab navigation: 'test-sessions' (default) vs 'class-test' vs 'student-results'
+  // Tab navigation: 'test-sessions' (default) vs 'fbise-schedule' vs 'class-test' vs 'student-results'
   const rawTab = searchParams.get('tab');
-  const activeTab: 'test-sessions' | 'class-test' | 'student-results' =
-    rawTab === 'class-test' || rawTab === 'tests'
+  const activeTab: 'test-sessions' | 'fbise-schedule' | 'class-test' | 'student-results' =
+    rawTab === 'fbise-schedule'
+      ? 'fbise-schedule'
+      : rawTab === 'class-test' || rawTab === 'tests'
       ? 'class-test'
       : rawTab === 'student-results' || rawTab === 'results'
       ? 'student-results'
       : 'test-sessions';
 
-  const setActiveTab = (tab: 'test-sessions' | 'class-test' | 'student-results') => {
+  const setActiveTab = (
+    tab: 'test-sessions' | 'fbise-schedule' | 'class-test' | 'student-results'
+  ) => {
     const newParams = new URLSearchParams(searchParams);
     if (tab === 'test-sessions') {
       newParams.delete('tab');
@@ -377,6 +382,19 @@ export const AdminTestsPage: React.FC = () => {
           </button>
 
           <button
+            id="admin-tab-fbise-schedule"
+            onClick={() => setActiveTab('fbise-schedule')}
+            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'fbise-schedule'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
+            }`}
+          >
+            <Upload className={`w-4 h-4 ${activeTab === 'fbise-schedule' ? 'text-white' : 'text-violet-600'}`} />
+            <span>FBISE Schedule Import</span>
+          </button>
+
+          <button
             id="admin-tab-class-test"
             onClick={() => setActiveTab('class-test')}
             className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
@@ -415,6 +433,8 @@ export const AdminTestsPage: React.FC = () => {
 
         {activeTab === 'test-sessions' ? (
           <TestSessionsSection role="admin" currentUserId={profile?.id} />
+        ) : activeTab === 'fbise-schedule' ? (
+          <FbiseScheduleAdminPanel currentUserId={profile?.id || ''} />
         ) : activeTab === 'student-results' ? (
           <StudentResultsView isTeacher={false} />
         ) : (

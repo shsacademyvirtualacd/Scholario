@@ -20,6 +20,7 @@ import TestViewerModal from '../../components/common/TestViewerModal';
 import PdfViewer from '../../components/ui/PdfViewer';
 import { WrittenTestExamModal } from '../../components/student/WrittenTestExamModal';
 import TestSessionsSection from '../../components/tests/TestSessionsSection';
+import FbiseScheduleStudentPanel from '../../components/tests/FbiseScheduleStudentPanel';
 import { IELTSListeningCenter } from '../../components/ielts/IELTSListeningCenter';
 import { IELTSReadingCenter } from '../../components/ielts/IELTSReadingCenter';
 import { IELTSWritingCenter } from '../../components/ielts/IELTSWritingCenter';
@@ -49,11 +50,13 @@ export const TestsPage: React.FC = () => {
   const studentGrade = profile?.class?.grade || (profile as any)?.grade || '10';
   const studentStreamId = profile?.stream_id || profile?.stream_obj?.id || null;
   const studentStream = profile?.stream_obj?.name || (profile as any)?.stream || '';
-  const sectionTab: 'test-sessions' | 'tests' =
-    searchParams.get('tab') === 'tests' || searchParams.get('tab') === 'class-test'
+  const sectionTab: 'test-sessions' | 'fbise-schedule' | 'tests' =
+    searchParams.get('tab') === 'fbise-schedule'
+      ? 'fbise-schedule'
+      : searchParams.get('tab') === 'tests' || searchParams.get('tab') === 'class-test'
       ? 'tests'
       : 'test-sessions';
-  const setSectionTab = (tab: 'test-sessions' | 'tests') => {
+  const setSectionTab = (tab: 'test-sessions' | 'fbise-schedule' | 'tests') => {
     const next = new URLSearchParams(searchParams);
     if (tab === 'test-sessions') next.delete('tab');
     else next.set('tab', tab);
@@ -291,6 +294,19 @@ export const TestsPage: React.FC = () => {
           </button>
           <button
             type="button"
+            id="student-tab-fbise-schedule"
+            onClick={() => setSectionTab('fbise-schedule')}
+            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+              sectionTab === 'fbise-schedule'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
+            }`}
+          >
+            <BookOpen size={14} className={sectionTab === 'fbise-schedule' ? 'text-white' : 'text-violet-600'} />
+            <span>Test Schedule</span>
+          </button>
+          <button
+            type="button"
             id="student-tab-class-tests"
             onClick={() => setSectionTab('tests')}
             className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
@@ -312,6 +328,17 @@ export const TestsPage: React.FC = () => {
             studentGrade={studentGrade}
             studentBoardId={studentBoardId}
             studentStreamId={studentStreamId}
+            studentStream={studentStream}
+            onOpenLinkedTest={(testId) => {
+              setSectionTab('tests');
+              setSelectedTestId(testId);
+              setMobileDetailOpen(true);
+            }}
+          />
+        ) : sectionTab === 'fbise-schedule' ? (
+          <FbiseScheduleStudentPanel
+            studentBoardId={studentBoardId}
+            studentGrade={studentGrade}
             studentStream={studentStream}
             onOpenLinkedTest={(testId) => {
               setSectionTab('tests');

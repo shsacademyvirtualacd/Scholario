@@ -228,7 +228,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       if (isMissingTestSessionsTableError(err)) {
         setMissingTable(true);
         setErrorMsg(
-          'The test_sessions table has not been created in Supabase yet. Run supabase/migrations/20261219140000_test_center_redesign_complete.sql in the Supabase SQL Editor.'
+          'The test_sessions table has not been aligned in Supabase yet. Run supabase/migrations/20261219160000_align_live_schema_complete.sql in the Supabase SQL Editor.'
         );
       } else {
         setErrorMsg(err?.message || 'Could not load test sessions.');
