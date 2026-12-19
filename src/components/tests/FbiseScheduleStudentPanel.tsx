@@ -15,6 +15,7 @@ import {
   FBISE_PHASE_LABELS,
   FBISE_SESSION_CHIP_STYLE,
   FBISE_STREAM_CHIP_STYLE,
+  deriveStreamFromSubjects,
   formatRelativeCountdownPKT,
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
@@ -31,6 +32,7 @@ interface FbiseScheduleStudentPanelProps {
   studentBoardId?: string | null;
   studentGrade?: string | null;
   studentStream?: string | null;
+  studentSubjects?: string[] | null;
   onOpenLinkedTest?: (testId: string) => void;
 }
 
@@ -47,6 +49,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   studentBoardId,
   studentGrade,
   studentStream,
+  studentSubjects,
   onOpenLinkedTest,
 }) => {
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
@@ -57,6 +60,10 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
 
   const normalizedGrade = normalizeFbiseGrade(studentGrade);
   const gradeLabel = normalizedGrade ? `Grade ${normalizedGrade}` : 'your grade';
+  const effectiveStream = useMemo(
+    () => String(studentStream || '').trim() || deriveStreamFromSubjects(studentSubjects),
+    [studentStream, studentSubjects]
+  );
 
   const loadSchedule = useCallback(async () => {
     setLoading(true);
@@ -65,7 +72,8 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
       const rows = await listFbiseEntriesForStudent({
         boardId: studentBoardId,
         grade: studentGrade,
-        stream: studentStream,
+        stream: effectiveStream,
+        subjects: studentSubjects,
       });
       setEntries(rows);
     } catch (err: any) {
@@ -73,7 +81,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
     } finally {
       setLoading(false);
     }
-  }, [studentBoardId, studentGrade, studentStream]);
+  }, [studentBoardId, studentGrade, effectiveStream, studentSubjects]);
 
   useEffect(() => {
     void loadSchedule();
@@ -111,7 +119,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
           <h2 className="text-xl font-bold text-slate-900 leading-tight">Your Test Schedule</h2>
           <p className="text-sm text-slate-600 mt-0.5">
             {normalizedGrade ? `Grade ${normalizedGrade}` : 'Grade —'}
-            {studentStream ? ` · ${studentStream}` : ''}
+            {effectiveStream ? ` · ${effectiveStream}` : ''}
           </p>
         </div>
         <button

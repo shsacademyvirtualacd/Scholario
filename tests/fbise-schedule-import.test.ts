@@ -79,15 +79,15 @@ test('student isolation, teacher setup reminders, and PKT countdown behave corre
     ),
     true
   );
-  // Grades 9 and 10 ignore stream completely
+  // Grades 9 and 10 MUST filter by stream strictly (Biology student never sees Computer)
   assert.equal(
     doesEntryMatchStudent(
       { board_id: 'fbise', grade: '10', stream: 'Computer', status: 'published' },
       { boardId: 'fbise', grade: '10', stream: 'Biology' }
     ),
-    true
+    false
   );
-  // Grades 11 and 12 still filter by mapped stream
+  // Grades 11 and 12 also filter by mapped stream strictly
   assert.equal(
     doesEntryMatchStudent(
       { board_id: 'fbise', grade: '11', stream: 'ICS', status: 'published' },
@@ -411,8 +411,10 @@ test('visibility normalization, teacher scope matching, shared formatters, and R
   }
 });
 
-test('student stream mapping, Grade 9-10 bypass, phase normalization, teacher General rows, and filter stats work', async () => {
+test('student stream mapping, strict filtering for all grades, subject fallback, teacher stream filtering, and stream RLS work', async () => {
   const {
+    buildStreamOrFilter,
+    deriveStreamFromSubjects,
     doesBoardMatchForSchedule,
     doesEntryMatchTeacherScope,
     filterStudentScheduleEntriesWithStats,
@@ -421,14 +423,26 @@ test('student stream mapping, Grade 9-10 bypass, phase normalization, teacher Ge
     mapStudentStreamForMatch,
   } = await import('../src/lib/fbiseScheduleImportService');
 
-  assert.equal(mapStudentStreamForMatch('Biology'), 'Pre-Medical');
-  assert.equal(mapStudentStreamForMatch('Chemistry'), 'Pre-Medical');
-  assert.equal(mapStudentStreamForMatch('Physics'), 'Pre-Medical');
-  assert.equal(mapStudentStreamForMatch('  pre-medical  '), 'Pre-Medical');
-  assert.equal(mapStudentStreamForMatch('Computer Science'), 'ICS');
+  assert.equal(mapStudentStreamForMatch('Biology'), 'Medical');
+  assert.equal(mapStudentStreamForMatch('  pre-medical  '), 'Medical');
+  assert.equal(mapStudentStreamForMatch('Computer Science'), 'Computer');
+  assert.equal(mapStudentStreamForMatch('ICS'), 'Computer');
   assert.equal(mapStudentStreamForMatch('Pre-Engineering'), 'Pre-Engineering');
   assert.equal(mapStudentStreamForMatch('General'), '');
   assert.equal(mapStudentStreamForMatch(null), '');
+
+  assert.equal(deriveStreamFromSubjects(['Physics', 'Biology', 'Chemistry']), 'Medical');
+  assert.equal(deriveStreamFromSubjects(['Mathematics', 'Computer Science']), 'Computer');
+  assert.equal(deriveStreamFromSubjects(['Mathematics', 'Pre-Engineering']), 'Pre-Engineering');
+  assert.equal(deriveStreamFromSubjects(['English', 'Urdu']), '');
+
+  const streamOr = buildStreamOrFilter(['Biology']);
+  assert.match(streamOr, /stream\.is\.null/);
+  assert.match(streamOr, /stream\.eq\./);
+  assert.match(streamOr, /stream\.ilike\.general/);
+  assert.match(streamOr, /stream\.ilike\.Medical/);
+  assert.match(streamOr, /stream\.ilike\.Pre-Medical/);
+  assert.match(streamOr, /stream\.ilike\.Biology/);
 
   // Board UUID vs slug does not falsely drop rows, federal matches fbise
   assert.equal(doesBoardMatchForSchedule('fbise', '12345678-1234-1234-1234-1234567890ab'), true);
@@ -474,24 +488,39 @@ test('student stream mapping, Grade 9-10 bypass, phase normalization, teacher Ge
     ...overrides,
   });
 
-  // Grade 9 ignores stream completely, keeps past dates, sorts ascending
+  // Grade 9 enforces strict stream matching, keeps past dates, sorts ascending
   const g9Result = filterStudentScheduleEntriesWithStats(
     [
-      mkRow({ id: 'late', grade: '9', stream: 'ICS', test_date: '2027-04-17' }),
-      mkRow({ id: 'past', grade: '9', stream: 'Pre-Engineering', test_date: '2025-01-10', status: 'Published' }),
+      mkRow({ id: 'late', grade: '9', stream: 'Pre-Medical', test_date: '2027-04-17' }),
+      mkRow({ id: 'past', grade: '9', stream: 'General', test_date: '2025-01-10', status: 'Published' }),
+      mkRow({ id: 'empty', grade: '9', stream: null, test_date: '2026-06-01' }),
+      mkRow({ id: 'ics', grade: '9', stream: 'Computer', test_date: '2027-02-01' }),
       mkRow({ id: 'g10', grade: '10', stream: 'Biology', test_date: '2027-01-15' }),
     ] as any,
-    { boardId: '12345678-1234-1234-1234-1234567890ab', grade: 'Grade 9', stream: 'Biology' }
+    { boardId: '12345678-1234-1234-1234-1234567890ab', grade: 'Grade 9', stream: '', subjects: ['Biology', 'Chemistry'] }
   );
-  assert.deepEqual(g9Result.entries.map((e) => e.id), ['past', 'late']);
-  assert.equal(g9Result.gradePublishedCount, 2);
+  assert.deepEqual(g9Result.entries.map((e) => e.id), ['past', 'empty', 'late']);
+  assert.equal(g9Result.gradePublishedCount, 4);
   assert.equal(g9Result.filterStats.droppedByGrade, 1);
-  assert.equal(g9Result.filterStats.droppedByStream, 0);
+  assert.equal(g9Result.filterStats.droppedByStream, 1);
   assert.equal(g9Result.filterStats.droppedByBoard, 0);
   assert.equal(g9Result.filterStats.droppedByDate, 0);
-  assert.equal(g9Result.filterStats.streamIgnoredForGrade, true);
+  assert.equal(g9Result.filterStats.streamIgnoredForGrade, false);
+  assert.equal(g9Result.filterStats.mappedStudentStream, 'Medical');
 
-  // Grade 11 maps Biology -> Pre-Medical and includes General/empty/null
+  // Unknown stream student sees only General/empty/null rows, never stream-specific rows
+  const unknownResult = filterStudentScheduleEntriesWithStats(
+    [
+      mkRow({ id: 'bio', grade: '9', stream: 'Biology' }),
+      mkRow({ id: 'comp', grade: '9', stream: 'Computer' }),
+      mkRow({ id: 'gen', grade: '9', stream: 'General' }),
+      mkRow({ id: 'nulls', grade: '9', stream: null }),
+    ] as any,
+    { boardId: 'fbise', grade: '9', stream: '', subjects: ['English'] }
+  );
+  assert.deepEqual(unknownResult.entries.map((e) => e.id).sort(), ['gen', 'nulls']);
+
+  // Grade 11 maps Biology -> Medical and includes General/empty/null
   const g11Result = filterStudentScheduleEntriesWithStats(
     [
       mkRow({ id: 'premed', grade: '11', stream: 'Pre-Medical' }),
@@ -503,7 +532,7 @@ test('student stream mapping, Grade 9-10 bypass, phase normalization, teacher Ge
   );
   assert.deepEqual(g11Result.entries.map((e) => e.id).sort(), ['empty', 'gen', 'premed']);
   assert.equal(g11Result.filterStats.droppedByStream, 1);
-  assert.equal(g11Result.filterStats.mappedStudentStream, 'Pre-Medical');
+  assert.equal(g11Result.filterStats.mappedStudentStream, 'Medical');
 
   // Teacher matches subject text contains (case-insensitive) AND General rows
   assert.equal(
@@ -523,18 +552,19 @@ test('student stream mapping, Grade 9-10 bypass, phase normalization, teacher Ge
 
   const teacherResult = filterTeacherScheduleEntriesWithStats(
     [
-      mkRow({ id: 'match', grade: '9', subject: 'Physics Paper A' }),
-      mkRow({ id: 'general', grade: '9', subject: 'General Assembly Test' }),
-      mkRow({ id: 'wrong-sub', grade: '9', subject: 'Urdu' }),
-      mkRow({ id: 'wrong-grade', grade: '12', subject: 'Physics' }),
+      mkRow({ id: 'match', grade: '9', stream: 'Biology', subject: 'Physics Paper A' }),
+      mkRow({ id: 'general', grade: '9', stream: 'General', subject: 'General Assembly Test' }),
+      mkRow({ id: 'wrong-stream', grade: '9', stream: 'Computer', subject: 'Physics Paper A' }),
+      mkRow({ id: 'wrong-sub', grade: '9', stream: 'Biology', subject: 'Urdu' }),
+      mkRow({ id: 'wrong-grade', grade: '12', stream: 'Biology', subject: 'Physics' }),
     ] as any,
     't-u',
     null,
-    { grades: ['9'], subjects: ['Physics'] }
+    { grades: ['9'], streams: ['Medical'], subjects: ['Physics'] }
   );
   assert.deepEqual(teacherResult.entries.map((e) => e.id).sort(), ['general', 'match']);
   assert.equal(teacherResult.filterStats.droppedByGrade, 1);
-  assert.equal(teacherResult.filterStats.droppedBySubject, 1);
+  assert.equal(teacherResult.filterStats.droppedBySubject, 2);
   assert.equal(teacherResult.filterStats.droppedByDate, 0);
 });
 
@@ -561,7 +591,12 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
 
   const svc = read('src/lib/fbiseScheduleImportService.ts');
   assert.match(svc, /\.in\('grade',\s*gradeVariants\)/);
+  assert.match(svc, /\.or\(streamOrFilter\)/);
   assert.match(svc, /\.range\(from,\s*from \+ SCHEDULE_PAGE_SIZE - 1\)/);
+
+  const sessionSvc = read('src/lib/testSessionService.ts');
+  assert.match(sessionSvc, /canonicalizeStreamForSession/);
+  assert.match(sessionSvc, /deriveStreamFromSubjectsForSession/);
 
   const sessions = read('src/components/tests/TestSessionsSection.tsx');
   assert.match(sessions, /listFbiseEntriesForStudent/);
@@ -585,6 +620,30 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
   const policyBodies = codeOnly.match(/CREATE\s+POLICY[\s\S]*?;/gi) || [];
   assert.equal(policyBodies.length, 3);
   for (const body of policyBodies) {
+    assert.doesNotMatch(body, /\bJOIN\b/i);
+    assert.doesNotMatch(body, /\bFROM\s+public\./i);
+  }
+
+  const streamSql = read('supabase/migrations/20261219230000_test_schedule_stream_rls.sql');
+  const streamCodeOnly = streamSql
+    .split('\n')
+    .map((l) => l.replace(/--.*$/, ''))
+    .join('\n');
+  assert.doesNotMatch(streamCodeOnly, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(streamCodeOnly, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(streamCodeOnly, /\bDELETE\s+FROM\b/i);
+  assert.match(streamCodeOnly, /normalize_fbise_stream_sql/);
+  assert.match(streamCodeOnly, /my_student_stream/);
+  assert.match(streamCodeOnly, /my_teacher_assigned_streams/);
+  assert.match(streamCodeOnly, /my_teacher_assigned_subjects/);
+  assert.match(streamCodeOnly, /subject_matches_my_teacher_scope/);
+  assert.match(streamCodeOnly, /student select own grade stream published/);
+  assert.match(streamCodeOnly, /teacher select assigned scope published/);
+  assert.match(streamCodeOnly, /admin all/);
+  assert.match(streamCodeOnly, /NOTIFY pgrst,\s*'reload schema'/);
+  const streamPolicyBodies = streamCodeOnly.match(/CREATE\s+POLICY[\s\S]*?;/gi) || [];
+  assert.equal(streamPolicyBodies.length, 3);
+  for (const body of streamPolicyBodies) {
     assert.doesNotMatch(body, /\bJOIN\b/i);
     assert.doesNotMatch(body, /\bFROM\s+public\./i);
   }

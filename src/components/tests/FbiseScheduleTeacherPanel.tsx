@@ -63,11 +63,16 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
 
   const scopeGradesAndSubjects = useMemo(() => {
     const gradeSet = new Set<string>();
+    const streamSet = new Set<string>();
     const subjectSet = new Set<string>();
 
     (teacherOfferings || []).forEach((o: any) => {
       const g = normalizeFbiseGrade(o.grade || o.class?.grade || o.class_name || '');
       if (g) gradeSet.add(g);
+      const st = String(
+        o.stream_name || o.stream?.name || (typeof o.stream === 'string' ? o.stream : '')
+      ).trim();
+      if (st) streamSet.add(st);
       const s = String(
         o.subject_name || o.subject?.name || (typeof o.subject === 'string' ? o.subject : '')
       ).trim();
@@ -78,6 +83,9 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
       ((teacherScope as any).grades || []).forEach((g: string) => {
         const ng = normalizeFbiseGrade(g);
         if (ng) gradeSet.add(ng);
+      });
+      ((teacherScope as any).streams || []).forEach((st: string) => {
+        if (String(st || '').trim()) streamSet.add(String(st).trim());
       });
       ((teacherScope as any).subjects || []).forEach((s: string) => {
         if (String(s || '').trim()) subjectSet.add(String(s).trim());
@@ -92,6 +100,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
 
     return {
       grades: Array.from(gradeSet).sort(),
+      streams: Array.from(streamSet).sort(),
       subjects: Array.from(subjectSet).sort(),
     };
   }, [teacherOfferings, teacherScope, availableTests]);

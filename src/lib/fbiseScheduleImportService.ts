@@ -225,16 +225,59 @@ export function mapStudentStreamForMatch(raw: unknown): string {
   if (!low || low === 'general' || low === 'all' || low === 'all streams' || low === 'common') {
     return '';
   }
-  if (/pre\s*med|\bbio|\bchem|\bphys|\bmedical\b/.test(low)) {
-    return 'Pre-Medical';
-  }
-  if (/\bics\b|computer\s*science|\bcomp|\bcs\b/.test(low)) {
-    return 'ICS';
+  if (/pre\s*med|\bmedical\b|\bbio/.test(low)) {
+    return 'Medical';
   }
   if (/pre\s*eng|\bengineering\b/.test(low)) {
     return 'Pre-Engineering';
   }
+  if (/\bics\b|computer\s*science|\bcomp|\bcs\b/.test(low)) {
+    return 'Computer';
+  }
   return normalizeFbiseStream(text).trim();
+}
+
+export function deriveStreamFromSubjects(subjects?: string[] | null): string {
+  const list = (subjects || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean);
+  if (list.length === 0) return '';
+  if (list.some((s) => /\bbio|\bmedical\b|pre\s*med/.test(s))) return 'Medical';
+  if (list.some((s) => /computer\s*science|\bcomp|\bics\b|\bcs\b/.test(s))) return 'Computer';
+  if (list.some((s) => /pre\s*eng|\bengineering\b/.test(s))) return 'Pre-Engineering';
+  return '';
+}
+
+export function getStreamQueryVariants(rawStream: unknown): string[] {
+  const canonical = mapStudentStreamForMatch(rawStream);
+  const low = canonical.toLowerCase();
+  if (!low) return [];
+  if (low === 'medical') {
+    return ['Medical', 'Pre-Medical', 'Pre Medical', 'Biology', 'Bio'];
+  }
+  if (low === 'computer') {
+    return ['Computer', 'Computer Science', 'ICS', 'CS'];
+  }
+  if (low === 'pre-engineering') {
+    return ['Pre-Engineering', 'Pre Engineering', 'Engineering'];
+  }
+  const raw = String(rawStream ?? '').trim();
+  return Array.from(new Set([raw, canonical].filter(Boolean)));
+}
+
+export function buildStreamOrFilter(streams: string[]): string {
+  const clauses = new Set<string>([
+    'stream.is.null',
+    'stream.eq.',
+    'stream.ilike.general',
+    'stream.ilike.all',
+    'stream.ilike.common',
+  ]);
+  for (const raw of streams) {
+    for (const v of getStreamQueryVariants(raw)) {
+      const escaped = v.replace(/[,()"]/g, '').trim();
+      if (escaped) clauses.add(`stream.ilike.${escaped}`);
+    }
+  }
+  return Array.from(clauses).join(',');
 }
 
 export function normalizeBoardForMatch(raw: unknown): string {
@@ -975,25 +1018,32 @@ export function doesBoardMatchForSchedule(
 export function doesStreamMatchStudent(
   entryStream: unknown,
   studentStream: unknown,
-  grade: unknown
+  _grade?: unknown
 ): boolean {
-  const normGrade = normalizeFbiseGrade(grade);
-  // Grades 9 and 10 ignore stream completely and show all published rows for the grade
-  if (normGrade === '9' || normGrade === '10') return true;
-
   const eMapped = mapStudentStreamForMatch(entryStream).trim().toLowerCase();
-  // Empty / null / General / All stream matches every student in the grade
+  // Empty / null / General / All / Common stream matches every student in the grade
   if (!eMapped) return true;
 
   const sMapped = mapStudentStreamForMatch(studentStream).trim().toLowerCase();
-  if (!sMapped) return true;
+  // Never leak stream-specific rows to a student whose stream is unknown
+  if (!sMapped) return false;
 
   return eMapped === sMapped;
 }
 
+export function doesStreamMatchTeacher(
+  entryStream: unknown,
+  teacherStreams: string[]
+): boolean {
+  const eMapped = mapStudentStreamForMatch(entryStream).trim().toLowerCase();
+  if (!eMapped) return true;
+  if (teacherStreams.length === 0) return true;
+  return teacherStreams.some((raw) => mapStudentStreamForMatch(raw).trim().toLowerCase() === eMapped);
+}
+
 export function doesEntryMatchStudent(
   entry: Pick<FbiseScheduleEntry, 'board_id' | 'grade' | 'stream' | 'status'>,
-  student: { boardId?: string | null; grade?: string | null; stream?: string | null }
+  student: { boardId?: string | null; grade?: string | null; stream?: string | null; subjects?: string[] | null }
 ): boolean {
   if (!isPublishedScheduleStatus(entry.status)) return false;
   if (!doesBoardMatchForSchedule(entry.board_id, student.boardId)) return false;
@@ -1002,7 +1052,8 @@ export function doesEntryMatchStudent(
   const eGrade = normalizeFbiseGrade(entry.grade);
   if (sGrade && eGrade && sGrade !== eGrade) return false;
 
-  return doesStreamMatchStudent(entry.stream, student.stream, sGrade || eGrade);
+  const effectiveStream = student.stream || deriveStreamFromSubjects(student.subjects);
+  return doesStreamMatchStudent(entry.stream, effectiveStream);
 }
 
 export function normalizeSubjectForMatch(raw: unknown): string {
@@ -1035,11 +1086,12 @@ export function doesSubjectMatchTeacher(
 }
 
 export function doesEntryMatchTeacherScope(
-  entry: Pick<FbiseScheduleEntry, 'grade' | 'subject' | 'status' | 'teacher_user_id' | 'teacher_id'>,
+  entry: Pick<FbiseScheduleEntry, 'grade' | 'stream' | 'subject' | 'status' | 'teacher_user_id' | 'teacher_id'>,
   scope: {
     teacherUserId?: string | null;
     teacherRecordId?: string | null;
     grades?: string[];
+    streams?: string[];
     subjects?: string[];
   }
 ): boolean {
@@ -1048,12 +1100,13 @@ export function doesEntryMatchTeacherScope(
       (entry.teacher_user_id === scope.teacherUserId || entry.teacher_id === scope.teacherUserId)) ||
       (scope.teacherRecordId && entry.teacher_id === scope.teacherRecordId)
   );
-  if (isAssignedToTeacher) return true;
+  if (isAssignedToTeacher && isPublishedScheduleStatus(entry.status)) return true;
 
-  // Published rows are visible to teachers for their assigned grades without requiring teacher_id
+  // Published rows are visible to teachers for their assigned grades, streams, and subjects (+ General)
   if (!isPublishedScheduleStatus(entry.status)) return false;
 
   const normGrades = (scope.grades || []).map(normalizeFbiseGrade).filter(Boolean);
+  const normStreams = (scope.streams || []).map(mapStudentStreamForMatch).filter(Boolean);
   const normSubjects = (scope.subjects || []).map(normalizeSubjectForMatch).filter(Boolean);
 
   if (normGrades.length === 0 && normSubjects.length === 0) return false;
@@ -1061,6 +1114,8 @@ export function doesEntryMatchTeacherScope(
   const eGrade = normalizeFbiseGrade(entry.grade);
   const gradeOk = normGrades.length === 0 || (Boolean(eGrade) && normGrades.includes(eGrade));
   if (!gradeOk) return false;
+
+  if (!doesStreamMatchTeacher(entry.stream, normStreams)) return false;
 
   return doesSubjectMatchTeacher(entry.subject, normSubjects);
 }
@@ -1225,10 +1280,13 @@ export function filterTeacherScheduleEntriesWithStats(
   allRows: FbiseScheduleEntry[],
   teacherUserId: string,
   teacherRecordId?: string | null,
-  scope?: { grades?: string[]; subjects?: string[] }
+  scope?: { grades?: string[]; streams?: string[]; subjects?: string[] }
 ): { entries: FbiseScheduleEntry[]; filterStats: TeacherScheduleFilterStats } {
   const assignedGrades = Array.from(
     new Set((scope?.grades || []).map(normalizeFbiseGrade).filter(Boolean))
+  ).sort();
+  const assignedStreams = Array.from(
+    new Set((scope?.streams || []).map(mapStudentStreamForMatch).filter(Boolean))
   ).sort();
   const assignedSubjects = Array.from(
     new Set((scope?.subjects || []).map((s) => String(s || '').trim()).filter(Boolean))
@@ -1241,6 +1299,8 @@ export function filterTeacherScheduleEntriesWithStats(
   const matched: FbiseScheduleEntry[] = [];
 
   for (const row of allRows) {
+    if (!isPublishedScheduleStatus(row.status)) continue;
+
     const isAssigned = Boolean(
       (teacherUserId &&
         (row.teacher_user_id === teacherUserId || row.teacher_id === teacherUserId)) ||
@@ -1250,7 +1310,6 @@ export function filterTeacherScheduleEntriesWithStats(
       matched.push(row);
       continue;
     }
-    if (!isPublishedScheduleStatus(row.status)) continue;
 
     if (assignedGrades.length === 0 && normSubjects.length === 0) {
       droppedByGrade += 1;
@@ -1261,6 +1320,11 @@ export function filterTeacherScheduleEntriesWithStats(
     const gradeOk = assignedGrades.length === 0 || (Boolean(eGrade) && assignedGrades.includes(eGrade));
     if (!gradeOk) {
       droppedByGrade += 1;
+      continue;
+    }
+
+    if (!doesStreamMatchTeacher(row.stream, assignedStreams)) {
+      droppedBySubject += 1;
       continue;
     }
 
@@ -1290,7 +1354,7 @@ export function filterTeacherScheduleEntriesWithStats(
 export async function listFbiseEntriesForTeacher(
   teacherUserId: string,
   teacherRecordId?: string | null,
-  scope?: { grades?: string[]; subjects?: string[] }
+  scope?: { grades?: string[]; streams?: string[]; subjects?: string[] }
 ): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
   const normalizedGrades = Array.from(
@@ -1303,14 +1367,22 @@ export async function listFbiseEntriesForTeacher(
   );
   if (gradeVariants.length === 0) return [];
 
-  // Server-side filter: ONLY published/live/closed rows for teacher's assigned grades (never drafts, never other grades)
-  const build = (table: string) =>
-    db
+  const normalizedStreams = Array.from(
+    new Set((scope?.streams || []).map(mapStudentStreamForMatch).filter(Boolean))
+  );
+
+  // Server-side filter: ONLY published/live/closed rows for teacher's assigned grades & streams (+ General)
+  const build = (table: string) => {
+    let q = db
       .from(table)
       .select('*')
       .in('grade', gradeVariants)
-      .in('status', PUBLISHED_STATUS_VARIANTS)
-      .order('test_date', { ascending: true });
+      .in('status', PUBLISHED_STATUS_VARIANTS);
+    if (normalizedStreams.length > 0) {
+      q = q.or(buildStreamOrFilter(normalizedStreams));
+    }
+    return q.order('test_date', { ascending: true });
+  };
 
   let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
   if (res.error && isMissingSchemaElement(res.error)) {
@@ -1325,7 +1397,7 @@ export async function listFbiseEntriesForTeacher(
     res.data.filter((row) => isPublishedScheduleStatus(row.status)),
     teacherUserId,
     teacherRecordId,
-    { grades: normalizedGrades, subjects: scope?.subjects }
+    { grades: normalizedGrades, streams: normalizedStreams, subjects: scope?.subjects }
   );
   return result.entries;
 }
@@ -1333,7 +1405,7 @@ export async function listFbiseEntriesForTeacher(
 export async function listFbiseEntriesForTeacherWithStats(
   teacherUserId: string,
   teacherRecordId?: string | null,
-  scope?: { grades?: string[]; subjects?: string[] }
+  scope?: { grades?: string[]; streams?: string[]; subjects?: string[] }
 ): Promise<{ entries: FbiseScheduleEntry[]; filterStats: TeacherScheduleFilterStats }> {
   const entries = await listFbiseEntriesForTeacher(teacherUserId, teacherRecordId, scope);
   return {
@@ -1352,12 +1424,12 @@ export async function listFbiseEntriesForTeacherWithStats(
 
 export function filterStudentScheduleEntriesWithStats(
   allRows: FbiseScheduleEntry[],
-  student: { boardId?: string | null; grade?: string | null; stream?: string | null }
+  student: { boardId?: string | null; grade?: string | null; stream?: string | null; subjects?: string[] | null }
 ): { entries: FbiseScheduleEntry[]; gradePublishedCount: number; filterStats: StudentScheduleFilterStats } {
   const publishedRows = allRows.filter((row) => isPublishedScheduleStatus(row.status));
   const sGrade = normalizeFbiseGrade(student.grade);
-  const streamIgnoredForGrade = sGrade === '9' || sGrade === '10';
-  const mappedStudentStream = mapStudentStreamForMatch(student.stream);
+  const effectiveStream = student.stream || deriveStreamFromSubjects(student.subjects);
+  const mappedStudentStream = mapStudentStreamForMatch(effectiveStream);
 
   const gradePublishedCount = sGrade
     ? publishedRows.filter((row) => normalizeFbiseGrade(row.grade) === sGrade).length
@@ -1378,7 +1450,7 @@ export function filterStudentScheduleEntriesWithStats(
       droppedByGrade += 1;
       continue;
     }
-    if (!doesStreamMatchStudent(row.stream, student.stream, sGrade || eGrade)) {
+    if (!doesStreamMatchStudent(row.stream, effectiveStream)) {
       droppedByStream += 1;
       continue;
     }
@@ -1396,7 +1468,7 @@ export function filterStudentScheduleEntriesWithStats(
       droppedByStream,
       droppedByDate: 0,
       matchedCount: sorted.length,
-      streamIgnoredForGrade,
+      streamIgnoredForGrade: false,
       mappedStudentStream,
     },
   };
@@ -1406,6 +1478,7 @@ export async function listFbiseEntriesForStudent(student: {
   boardId?: string | null;
   grade?: string | null;
   stream?: string | null;
+  subjects?: string[] | null;
 }): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
   const sGrade = normalizeFbiseGrade(student.grade);
@@ -1414,13 +1487,17 @@ export async function listFbiseEntriesForStudent(student: {
   const gradeVariants = getGradeQueryVariants(sGrade);
   if (gradeVariants.length === 0) return [];
 
-  // Server-side filter: ONLY published/live/closed rows for student's grade (never drafts, never other grades)
+  const effectiveStream = student.stream || deriveStreamFromSubjects(student.subjects);
+  const streamOrFilter = buildStreamOrFilter(effectiveStream ? [effectiveStream] : []);
+
+  // Server-side filter: ONLY published/live/closed rows for student's grade AND matching stream or General/empty/null
   const build = (table: string) =>
     db
       .from(table)
       .select('*')
       .in('grade', gradeVariants)
       .in('status', PUBLISHED_STATUS_VARIANTS)
+      .or(streamOrFilter)
       .order('test_date', { ascending: true });
 
   let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
@@ -1433,7 +1510,7 @@ export async function listFbiseEntriesForStudent(student: {
   if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
 
   const filtered = res.data.filter((row) =>
-    doesEntryMatchStudent(row, { ...student, grade: sGrade })
+    doesEntryMatchStudent(row, { ...student, grade: sGrade, stream: effectiveStream })
   );
   return sortScheduleEntriesAscending(filtered);
 }
@@ -1442,9 +1519,10 @@ export async function listFbiseEntriesForStudentWithStats(student: {
   boardId?: string | null;
   grade?: string | null;
   stream?: string | null;
+  subjects?: string[] | null;
 }): Promise<{ entries: FbiseScheduleEntry[]; gradePublishedCount: number; filterStats: StudentScheduleFilterStats }> {
   const entries = await listFbiseEntriesForStudent(student);
-  const sGrade = normalizeFbiseGrade(student.grade);
+  const effectiveStream = student.stream || deriveStreamFromSubjects(student.subjects);
   return {
     entries,
     gradePublishedCount: entries.length,
@@ -1455,8 +1533,8 @@ export async function listFbiseEntriesForStudentWithStats(student: {
       droppedByStream: 0,
       droppedByDate: 0,
       matchedCount: entries.length,
-      streamIgnoredForGrade: sGrade === '9' || sGrade === '10',
-      mappedStudentStream: mapStudentStreamForMatch(student.stream),
+      streamIgnoredForGrade: false,
+      mappedStudentStream: mapStudentStreamForMatch(effectiveStream),
     },
   };
 }

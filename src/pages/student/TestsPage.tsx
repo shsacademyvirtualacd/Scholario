@@ -34,6 +34,7 @@ import {
   getWrittenSubmissions,
 } from '../../lib/writtenTestService';
 import { getEnrolledSubjectsForStudent } from '../../lib/taxonomy';
+import { deriveStreamFromSubjects } from '../../lib/fbiseScheduleImportService';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import type { TestPaper, TestSubmission } from '../../types';
@@ -170,6 +171,11 @@ export const TestsPage: React.FC = () => {
   const enrolledSubjects = useMemo(() => {
     return getEnrolledSubjectsForStudent(profile, offerings);
   }, [profile, offerings]);
+
+  const effectiveStudentStream = useMemo(() => {
+    const saved = String(studentStream || '').trim();
+    return saved || deriveStreamFromSubjects(enrolledSubjects);
+  }, [studentStream, enrolledSubjects]);
 
   const subjectOptions = useMemo(() => {
     const set = new Set<string>(['All', ...enrolledSubjects]);
@@ -328,7 +334,8 @@ export const TestsPage: React.FC = () => {
             studentGrade={studentGrade}
             studentBoardId={studentBoardId}
             studentStreamId={studentStreamId}
-            studentStream={studentStream}
+            studentStream={effectiveStudentStream}
+            studentSubjects={enrolledSubjects}
             onOpenLinkedTest={(testId) => {
               setSectionTab('tests');
               setSelectedTestId(testId);
@@ -339,7 +346,8 @@ export const TestsPage: React.FC = () => {
           <FbiseScheduleStudentPanel
             studentBoardId={studentBoardId}
             studentGrade={studentGrade}
-            studentStream={studentStream}
+            studentStream={effectiveStudentStream}
+            studentSubjects={enrolledSubjects}
             onOpenLinkedTest={(testId) => {
               setSectionTab('tests');
               setSelectedTestId(testId);

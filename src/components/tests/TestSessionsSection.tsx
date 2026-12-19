@@ -60,6 +60,7 @@ import { getAllTeachers, getAllTests, getTaxonomy, getTeacherAssignedScope } fro
 import {
   FBISE_PHASE_CHIP_STYLE,
   FBISE_PHASE_LABELS,
+  deriveStreamFromSubjects,
   formatRelativeCountdownPKT,
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
@@ -85,6 +86,7 @@ interface TestSessionsSectionProps {
   studentBoardId?: string;
   studentStreamId?: string | null;
   studentStream?: string | null;
+  studentSubjects?: string[] | null;
   onOpenLinkedTest?: (testId: string) => void;
 }
 
@@ -161,6 +163,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   studentBoardId = 'fbise',
   studentStreamId,
   studentStream,
+  studentSubjects,
   onOpenLinkedTest,
 }) => {
   const [sessions, setSessions] = useState<TestSession[]>([]);
@@ -306,10 +309,15 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
           getTeacherAssignedScope(currentUserId || undefined, teacherEmail || undefined).catch(() => null),
         ]);
         const gradeSet = new Set<string>();
+        const streamSet = new Set<string>();
         const subjectSet = new Set<string>();
         (teacherOfferings || []).forEach((o: any) => {
           const g = normalizeFbiseGrade(o.grade || o.class?.grade || o.class_name || '');
           if (g) gradeSet.add(g);
+          const st = String(
+            o.stream_name || o.stream?.name || (typeof o.stream === 'string' ? o.stream : '')
+          ).trim();
+          if (st) streamSet.add(st);
           const s = String(
             o.subject_name || o.subject?.name || (typeof o.subject === 'string' ? o.subject : '')
           ).trim();
@@ -320,6 +328,9 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             const ng = normalizeFbiseGrade(g);
             if (ng) gradeSet.add(ng);
           });
+          ((scope as any).streams || []).forEach((st: string) => {
+            if (String(st || '').trim()) streamSet.add(String(st).trim());
+          });
           ((scope as any).subjects || []).forEach((s: string) => {
             if (String(s || '').trim()) subjectSet.add(String(s).trim());
           });
@@ -327,24 +338,32 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
         const scheduleRows = await listFbiseEntriesForTeacher(
           currentUserId || '',
           currentUserId || null,
-          { grades: Array.from(gradeSet), subjects: Array.from(subjectSet) }
+          {
+            grades: Array.from(gradeSet),
+            streams: Array.from(streamSet),
+            subjects: Array.from(subjectSet),
+          }
         ).catch(() => [] as FbiseScheduleEntry[]);
         setScheduleNeedsSetupIds(new Set());
         setSchedulePhaseMap(buildSchedulePhaseMap(scheduleRows));
         setSessions([...data, ...scheduleRows.map(mapScheduleEntryToSession)]);
       } else {
+        const effectiveStudentStream =
+          String(studentStream || '').trim() || deriveStreamFromSubjects(studentSubjects);
         const [data, scheduleRows, subMap] = await Promise.all([
           getTestSessionsForStudent({
             classId: studentClassId,
             grade: studentGrade,
             boardId: studentBoardId,
             streamId: studentStreamId,
-            stream: studentStream,
+            stream: effectiveStudentStream,
+            subjects: studentSubjects,
           }),
           listFbiseEntriesForStudent({
             boardId: studentBoardId,
             grade: studentGrade,
-            stream: studentStream,
+            stream: effectiveStudentStream,
+            subjects: studentSubjects,
           }).catch(() => [] as FbiseScheduleEntry[]),
           currentUserId ? getStudentSubmissionStatusMap(currentUserId) : Promise.resolve(new Map()),
         ]);
@@ -376,6 +395,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     studentBoardId,
     studentStreamId,
     studentStream,
+    studentSubjects,
   ]);
 
   useEffect(() => {

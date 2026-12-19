@@ -398,6 +398,27 @@ export async function getTestSessionsForTeacher(params: {
   });
 }
 
+function canonicalizeStreamForSession(raw: unknown): string {
+  const text = String(raw ?? '').trim();
+  const low = text.toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  if (!low || low === 'general' || low === 'all' || low === 'all streams' || low === 'common') {
+    return '';
+  }
+  if (/pre\s*med|\bmedical\b|\bbio/.test(low)) return 'medical';
+  if (/pre\s*eng|\bengineering\b/.test(low)) return 'pre-engineering';
+  if (/\bics\b|computer\s*science|\bcomp|\bcs\b/.test(low)) return 'computer';
+  return low;
+}
+
+function deriveStreamFromSubjectsForSession(subjects?: string[] | null): string {
+  const list = (subjects || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean);
+  if (list.length === 0) return '';
+  if (list.some((s) => /\bbio|\bmedical\b|pre\s*med/.test(s))) return 'medical';
+  if (list.some((s) => /computer\s*science|\bcomp|\bics\b|\bcs\b/.test(s))) return 'computer';
+  if (list.some((s) => /pre\s*eng|\bengineering\b/.test(s))) return 'pre-engineering';
+  return '';
+}
+
 /** Student: list only published/live sessions matching student's own class/grade/board/stream (RLS also enforces this) */
 export async function getTestSessionsForStudent(params: {
   classId?: string | null;
@@ -405,6 +426,7 @@ export async function getTestSessionsForStudent(params: {
   boardId: string;
   streamId?: string | null;
   stream?: string | null;
+  subjects?: string[] | null;
 }): Promise<TestSession[]> {
   let { data, error } = await (supabase as any)
     .from('test_sessions')
@@ -425,12 +447,20 @@ export async function getTestSessionsForStudent(params: {
 
   const studentGradeKey = normalizeGradeKey(params.grade);
   const studentBoard = (params.boardId || '').trim().toLowerCase();
-  const studentStream = (params.stream || '').trim().toLowerCase();
+  const studentStreamKey =
+    canonicalizeStreamForSession(params.stream) ||
+    deriveStreamFromSubjectsForSession(params.subjects);
 
   return (data || [])
     .map(normalizeRow)
     .filter((row: TestSession) => {
       if (row.status !== 'published' && row.status !== 'live') return false;
+
+      const rowStreamKey = canonicalizeStreamForSession(row.stream);
+      if (rowStreamKey) {
+        if (!studentStreamKey || rowStreamKey !== studentStreamKey) return false;
+      }
+
       if (row.visibility === 'all_students') return true;
 
       const classMatches = Boolean(params.classId && row.class_id && row.class_id === params.classId);
@@ -445,14 +475,6 @@ export async function getTestSessionsForStudent(params: {
       if (!classMatches && !gradeMatches) return false;
 
       if (row.stream_id && params.streamId && row.stream_id !== params.streamId) return false;
-      if (
-        row.stream &&
-        row.stream.toLowerCase() !== 'all' &&
-        studentStream &&
-        row.stream.toLowerCase() !== studentStream
-      ) {
-        return false;
-      }
 
       return true;
     });
