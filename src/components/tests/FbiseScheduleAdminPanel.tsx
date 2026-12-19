@@ -24,6 +24,7 @@ import {
 import { toast } from 'sonner';
 import ConfirmModal from '../admin/ConfirmModal';
 import { getAllTeachers } from '../../lib/db';
+import { useAuth } from '../../features/auth/AuthContext';
 import { isValidOptionalUrl } from '../../lib/testSessionService';
 import {
   DEFAULT_SESSION_NAME,
@@ -96,6 +97,10 @@ function formatBatchTimestampPKT(iso?: string | null): string {
 export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = ({
   currentUserId,
 }) => {
+  const { profile } = useAuth();
+  const userRole = String(profile?.role || '').trim().toLowerCase();
+  const isAdminRole = userRole === 'admin' || userRole === 'super_admin';
+
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
   const [batches, setBatches] = useState<FbiseScheduleBatch[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -412,26 +417,67 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
     return n;
   }, [gradeFilter, streamFilter, phaseFilter, statusFilter, searchTerm]);
 
-  const filteredEntries = useMemo(() => {
+  const { filteredEntries, filterBreakdown } = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return entries.filter((e) => {
-      if (gradeFilter !== 'all' && normalizeFbiseGrade(e.grade) !== gradeFilter) return false;
-      if (streamFilter !== 'all' && (e.stream || '') !== streamFilter) return false;
-      if (phaseFilter !== 'all' && e.phase !== phaseFilter) return false;
-      if (statusFilter !== 'all' && String(e.status).toLowerCase() !== statusFilter) return false;
+    let droppedByGrade = 0;
+    let droppedByStream = 0;
+    let droppedByPhase = 0;
+    let droppedByStatus = 0;
+    let droppedBySetup = 0;
+    let droppedBySearch = 0;
+    const matched: FbiseScheduleEntry[] = [];
+
+    for (const e of entries) {
+      if (gradeFilter !== 'all' && normalizeFbiseGrade(e.grade) !== gradeFilter) {
+        droppedByGrade += 1;
+        continue;
+      }
+      if (streamFilter !== 'all' && (e.stream || '') !== streamFilter) {
+        droppedByStream += 1;
+        continue;
+      }
+      if (phaseFilter !== 'all' && e.phase !== phaseFilter) {
+        droppedByPhase += 1;
+        continue;
+      }
+      if (statusFilter !== 'all' && String(e.status).toLowerCase() !== statusFilter) {
+        droppedByStatus += 1;
+        continue;
+      }
       if (needsSetupOnly) {
         const meta = getScheduleStatusMeta(e);
-        if (meta.label !== 'Needs setup') return false;
+        if (meta.label !== 'Needs setup') {
+          droppedBySetup += 1;
+          continue;
+        }
       }
-      if (!q) return true;
-      return (
-        e.subject.toLowerCase().includes(q) ||
-        (e.syllabus || '').toLowerCase().includes(q) ||
-        (e.teacher_name || '').toLowerCase().includes(q) ||
-        (e.phase_label || '').toLowerCase().includes(q) ||
-        (e.stream || '').toLowerCase().includes(q)
-      );
-    });
+      if (q) {
+        const hit =
+          e.subject.toLowerCase().includes(q) ||
+          (e.syllabus || '').toLowerCase().includes(q) ||
+          (e.teacher_name || '').toLowerCase().includes(q) ||
+          (e.phase_label || '').toLowerCase().includes(q) ||
+          (e.stream || '').toLowerCase().includes(q);
+        if (!hit) {
+          droppedBySearch += 1;
+          continue;
+        }
+      }
+      matched.push(e);
+    }
+
+    return {
+      filteredEntries: matched,
+      filterBreakdown: {
+        total: entries.length,
+        droppedByGrade,
+        droppedByStream,
+        droppedByPhase,
+        droppedByStatus,
+        droppedBySetup,
+        droppedBySearch,
+      },
+    };
   }, [entries, gradeFilter, streamFilter, phaseFilter, statusFilter, needsSetupOnly, searchTerm]);
 
   const groupedEntriesByDate = useMemo(() => {
@@ -1372,12 +1418,27 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
             {loadError}
           </div>
         ) : groupedEntriesByDate.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-violet-200 bg-[#F7F5FF] p-8 text-center">
-            <FileSpreadsheet className="w-8 h-8 text-violet-400 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-slate-800">No schedule rows match</p>
-            <p className="text-xs text-slate-500 mt-1">
-              Upload a spreadsheet above or clear your active filters.
-            </p>
+          <div className="rounded-xl border border-dashed border-violet-200 bg-[#F7F5FF] p-8 text-center space-y-3">
+            <FileSpreadsheet className="w-8 h-8 text-violet-400 mx-auto" />
+            <div>
+              <p className="text-sm font-semibold text-slate-800">No schedule rows match</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Upload a spreadsheet above or clear your active filters.
+              </p>
+            </div>
+            {isAdminRole && (
+              <div className="mx-auto max-w-md rounded-xl bg-white border border-violet-100 p-3 text-left text-xs text-slate-700 space-y-1">
+                <p className="font-bold text-slate-900">
+                  Filter breakdown ({filterBreakdown.total} total rows):
+                </p>
+                <p>• Removed by grade: <span className="font-semibold">{filterBreakdown.droppedByGrade}</span></p>
+                <p>• Removed by stream: <span className="font-semibold">{filterBreakdown.droppedByStream}</span></p>
+                <p>• Removed by phase: <span className="font-semibold">{filterBreakdown.droppedByPhase}</span></p>
+                <p>• Removed by status: <span className="font-semibold">{filterBreakdown.droppedByStatus}</span></p>
+                <p>• Removed by setup filter: <span className="font-semibold">{filterBreakdown.droppedBySetup}</span></p>
+                <p>• Removed by search: <span className="font-semibold">{filterBreakdown.droppedBySearch}</span></p>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-5">

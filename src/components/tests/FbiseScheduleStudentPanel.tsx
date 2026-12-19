@@ -20,12 +20,11 @@ import {
   formatScheduleTimeRangePKT,
   getFbiseEntryCountdownPKT,
   getNormalizedEntryPhase,
-  listFbiseEntriesForStudentWithStats,
+  listFbiseEntriesForStudent,
   normalizeFbiseGrade,
   sortScheduleEntriesAscending,
   type FbisePhase,
   type FbiseScheduleEntry,
-  type StudentScheduleFilterStats,
 } from '../../lib/fbiseScheduleImportService';
 
 interface FbiseScheduleStudentPanelProps {
@@ -51,8 +50,6 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   onOpenLinkedTest,
 }) => {
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
-  const [gradePublishedCount, setGradePublishedCount] = useState<number>(0);
-  const [filterStats, setFilterStats] = useState<StudentScheduleFilterStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [phaseFilter, setPhaseFilter] = useState<'all' | FbisePhase>('all');
@@ -65,14 +62,12 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
     setLoading(true);
     setError(null);
     try {
-      const result = await listFbiseEntriesForStudentWithStats({
+      const rows = await listFbiseEntriesForStudent({
         boardId: studentBoardId,
         grade: studentGrade,
         stream: studentStream,
       });
-      setEntries(result.entries);
-      setGradePublishedCount(result.gradePublishedCount);
-      setFilterStats(result.filterStats);
+      setEntries(rows);
     } catch (err: any) {
       setError(err?.message || 'Could not load your test schedule.');
     } finally {
@@ -94,11 +89,6 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
     if (phaseFilter === 'all') return sorted;
     return sorted.filter((e) => getNormalizedEntryPhase(e) === phaseFilter);
   }, [entries, phaseFilter]);
-
-  const droppedByPhase = useMemo(
-    () => (phaseFilter === 'all' ? 0 : Math.max(0, entries.length - filtered.length)),
-    [entries.length, filtered.length, phaseFilter]
-  );
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, FbiseScheduleEntry[]>();
@@ -169,45 +159,11 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
           {error}
         </div>
       ) : groupedByDate.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-6 sm:p-8 text-center space-y-3">
+        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-8 text-center space-y-2">
           <Calendar className="w-8 h-8 text-violet-400 mx-auto" />
-          <div className="space-y-1">
-            <p className="text-base font-bold text-slate-900">
-              No tests published for {gradeLabel} yet
-            </p>
-            <p className="text-xs text-slate-600">
-              {gradePublishedCount} published {gradePublishedCount === 1 ? 'row' : 'rows'} found for{' '}
-              {gradeLabel}
-              {phaseFilter !== 'all' ? ' — try switching phase filter to All.' : '.'}
-            </p>
-          </div>
-          <div className="mx-auto max-w-md rounded-xl bg-[#F7F5FF] border border-violet-100 p-3 text-left text-xs text-slate-700 space-y-1">
-            <p className="font-bold text-slate-900">
-              Filter breakdown ({filterStats?.totalPublished ?? 0} total published):
-            </p>
-            <p>
-              • Removed by grade: <span className="font-semibold">{filterStats?.droppedByGrade ?? 0}</span>
-            </p>
-            <p>
-              • Removed by stream: <span className="font-semibold">{filterStats?.droppedByStream ?? 0}</span>
-              {filterStats?.streamIgnoredForGrade
-                ? ' (ignored for Grades 9–10)'
-                : filterStats?.mappedStudentStream
-                ? ` (mapped to ${filterStats.mappedStudentStream})`
-                : ''}
-            </p>
-            <p>
-              • Removed by phase: <span className="font-semibold">{droppedByPhase}</span>
-            </p>
-            <p>
-              • Removed by date: <span className="font-semibold">{filterStats?.droppedByDate ?? 0}</span>
-            </p>
-            {(filterStats?.droppedByBoard ?? 0) > 0 && (
-              <p>
-                • Removed by board: <span className="font-semibold">{filterStats?.droppedByBoard}</span>
-              </p>
-            )}
-          </div>
+          <p className="text-base font-bold text-slate-900">
+            No tests scheduled for {gradeLabel} yet.
+          </p>
         </div>
       ) : (
         <div className="space-y-5">

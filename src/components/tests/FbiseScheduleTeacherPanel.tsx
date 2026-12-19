@@ -22,7 +22,7 @@ import {
   formatScheduleTimeRangePKT,
   getNormalizedEntryPhase,
   isGeneralSubjectText,
-  listFbiseEntriesForTeacherWithStats,
+  listFbiseEntriesForTeacher,
   normalizeFbiseGrade,
   normalizeSubjectForMatch,
   sortScheduleEntriesAscending,
@@ -30,7 +30,6 @@ import {
   type FbiseEntryStatus,
   type FbiseScheduleEntry,
   type FbiseSetupStatus,
-  type TeacherScheduleFilterStats,
 } from '../../lib/fbiseScheduleImportService';
 import type { TeacherAssignedScope } from '../../lib/db';
 import type { ClassOffering, TestPaper } from '../../types';
@@ -51,7 +50,6 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
   teacherScope = null,
 }) => {
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
-  const [filterStats, setFilterStats] = useState<TeacherScheduleFilterStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [gradeFilter, setGradeFilter] = useState<string>('all');
@@ -102,13 +100,12 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
     setLoading(true);
     setError(null);
     try {
-      const result = await listFbiseEntriesForTeacherWithStats(
+      const rows = await listFbiseEntriesForTeacher(
         teacherUserId,
         teacherRecordId,
         scopeGradesAndSubjects
       );
-      setEntries(result.entries);
-      setFilterStats(result.filterStats);
+      setEntries(rows);
     } catch (err: any) {
       setError(err?.message || 'Could not load your test schedule.');
     } finally {
@@ -134,30 +131,25 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
     };
   }, [entries]);
 
-  const { filtered, uiDroppedByGrade, uiDroppedBySubject } = useMemo(() => {
+  const filtered = useMemo(() => {
     const sorted = sortScheduleEntriesAscending(entries);
     const normFilterSubject = normalizeSubjectForMatch(subjectFilter);
-    let droppedGrade = 0;
-    let droppedSubject = 0;
-    const out: FbiseScheduleEntry[] = [];
-
-    for (const e of sorted) {
-      if (gradeFilter !== 'all' && normalizeFbiseGrade(e.grade) !== gradeFilter) {
-        droppedGrade += 1;
-        continue;
-      }
+    return sorted.filter((e) => {
+      if (gradeFilter !== 'all' && normalizeFbiseGrade(e.grade) !== gradeFilter) return false;
       if (subjectFilter !== 'all' && !isGeneralSubjectText(e.subject)) {
         const eSub = normalizeSubjectForMatch(e.subject);
-        if (!eSub.includes(normFilterSubject) && !normFilterSubject.includes(eSub)) {
-          droppedSubject += 1;
-          continue;
-        }
+        if (!eSub.includes(normFilterSubject) && !normFilterSubject.includes(eSub)) return false;
       }
-      out.push(e);
-    }
-
-    return { filtered: out, uiDroppedByGrade: droppedGrade, uiDroppedBySubject: droppedSubject };
+      return true;
+    });
   }, [entries, gradeFilter, subjectFilter]);
+
+  const emptyGradeLabel =
+    gradeFilter !== 'all'
+      ? `Grade ${gradeFilter}`
+      : scopeGradesAndSubjects.grades.length === 1
+      ? `Grade ${scopeGradesAndSubjects.grades[0]}`
+      : 'your grades';
 
   const sections = useMemo(() => {
     const todayPKT = getPKTTodayString();
@@ -342,39 +334,11 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
           {error}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-6 sm:p-8 text-center space-y-3">
+        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-8 text-center space-y-2">
           <Calendar className="w-8 h-8 text-violet-400 mx-auto" />
-          <div className="space-y-1">
-            <p className="text-base font-bold text-slate-900">No published tests match your classes yet</p>
-            <p className="text-xs text-slate-600">
-              Published schedule rows for your assigned grades and subjects (plus General rows) will appear here automatically.
-            </p>
-          </div>
-          <div className="mx-auto max-w-md rounded-xl bg-[#F7F5FF] border border-violet-100 p-3 text-left text-xs text-slate-700 space-y-1">
-            <p className="font-bold text-slate-900">
-              Filter breakdown ({filterStats?.totalPublished ?? 0} total published):
-            </p>
-            <p>
-              • Removed by grade:{' '}
-              <span className="font-semibold">{(filterStats?.droppedByGrade ?? 0) + uiDroppedByGrade}</span>
-              {filterStats?.assignedGrades?.length
-                ? ` (assigned: ${filterStats.assignedGrades.join(', ')})`
-                : ''}
-            </p>
-            <p>
-              • Removed by subject/stream:{' '}
-              <span className="font-semibold">{(filterStats?.droppedBySubject ?? 0) + uiDroppedBySubject}</span>
-              {filterStats?.assignedSubjects?.length
-                ? ` (matching: ${filterStats.assignedSubjects.join(', ')} + General)`
-                : ''}
-            </p>
-            <p>
-              • Removed by phase: <span className="font-semibold">0</span>
-            </p>
-            <p>
-              • Removed by date: <span className="font-semibold">{filterStats?.droppedByDate ?? 0}</span>
-            </p>
-          </div>
+          <p className="text-base font-bold text-slate-900">
+            No tests scheduled for {emptyGradeLabel} yet.
+          </p>
         </div>
       ) : (
         <div className="space-y-6">

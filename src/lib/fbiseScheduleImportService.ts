@@ -198,6 +198,19 @@ export function normalizeFbiseGrade(raw: unknown): string {
   return normalizeGradeKey(cleaned);
 }
 
+export function getGradeQueryVariants(rawGrade: unknown): string[] {
+  const norm = normalizeFbiseGrade(rawGrade);
+  const variantsByGrade: Record<string, string[]> = {
+    '9': ['9', 'Grade 9', 'grade 9', '9th', 'Class 9', 'IX', 'ix', 'SSC-I', 'SSC I', 'SSC-1', 'SSC 1'],
+    '10': ['10', 'Grade 10', 'grade 10', '10th', 'Class 10', 'X', 'x', 'SSC-II', 'SSC II', 'SSC-2', 'SSC 2'],
+    '11': ['11', 'Grade 11', 'grade 11', '11th', 'Class 11', 'XI', 'xi', 'HSSC-I', 'HSSC I', 'HSSC-1', 'HSSC 1', '1st Year'],
+    '12': ['12', 'Grade 12', 'grade 12', '12th', 'Class 12', 'XII', 'xii', 'HSSC-II', 'HSSC II', 'HSSC-2', 'HSSC 2', '2nd Year'],
+  };
+  if (norm && variantsByGrade[norm]) return variantsByGrade[norm];
+  const raw = String(rawGrade ?? '').trim();
+  return raw ? [raw] : [];
+}
+
 export function normalizeFbiseStreamForMatch(raw: unknown): string {
   const norm = normalizeFbiseStream(raw).trim().toLowerCase();
   if (!norm || norm === 'general' || norm === 'all' || norm === 'all streams' || norm === 'common') {
@@ -1151,41 +1164,60 @@ export async function listFbiseBatches(): Promise<FbiseScheduleBatch[]> {
   return (res.data || []) as FbiseScheduleBatch[];
 }
 
+const SCHEDULE_PAGE_SIZE = 1000;
+const PUBLISHED_STATUS_VARIANTS = ['published', 'Published', 'PUBLISHED', 'live', 'Live', 'LIVE', 'closed', 'Closed', 'CLOSED'];
+
+async function fetchPaginatedScheduleRows(
+  buildQuery: (table: string) => any,
+  table: string
+): Promise<{ data: FbiseScheduleEntry[]; error: any }> {
+  const collected: FbiseScheduleEntry[] = [];
+  let from = 0;
+  while (true) {
+    const res = await buildQuery(table).range(from, from + SCHEDULE_PAGE_SIZE - 1);
+    if (res.error) return { data: [], error: res.error };
+    const batch = (res.data || []) as FbiseScheduleEntry[];
+    collected.push(...batch);
+    if (batch.length < SCHEDULE_PAGE_SIZE) break;
+    from += SCHEDULE_PAGE_SIZE;
+    if (from > 20000) break;
+  }
+  return { data: collected, error: null };
+}
+
 export async function listFbiseEntriesAdmin(): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
-  let res = await db
-    .from(LIVE_ENTRIES_TABLE)
-    .select('*')
-    .order('test_date', { ascending: true });
+  const build = (table: string) =>
+    db.from(table).select('*').order('test_date', { ascending: true });
+  let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
   if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await db
-      .from(LEGACY_ENTRIES_TABLE)
-      .select('*')
-      .order('test_date', { ascending: true });
+    const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
     if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
       res = fallbackRes;
     }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load FBISE schedule entries.'));
-  return (res.data || []) as FbiseScheduleEntry[];
+  return sortScheduleEntriesAscending(res.data);
 }
 
 export async function listPublishedFbiseEntries(): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
-  const runQuery = (table: string) =>
-    db.from(table).select('*').order('test_date', { ascending: true });
-  let res = await runQuery(LIVE_ENTRIES_TABLE);
+  const build = (table: string) =>
+    db
+      .from(table)
+      .select('*')
+      .in('status', PUBLISHED_STATUS_VARIANTS)
+      .order('test_date', { ascending: true });
+  let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
   if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await runQuery(LEGACY_ENTRIES_TABLE);
+    const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
     if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
       res = fallbackRes;
     }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load published schedule rows.'));
   return sortScheduleEntriesAscending(
-    ((res.data || []) as FbiseScheduleEntry[]).filter((row) =>
-      isPublishedScheduleStatus(row.status)
-    )
+    res.data.filter((row) => isPublishedScheduleStatus(row.status))
   );
 }
 
@@ -1255,50 +1287,67 @@ export function filterTeacherScheduleEntriesWithStats(
   };
 }
 
-export async function listFbiseEntriesForTeacherWithStats(
-  teacherUserId: string,
-  teacherRecordId?: string | null,
-  scope?: { grades?: string[]; subjects?: string[] }
-): Promise<{ entries: FbiseScheduleEntry[]; filterStats: TeacherScheduleFilterStats }> {
-  if (!isSupabaseConfigured) {
-    return {
-      entries: [],
-      filterStats: {
-        totalPublished: 0,
-        droppedByGrade: 0,
-        droppedBySubject: 0,
-        droppedByDate: 0,
-        matchedCount: 0,
-        assignedGrades: [],
-        assignedSubjects: [],
-      },
-    };
-  }
-  const runQuery = (table: string) =>
-    db.from(table).select('*').order('test_date', { ascending: true });
-  let res = await runQuery(LIVE_ENTRIES_TABLE);
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await runQuery(LEGACY_ENTRIES_TABLE);
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
-  }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
-  return filterTeacherScheduleEntriesWithStats(
-    (res.data || []) as FbiseScheduleEntry[],
-    teacherUserId,
-    teacherRecordId,
-    scope
-  );
-}
-
 export async function listFbiseEntriesForTeacher(
   teacherUserId: string,
   teacherRecordId?: string | null,
   scope?: { grades?: string[]; subjects?: string[] }
 ): Promise<FbiseScheduleEntry[]> {
-  const result = await listFbiseEntriesForTeacherWithStats(teacherUserId, teacherRecordId, scope);
+  if (!isSupabaseConfigured) return [];
+  const normalizedGrades = Array.from(
+    new Set((scope?.grades || []).map(normalizeFbiseGrade).filter(Boolean))
+  );
+  if (normalizedGrades.length === 0) return [];
+
+  const gradeVariants = Array.from(
+    new Set(normalizedGrades.flatMap((g) => getGradeQueryVariants(g)))
+  );
+  if (gradeVariants.length === 0) return [];
+
+  // Server-side filter: ONLY published/live/closed rows for teacher's assigned grades (never drafts, never other grades)
+  const build = (table: string) =>
+    db
+      .from(table)
+      .select('*')
+      .in('grade', gradeVariants)
+      .in('status', PUBLISHED_STATUS_VARIANTS)
+      .order('test_date', { ascending: true });
+
+  let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
+
+  const result = filterTeacherScheduleEntriesWithStats(
+    res.data.filter((row) => isPublishedScheduleStatus(row.status)),
+    teacherUserId,
+    teacherRecordId,
+    { grades: normalizedGrades, subjects: scope?.subjects }
+  );
   return result.entries;
+}
+
+export async function listFbiseEntriesForTeacherWithStats(
+  teacherUserId: string,
+  teacherRecordId?: string | null,
+  scope?: { grades?: string[]; subjects?: string[] }
+): Promise<{ entries: FbiseScheduleEntry[]; filterStats: TeacherScheduleFilterStats }> {
+  const entries = await listFbiseEntriesForTeacher(teacherUserId, teacherRecordId, scope);
+  return {
+    entries,
+    filterStats: {
+      totalPublished: entries.length,
+      droppedByGrade: 0,
+      droppedBySubject: 0,
+      droppedByDate: 0,
+      matchedCount: entries.length,
+      assignedGrades: Array.from(new Set((scope?.grades || []).map(normalizeFbiseGrade).filter(Boolean))).sort(),
+      assignedSubjects: Array.from(new Set((scope?.subjects || []).map((s) => String(s || '').trim()).filter(Boolean))).sort(),
+    },
+  };
 }
 
 export function filterStudentScheduleEntriesWithStats(
@@ -1353,47 +1402,63 @@ export function filterStudentScheduleEntriesWithStats(
   };
 }
 
-export async function listFbiseEntriesForStudentWithStats(student: {
-  boardId?: string | null;
-  grade?: string | null;
-  stream?: string | null;
-}): Promise<{ entries: FbiseScheduleEntry[]; gradePublishedCount: number; filterStats: StudentScheduleFilterStats }> {
-  if (!isSupabaseConfigured) {
-    return {
-      entries: [],
-      gradePublishedCount: 0,
-      filterStats: {
-        totalPublished: 0,
-        droppedByBoard: 0,
-        droppedByGrade: 0,
-        droppedByStream: 0,
-        droppedByDate: 0,
-        matchedCount: 0,
-        streamIgnoredForGrade: false,
-        mappedStudentStream: '',
-      },
-    };
-  }
-  const runQuery = (table: string) =>
-    db.from(table).select('*').order('test_date', { ascending: true });
-  let res = await runQuery(LIVE_ENTRIES_TABLE);
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await runQuery(LEGACY_ENTRIES_TABLE);
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
-  }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
-  return filterStudentScheduleEntriesWithStats((res.data || []) as FbiseScheduleEntry[], student);
-}
-
 export async function listFbiseEntriesForStudent(student: {
   boardId?: string | null;
   grade?: string | null;
   stream?: string | null;
 }): Promise<FbiseScheduleEntry[]> {
-  const result = await listFbiseEntriesForStudentWithStats(student);
-  return result.entries;
+  if (!isSupabaseConfigured) return [];
+  const sGrade = normalizeFbiseGrade(student.grade);
+  if (!sGrade) return [];
+
+  const gradeVariants = getGradeQueryVariants(sGrade);
+  if (gradeVariants.length === 0) return [];
+
+  // Server-side filter: ONLY published/live/closed rows for student's grade (never drafts, never other grades)
+  const build = (table: string) =>
+    db
+      .from(table)
+      .select('*')
+      .in('grade', gradeVariants)
+      .in('status', PUBLISHED_STATUS_VARIANTS)
+      .order('test_date', { ascending: true });
+
+  let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
+
+  const filtered = res.data.filter((row) =>
+    doesEntryMatchStudent(row, { ...student, grade: sGrade })
+  );
+  return sortScheduleEntriesAscending(filtered);
+}
+
+export async function listFbiseEntriesForStudentWithStats(student: {
+  boardId?: string | null;
+  grade?: string | null;
+  stream?: string | null;
+}): Promise<{ entries: FbiseScheduleEntry[]; gradePublishedCount: number; filterStats: StudentScheduleFilterStats }> {
+  const entries = await listFbiseEntriesForStudent(student);
+  const sGrade = normalizeFbiseGrade(student.grade);
+  return {
+    entries,
+    gradePublishedCount: entries.length,
+    filterStats: {
+      totalPublished: entries.length,
+      droppedByBoard: 0,
+      droppedByGrade: 0,
+      droppedByStream: 0,
+      droppedByDate: 0,
+      matchedCount: entries.length,
+      streamIgnoredForGrade: sGrade === '9' || sGrade === '10',
+      mappedStudentStream: mapStudentStreamForMatch(student.stream),
+    },
+  };
 }
 
 export async function saveFbiseImportBatch(params: {

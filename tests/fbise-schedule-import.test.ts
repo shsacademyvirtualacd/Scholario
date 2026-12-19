@@ -537,3 +537,55 @@ test('student stream mapping, Grade 9-10 bypass, phase normalization, teacher Ge
   assert.equal(teacherResult.filterStats.droppedBySubject, 1);
   assert.equal(teacherResult.filterStats.droppedByDate, 0);
 });
+
+test('student/teacher portals remove debug breakdown, queries filter server-side with pagination, strict RLS blocks drafts, and Test Sessions includes schedule rows', async () => {
+  const { getGradeQueryVariants } = await import('../src/lib/fbiseScheduleImportService');
+  assert.ok(getGradeQueryVariants('Grade 9').includes('9'));
+  assert.ok(getGradeQueryVariants('Grade 9').includes('IX'));
+  assert.ok(!getGradeQueryVariants('Grade 9').includes('10'));
+
+  const studentPanel = read('src/components/tests/FbiseScheduleStudentPanel.tsx');
+  assert.doesNotMatch(studentPanel, /Filter breakdown/i);
+  assert.doesNotMatch(studentPanel, /published rows? found/i);
+  assert.doesNotMatch(studentPanel, /switching phase filter/i);
+  assert.match(studentPanel, /No tests scheduled for \{gradeLabel\} yet\./);
+
+  const teacherPanel = read('src/components/tests/FbiseScheduleTeacherPanel.tsx');
+  assert.doesNotMatch(teacherPanel, /Filter breakdown/i);
+  assert.doesNotMatch(teacherPanel, /published rows? found/i);
+  assert.match(teacherPanel, /No tests scheduled for \{emptyGradeLabel\} yet\./);
+
+  const adminPanel = read('src/components/tests/FbiseScheduleAdminPanel.tsx');
+  assert.match(adminPanel, /isAdminRole &&/);
+  assert.match(adminPanel, /Filter breakdown/);
+
+  const svc = read('src/lib/fbiseScheduleImportService.ts');
+  assert.match(svc, /\.in\('grade',\s*gradeVariants\)/);
+  assert.match(svc, /\.range\(from,\s*from \+ SCHEDULE_PAGE_SIZE - 1\)/);
+
+  const sessions = read('src/components/tests/TestSessionsSection.tsx');
+  assert.match(sessions, /listFbiseEntriesForStudent/);
+  assert.match(sessions, /listFbiseEntriesForTeacher/);
+  assert.match(sessions, /listPublishedFbiseEntries/);
+  assert.match(sessions, /Needs setup/);
+  assert.match(sessions, /formatRelativeCountdownPKT/);
+
+  const sql = read('supabase/migrations/20261219220000_test_schedule_strict_rls.sql');
+  const codeOnly = sql
+    .split('\n')
+    .map((l) => l.replace(/--.*$/, ''))
+    .join('\n');
+  assert.doesNotMatch(codeOnly, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(codeOnly, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(codeOnly, /\bDELETE\s+FROM\b/i);
+  assert.match(codeOnly, /student select own grade published/);
+  assert.match(codeOnly, /teacher select assigned grades published/);
+  assert.match(codeOnly, /admin all/);
+  assert.match(codeOnly, /NOTIFY pgrst,\s*'reload schema'/);
+  const policyBodies = codeOnly.match(/CREATE\s+POLICY[\s\S]*?;/gi) || [];
+  assert.equal(policyBodies.length, 3);
+  for (const body of policyBodies) {
+    assert.doesNotMatch(body, /\bJOIN\b/i);
+    assert.doesNotMatch(body, /\bFROM\s+public\./i);
+  }
+});

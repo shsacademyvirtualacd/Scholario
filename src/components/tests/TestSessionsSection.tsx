@@ -56,10 +56,19 @@ import {
   type TestSessionStudent,
   type SessionLifecycleGroup,
 } from '../../lib/testSessionService';
-import { getAllTeachers, getAllTests, getTaxonomy } from '../../lib/db';
+import { getAllTeachers, getAllTests, getTaxonomy, getTeacherAssignedScope } from '../../lib/db';
 import {
+  FBISE_PHASE_CHIP_STYLE,
   FBISE_PHASE_LABELS,
+  formatRelativeCountdownPKT,
+  formatScheduleDateChip,
+  formatScheduleTimeRangePKT,
+  getNormalizedEntryPhase,
+  listFbiseEntriesForStudent,
+  listFbiseEntriesForTeacher,
   listPublishedFbiseEntries,
+  normalizeFbiseGrade,
+  type FbisePhase,
   type FbiseScheduleEntry,
 } from '../../lib/fbiseScheduleImportService';
 import { BOARDS, getGradesForBoard } from '../../lib/taxonomy';
@@ -200,6 +209,15 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const [detailError, setDetailError] = useState<string | null>(null);
 
   const [scheduleNeedsSetupIds, setScheduleNeedsSetupIds] = useState<Set<string>>(new Set());
+  const [schedulePhaseMap, setSchedulePhaseMap] = useState<
+    Map<string, { phase: FbisePhase; phaseLabel: string }>
+  >(new Map());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const isScheduleRow = (session: TestSession) => session.id.startsWith('schedule:');
 
@@ -215,10 +233,11 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
         : 'published';
     const startTime = (entry.start_time || '16:00').slice(0, 5);
     const endTime = (entry.end_time || '17:30').slice(0, 5);
-    const phaseLabel = entry.phase_label || FBISE_PHASE_LABELS[entry.phase] || 'Scheduled';
+    const normalizedPhase = getNormalizedEntryPhase(entry);
+    const phaseLabel = entry.phase_label || FBISE_PHASE_LABELS[normalizedPhase] || 'Scheduled';
     return {
       id: `schedule:${entry.id}`,
-      title: `${entry.subject} — ${phaseLabel}`,
+      title: entry.subject || 'Scheduled Test',
       board_id: entry.board_id || 'fbise',
       class_id: null,
       grade: entry.grade || '9',
@@ -243,6 +262,16 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     };
   };
 
+  const buildSchedulePhaseMap = (entries: FbiseScheduleEntry[]) => {
+    const map = new Map<string, { phase: FbisePhase; phaseLabel: string }>();
+    entries.forEach((entry) => {
+      const phase = getNormalizedEntryPhase(entry);
+      const phaseLabel = entry.phase_label || FBISE_PHASE_LABELS[phase] || 'Scheduled';
+      map.set(`schedule:${entry.id}`, { phase, phaseLabel });
+    });
+    return map;
+  };
+
   const loadSessions = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
@@ -265,16 +294,46 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
           return mapped;
         });
         setScheduleNeedsSetupIds(needsSetup);
+        setSchedulePhaseMap(buildSchedulePhaseMap(publishedSchedule));
         setSessions([...data, ...mappedSchedule]);
       } else if (role === 'teacher') {
-        const data = await getTestSessionsForTeacher({
-          teacherProfileId: currentUserId,
-          teacherEmail,
-          offerings: teacherOfferings,
+        const [data, scope] = await Promise.all([
+          getTestSessionsForTeacher({
+            teacherProfileId: currentUserId,
+            teacherEmail,
+            offerings: teacherOfferings,
+          }),
+          getTeacherAssignedScope(currentUserId || undefined, teacherEmail || undefined).catch(() => null),
+        ]);
+        const gradeSet = new Set<string>();
+        const subjectSet = new Set<string>();
+        (teacherOfferings || []).forEach((o: any) => {
+          const g = normalizeFbiseGrade(o.grade || o.class?.grade || o.class_name || '');
+          if (g) gradeSet.add(g);
+          const s = String(
+            o.subject_name || o.subject?.name || (typeof o.subject === 'string' ? o.subject : '')
+          ).trim();
+          if (s) subjectSet.add(s);
         });
-        setSessions(data);
+        if (scope) {
+          ((scope as any).grades || []).forEach((g: string) => {
+            const ng = normalizeFbiseGrade(g);
+            if (ng) gradeSet.add(ng);
+          });
+          ((scope as any).subjects || []).forEach((s: string) => {
+            if (String(s || '').trim()) subjectSet.add(String(s).trim());
+          });
+        }
+        const scheduleRows = await listFbiseEntriesForTeacher(
+          currentUserId || '',
+          currentUserId || null,
+          { grades: Array.from(gradeSet), subjects: Array.from(subjectSet) }
+        ).catch(() => [] as FbiseScheduleEntry[]);
+        setScheduleNeedsSetupIds(new Set());
+        setSchedulePhaseMap(buildSchedulePhaseMap(scheduleRows));
+        setSessions([...data, ...scheduleRows.map(mapScheduleEntryToSession)]);
       } else {
-        const [data, subMap] = await Promise.all([
+        const [data, scheduleRows, subMap] = await Promise.all([
           getTestSessionsForStudent({
             classId: studentClassId,
             grade: studentGrade,
@@ -282,9 +341,16 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             streamId: studentStreamId,
             stream: studentStream,
           }),
+          listFbiseEntriesForStudent({
+            boardId: studentBoardId,
+            grade: studentGrade,
+            stream: studentStream,
+          }).catch(() => [] as FbiseScheduleEntry[]),
           currentUserId ? getStudentSubmissionStatusMap(currentUserId) : Promise.resolve(new Map()),
         ]);
-        setSessions(data);
+        setScheduleNeedsSetupIds(new Set());
+        setSchedulePhaseMap(buildSchedulePhaseMap(scheduleRows));
+        setSessions([...data, ...scheduleRows.map(mapScheduleEntryToSession)]);
         setStudentSubsMap(subMap);
       }
     } catch (err: any) {
@@ -411,6 +477,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     let completed = 0;
     let draft = 0;
     let submitted = 0;
+    void nowMs;
     sessions.forEach((s) => {
       const g = getSessionLifecycleGroup(s);
       if (g === 'live') live++;
@@ -420,7 +487,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       if (role === 'student' && s.test_id && studentSubsMap.has(s.test_id)) submitted++;
     });
     return { live, upcoming, completed, draft, submitted };
-  }, [sessions, role, studentSubsMap]);
+  }, [sessions, role, studentSubsMap, nowMs]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -632,6 +699,19 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     const group = getSessionLifecycleGroup(session);
     const sub = role === 'student' && session.test_id ? studentSubsMap.get(session.test_id) : undefined;
     const duration = session.duration_minutes || computeDurationMinutes(session.start_time, session.end_time);
+    const phaseMeta = schedulePhaseMap.get(session.id);
+    const phaseStyle = phaseMeta
+      ? FBISE_PHASE_CHIP_STYLE[phaseMeta.phase] || FBISE_PHASE_CHIP_STYLE.custom
+      : '';
+    const countdown = formatRelativeCountdownPKT(
+      {
+        test_date: session.session_date,
+        start_time: session.start_time,
+        end_time: session.end_time,
+        status: session.status,
+      },
+      nowMs
+    );
 
     return (
       <article
@@ -646,9 +726,14 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 {group === 'live' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
                 {session.status}
               </span>
-              {scheduleNeedsSetupIds.has(session.id) && (
+              {role === 'admin' && scheduleNeedsSetupIds.has(session.id) && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
                   Needs setup
+                </span>
+              )}
+              {phaseMeta && (
+                <span className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${phaseStyle}`}>
+                  {phaseMeta.phaseLabel}
                 </span>
               )}
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EDE9FE] text-[#6D28D9]">
@@ -667,17 +752,30 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               )}
             </div>
 
-            {role === 'student' && sub && (
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 border ${
-                sub.status === 'graded'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-violet-50 text-violet-700 border-violet-200'
-              }`}>
-                {sub.status === 'graded'
-                  ? `Graded${sub.marks_obtained !== null ? ` · ${sub.marks_obtained}/${sub.max_marks}` : ''}`
-                  : 'Submitted'}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
+                  group === 'live'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : group === 'upcoming'
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
+                {countdown}
               </span>
-            )}
+              {role === 'student' && sub && (
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 border ${
+                  sub.status === 'graded'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-violet-50 text-violet-700 border-violet-200'
+                }`}>
+                  {sub.status === 'graded'
+                    ? `Graded${sub.marks_obtained !== null ? ` · ${sub.marks_obtained}/${sub.max_marks}` : ''}`
+                    : 'Submitted'}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Title & Subject */}
@@ -685,22 +783,24 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             <button
               type="button"
               onClick={() => openDetail(session, 'overview')}
-              className="text-left text-sm sm:text-[15px] font-extrabold text-[#1E1B2E] hover:text-[#6D28D9] transition-colors leading-snug cursor-pointer"
+              className="text-left text-base font-extrabold text-[#1E1B2E] hover:text-[#6D28D9] transition-colors leading-snug cursor-pointer"
             >
-              {session.title}
+              {session.subject || session.title}
             </button>
-            <p className="text-xs font-semibold text-[#6D28D9] mt-0.5">{session.subject}</p>
+            {session.title && session.title !== session.subject && (
+              <p className="text-xs font-semibold text-[#6D28D9] mt-0.5">{session.title}</p>
+            )}
           </div>
 
           {/* Schedule & Teacher Meta */}
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[#4C4766]">
             <span className="inline-flex items-center gap-1.5">
               <Calendar size={13} className="text-[#7C3AED] shrink-0" />
-              {formatPKTDateLabel(session.session_date)}
+              {formatScheduleDateChip(session.session_date)}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Clock size={13} className="text-[#7C3AED] shrink-0" />
-              {formatTime12hPKT(session.start_time)} – {formatTime12hPKT(session.end_time)} PKT
+              {formatScheduleTimeRangePKT(session.start_time, session.end_time)}
               {duration ? <span className="text-[#6B6584]">({duration}m)</span> : null}
             </span>
             {session.teacher_name ? (
@@ -708,7 +808,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 <Award size={13} className="text-[#7C3AED] shrink-0" />
                 {session.teacher_name}
               </span>
-            ) : scheduleNeedsSetupIds.has(session.id) ? (
+            ) : role === 'admin' && scheduleNeedsSetupIds.has(session.id) ? (
               <span className="inline-flex items-center gap-1.5 text-rose-700 font-semibold">
                 No teacher assigned
               </span>
