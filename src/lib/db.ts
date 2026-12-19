@@ -485,13 +485,15 @@ export async function getAllSlots(): Promise<ClassSlot[]> {
     .order('day_of_week')
     .order('start_time');
   const rows = throwOnError(data, error, 'getAllSlots');
-  return rows.map((r: any) => ({
-    ...r,
-    start_time: r.start_time || '16:00:00',
-    end_time: r.end_time || '17:00:00',
-    day_of_week: r.day_of_week ?? 0,
-    offering: mapOffering(r.offering),
-  }));
+  return rows
+    .filter((r: any) => r.is_deleted !== true)
+    .map((r: any) => ({
+      ...r,
+      start_time: r.start_time || '16:00:00',
+      end_time: r.end_time || '17:00:00',
+      day_of_week: r.day_of_week ?? 0,
+      offering: mapOffering(r.offering),
+    }));
 }
 
 /** Teacher: get slots for this teacher's assigned offerings */
@@ -517,13 +519,15 @@ export async function getSlotsForTeacher(teacherId?: string): Promise<ClassSlot[
     }
     const { data, error } = await query;
     const rows = throwOnError(data, error, 'getSlotsForTeacher');
-    return rows.map((r: any) => ({
-      ...r,
-      start_time: r.start_time || '16:00:00',
-      end_time: r.end_time || '17:00:00',
-      day_of_week: r.day_of_week ?? 0,
-      offering: mapOffering(r.offering),
-    }));
+    return rows
+      .filter((r: any) => r.is_deleted !== true)
+      .map((r: any) => ({
+        ...r,
+        start_time: r.start_time || '16:00:00',
+        end_time: r.end_time || '17:00:00',
+        day_of_week: r.day_of_week ?? 0,
+        offering: mapOffering(r.offering),
+      }));
   }
 }
 
@@ -568,13 +572,15 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
     .order('start_time');
 
   const rawRows = throwOnError(data, error, 'getSlotsForStudent');
-  const allRows = rawRows.map((r: any) => ({
-    ...r,
-    start_time: r.start_time || '16:00:00',
-    end_time: r.end_time || '17:00:00',
-    day_of_week: r.day_of_week ?? 0,
-    offering: r.offering ? mapOffering(r.offering) : undefined,
-  }));
+  const allRows = rawRows
+    .filter((r: any) => r.is_deleted !== true)
+    .map((r: any) => ({
+      ...r,
+      start_time: r.start_time || '16:00:00',
+      end_time: r.end_time || '17:00:00',
+      day_of_week: r.day_of_week ?? 0,
+      offering: r.offering ? mapOffering(r.offering) : undefined,
+    }));
 
   const streamSubjects = getSubjectsForStream(studentGrade, studentStreamName) || [];
 
@@ -2699,23 +2705,38 @@ export async function uploadTestPaperToR2(
 }
 
 /** Teacher/Admin: delete a test paper */
-export async function deleteTestPaper(testId: string): Promise<void> {
+export async function deleteTestPaper(
+  testId: string,
+  options?: { force?: boolean }
+): Promise<void> {
   const { data: { session } } = await supabase.auth.getSession();
-  const token = session?.access_token || '';
+  let token = session?.access_token || '';
+  if (!token) {
+    const refreshed = await supabase.auth.refreshSession().catch(() => null);
+    token = refreshed?.data?.session?.access_token || '';
+  }
 
-  const response = await fetch(`/api/tests/del/${testId}`, {
+  const qs = options?.force ? '?force=true' : '';
+  const response = await fetch(`/api/tests/del/${encodeURIComponent(testId)}${qs}`, {
     method: 'DELETE',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
   if (!response.ok) {
     const errText = await response.text();
-    let errMsg = errText;
+    let errMsg = errText || `HTTP ${response.status}`;
+    let parsed: any = null;
     try {
-      const parsed = JSON.parse(errText);
+      parsed = JSON.parse(errText);
       if (parsed.error) errMsg = parsed.error;
     } catch {}
-    throw new Error(`Test delete failed: ${errMsg}`);
+    const err: any = new Error(`Test delete failed: ${errMsg}`);
+    err.status = response.status;
+    err.code = parsed?.code;
+    err.submissionCount = parsed?.submissionCount;
+    err.answerCount = parsed?.answerCount;
+    err.canForceDelete = parsed?.canForceDelete;
+    throw err;
   }
 }
 

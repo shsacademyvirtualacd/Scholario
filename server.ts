@@ -2111,13 +2111,77 @@ Transcribe what the person said verbatim.
   // ── Tests Delete ────────────────────────────────────
   app.delete('/api/tests/del/:testId', async (req, res) => {
     const { testId } = req.params;
-    fileStorage.delete(testId);
-    try {
-      await (supabaseServer as any).from('tests').delete().eq('id', testId);
-    } catch (delErr) {
-      console.warn('[server.ts] Supabase test delete warning:', delErr);
+    const authHeader = String(req.headers.authorization || '');
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) {
+      return res.status(401).json({ error: 'Unauthorized: Missing sign-in token.' });
     }
-    return res.json({ success: true });
+    if (!supabaseServer) {
+      return res.status(500).json({ error: 'Server database configuration is incomplete.' });
+    }
+    try {
+      const { data: userData, error: userErr } = await (supabaseServer as any).auth.getUser(token);
+      if (userErr || !userData?.user) {
+        return res.status(401).json({ error: 'Unauthorized: Session expired or invalid.' });
+      }
+      const userId = userData.user.id;
+      const { data: prof } = await (supabaseServer as any)
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+      const role = String(prof?.role || '').toLowerCase();
+      const isAdmin = role === 'admin' || role === 'super_admin';
+      const isTeacher = role === 'teacher';
+      if (!isAdmin && !isTeacher) {
+        return res.status(403).json({ error: 'Forbidden: Only administrators or test owners can delete tests.' });
+      }
+
+      const { data: testRow } = await (supabaseServer as any)
+        .from('tests')
+        .select('*')
+        .eq('id', testId)
+        .maybeSingle();
+      if (!testRow) {
+        return res.status(404).json({ error: 'Test not found.' });
+      }
+      if (!isAdmin && testRow.created_by !== userId && testRow.teacher_id !== userId) {
+        return res.status(403).json({ error: 'Forbidden: Teachers can only delete their own tests.' });
+      }
+
+      const forceDelete = String(req.query.force || '') === 'true';
+      const { count: subCount } = await (supabaseServer as any)
+        .from('test_submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('test_id', testId);
+      if (Number(subCount || 0) > 0 && (!forceDelete || !isAdmin)) {
+        return res.status(409).json({
+          error: `Cannot delete test while ${subCount} student submission(s) exist. Confirm permanent removal as admin.`,
+          code: 'HAS_SUBMISSIONS',
+          submissionCount: Number(subCount),
+          canForceDelete: isAdmin,
+        });
+      }
+      if (forceDelete && isAdmin && Number(subCount || 0) > 0) {
+        await (supabaseServer as any).from('test_submissions').delete().eq('test_id', testId);
+      }
+
+      const { data: deletedRows, error: delErr } = await (supabaseServer as any)
+        .from('tests')
+        .delete()
+        .eq('id', testId)
+        .select('id');
+      if (delErr) {
+        return res.status(500).json({ error: `Database delete failed: ${delErr.message}` });
+      }
+      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+        return res.status(403).json({ error: 'Delete blocked: no test row removed (check RLS policy).' });
+      }
+      fileStorage.delete(testId);
+      return res.json({ success: true, deletedId: testId });
+    } catch (delErr: any) {
+      return res.status(500).json({ error: delErr?.message || 'Test delete failed.' });
+    }
   });
 
   // ── Teacher Subject-Level Authorization Helper (Server-Side) ─────────────

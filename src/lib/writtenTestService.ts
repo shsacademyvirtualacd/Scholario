@@ -367,27 +367,46 @@ export async function getWrittenTests(filter?: {
   });
 }
 
-export async function deleteWrittenTest(testId: string, callerRole: string = 'admin'): Promise<void> {
+export async function deleteWrittenTest(
+  testId: string,
+  callerRole: string = 'admin',
+  options?: { force?: boolean }
+): Promise<void> {
   const normRole = (callerRole || '').toLowerCase();
-  if (normRole !== 'admin') {
+  if (normRole !== 'admin' && normRole !== 'super_admin') {
     throw new Error('Unauthorized: Only administrators can delete tests.');
   }
 
+  let token = await getSessionAccessToken();
+  if (!token) {
+    const refreshed = await supabase.auth.refreshSession().catch(() => null);
+    token = refreshed?.data?.session?.access_token || '';
+  }
+
+  const qs = options?.force ? '?force=true' : '';
+  const res = await fetch(`/api/written-tests/${encodeURIComponent(testId)}${qs}`, {
+    method: 'DELETE',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    let msg = text || `HTTP ${res.status}`;
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(text);
+      if (parsed?.error) msg = parsed.error;
+    } catch {}
+    const err: any = new Error(`Test delete failed: ${msg}`);
+    err.status = res.status;
+    err.code = parsed?.code;
+    err.submissionCount = parsed?.submissionCount;
+    err.canForceDelete = parsed?.canForceDelete;
+    throw err;
+  }
+
   const existing = getStoredWrittenTests();
-  const updated = existing.filter((t) => t.id !== testId);
-  saveStoredWrittenTests(updated);
-
-  const token = await getSessionAccessToken();
-  try {
-    await fetch(`/api/written-tests/${testId}`, {
-      method: 'DELETE',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-  } catch {}
-
-  try {
-    await (supabase as any).from('tests').delete().eq('id', testId);
-  } catch {}
+  saveStoredWrittenTests(existing.filter((t) => t.id !== testId));
 }
 
 export async function publishWrittenTest(testId: string, callerRole: string = 'admin'): Promise<WrittenTest> {

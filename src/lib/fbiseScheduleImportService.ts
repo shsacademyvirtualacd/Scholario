@@ -136,6 +136,49 @@ export const FBISE_STREAMS_BY_GRADE: Record<string, string[]> = {
 };
 
 export const FBISE_GRADES = ['9', '10', '11', '12'] as const;
+export const FBISE_SESSION_START_DATE = '2026-12-28';
+export const DEFAULT_WINDOW_DAYS_BEFORE = 7;
+
+export interface FbiseScheduleSettings {
+  window_days_before: number;
+  allow_sunday_override: boolean;
+  session_start_date: string;
+}
+
+export function getTeacherWindowOpenDatePKT(
+  testDate: string,
+  windowDaysBefore: number = DEFAULT_WINDOW_DAYS_BEFORE
+): string {
+  const ms = new Date(`${testDate}T00:00:00+05:00`).getTime();
+  if (Number.isNaN(ms)) return testDate;
+  const openMs = ms - Math.max(0, windowDaysBefore) * 86400000;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(openMs));
+}
+
+export function isTeacherWindowOpenPKT(
+  testDate: string,
+  windowDaysBefore: number = DEFAULT_WINDOW_DAYS_BEFORE,
+  todayPKT: string = getPKTTodayString()
+): boolean {
+  if (!testDate) return false;
+  const openDate = getTeacherWindowOpenDatePKT(testDate, windowDaysBefore);
+  return todayPKT >= openDate;
+}
+
+export function isSundayDatePKT(dateStr: string): boolean {
+  const dt = new Date(`${dateStr}T12:00:00+05:00`);
+  if (Number.isNaN(dt.getTime())) return false;
+  const day = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Karachi',
+    weekday: 'short',
+  }).format(dt);
+  return day.toLowerCase().startsWith('sun');
+}
 
 export function formatFbiseError(err: any, fallback: string): string {
   const raw = String(err?.message || err?.error_description || '');
@@ -143,10 +186,10 @@ export function formatFbiseError(err: any, fallback: string): string {
   if (
     code === '42P01' ||
     code === 'PGRST205' ||
-    /relation .*fbise_schedule_.* does not exist/i.test(raw) ||
-    /could not find the table .*fbise_schedule_/i.test(raw)
+    /relation .*(test_schedule_|fbise_schedule_).* does not exist/i.test(raw) ||
+    /could not find the table .*(test_schedule_|fbise_schedule_)/i.test(raw)
   ) {
-    return 'The FBISE schedule tables are not created in Supabase yet. Please run supabase/migrations/20261219170000_fbise_schedule_import.sql in Supabase SQL Editor.';
+    return 'The test schedule tables (test_schedule_entries / test_schedule_imports / test_schedule_settings) are not found in Supabase yet.';
   }
   if (code === '42501' || /row-level security|permission denied/i.test(raw)) {
     return `Permission denied by database policy (RLS): ${raw || fallback}`;
@@ -573,25 +616,112 @@ export function doesEntryMatchStudent(
 
 const db = supabase as any;
 
+const LIVE_ENTRIES_TABLE = 'test_schedule_entries';
+const LIVE_IMPORTS_TABLE = 'test_schedule_imports';
+const LIVE_SETTINGS_TABLE = 'test_schedule_settings';
+const LEGACY_ENTRIES_TABLE = 'fbise_schedule_entries';
+const LEGACY_BATCHES_TABLE = 'fbise_schedule_batches';
+
+function isMissingRelation(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    /relation .* does not exist|could not find the table/i.test(msg)
+  );
+}
+
+export async function getFbiseScheduleSettings(): Promise<FbiseScheduleSettings> {
+  const defaults: FbiseScheduleSettings = {
+    window_days_before: DEFAULT_WINDOW_DAYS_BEFORE,
+    allow_sunday_override: true,
+    session_start_date: FBISE_SESSION_START_DATE,
+  };
+  if (!isSupabaseConfigured) return defaults;
+  try {
+    const { data, error } = await db.from(LIVE_SETTINGS_TABLE).select('*').limit(1).maybeSingle();
+    if (error || !data) return defaults;
+    const rawDays = Number(
+      data.window_days_before ?? data.teacher_window_days ?? data.add_test_window_days ?? DEFAULT_WINDOW_DAYS_BEFORE
+    );
+    return {
+      window_days_before: Number.isFinite(rawDays) && rawDays >= 0 ? Math.round(rawDays) : DEFAULT_WINDOW_DAYS_BEFORE,
+      allow_sunday_override:
+        typeof data.allow_sunday_override === 'boolean' ? data.allow_sunday_override : true,
+      session_start_date: String(data.session_start_date || FBISE_SESSION_START_DATE),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export async function saveFbiseScheduleSettings(
+  settings: Partial<FbiseScheduleSettings>
+): Promise<FbiseScheduleSettings> {
+  const current = await getFbiseScheduleSettings();
+  const next: FbiseScheduleSettings = {
+    window_days_before:
+      settings.window_days_before !== undefined
+        ? Math.max(0, Math.round(settings.window_days_before))
+        : current.window_days_before,
+    allow_sunday_override:
+      settings.allow_sunday_override !== undefined
+        ? settings.allow_sunday_override
+        : current.allow_sunday_override,
+    session_start_date: settings.session_start_date || current.session_start_date,
+  };
+  if (!isSupabaseConfigured) return next;
+  const { data: existing } = await db.from(LIVE_SETTINGS_TABLE).select('id').limit(1).maybeSingle();
+  if (existing?.id) {
+    const { error } = await db
+      .from(LIVE_SETTINGS_TABLE)
+      .update({
+        window_days_before: next.window_days_before,
+        allow_sunday_override: next.allow_sunday_override,
+      })
+      .eq('id', existing.id);
+    if (error) throw new Error(formatFbiseError(error, 'Failed to update schedule settings.'));
+  } else {
+    const { error } = await db.from(LIVE_SETTINGS_TABLE).insert({
+      window_days_before: next.window_days_before,
+      allow_sunday_override: next.allow_sunday_override,
+    });
+    if (error) throw new Error(formatFbiseError(error, 'Failed to save schedule settings.'));
+  }
+  return next;
+}
+
 export async function listFbiseBatches(): Promise<FbiseScheduleBatch[]> {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await db
-    .from('fbise_schedule_batches')
+  let res = await db
+    .from(LIVE_IMPORTS_TABLE)
     .select('*')
     .order('created_at', { ascending: false });
-  if (error) throw new Error(formatFbiseError(error, 'Failed to load import batches.'));
-  return (data || []) as FbiseScheduleBatch[];
+  if (res.error && isMissingRelation(res.error)) {
+    res = await db
+      .from(LEGACY_BATCHES_TABLE)
+      .select('*')
+      .order('created_at', { ascending: false });
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load import batches.'));
+  return (res.data || []) as FbiseScheduleBatch[];
 }
 
 export async function listFbiseEntriesAdmin(): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await db
-    .from('fbise_schedule_entries')
+  let res = await db
+    .from(LIVE_ENTRIES_TABLE)
     .select('*')
-    .order('test_date', { ascending: true })
-    .order('start_time', { ascending: true, nullsFirst: false });
-  if (error) throw new Error(formatFbiseError(error, 'Failed to load FBISE schedule entries.'));
-  return (data || []) as FbiseScheduleEntry[];
+    .order('test_date', { ascending: true });
+  if (res.error && isMissingRelation(res.error)) {
+    res = await db
+      .from(LEGACY_ENTRIES_TABLE)
+      .select('*')
+      .order('test_date', { ascending: true });
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load FBISE schedule entries.'));
+  return (res.data || []) as FbiseScheduleEntry[];
 }
 
 export async function listFbiseEntriesForTeacher(
@@ -599,20 +729,23 @@ export async function listFbiseEntriesForTeacher(
   teacherRecordId?: string | null
 ): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured || !teacherUserId) return [];
-  let query = db
-    .from('fbise_schedule_entries')
-    .select('*')
-    .order('test_date', { ascending: true });
-  if (teacherRecordId && teacherRecordId !== teacherUserId) {
-    query = query.or(
-      `teacher_user_id.eq.${teacherUserId},teacher_id.eq.${teacherUserId},teacher_id.eq.${teacherRecordId}`
-    );
-  } else {
-    query = query.or(`teacher_user_id.eq.${teacherUserId},teacher_id.eq.${teacherUserId}`);
+  const runQuery = async (table: string) => {
+    let query = db.from(table).select('*').order('test_date', { ascending: true });
+    if (teacherRecordId && teacherRecordId !== teacherUserId) {
+      query = query.or(
+        `teacher_user_id.eq.${teacherUserId},teacher_id.eq.${teacherUserId},teacher_id.eq.${teacherRecordId}`
+      );
+    } else {
+      query = query.or(`teacher_user_id.eq.${teacherUserId},teacher_id.eq.${teacherUserId}`);
+    }
+    return query;
+  };
+  let res = await runQuery(LIVE_ENTRIES_TABLE);
+  if (res.error && isMissingRelation(res.error)) {
+    res = await runQuery(LEGACY_ENTRIES_TABLE);
   }
-  const { data, error } = await query;
-  if (error) throw new Error(formatFbiseError(error, 'Failed to load your scheduled test tasks.'));
-  return (data || []) as FbiseScheduleEntry[];
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load your scheduled test tasks.'));
+  return (res.data || []) as FbiseScheduleEntry[];
 }
 
 export async function listFbiseEntriesForStudent(student: {
@@ -621,14 +754,18 @@ export async function listFbiseEntriesForStudent(student: {
   stream?: string | null;
 }): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
-  const { data, error } = await db
-    .from('fbise_schedule_entries')
-    .select('*')
-    .in('status', ['published', 'live', 'closed'])
-    .order('test_date', { ascending: true })
-    .order('start_time', { ascending: true, nullsFirst: false });
-  if (error) throw new Error(formatFbiseError(error, 'Failed to load your test schedule.'));
-  return ((data || []) as FbiseScheduleEntry[]).filter((row) =>
+  const runQuery = (table: string) =>
+    db
+      .from(table)
+      .select('*')
+      .in('status', ['published', 'live', 'closed'])
+      .order('test_date', { ascending: true });
+  let res = await runQuery(LIVE_ENTRIES_TABLE);
+  if (res.error && isMissingRelation(res.error)) {
+    res = await runQuery(LEGACY_ENTRIES_TABLE);
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load your test schedule.'));
+  return ((res.data || []) as FbiseScheduleEntry[]).filter((row) =>
     doesEntryMatchStudent(row, student)
   );
 }
@@ -649,28 +786,31 @@ export async function saveFbiseImportBatch(params: {
   }
 
   const nowIso = new Date().toISOString();
-  const { data: batchData, error: batchErr } = await db
-    .from('fbise_schedule_batches')
-    .insert({
-      file_name: params.fileName,
-      criteria_file_name: params.criteriaFileName || null,
-      criteria_notes: params.criteriaNotes || null,
-      default_grade: params.defaultGrade || null,
-      default_stream: params.defaultStream || null,
-      total_rows: params.rows.length,
-      imported_rows: includedRows.length,
-      status: params.publishImmediately ? 'published' : 'draft',
-      uploaded_by: params.uploadedBy,
-      published_at: params.publishImmediately ? nowIso : null,
-    })
-    .select('*')
-    .single();
-  if (batchErr || !batchData) {
-    throw new Error(formatFbiseError(batchErr, 'Failed to create import batch.'));
+  const batchPayload = {
+    file_name: params.fileName,
+    criteria_file_name: params.criteriaFileName || null,
+    criteria_notes: params.criteriaNotes || null,
+    default_grade: params.defaultGrade || null,
+    default_stream: params.defaultStream || null,
+    total_rows: params.rows.length,
+    imported_rows: includedRows.length,
+    status: params.publishImmediately ? 'published' : 'draft',
+    uploaded_by: params.uploadedBy,
+    published_at: params.publishImmediately ? nowIso : null,
+  };
+
+  let batchRes = await db.from(LIVE_IMPORTS_TABLE).insert(batchPayload).select('*').single();
+  let useLegacy = false;
+  if (batchRes.error && isMissingRelation(batchRes.error)) {
+    useLegacy = true;
+    batchRes = await db.from(LEGACY_BATCHES_TABLE).insert(batchPayload).select('*').single();
+  }
+  if (batchRes.error || !batchRes.data) {
+    throw new Error(formatFbiseError(batchRes.error, 'Failed to create import batch.'));
   }
 
   const entryPayloads = includedRows.map((r) => ({
-    batch_id: batchData.id,
+    batch_id: batchRes.data.id,
     board_id: 'fbise',
     grade: normalizeGradeKey(r.grade) || '9',
     stream: normalizeFbiseStream(r.stream),
@@ -694,8 +834,9 @@ export async function saveFbiseImportBatch(params: {
     updated_by: params.uploadedBy,
   }));
 
+  const targetEntries = useLegacy ? LEGACY_ENTRIES_TABLE : LIVE_ENTRIES_TABLE;
   const { data: inserted, error: entriesErr } = await db
-    .from('fbise_schedule_entries')
+    .from(targetEntries)
     .insert(entryPayloads)
     .select('id');
   if (entriesErr) {
@@ -703,7 +844,7 @@ export async function saveFbiseImportBatch(params: {
   }
 
   return {
-    batch: batchData as FbiseScheduleBatch,
+    batch: batchRes.data as FbiseScheduleBatch,
     insertedCount: (inserted || []).length,
   };
 }
@@ -712,21 +853,23 @@ export async function createFbiseEntry(
   input: FbiseEntryInput,
   actorId: string
 ): Promise<FbiseScheduleEntry> {
-  const { data, error } = await db
-    .from('fbise_schedule_entries')
-    .insert({
-      ...input,
-      board_id: input.board_id || 'fbise',
-      grade: normalizeGradeKey(input.grade) || input.grade,
-      stream: normalizeFbiseStream(input.stream),
-      phase_label: input.phase_label || FBISE_PHASE_LABELS[input.phase],
-      created_by: actorId,
-      updated_by: actorId,
-    })
-    .select('*')
-    .single();
-  if (error || !data) throw new Error(formatFbiseError(error, 'Failed to create schedule entry.'));
-  return data as FbiseScheduleEntry;
+  const payload = {
+    ...input,
+    board_id: input.board_id || 'fbise',
+    grade: normalizeGradeKey(input.grade) || input.grade,
+    stream: normalizeFbiseStream(input.stream),
+    phase_label: input.phase_label || FBISE_PHASE_LABELS[input.phase],
+    created_by: actorId,
+    updated_by: actorId,
+  };
+  let res = await db.from(LIVE_ENTRIES_TABLE).insert(payload).select('*').single();
+  if (res.error && isMissingRelation(res.error)) {
+    res = await db.from(LEGACY_ENTRIES_TABLE).insert(payload).select('*').single();
+  }
+  if (res.error || !res.data) {
+    throw new Error(formatFbiseError(res.error, 'Failed to create schedule entry.'));
+  }
+  return res.data as FbiseScheduleEntry;
 }
 
 export async function updateFbiseEntry(
@@ -734,42 +877,39 @@ export async function updateFbiseEntry(
   patch: Partial<FbiseEntryInput>,
   actorId: string
 ): Promise<FbiseScheduleEntry> {
-  const { data, error } = await db
-    .from('fbise_schedule_entries')
-    .update({
-      ...patch,
-      updated_by: actorId,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', id)
-    .select('*')
-    .single();
-  if (error || !data) {
-    throw new Error(formatFbiseError(error, 'Failed to update schedule entry (check permissions).'));
+  const payload = {
+    ...patch,
+    updated_by: actorId,
+    updated_at: new Date().toISOString(),
+  };
+  let res = await db.from(LIVE_ENTRIES_TABLE).update(payload).eq('id', id).select('*').single();
+  if (res.error && isMissingRelation(res.error)) {
+    res = await db.from(LEGACY_ENTRIES_TABLE).update(payload).eq('id', id).select('*').single();
   }
-  return data as FbiseScheduleEntry;
+  if (res.error || !res.data) {
+    throw new Error(formatFbiseError(res.error, 'Failed to update schedule entry (check permissions).'));
+  }
+  return res.data as FbiseScheduleEntry;
 }
 
 export async function deleteFbiseEntry(id: string): Promise<void> {
-  const { data, error } = await db
-    .from('fbise_schedule_entries')
-    .delete()
-    .eq('id', id)
-    .select('id');
-  if (error) throw new Error(formatFbiseError(error, 'Failed to delete schedule entry.'));
-  if (!data || data.length === 0) {
+  let res = await db.from(LIVE_ENTRIES_TABLE).delete().eq('id', id).select('id');
+  if (res.error && isMissingRelation(res.error)) {
+    res = await db.from(LEGACY_ENTRIES_TABLE).delete().eq('id', id).select('id');
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to delete schedule entry.'));
+  if (!res.data || res.data.length === 0) {
     throw new Error('Entry could not be deleted (not found or blocked by security policy).');
   }
 }
 
 export async function deleteFbiseBatch(id: string): Promise<void> {
-  const { data, error } = await db
-    .from('fbise_schedule_batches')
-    .delete()
-    .eq('id', id)
-    .select('id');
-  if (error) throw new Error(formatFbiseError(error, 'Failed to delete import batch.'));
-  if (!data || data.length === 0) {
+  let res = await db.from(LIVE_IMPORTS_TABLE).delete().eq('id', id).select('id');
+  if (res.error && isMissingRelation(res.error)) {
+    res = await db.from(LEGACY_BATCHES_TABLE).delete().eq('id', id).select('id');
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to delete import batch.'));
+  if (!res.data || res.data.length === 0) {
     throw new Error('Batch could not be deleted (not found or blocked by security policy).');
   }
 }

@@ -3,9 +3,14 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 import {
+  DEFAULT_WINDOW_DAYS_BEFORE,
+  FBISE_SESSION_START_DATE,
   computeTeacherSetupState,
   doesEntryMatchStudent,
   getFbiseEntryCountdownPKT,
+  getTeacherWindowOpenDatePKT,
+  isSundayDatePKT,
+  isTeacherWindowOpenPKT,
   normalizeFbisePhase,
   normalizeFbiseStream,
   parseSpreadsheetDateToISO,
@@ -166,3 +171,23 @@ test('FBISE schedule UI panels use light violet palette only and avoid unsafe AP
     assert.doesNotMatch(content, /window\.confirm/, `${file} must not use window.confirm`);
   }
 });
+
+test('FBISE 7-day teacher Add Test window, session start date, and Sunday detection work in PKT', () => {
+  assert.equal(FBISE_SESSION_START_DATE, '2026-12-28');
+  assert.equal(DEFAULT_WINDOW_DAYS_BEFORE, 7);
+
+  assert.equal(getTeacherWindowOpenDatePKT('2026-12-28', 7), '2026-12-21');
+  assert.equal(isTeacherWindowOpenPKT('2026-12-28', 7, '2026-12-20'), false);
+  assert.equal(isTeacherWindowOpenPKT('2026-12-28', 7, '2026-12-21'), true);
+  assert.equal(isTeacherWindowOpenPKT('2026-12-28', 7, '2026-12-27'), true);
+
+  // 2027-01-17 is Sunday; 2026-12-28 is Monday
+  assert.equal(isSundayDatePKT('2027-01-17'), true);
+  assert.equal(isSundayDatePKT('2026-12-28'), false);
+
+  const svc = read('src/lib/fbiseScheduleImportService.ts');
+  assert.match(svc, /'test_schedule_entries'/);
+  assert.match(svc, /'test_schedule_imports'/);
+  assert.match(svc, /'test_schedule_settings'/);
+});
+

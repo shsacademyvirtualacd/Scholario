@@ -15,30 +15,36 @@ import {
   Search,
   Clock,
   Calendar,
-  Users,
+  Settings,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ConfirmModal from '../admin/ConfirmModal';
 import { getAllTeachers } from '../../lib/db';
 import { formatPKTDateLabel, formatTime12hPKT, isValidOptionalUrl } from '../../lib/testSessionService';
 import {
+  DEFAULT_WINDOW_DAYS_BEFORE,
   FBISE_GRADES,
   FBISE_PHASE_LABELS,
+  FBISE_SESSION_START_DATE,
   FBISE_STREAMS_BY_GRADE,
   computeTeacherSetupState,
   createFbiseEntry,
   deleteFbiseBatch,
   deleteFbiseEntry,
   flagDuplicateDraftRows,
+  getFbiseScheduleSettings,
+  isSundayDatePKT,
   listFbiseBatches,
   listFbiseEntriesAdmin,
   parseSpreadsheetFile,
   saveFbiseImportBatch,
+  saveFbiseScheduleSettings,
   updateFbiseEntry,
   type FbiseEntryStatus,
   type FbisePhase,
   type FbiseScheduleBatch,
   type FbiseScheduleEntry,
+  type FbiseScheduleSettings,
   type ParsedScheduleDraftRow,
 } from '../../lib/fbiseScheduleImportService';
 import type { Teacher } from '../../types';
@@ -107,6 +113,17 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
   const [streamFilter, setStreamFilter] = useState('all');
   const [phaseFilter, setPhaseFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [missingSetupOnly, setMissingSetupOnly] = useState(false);
+
+  // Schedule settings (configurable Teacher "Add Test" window)
+  const [settings, setSettings] = useState<FbiseScheduleSettings>({
+    window_days_before: DEFAULT_WINDOW_DAYS_BEFORE,
+    allow_sunday_override: true,
+    session_start_date: FBISE_SESSION_START_DATE,
+  });
+  const [windowDaysDraft, setWindowDaysDraft] = useState<string>(String(DEFAULT_WINDOW_DAYS_BEFORE));
+  const [allowSundayDraft, setAllowSundayDraft] = useState<boolean>(true);
+  const [savingSettings, setSavingSettings] = useState(false);
 
   // Edit / Create modal
   const [editingEntry, setEditingEntry] = useState<Partial<FbiseScheduleEntry> | null>(null);
@@ -123,14 +140,18 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
     setLoading(true);
     setLoadError(null);
     try {
-      const [e, b, t] = await Promise.all([
+      const [e, b, t, s] = await Promise.all([
         listFbiseEntriesAdmin(),
         listFbiseBatches(),
         getAllTeachers().catch(() => []),
+        getFbiseScheduleSettings(),
       ]);
       setEntries(e);
       setBatches(b);
       setTeachers(t);
+      setSettings(s);
+      setWindowDaysDraft(String(s.window_days_before));
+      setAllowSundayDraft(s.allow_sunday_override);
     } catch (err: any) {
       setLoadError(err?.message || 'Failed to load FBISE schedule data.');
     } finally {
@@ -308,6 +329,15 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
       if (streamFilter !== 'all' && (e.stream || '') !== streamFilter) return false;
       if (phaseFilter !== 'all' && e.phase !== phaseFilter) return false;
       if (statusFilter !== 'all' && e.status !== statusFilter) return false;
+      if (missingSetupOnly) {
+        const st = computeTeacherSetupState(e);
+        const isMissing =
+          st === 'overdue' ||
+          st === 'due_soon' ||
+          st === 'pending' ||
+          (!e.linked_test_id && !e.test_url);
+        if (!isMissing) return false;
+      }
       if (!q) return true;
       return (
         e.subject.toLowerCase().includes(q) ||
@@ -317,7 +347,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         (e.stream || '').toLowerCase().includes(q)
       );
     });
-  }, [entries, gradeFilter, streamFilter, phaseFilter, statusFilter, searchTerm]);
+  }, [entries, gradeFilter, streamFilter, phaseFilter, statusFilter, missingSetupOnly, searchTerm]);
 
   const distinctStreams = useMemo(() => {
     const s = new Set<string>(['Biology', 'Computer', 'Pre-Medical', 'Pre-Engineering', 'ICS']);
@@ -329,16 +359,43 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
 
   const summary = useMemo(() => {
     let overdue = 0;
+    let missing = 0;
     let ready = 0;
     let published = 0;
     entries.forEach((e) => {
       if (e.status === 'published' || e.status === 'live') published += 1;
       const st = computeTeacherSetupState(e);
       if (st === 'overdue') overdue += 1;
+      if (st === 'overdue' || st === 'due_soon' || st === 'pending' || (!e.linked_test_id && !e.test_url)) {
+        missing += 1;
+      }
       if (st === 'ready' || st === 'live' || st === 'completed') ready += 1;
     });
-    return { total: entries.length, published, ready, overdue };
+    return { total: entries.length, published, ready, overdue, missing };
   }, [entries]);
+
+  const handleSaveSettings = async () => {
+    const parsedDays = Number(windowDaysDraft);
+    if (!Number.isFinite(parsedDays) || parsedDays < 0 || parsedDays > 60) {
+      toast.error('Teacher setup window must be between 0 and 60 days.');
+      return;
+    }
+    setSavingSettings(true);
+    try {
+      const saved = await saveFbiseScheduleSettings({
+        window_days_before: Math.round(parsedDays),
+        allow_sunday_override: allowSundayDraft,
+      });
+      setSettings(saved);
+      setWindowDaysDraft(String(saved.window_days_before));
+      setAllowSundayDraft(saved.allow_sunday_override);
+      toast.success(`Schedule settings saved (Add Test window: ${saved.window_days_before} days before).`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save schedule settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const handleSaveEntryModal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -447,6 +504,51 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         <div className="rounded-2xl bg-white border border-violet-100 p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">Overdue Setup</div>
           <div className="text-2xl font-bold text-rose-700 mt-1">{summary.overdue}</div>
+        </div>
+      </div>
+
+      {/* Session reference & configurable Teacher Add Test window */}
+      <div className="rounded-2xl bg-[#F7F5FF] border border-violet-200 p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Settings className="w-4 h-4 text-violet-600" />
+            FBISE Session Settings (PKT)
+          </div>
+          <p className="text-xs text-slate-600">
+            Session starts <span className="font-semibold text-slate-900">{formatPKTDateLabel(settings.session_start_date || FBISE_SESSION_START_DATE)}</span> (28 Dec 2026). Teachers see the automatic “Add Test” task{' '}
+            <span className="font-semibold text-violet-700">{settings.window_days_before} days</span> before each scheduled date.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+            Window (days)
+            <input
+              type="number"
+              min={0}
+              max={60}
+              value={windowDaysDraft}
+              onChange={(e) => setWindowDaysDraft(e.target.value)}
+              className="w-16 rounded-lg border border-violet-200 bg-white px-2 py-1 text-xs text-slate-900"
+            />
+          </label>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allowSundayDraft}
+              onChange={(e) => setAllowSundayDraft(e.target.checked)}
+              className="rounded border-violet-300 text-violet-600"
+            />
+            Allow Sunday override
+          </label>
+          <button
+            type="button"
+            disabled={savingSettings}
+            onClick={handleSaveSettings}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600 text-white text-xs font-semibold hover:bg-violet-700 disabled:opacity-60"
+          >
+            {savingSettings ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            Save Window
+          </button>
         </div>
       </div>
 
@@ -640,7 +742,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                   onClick={applyBulkTeacher}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-50 border border-violet-200 text-violet-700 text-xs font-semibold hover:bg-violet-100"
                 >
-                  <Users className="w-3.5 h-3.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                   Assign Teacher
                 </button>
               </div>
@@ -835,14 +937,28 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
       <div className="rounded-2xl bg-white border border-violet-100 p-5 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <h3 className="text-base font-bold text-slate-900">Published & Draft FBISE Schedule</h3>
-          <button
-            type="button"
-            onClick={loadData}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMissingSetupOnly((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition ${
+                missingSetupOnly
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Missing Setup / Submissions ({summary.missing})
+            </button>
+            <button
+              type="button"
+              onClick={loadData}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
+            </button>
+          </div>
         </div>
 
         {/* Filters */}
@@ -946,8 +1062,16 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                   return (
                     <tr key={entry.id} className="hover:bg-violet-50/40">
                       <td className="p-3 whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">
-                          {formatPKTDateLabel(entry.test_date)}
+                        <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                          <span>{formatPKTDateLabel(entry.test_date)}</span>
+                          {isSundayDatePKT(entry.test_date) && (
+                            <span
+                              title="Sunday test date — Admin Override Allowed"
+                              className="inline-flex px-1.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-[9px] font-semibold"
+                            >
+                              {settings.allow_sunday_override ? 'Sunday • Override OK' : 'Sunday'}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                           <Clock className="w-3 h-3" />

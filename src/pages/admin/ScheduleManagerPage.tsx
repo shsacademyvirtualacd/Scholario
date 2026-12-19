@@ -630,8 +630,7 @@ export const ScheduleManagerPage: React.FC = () => {
         const subject =
           slot.custom_title ||
           (offering ? offering.subject_name || offering.subject?.name || 'Class' : 'Class');
-        const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const dayName = dayNames[slot.day_of_week];
+        const dayName = DAYS_OF_WEEK_FULL[slot.day_of_week] || 'Scheduled day';
         const timeStr = slot.start_time.slice(0, 5);
 
         await createAnnouncement({

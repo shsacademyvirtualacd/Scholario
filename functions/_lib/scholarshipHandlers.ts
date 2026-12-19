@@ -2092,12 +2092,44 @@ export async function handleWrittenTestsRequest(
       const { data: { user } } = await service.auth.getUser(bearer);
       if (!user) return json({ error: 'Invalid session.' }, 401);
       const { data: prof } = await service.from('profiles').select('role').eq('id', user.id).maybeSingle();
-      if (prof?.role !== 'admin') return json({ error: 'Only administrators can delete tests.' }, 403);
-      await service.from('tests').delete().eq('id', id);
+      const role = String(prof?.role || '').toLowerCase();
+      if (role !== 'admin' && role !== 'super_admin') {
+        return json({ error: 'Only administrators can delete written tests.' }, 403);
+      }
+
+      const forceDelete = new URL(request.url).searchParams.get('force') === 'true';
+      const { count: subCount, error: subErr } = await service
+        .from('test_submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('test_id', id);
+      if (!subErr && Number(subCount || 0) > 0 && !forceDelete) {
+        return json(
+          {
+            error: `Cannot delete test while ${subCount} student submission(s) exist. Confirm permanent removal to delete submissions too.`,
+            code: 'HAS_SUBMISSIONS',
+            submissionCount: Number(subCount),
+            canForceDelete: true,
+          },
+          409
+        );
+      }
+      if (forceDelete && Number(subCount || 0) > 0) {
+        await service.from('test_submissions').delete().eq('test_id', id);
+      }
+
+      const { data: deletedRows, error: delErr } = await service
+        .from('tests')
+        .delete()
+        .eq('id', id)
+        .select('id');
+      if (delErr) return json({ error: `Database delete failed: ${delErr.message}` }, 500);
+      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+        return json({ error: 'Delete blocked: test row was not removed (check RLS policy on public.tests).' }, 403);
+      }
     }
 
     memoryStore?.delete(id);
-    return json({ success: true });
+    return json({ success: true, deletedId: id });
   }
 
   return json({ error: 'Method or route not supported.' }, 405);

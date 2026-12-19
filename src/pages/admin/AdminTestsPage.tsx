@@ -102,6 +102,8 @@ export const AdminTestsPage: React.FC = () => {
     id: string;
     title: string;
     type: 'written' | 'standard';
+    force?: boolean;
+    warningNote?: string;
   } | null>(null);
 
   // Lock background scroll for modals
@@ -171,14 +173,16 @@ export const AdminTestsPage: React.FC = () => {
     if (!itemToDelete) return;
     try {
       if (itemToDelete.type === 'written') {
-        await deleteWrittenTest(itemToDelete.id);
+        await deleteWrittenTest(itemToDelete.id, profile?.role || 'admin', {
+          force: Boolean(itemToDelete.force),
+        });
         setWrittenTests((prev) => prev.filter((t) => t.id !== itemToDelete.id));
         if (selectedWrittenTestId === itemToDelete.id) {
           setSelectedWrittenTestId(null);
         }
         toast.success(`Written test "${itemToDelete.title}" deleted.`);
       } else {
-        await deleteTestPaper(itemToDelete.id);
+        await deleteTestPaper(itemToDelete.id, { force: Boolean(itemToDelete.force) });
         setTests((prev) => prev.filter((t) => t.id !== itemToDelete.id));
         if (selectedTestId === itemToDelete.id) {
           setSelectedTestId(null);
@@ -187,9 +191,19 @@ export const AdminTestsPage: React.FC = () => {
       }
       setConfirmDeleteOpen(false);
       setItemToDelete(null);
+      await fetchData();
     } catch (err: any) {
+      if (err?.code === 'HAS_SUBMISSIONS' && err?.canForceDelete && !itemToDelete.force) {
+        setItemToDelete({
+          ...itemToDelete,
+          force: true,
+          warningNote: `${err.message} Click "Permanently Delete All" to remove this test and its student submissions.`,
+        });
+        toast.warning('This test has existing student submissions. Confirm again only if you intend to delete them permanently.');
+        return;
+      }
       console.error('Delete error:', err);
-      toast.error(err.message || 'Failed to delete test.');
+      toast.error(err?.message || 'Failed to delete test.');
     }
   };
 
@@ -953,9 +967,16 @@ export const AdminTestsPage: React.FC = () => {
             setItemToDelete(null);
           }}
           onConfirm={executeDelete}
-          title={`Delete "${itemToDelete?.title}"?`}
-          description="Are you sure you want to delete this test? All student responses, submitted files, and grade sheets linked to this test will be permanently removed."
-          confirmLabel="Delete Test"
+          title={
+            itemToDelete?.force
+              ? `Permanently delete "${itemToDelete?.title}" and submissions?`
+              : `Delete "${itemToDelete?.title}"?`
+          }
+          description={
+            itemToDelete?.warningNote ||
+            'Are you sure you want to delete this test? If student submissions exist, you will be warned before anything is removed.'
+          }
+          confirmLabel={itemToDelete?.force ? 'Permanently Delete All' : 'Delete Test'}
           cancelLabel="Cancel"
           danger={true}
         />

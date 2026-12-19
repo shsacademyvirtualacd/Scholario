@@ -13,8 +13,13 @@ import {
 import { toast } from 'sonner';
 import { formatPKTDateLabel, formatTime12hPKT, isValidOptionalUrl } from '../../lib/testSessionService';
 import {
+  DEFAULT_WINDOW_DAYS_BEFORE,
   FBISE_PHASE_LABELS,
   computeTeacherSetupState,
+  getFbiseScheduleSettings,
+  getTeacherWindowOpenDatePKT,
+  isSundayDatePKT,
+  isTeacherWindowOpenPKT,
   listFbiseEntriesForTeacher,
   updateFbiseEntry,
   type FbiseEntryStatus,
@@ -65,6 +70,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
   availableTests,
 }) => {
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
+  const [windowDaysBefore, setWindowDaysBefore] = useState<number>(DEFAULT_WINDOW_DAYS_BEFORE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTask, setActiveTask] = useState<FbiseScheduleEntry | null>(null);
@@ -78,8 +84,12 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
     setLoading(true);
     setError(null);
     try {
-      const rows = await listFbiseEntriesForTeacher(teacherUserId, teacherRecordId);
+      const [rows, settings] = await Promise.all([
+        listFbiseEntriesForTeacher(teacherUserId, teacherRecordId),
+        getFbiseScheduleSettings(),
+      ]);
       setEntries(rows);
+      setWindowDaysBefore(settings.window_days_before);
     } catch (err: any) {
       setError(err?.message || 'Failed to load assigned test tasks.');
     } finally {
@@ -161,7 +171,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
         <div>
           <h2 className="text-lg font-bold text-slate-900">Scheduled FBISE Test Setup Tasks</h2>
           <p className="text-xs text-slate-600">
-            Attach questions or a test link before each assigned test date (Asia/Karachi PKT).
+            The “Add Test” window opens automatically {windowDaysBefore} days before each assigned test date (Asia/Karachi PKT).
           </p>
         </div>
         <button
@@ -211,7 +221,21 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {entries.map((entry) => {
             const state = computeTeacherSetupState(entry);
-            const meta = STATE_META[state];
+            const hasTest = Boolean(entry.linked_test_id || entry.test_url);
+            const windowOpen = isTeacherWindowOpenPKT(entry.test_date, windowDaysBefore);
+            const openDate = getTeacherWindowOpenDatePKT(entry.test_date, windowDaysBefore);
+            const meta =
+              !hasTest && state !== 'overdue' && state !== 'completed' && state !== 'live'
+                ? windowOpen
+                  ? {
+                      label: 'Window Open — Add Test Now',
+                      badge: 'bg-amber-50 text-amber-800 border-amber-200',
+                    }
+                  : {
+                      label: `Opens ${formatPKTDateLabel(openDate)}`,
+                      badge: 'bg-slate-100 text-slate-700 border-slate-200',
+                    }
+                : STATE_META[state];
             return (
               <div
                 key={entry.id}
@@ -219,9 +243,16 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
               >
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-semibold">
-                      {entry.phase_label || FBISE_PHASE_LABELS[entry.phase]}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-semibold">
+                        {entry.phase_label || FBISE_PHASE_LABELS[entry.phase]}
+                      </span>
+                      {isSundayDatePKT(entry.test_date) && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-semibold">
+                          Sunday Test
+                        </span>
+                      )}
+                    </div>
                     <span
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${meta.badge}`}
                     >
