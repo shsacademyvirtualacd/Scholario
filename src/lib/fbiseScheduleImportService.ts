@@ -530,7 +530,7 @@ export function parseWorkbookBuffer(
         teacher_id: null,
         teacher_user_id: null,
         teacher_name: String(record.teacher_name ?? '').trim(),
-        included: warnings.length === 0,
+        included: true,
         warnings,
       });
     }

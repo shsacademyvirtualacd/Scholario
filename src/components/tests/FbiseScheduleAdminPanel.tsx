@@ -106,6 +106,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const criteriaInputRef = useRef<HTMLInputElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   // Saved entries filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -483,7 +484,20 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
     }
   };
 
+  const checkedCount = draftRows.filter((r) => r.included).length;
+  const allRowsSelected = draftRows.length > 0 && checkedCount === draftRows.length;
+  const someRowsSelected = checkedCount > 0 && checkedCount < draftRows.length;
   const includedCount = draftRows.filter((r) => r.included && r.test_date && r.subject).length;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someRowsSelected;
+    }
+  }, [someRowsSelected]);
+
+  const handleToggleSelectAll = (checked: boolean) => {
+    setDraftRows((prev) => prev.map((row) => ({ ...row, included: checked })));
+  };
 
   return (
     <div className="space-y-6">
@@ -709,8 +723,22 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         {draftRows.length > 0 && (
           <div className="space-y-3 pt-2 border-t border-violet-100">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div className="text-sm font-semibold text-slate-900">
-                Preview Parsed Rows ({includedCount} of {draftRows.length} selected)
+              <div className="flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-900">
+                <span>Preview Parsed Rows</span>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-violet-700 cursor-pointer select-none">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    checked={allRowsSelected}
+                    onChange={(e) => handleToggleSelectAll(e.target.checked)}
+                    aria-label="Select all"
+                    className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+                  />
+                  <span>Select all</span>
+                  <span className="text-slate-600 font-medium">
+                    ({checkedCount} of {draftRows.length} selected)
+                  </span>
+                </label>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -752,7 +780,21 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#F7F5FF] text-slate-600 uppercase tracking-wider text-[10px]">
                   <tr>
-                    <th className="p-2.5">Keep</th>
+                    <th className="p-2.5">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap normal-case text-[11px] font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={allRowsSelected}
+                          ref={(el) => {
+                            if (el) el.indeterminate = someRowsSelected;
+                          }}
+                          onChange={(e) => handleToggleSelectAll(e.target.checked)}
+                          aria-label="Select all rows"
+                          className="rounded border-violet-300 text-violet-600 focus:ring-violet-500"
+                        />
+                        <span>Select all</span>
+                      </label>
+                    </th>
                     <th className="p-2.5">Date (PKT)</th>
                     <th className="p-2.5">Grade / Stream</th>
                     <th className="p-2.5">Phase</th>
