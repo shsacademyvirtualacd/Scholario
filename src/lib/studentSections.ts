@@ -16,6 +16,8 @@ const accountPaths = [
   '/student/scholarship',
   '/dashboard/policies',
   '/policies',
+  '/comments',
+  '/student/comments',
 ];
 
 export function canOpenStudentPath(path: string, paid: boolean, grants: readonly StudentSection[]) {

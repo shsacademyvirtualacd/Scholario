@@ -721,7 +721,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
       <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#0D131F]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Logo size="sm" variant="full" />
-          <span className="hidden sm:inline-block text-xs font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-2.5 py-0.5 rounded-full">
+          <span className="hidden sm:inline-block text-xs font-bold text-violet-700 dark:text-amber-400 bg-violet-50 dark:bg-amber-950/40 border border-violet-200 dark:border-amber-800 px-2.5 py-0.5 rounded-full">
             Session {config.sessionLabel}
           </span>
         </div>
@@ -771,7 +771,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                 disabled={s.num > currentStep}
                 className={`flex items-center gap-2 text-xs font-bold transition-all ${
                   isActive
-                    ? 'text-amber-800 dark:text-amber-300'
+                    ? 'text-violet-700 dark:text-amber-300'
                     : isCompleted
                     ? 'text-slate-700 dark:text-slate-300 cursor-pointer hover:underline'
                     : 'text-slate-400 dark:text-slate-600 cursor-not-allowed'
@@ -780,7 +780,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                 <span
                   className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black transition-all ${
                     isActive
-                      ? 'bg-[#E6A900] text-slate-950 shadow-xs ring-2 ring-amber-400/30'
+                      ? 'bg-[#7C3AED] text-white shadow-xs ring-2 ring-amber-400/30'
                       : isCompleted
                       ? 'bg-emerald-600 text-white'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
@@ -814,7 +814,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
             <section className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs space-y-5 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <User size={18} className="text-[#E6A900]" />
+                  <User size={18} className="text-[#7C3AED]" />
                   <span>Personal Information</span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -837,7 +837,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   className={`w-full px-4 py-3 rounded-xl border text-sm font-semibold transition-all ${
                     fullName && isGenericName(fullName)
                       ? 'border-red-400 bg-red-50/20'
-                      : 'border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20'
+                      : 'border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20'
                   }`}
                 />
                 {fullName && isGenericName(fullName) && (
@@ -875,7 +875,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     className={`w-full px-4 py-3 rounded-r-xl border text-sm font-mono transition-all ${
                       phoneTouched && !phoneValidation.isValid
                         ? 'border-red-400 bg-red-50/20'
-                        : 'border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20'
                     }`}
                   />
                   {phoneValidation.isValid && (
@@ -907,12 +907,12 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
 
               {/* Under 18 Guardian Toggle */}
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
-                <label className="flex items-center justify-between p-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 cursor-pointer">
+                <label className="flex items-center justify-between p-3 rounded-2xl bg-violet-50/60 dark:bg-amber-950/20 border border-violet-200/60 dark:border-amber-900/40 cursor-pointer">
                   <div className="space-y-0.5">
                     <span className="text-xs font-bold text-amber-950 dark:text-amber-200 block">
                       Are you under 18 years of age?
                     </span>
-                    <span className="text-[11px] text-amber-900/70 dark:text-amber-300/70 block">
+                    <span className="text-[11px] text-violet-900/70 dark:text-amber-300/70 block">
                       Required for minors to receive parent updates and fee receipts.
                     </span>
                   </div>
@@ -920,7 +920,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     type="checkbox"
                     checked={isMinor}
                     onChange={(e) => setIsMinor(e.target.checked)}
-                    className="w-5 h-5 rounded text-[#E6A900] focus:ring-[#E6A900] cursor-pointer"
+                    className="w-5 h-5 rounded text-[#7C3AED] focus:ring-[#7C3AED] cursor-pointer"
                   />
                 </label>
 
@@ -988,7 +988,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                         setReferralSourceOther('');
                       }
                     }}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20 transition-all cursor-pointer"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all cursor-pointer"
                   >
                     <option value="">Select an option...</option>
                     {REFERRAL_SOURCE_OPTIONS.map((opt) => (
@@ -1007,7 +1007,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                         placeholder="Please specify how you heard about us..."
                         value={referralSourceOther}
                         onChange={(e) => setReferralSourceOther(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20 transition-all"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all"
                       />
                     </div>
                   )}
@@ -1032,11 +1032,11 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                           aria-pressed={isSelected}
                           className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                             isSelected
-                              ? 'border-[#E6A900] bg-amber-50/80 dark:bg-amber-950/40 text-slate-900 dark:text-amber-200 ring-2 ring-[#E6A900]/30 shadow-xs'
+                              ? 'border-[#7C3AED] bg-violet-50/80 dark:bg-amber-950/40 text-slate-900 dark:text-amber-200 ring-2 ring-[#7C3AED]/30 shadow-xs'
                               : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80'
                           }`}
                         >
-                          {isSelected && <Check size={13} className="text-[#E6A900] shrink-0" />}
+                          {isSelected && <Check size={13} className="text-[#7C3AED] shrink-0" />}
                           <span>{opt.label}</span>
                         </button>
                       );
@@ -1052,7 +1052,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                         placeholder="Please specify what you are joining Scholario for..."
                         value={joiningGoalsOther}
                         onChange={(e) => setJoiningGoalsOther(e.target.value)}
-                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:border-[#E6A900] focus:ring-2 focus:ring-[#E6A900]/20 transition-all"
+                        className="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all"
                       />
                     </div>
                   )}
@@ -1067,7 +1067,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
                 <div>
                   <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <BookOpen size={18} className="text-[#E6A900]" />
+                    <BookOpen size={18} className="text-[#7C3AED]" />
                     <span>Select Exam Board &amp; Grade</span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1077,7 +1077,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                 <button
                   type="button"
                   onClick={() => setShowPlanCompareModal(true)}
-                  className="text-xs font-bold text-[#082B5C] dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-bold text-[#6D28D9] dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <HelpCircle size={13} />
                   <span>Compare Plans &amp; Fees</span>
@@ -1107,13 +1107,13 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                           onClick={() => setSelectedBoardId(b.id as BoardId)}
                           className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative min-h-[52px] ${
                             isSel
-                              ? 'border-[#E6A900] bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-[#E6A900]/30 shadow-xs'
+                              ? 'border-[#7C3AED] bg-violet-50/70 dark:bg-amber-950/40 ring-2 ring-[#7C3AED]/30 shadow-xs'
                               : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 hover:bg-slate-100'
                           }`}
                         >
                           <div className="text-xs font-black text-slate-900 dark:text-white">{b.label}</div>
                           {b.tag && (
-                            <span className="text-[9px] font-bold text-amber-800 dark:text-amber-300">
+                            <span className="text-[9px] font-bold text-violet-700 dark:text-amber-300">
                               {b.tag}
                             </span>
                           )}
@@ -1142,7 +1142,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                           onClick={() => setSelectedBoardId(b.id as BoardId)}
                           className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative min-h-[52px] ${
                             isSel
-                              ? 'border-[#E6A900] bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-[#E6A900]/30 shadow-xs'
+                              ? 'border-[#7C3AED] bg-violet-50/70 dark:bg-amber-950/40 ring-2 ring-[#7C3AED]/30 shadow-xs'
                               : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 hover:bg-slate-100'
                           }`}
                         >
@@ -1159,7 +1159,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                       className="p-3 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/30 dark:bg-slate-900/30 hover:bg-amber-50/50 text-left transition-all cursor-pointer"
                     >
                       <div className="text-xs font-black text-slate-800 dark:text-slate-200">Other / Diploma (SBTE)</div>
-                      <span className="text-[10px] text-[#082B5C] dark:text-amber-400 font-bold">Inquire on WhatsApp →</span>
+                      <span className="text-[10px] text-[#6D28D9] dark:text-amber-400 font-bold">Inquire on WhatsApp →</span>
                     </button>
                   </div>
                 </div>
@@ -1187,7 +1187,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                           }}
                           className={`p-3 rounded-2xl border text-center transition-all cursor-pointer min-h-[48px] flex flex-col justify-center items-center ${
                             isSel
-                              ? 'border-[#E6A900] bg-amber-500 text-slate-950 font-black shadow-xs'
+                              ? 'border-[#7C3AED] bg-violet-600 text-white font-black shadow-xs'
                               : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 font-bold'
                           }`}
                         >
@@ -1206,7 +1206,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
             <section className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs space-y-6 animate-in fade-in duration-200">
               <div className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <Layers size={18} className="text-[#E6A900]" />
+                  <Layers size={18} className="text-[#7C3AED]" />
                   <span>Choose Academic Stream &amp; Plan</span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1232,7 +1232,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                         onClick={() => handleSelectStream(stId)}
                         className={`p-4 rounded-2xl border text-left transition-all cursor-pointer relative ${
                           isSelected
-                            ? 'border-[#E6A900] bg-amber-50/60 dark:bg-amber-950/30 ring-2 ring-[#E6A900]/30 shadow-xs'
+                            ? 'border-[#7C3AED] bg-violet-50/60 dark:bg-amber-950/30 ring-2 ring-[#7C3AED]/30 shadow-xs'
                             : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 hover:bg-slate-100/60'
                         }`}
                       >
@@ -1242,7 +1242,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                           </span>
                           <span
                             className={`w-5 h-5 rounded-full flex items-center justify-center ${
-                              isSelected ? 'bg-[#E6A900] text-slate-950' : 'border border-slate-300 dark:border-slate-700'
+                              isSelected ? 'bg-[#7C3AED] text-white' : 'border border-slate-300 dark:border-slate-700'
                             }`}
                           >
                             {isSelected && <Check size={12} strokeWidth={3} />}
@@ -1256,7 +1256,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                               e.stopPropagation();
                               setExpandedStreams((prev) => ({ ...prev, [stId]: !prev[stId] }));
                             }}
-                            className="text-[#082B5C] dark:text-amber-400 font-bold hover:underline flex items-center gap-0.5"
+                            className="text-[#6D28D9] dark:text-amber-400 font-bold hover:underline flex items-center gap-0.5"
                           >
                             <span>{isExpanded ? 'Hide' : 'View subjects'}</span>
                             {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
@@ -1297,7 +1297,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     }}
                     className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                       planMode === 'all'
-                        ? 'border-[#E6A900] bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-[#E6A900]/20'
+                        ? 'border-[#7C3AED] bg-violet-50/70 dark:bg-amber-950/40 ring-2 ring-[#7C3AED]/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100'
                     }`}
                   >
@@ -1312,7 +1312,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     onClick={() => setPlanMode('custom')}
                     className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                       planMode === 'custom'
-                        ? 'border-[#E6A900] bg-amber-50/70 dark:bg-amber-950/40 ring-2 ring-[#E6A900]/20'
+                        ? 'border-[#7C3AED] bg-violet-50/70 dark:bg-amber-950/40 ring-2 ring-[#7C3AED]/20'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100'
                     }`}
                   >
@@ -1338,7 +1338,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                               key={sub}
                               className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
                                 isChecked
-                                  ? 'border-[#E6A900] bg-white dark:bg-slate-800 shadow-2xs font-bold'
+                                  ? 'border-[#7C3AED] bg-white dark:bg-slate-800 shadow-2xs font-bold'
                                   : 'border-slate-200 dark:border-slate-800/80 bg-white/60 dark:bg-slate-900/40 text-slate-700 dark:text-slate-300'
                               }`}
                             >
@@ -1352,7 +1352,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                                     setSelectedSubjects((prev) => prev.filter((s) => s !== sub));
                                   }
                                 }}
-                                className="w-4 h-4 rounded text-[#E6A900] focus:ring-[#E6A900]"
+                                className="w-4 h-4 rounded text-[#7C3AED] focus:ring-[#7C3AED]"
                               />
                               <span className="text-xs">{sub}</span>
                             </label>
@@ -1366,16 +1366,16 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
 
               {/* Optional Scholarship Section */}
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
-                <label className="flex items-center justify-between p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 cursor-pointer">
+                <label className="flex items-center justify-between p-3.5 rounded-2xl bg-violet-50/70 dark:bg-amber-950/30 border border-violet-200/80 dark:border-amber-900/50 cursor-pointer">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-violet-100 dark:bg-amber-900/60 text-violet-900 dark:text-amber-200 flex items-center justify-center shrink-0">
                       <Award size={16} />
                     </div>
                     <div>
                       <span className="text-xs font-black text-amber-950 dark:text-amber-100 block">
                         Apply for Merit Scholarship / Improvement Waiver
                       </span>
-                      <span className="text-[11px] text-amber-900/80 dark:text-amber-300/80 block">
+                      <span className="text-[11px] text-violet-900/80 dark:text-amber-300/80 block">
                         Get 20% to 60% fee waiver based on past marks or improvement exams.
                       </span>
                     </div>
@@ -1384,12 +1384,12 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     type="checkbox"
                     checked={applyScholarship}
                     onChange={(e) => setApplyScholarship(e.target.checked)}
-                    className="w-5 h-5 rounded text-[#E6A900] focus:ring-[#E6A900] cursor-pointer shrink-0"
+                    className="w-5 h-5 rounded text-[#7C3AED] focus:ring-[#7C3AED] cursor-pointer shrink-0"
                   />
                 </label>
 
                 {applyScholarship && (
-                  <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-900/60 space-y-3.5 animate-in fade-in duration-150">
+                  <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-violet-200 dark:border-amber-900/60 space-y-3.5 animate-in fade-in duration-150">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
@@ -1412,7 +1412,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                             type="checkbox"
                             checked={isImprovement}
                             onChange={(e) => setIsImprovement(e.target.checked)}
-                            className="w-4 h-4 rounded text-[#E6A900] focus:ring-[#E6A900]"
+                            className="w-4 h-4 rounded text-[#7C3AED] focus:ring-[#7C3AED]"
                           />
                           <span>Improvement Exam Candidate</span>
                         </label>
@@ -1479,7 +1479,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     <button
                       type="button"
                       onClick={() => setCurrentStep(1)}
-                      className="text-[11px] font-bold text-[#E6A900] hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-[11px] font-bold text-[#7C3AED] hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Edit2 size={11} /> Edit
                     </button>
@@ -1489,7 +1489,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     <div><strong>WhatsApp:</strong> {phoneValidation.normalized || phone}</div>
                     <div><strong>Google Email:</strong> {user?.email}</div>
                     {isMinor && guardianEmail && (
-                      <div className="text-[11px] text-amber-800 dark:text-amber-300">
+                      <div className="text-[11px] text-violet-700 dark:text-amber-300">
                         Guardian: {guardianEmail} {guardianPhone && `(${guardianPhone})`}
                       </div>
                     )}
@@ -1515,7 +1515,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     <button
                       type="button"
                       onClick={() => setCurrentStep(2)}
-                      className="text-[11px] font-bold text-[#E6A900] hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-[11px] font-bold text-[#7C3AED] hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Edit2 size={11} /> Edit
                     </button>
@@ -1549,7 +1549,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               </div>
 
               {/* Financial Summary */}
-              <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 space-y-2.5">
+              <div className="p-4 rounded-2xl bg-violet-50/70 dark:bg-amber-950/30 border border-violet-200 dark:border-amber-900 space-y-2.5">
                 <div className="flex justify-between text-xs text-slate-700 dark:text-slate-300">
                   <span>Base Tuition Fee</span>
                   <span className="font-bold">PKR {baseTuitionFee.toLocaleString()} /{config.billingLabel}</span>
@@ -1560,7 +1560,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     <span>- PKR {discountAmount.toLocaleString()}</span>
                   </div>
                 )}
-                <div className="pt-2 border-t border-amber-200/80 dark:border-amber-800/80 flex justify-between items-baseline">
+                <div className="pt-2 border-t border-violet-200/80 dark:border-amber-800/80 flex justify-between items-baseline">
                   <span className="text-sm font-black text-slate-900 dark:text-white">Payable Tuition Total</span>
                   <div className="text-right">
                     <span className="text-lg font-black text-slate-950 dark:text-white">
@@ -1580,7 +1580,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     type="checkbox"
                     checked={policyConsent}
                     onChange={(e) => setPolicyConsent(e.target.checked)}
-                    className="mt-0.5 w-5 h-5 rounded text-[#E6A900] focus:ring-[#E6A900] cursor-pointer"
+                    className="mt-0.5 w-5 h-5 rounded text-[#7C3AED] focus:ring-[#7C3AED] cursor-pointer"
                   />
                   <span className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                     I agree to the{' '}
@@ -1589,7 +1589,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="font-bold text-[#E6A900] underline hover:opacity-80"
+                      className="font-bold text-[#7C3AED] underline hover:opacity-80"
                     >
                       Terms
                     </Link>
@@ -1599,7 +1599,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="font-bold text-[#E6A900] underline hover:opacity-80"
+                      className="font-bold text-[#7C3AED] underline hover:opacity-80"
                     >
                       Privacy Policy
                     </Link>{' '}
@@ -1609,7 +1609,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="font-bold text-[#E6A900] underline hover:opacity-80"
+                      className="font-bold text-[#7C3AED] underline hover:opacity-80"
                     >
                       Refund Policy
                     </Link>
@@ -1620,7 +1620,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
 
               {/* Missing Requirements Label if not ready */}
               {missingRequirements.length > 0 && (
-                <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-2.5 rounded-xl">
+                <div className="text-[11px] text-violet-700 dark:text-amber-300 bg-violet-50 dark:bg-amber-950/40 border border-violet-200 dark:border-amber-900 p-2.5 rounded-xl">
                   <strong>Please complete before continuing:</strong> {missingRequirements.join(' • ')}
                 </div>
               )}
@@ -1641,7 +1641,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   type="button"
                   onClick={handleCompleteRegistration}
                   disabled={!step4Valid || saving}
-                  className="flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-[#082B5C] hover:bg-[#0c3b7a] text-white text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer min-h-[44px]"
+                  className="flex-1 sm:flex-initial px-8 py-3.5 rounded-2xl bg-[#6D28D9] hover:bg-[#6D28D9] text-white text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer min-h-[44px]"
                 >
                   {saving ? (
                     <>
@@ -1676,7 +1676,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               <button
                 type="button"
                 onClick={handleNextStep}
-                className="px-7 py-3 rounded-2xl bg-[#082B5C] hover:bg-[#0c3b7a] text-white text-xs font-black shadow-sm transition-all flex items-center gap-1.5 cursor-pointer min-h-[44px]"
+                className="px-7 py-3 rounded-2xl bg-[#6D28D9] hover:bg-[#6D28D9] text-white text-xs font-black shadow-sm transition-all flex items-center gap-1.5 cursor-pointer min-h-[44px]"
               >
                 <span>Continue</span>
                 <ArrowRight size={14} />
@@ -1692,7 +1692,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               <span className="text-xs font-black uppercase text-slate-900 dark:text-white">
                 Registration Summary
               </span>
-              <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+              <span className="text-[10px] font-bold text-violet-700 bg-violet-50 px-2 py-0.5 rounded-full border border-violet-200">
                 Step {currentStep} of 4
               </span>
             </div>
@@ -1764,7 +1764,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
           <button
             type="button"
             onClick={handleNextStep}
-            className="px-6 py-2.5 rounded-xl bg-[#082B5C] text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer min-h-[44px]"
+            className="px-6 py-2.5 rounded-xl bg-[#6D28D9] text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer min-h-[44px]"
           >
             <span>Continue</span>
             <ArrowRight size={13} />
@@ -1774,7 +1774,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
             type="button"
             onClick={handleCompleteRegistration}
             disabled={!step4Valid || saving}
-            className="px-6 py-2.5 rounded-xl bg-[#082B5C] text-white text-xs font-black shadow-xs flex items-center gap-1.5 disabled:opacity-40 cursor-pointer min-h-[44px]"
+            className="px-6 py-2.5 rounded-xl bg-[#6D28D9] text-white text-xs font-black shadow-xs flex items-center gap-1.5 disabled:opacity-40 cursor-pointer min-h-[44px]"
           >
             {saving ? <Loader2 size={13} className="animate-spin" /> : <span>Complete</span>}
           </button>
@@ -1854,7 +1854,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               <button
                 type="button"
                 onClick={() => setShowPlanCompareModal(false)}
-                className="px-5 py-2 rounded-xl bg-[#082B5C] text-white text-xs font-bold"
+                className="px-5 py-2 rounded-xl bg-[#6D28D9] text-white text-xs font-bold"
               >
                 Got it
               </button>

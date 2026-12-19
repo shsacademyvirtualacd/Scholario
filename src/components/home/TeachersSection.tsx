@@ -83,7 +83,7 @@ const TeachersSection: React.FC = () => {
                 />
                 {/* Rating pill */}
                 <div className="absolute top-3 right-3 flex items-center gap-1 bg-white/95 backdrop-blur-sm px-2.5 py-1.5 rounded-full shadow-sm border border-[#F0F0F0]">
-                  <Star size={11} className="fill-[#F4C430] text-[#F4C430]" />
+                  <Star size={11} className="fill-[#7C3AED] text-[#7C3AED]" />
                   <span className="text-[11px] font-bold text-[#111111]">{teacher.rating}</span>
                 </div>
               </div>
@@ -92,7 +92,7 @@ const TeachersSection: React.FC = () => {
               <div className="p-5">
                 <div className="mb-3">
                   <h3 className="font-bold text-[#111111] text-base leading-tight mb-0.5">{teacher.name}</h3>
-                  <p className="text-xs font-semibold text-[#F4C430]">{teacher.subject}</p>
+                  <p className="text-xs font-semibold text-[#7C3AED]">{teacher.subject}</p>
                   <p className="text-xs text-[#A3A3A3] mt-0.5">{teacher.institution}</p>
                 </div>
 

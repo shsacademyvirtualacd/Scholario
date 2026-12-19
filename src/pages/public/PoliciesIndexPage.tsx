@@ -154,7 +154,7 @@ export const PoliciesIndexPage: React.FC = () => {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search policies (e.g. refund, fees, recording, attendance, privacy)..."
             aria-label="Search academy policies"
-            className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--policy-surface)] border border-[var(--policy-border)] focus:border-[#D4A017] dark:focus:border-[#F2C230] focus:outline-none focus:ring-2 focus:ring-[#F2C230]/25 text-sm text-[var(--policy-text-primary)] placeholder:text-[var(--policy-text-muted)] transition-colors shadow-2xs"
+            className="w-full h-11 pl-10 pr-10 rounded-xl bg-[var(--policy-surface)] border border-[var(--policy-border)] focus:border-[#6D28D9] dark:focus:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/25 text-sm text-[var(--policy-text-primary)] placeholder:text-[var(--policy-text-muted)] transition-colors shadow-2xs"
           />
           {searchQuery && (
             <button
@@ -190,7 +190,7 @@ export const PoliciesIndexPage: React.FC = () => {
                 onClick={() => setSelectedCategory(category)}
                 className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-[#F2C230] text-[#111111] border-[#D4A017] shadow-2xs'
+                    ? 'bg-[#7C3AED] text-white border-[#6D28D9] shadow-2xs'
                     : 'bg-[var(--policy-surface)] text-[var(--policy-text-secondary)] border-[var(--policy-border)] hover:border-[var(--policy-accent-border)] hover:text-[var(--policy-text-primary)]'
                 }`}
               >
@@ -223,7 +223,7 @@ export const PoliciesIndexPage: React.FC = () => {
               setSearchQuery('');
               setSelectedCategory('All');
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold transition-colors cursor-pointer"
           >
             Reset filters
           </button>
@@ -299,7 +299,7 @@ export const PoliciesIndexPage: React.FC = () => {
         <div className="flex flex-wrap gap-2.5">
           <a
             href={`mailto:${POLICY_CONTACTS.adminEmail}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold transition-colors shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold transition-colors shadow-2xs"
           >
             <Mail size={14} />
             <span>{POLICY_CONTACTS.adminEmail}</span>

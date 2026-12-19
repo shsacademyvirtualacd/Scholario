@@ -27,7 +27,7 @@ export const HeroSectionOld: React.FC<HeroSectionProps> = ({ onNavigate }) => {
           transform: 'translateX(-50%)',
           width: '800px',
           height: '400px',
-          background: 'radial-gradient(ellipse, rgba(244,196,48,0.06) 0%, transparent 70%)',
+          background: 'radial-gradient(ellipse, rgba(124, 58, 237,0.06) 0%, transparent 70%)',
         }}
       />
 
@@ -51,7 +51,7 @@ export const HeroSectionOld: React.FC<HeroSectionProps> = ({ onNavigate }) => {
           <h1 className="text-5xl md:text-6xl lg:text-[72px] font-extrabold tracking-tight text-[#111111] leading-[1.03] mb-6">
             The Official Virtual Academy Portal for{' '}
             <span className="relative inline-block">
-              <span style={{ color: '#F4C430' }}>SHS Virtual Academy</span>
+              <span style={{ color: '#7C3AED' }}>SHS Virtual Academy</span>
               <svg
                 className="absolute w-full"
                 style={{ bottom: '-6px', left: 0 }}
@@ -61,7 +61,7 @@ export const HeroSectionOld: React.FC<HeroSectionProps> = ({ onNavigate }) => {
               >
                 <path
                   d="M0 6 Q50 1 100 5 Q150 9 200 4"
-                  stroke="#F4C430"
+                  stroke="#7C3AED"
                   strokeWidth="2.5"
                   fill="none"
                   strokeLinecap="round"
@@ -106,7 +106,7 @@ export const HeroSectionOld: React.FC<HeroSectionProps> = ({ onNavigate }) => {
             { icon: Bot, text: 'AI-Powered' },
           ].map(({ icon: Icon, text }) => (
             <div key={text} className="flex items-center gap-2 text-sm text-[#737373]">
-              <Icon size={14} style={{ color: '#F4C430' }} />
+              <Icon size={14} style={{ color: '#7C3AED' }} />
               {text}
             </div>
           ))}
@@ -126,7 +126,7 @@ export const HeroSectionOld: React.FC<HeroSectionProps> = ({ onNavigate }) => {
             <div className="text-xs font-medium tracking-widest uppercase">Scroll to explore</div>
             <div className="w-5 h-8 border border-[#E5E5E5] rounded-full flex items-start justify-center pt-1.5">
               <div
-                className="w-1 h-2 bg-[#F4C430] rounded-full"
+                className="w-1 h-2 bg-[#7C3AED] rounded-full"
                 style={{ animation: 'scrollHint 1.5s ease-in-out infinite' }}
               />
             </div>

@@ -192,7 +192,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-800 dark:text-neutral-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230] transition-colors cursor-pointer shrink-0"
+          className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-800 dark:text-neutral-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED] transition-colors cursor-pointer shrink-0"
           aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={sidebarOpen}
           aria-controls="portal-sidebar-nav"
@@ -216,11 +216,11 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="w-full sm:w-[220px] lg:max-w-[480px] lg:w-full h-10 lg:h-11 px-3.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.10] hover:border-[#F2C230]/60 dark:hover:border-[#F2C230]/60 flex items-center justify-between text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-all cursor-pointer group shadow-2xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+          className="w-full sm:w-[220px] lg:max-w-[480px] lg:w-full h-10 lg:h-11 px-3.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.10] hover:border-[#7C3AED]/60 dark:hover:border-[#7C3AED]/60 flex items-center justify-between text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-all cursor-pointer group shadow-2xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
           title={`Search Scholario (${shortcutHint} or /)`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <Search size={16} className="text-neutral-400 group-hover:text-[#8A6A00] dark:group-hover:text-[#F2C230] transition-colors shrink-0" />
+            <Search size={16} className="text-neutral-400 group-hover:text-[#8A6A00] dark:group-hover:text-[#7C3AED] transition-colors shrink-0" />
             <span className="truncate hidden lg:inline">
               {role === 'admin'
                 ? 'Search students, classes, notes...'
@@ -245,7 +245,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="sm:hidden w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-black/[0.04] dark:bg-white/[0.06] text-neutral-700 dark:text-neutral-200 hover:bg-black/[0.08] dark:hover:bg-white/[0.10] active:scale-95 transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+          className="sm:hidden w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-black/[0.04] dark:bg-white/[0.06] text-neutral-700 dark:text-neutral-200 hover:bg-black/[0.08] dark:hover:bg-white/[0.10] active:scale-95 transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
           aria-label="Open search dialog"
         >
           <Search size={19} />

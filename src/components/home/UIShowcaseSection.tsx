@@ -71,8 +71,8 @@ const UIShowcaseSection: React.FC = () => {
                   <div className="w-1.5 h-1.5 rounded-full bg-[#22c55e]" />
                   Live Now
                 </div>
-                <div className="flex items-center gap-1.5 text-xs text-[#F4C430] font-semibold">
-                  <div className="w-1.5 h-1.5 rounded-full bg-[#F4C430]" />
+                <div className="flex items-center gap-1.5 text-xs text-[#7C3AED] font-semibold">
+                  <div className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" />
                   Upcoming
                 </div>
                 <div className="flex items-center gap-1.5 text-xs text-[#A3A3A3] font-semibold">
@@ -147,11 +147,11 @@ const UIShowcaseSection: React.FC = () => {
                 </div>
               </div>
               {/* Warning */}
-              <div className="flex items-start gap-3 p-4 rounded-xl border" style={{ background: '#FFFBF0', borderColor: '#F4C43040' }}>
-                <AlertCircle size={16} className="mt-0.5 shrink-0" style={{ color: '#D4A017' }} />
+              <div className="flex items-start gap-3 p-4 rounded-xl border" style={{ background: '#F7F5FF', borderColor: '#F4C43040' }}>
+                <AlertCircle size={16} className="mt-0.5 shrink-0" style={{ color: '#6D28D9' }} />
                 <div>
                   <div className="text-sm font-semibold" style={{ color: '#92700A' }}>Assignment deadline approaching</div>
-                  <div className="text-xs mt-0.5" style={{ color: '#B8860B' }}>3 students have not submitted yet.</div>
+                  <div className="text-xs mt-0.5" style={{ color: '#5B21B6' }}>3 students have not submitted yet.</div>
                 </div>
               </div>
               {/* Info */}
@@ -188,7 +188,7 @@ const UIShowcaseSection: React.FC = () => {
             </h3>
             <div className="space-y-5">
               {[
-                { label: 'Mathematics — Grade 10', value: 78, color: '#F4C430' },
+                { label: 'Mathematics — Grade 10', value: 78, color: '#7C3AED' },
                 { label: 'Physics — Grade 11', value: 55, color: '#3b82f6' },
                 { label: 'English Literature', value: 91, color: '#22c55e' },
                 { label: 'Computer Science', value: 43, color: '#a855f7' },
@@ -216,10 +216,10 @@ const UIShowcaseSection: React.FC = () => {
             </h3>
             {/* Mini course card */}
             <div className="rounded-xl border border-[#E5E5E5] overflow-hidden hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer group">
-              <div className="h-2 bg-[#F4C430]" />
+              <div className="h-2 bg-[#7C3AED]" />
               <div className="p-4 flex gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FFFBF0] flex items-center justify-center shrink-0">
-                  <BookOpen size={18} style={{ color: '#F4C430' }} />
+                <div className="w-10 h-10 rounded-xl bg-[#F7F5FF] flex items-center justify-center shrink-0">
+                  <BookOpen size={18} style={{ color: '#7C3AED' }} />
                 </div>
                 <div className="flex-1">
                   <div className="font-semibold text-sm text-[#111111]">Advanced Calculus</div>

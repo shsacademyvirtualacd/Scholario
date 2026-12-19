@@ -157,14 +157,14 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
             <Link
               to="/"
               onClick={handleHomeClick}
-              className="flex items-center gap-2.5 shrink-0 rounded-2xl p-1 -ml-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230] active:scale-95 transition-transform"
+              className="flex items-center gap-2.5 shrink-0 rounded-2xl p-1 -ml-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] active:scale-95 transition-transform"
               aria-label="Scholario — Home"
             >
               {/* Logo icon tile with subtle gold-tinted background and border (not cropped) */}
               <div
                 style={{
-                  backgroundColor: 'rgba(242,194,48,0.12)',
-                  borderColor: 'rgba(242,194,48,0.35)',
+                  backgroundColor: 'rgba(124, 58, 237,0.12)',
+                  borderColor: 'rgba(124, 58, 237,0.35)',
                 }}
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] border p-1 shrink-0 shadow-xs flex items-center justify-center"
               >
@@ -196,7 +196,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                 onClick={handleHomeClick}
                 className={`text-[14px] font-bold transition-all pb-1 ${
                   location.pathname === '/'
-                    ? 'text-[#111111] dark:text-white border-b-2 border-[#F2C230]'
+                    ? 'text-[#111111] dark:text-white border-b-2 border-[#7C3AED]'
                     : 'text-[#666666] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white border-b-2 border-transparent'
                 }`}
               >
@@ -214,7 +214,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                 to="/leadership"
                 className={`text-[14px] font-bold transition-all pb-1 ${
                   location.pathname === '/leadership'
-                    ? 'text-[#111111] dark:text-white border-b-2 border-[#F2C230]'
+                    ? 'text-[#111111] dark:text-white border-b-2 border-[#7C3AED]'
                     : 'text-[#666666] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white border-b-2 border-transparent'
                 }`}
               >
@@ -236,11 +236,22 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                   location.pathname === '/terms' ||
                   location.pathname === '/refund' ||
                   location.pathname === '/cookies'
-                    ? 'text-[#111111] dark:text-white border-[#F2C230]'
+                    ? 'text-[#111111] dark:text-white border-[#7C3AED]'
                     : 'text-[#666666] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white border-transparent'
                 }`}
               >
                 Policies
+              </Link>
+              <Link
+                id="nav-comments-desktop-link"
+                to="/comments"
+                className={`text-[14px] font-bold transition-all pb-1 border-b-2 ${
+                  location.pathname === '/comments'
+                    ? 'text-[#111111] border-[#7C3AED]'
+                    : 'text-[#666666] hover:text-[#111111] border-transparent'
+                }`}
+              >
+                Comments
               </Link>
             </div>
 
@@ -257,10 +268,10 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                   <a
                     href={apkInfo.url}
                     download={apkInfo.fileName || `scholario-${apkInfo.version}.apk`}
-                    className="h-10 px-3.5 rounded-full border border-black/20 dark:border-white/20 hover:border-[#F2C230] dark:hover:border-[#F2C230] text-xs font-bold text-[#111111] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                    className="h-10 px-3.5 rounded-full border border-black/20 dark:border-white/20 hover:border-[#7C3AED] dark:hover:border-[#7C3AED] text-xs font-bold text-[#111111] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
                     title={`Download Scholario App (v${apkInfo.version})`}
                   >
-                    <Download size={14} className="text-[#8A6A00] dark:text-[#F2C230]" />
+                    <Download size={14} className="text-[#8A6A00] dark:text-[#7C3AED]" />
                     <span>Get the app</span>
                   </a>
                 )
@@ -270,7 +281,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               <button
                 type="button"
                 onClick={handleAuthAction}
-                className="h-10 px-4 rounded-full border border-black/20 dark:border-white/20 hover:border-black dark:hover:border-white text-xs sm:text-sm font-bold text-[#111111] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                className="h-10 px-4 rounded-full border border-black/20 dark:border-white/20 hover:border-black dark:hover:border-white text-xs sm:text-sm font-bold text-[#111111] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 {session ? 'Dashboard' : 'Sign in'}
               </button>
@@ -278,7 +289,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               {/* Register & Apply gold pill */}
               <Link
                 to="/register"
-                className="h-10 px-5 rounded-full bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-extrabold text-xs sm:text-sm shadow-xs active:scale-[0.98] transition-all flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
+                className="h-10 px-5 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-extrabold text-xs sm:text-sm shadow-xs active:scale-[0.98] transition-all flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
               >
                 Register &amp; Apply
               </Link>
@@ -292,7 +303,7 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                 aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((prev: boolean) => !prev)}
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#111111] dark:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-90 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#111111] dark:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:scale-90 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 {menuOpen ? (
                   <X size={22} className="stroke-[2.5]" />
@@ -335,16 +346,16 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                   onClick={handleHomeClick}
                   className={`w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight group active:scale-[0.98] transition-colors nav-card-link-item ${
                     location.pathname === '/'
-                      ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
-                      : 'text-[#111111] dark:text-white/95 hover:text-[#D4A017] dark:hover:text-[#F2C230]'
+                      ? 'text-[#6D28D9] dark:text-[#7C3AED] is-active'
+                      : 'text-[#111111] dark:text-white/95 hover:text-[#6D28D9] dark:hover:text-[#7C3AED]'
                   }`}
                 >
                   <span>Home</span>
                   <span
                     className={`text-xl sm:text-2xl group-hover:translate-x-1 transition-all nav-card-arrow ${
                       location.pathname === '/'
-                        ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
-                        : 'text-[#A3A3A3] dark:text-white/60 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230]'
+                        ? 'text-[#6D28D9] dark:text-[#7C3AED] is-active'
+                        : 'text-[#A3A3A3] dark:text-white/60 group-hover:text-[#6D28D9] dark:group-hover:text-[#7C3AED]'
                     }`}
                   >
                     →
@@ -361,10 +372,10 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                 <button
                   type="button"
                   onClick={handleOpenAbout}
-                  className="w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#111111] dark:text-white/95 hover:text-[#D4A017] dark:hover:text-[#F2C230] group active:scale-[0.98] transition-colors cursor-pointer nav-card-link-item"
+                  className="w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#111111] dark:text-white/95 hover:text-[#6D28D9] dark:hover:text-[#7C3AED] group active:scale-[0.98] transition-colors cursor-pointer nav-card-link-item"
                 >
                   <span>About Us</span>
-                  <span className="text-xl sm:text-2xl text-[#A3A3A3] dark:text-white/60 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230] group-hover:translate-x-1 transition-all nav-card-arrow">
+                  <span className="text-xl sm:text-2xl text-[#A3A3A3] dark:text-white/60 group-hover:text-[#6D28D9] dark:group-hover:text-[#7C3AED] group-hover:translate-x-1 transition-all nav-card-arrow">
                     →
                   </span>
                 </button>
@@ -382,16 +393,16 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                   onClick={() => setMenuOpen(false)}
                   className={`w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight group active:scale-[0.98] transition-colors nav-card-link-item ${
                     location.pathname === '/leadership'
-                      ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
-                      : 'text-[#111111] dark:text-white/95 hover:text-[#D4A017] dark:hover:text-[#F2C230]'
+                      ? 'text-[#6D28D9] dark:text-[#7C3AED] is-active'
+                      : 'text-[#111111] dark:text-white/95 hover:text-[#6D28D9] dark:hover:text-[#7C3AED]'
                   }`}
                 >
                   <span>Leadership</span>
                   <span
                     className={`text-xl sm:text-2xl group-hover:translate-x-1 transition-all nav-card-arrow ${
                       location.pathname === '/leadership'
-                        ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
-                        : 'text-[#A3A3A3] dark:text-white/60 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230]'
+                        ? 'text-[#6D28D9] dark:text-[#7C3AED] is-active'
+                        : 'text-[#A3A3A3] dark:text-white/60 group-hover:text-[#6D28D9] dark:group-hover:text-[#7C3AED]'
                     }`}
                   >
                     →
@@ -408,10 +419,10 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                 <button
                   type="button"
                   onClick={handleOpenContact}
-                  className="w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#111111] dark:text-white/95 hover:text-[#D4A017] dark:hover:text-[#F2C230] group active:scale-[0.98] transition-colors cursor-pointer nav-card-link-item"
+                  className="w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#111111] dark:text-white/95 hover:text-[#6D28D9] dark:hover:text-[#7C3AED] group active:scale-[0.98] transition-colors cursor-pointer nav-card-link-item"
                 >
                   <span>Contact</span>
-                  <span className="text-xl sm:text-2xl text-[#A3A3A3] dark:text-white/60 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230] group-hover:translate-x-1 transition-all nav-card-arrow">
+                  <span className="text-xl sm:text-2xl text-[#A3A3A3] dark:text-white/60 group-hover:text-[#6D28D9] dark:group-hover:text-[#7C3AED] group-hover:translate-x-1 transition-all nav-card-arrow">
                     →
                   </span>
                 </button>
@@ -433,8 +444,8 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                     location.pathname === '/terms' ||
                     location.pathname === '/refund' ||
                     location.pathname === '/cookies'
-                      ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
-                      : 'text-[#111111] dark:text-white/95 hover:text-[#D4A017] dark:hover:text-[#F2C230]'
+                      ? 'text-[#6D28D9] dark:text-[#7C3AED] is-active'
+                      : 'text-[#111111] dark:text-white/95 hover:text-[#6D28D9] dark:hover:text-[#7C3AED]'
                   }`}
                 >
                   <span>Policies</span>
@@ -445,8 +456,37 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                       location.pathname === '/terms' ||
                       location.pathname === '/refund' ||
                       location.pathname === '/cookies'
-                        ? 'text-[#D4A017] dark:text-[#F2C230] is-active'
-                        : 'text-[#A3A3A3] dark:text-white/60 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230]'
+                        ? 'text-[#6D28D9] dark:text-[#7C3AED] is-active'
+                        : 'text-[#A3A3A3] dark:text-white/60 group-hover:text-[#6D28D9] dark:group-hover:text-[#7C3AED]'
+                    }`}
+                  >
+                    →
+                  </span>
+                </Link>
+              </div>
+
+              {/* Comments */}
+              <div
+                className={`transition-all duration-300 ease-out ${
+                  menuOpen ? 'opacity-100 translate-y-0 delay-[175ms]' : 'opacity-0 translate-y-2'
+                }`}
+              >
+                <Link
+                  id="nav-comments-link"
+                  to="/comments"
+                  onClick={() => setMenuOpen(false)}
+                  className={`w-full min-h-[48px] py-1 flex items-center justify-between text-left text-2xl sm:text-[26px] font-extrabold tracking-tight group active:scale-[0.98] transition-colors nav-card-link-item ${
+                    location.pathname === '/comments'
+                      ? 'text-[#6D28D9] is-active'
+                      : 'text-[#111111] hover:text-[#6D28D9]'
+                  }`}
+                >
+                  <span>Comments</span>
+                  <span
+                    className={`text-xl sm:text-2xl group-hover:translate-x-1 transition-all nav-card-arrow ${
+                      location.pathname === '/comments'
+                        ? 'text-[#6D28D9] is-active'
+                        : 'text-[#A3A3A3] group-hover:text-[#6D28D9]'
                     }`}
                   >
                     →
@@ -468,24 +508,24 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                 menuOpen ? 'opacity-100 translate-y-0 delay-200' : 'opacity-0 translate-y-2'
               }`}
             >
-              <Link to="/store" onClick={()=>setMenuOpen(false)} className="flex items-center justify-center gap-2 h-12 rounded-full bg-amber-50 text-slate-950 font-bold border border-amber-300"><ShoppingBag size={18}/>Store</Link>
+              <Link to="/store" onClick={()=>setMenuOpen(false)} className="flex items-center justify-center gap-2 h-12 rounded-full bg-violet-50 text-slate-950 font-bold border border-violet-300"><ShoppingBag size={18}/>Store</Link>
               {/* Sign in button: transparent background with 1px border rgba(255,255,255,0.30) in dark */}
               <button
                 id="nav-signin-btn"
                 type="button"
                 onClick={handleAuthAction}
-                className="w-full h-12 min-h-[48px] rounded-full bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.08] border border-black/[0.15] dark:border-[rgba(255,255,255,0.30)] text-[#111111] dark:text-white font-bold text-base active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                className="w-full h-12 min-h-[48px] rounded-full bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.08] border border-black/[0.15] dark:border-[rgba(255,255,255,0.30)] text-[#111111] dark:text-white font-bold text-base active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 <LogIn size={18} className="text-[#111111] dark:text-white" />
                 <span>{session ? 'Go to Dashboard' : 'Sign in'}</span>
               </button>
 
-              {/* Register & Apply button: solid gold (#F2C230) with DARK text and icon (#111111) */}
+              {/* Register & Apply button: solid gold (#7C3AED) with DARK text and icon (#111111) */}
               <Link
                 id="nav-register-btn"
                 to="/register"
                 onClick={() => setMenuOpen(false)}
-                className="w-full h-12 min-h-[48px] rounded-full bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-extrabold text-base shadow-[0_4px_16px_rgba(242,194,48,0.35)] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
+                className="w-full h-12 min-h-[48px] rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-extrabold text-base shadow-[0_4px_16px_rgba(124, 58, 237,0.35)] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
               >
                 <UserPlus size={18} className="text-[#111111]" />
                 <span className="text-[#111111]">Register &amp; Apply</span>
@@ -506,13 +546,13 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
                     href={apkInfo.url}
                     download={apkInfo.fileName || `scholario-${apkInfo.version}.apk`}
                     onClick={() => setMenuOpen(false)}
-                    className="w-full h-12 min-h-[48px] rounded-full bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.08] border border-black/[0.15] dark:border-[rgba(255,255,255,0.30)] text-[#111111] dark:text-white font-bold text-base active:scale-[0.99] transition-all flex items-center justify-between px-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                    className="w-full h-12 min-h-[48px] rounded-full bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.08] border border-black/[0.15] dark:border-[rgba(255,255,255,0.30)] text-[#111111] dark:text-white font-bold text-base active:scale-[0.99] transition-all flex items-center justify-between px-5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
                   >
                     <div className="flex items-center gap-2.5">
                       <Download size={18} className="text-[#111111] dark:text-white" />
                       <span>Download App</span>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#F2C230]/20 dark:bg-[#F2C230]/25 text-[#8A6A00] dark:text-[#F2C230]">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#7C3AED]/20 dark:bg-[#7C3AED]/25 text-[#8A6A00] dark:text-[#7C3AED]">
                       v{apkInfo.version}
                     </span>
                   </a>

@@ -109,7 +109,7 @@ export const LeadershipPage: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen bg-white dark:bg-[#0E0E0E] text-[#111111] dark:text-white flex flex-col transition-colors selection:bg-[#F2C230] selection:text-black overflow-x-hidden"
+      className="min-h-screen bg-white dark:bg-[#0E0E0E] text-[#111111] dark:text-white flex flex-col transition-colors selection:bg-[#7C3AED] selection:text-black overflow-x-hidden"
       style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}
     >
       <Navbar
@@ -141,11 +141,11 @@ export const LeadershipPage: React.FC = () => {
               inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
             }`}
           >
-            <span className="text-[12px] font-extrabold uppercase tracking-[0.18em] text-[#D4A017] dark:text-[#F2C230] mb-2 inline-block">
+            <span className="text-[12px] font-extrabold uppercase tracking-[0.18em] text-[#6D28D9] dark:text-[#7C3AED] mb-2 inline-block">
               — LEADERSHIP
             </span>
             <h1 className="text-[28px] sm:text-[36px] lg:text-[44px] font-[800] leading-[1.2] tracking-[-0.02em] text-[#111111] dark:text-white mb-3 [text-wrap:balance]">
-              Ownership, <span className="text-[#D4A017] dark:text-[#F2C230]">Leadership</span> &amp; Mission
+              Ownership, <span className="text-[#6D28D9] dark:text-[#7C3AED]">Leadership</span> &amp; Mission
             </h1>
             <p className="text-[15px] sm:text-[16px] leading-[1.6] text-[#666666] dark:text-[#A3A3A3] max-w-3xl">
               SHS Virtual Academy is a Pakistan-based online education initiative focused on making quality education more accessible, affordable, and technology-driven for students across Pakistan.
@@ -175,7 +175,7 @@ export const LeadershipPage: React.FC = () => {
                 id={`leader-card-${idx}`}
                 className={`rounded-[20px] sm:rounded-[22px] p-4 sm:p-5 flex sm:flex-col items-center sm:items-start justify-between gap-3 sm:gap-4 transition-all duration-200 ${
                   leader.isFounder
-                    ? 'bg-[#F2C230]/[0.10] dark:bg-[#F2C230]/[0.14] border-2 border-[#F2C230] shadow-[0_4px_24px_rgba(242,194,48,0.18)]'
+                    ? 'bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.14] border-2 border-[#7C3AED] shadow-[0_4px_24px_rgba(124, 58, 237,0.18)]'
                     : 'bg-white/80 dark:bg-[#161616]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] shadow-xs'
                 }`}
               >
@@ -184,8 +184,8 @@ export const LeadershipPage: React.FC = () => {
                   <div
                     className={`w-11 h-11 sm:w-12 sm:h-12 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 font-black text-sm sm:text-base ${
                       leader.isFounder
-                        ? 'bg-[#F2C230] text-[#111111] shadow-xs'
-                        : 'bg-[#F2C230]/15 dark:bg-[#F2C230]/25 border border-[#F2C230]/40 text-[#D4A017] dark:text-[#F2C230]'
+                        ? 'bg-[#7C3AED] text-white shadow-xs'
+                        : 'bg-[#7C3AED]/15 dark:bg-[#7C3AED]/25 border border-[#7C3AED]/40 text-[#6D28D9] dark:text-[#7C3AED]'
                     }`}
                   >
                     {leader.initials}
@@ -204,7 +204,7 @@ export const LeadershipPage: React.FC = () => {
                   <span
                     className={`inline-flex items-center px-3 sm:px-3.5 py-1 rounded-full text-xs font-extrabold ${
                       leader.isFounder
-                        ? 'bg-[#F2C230] text-[#111111] shadow-xs'
+                        ? 'bg-[#7C3AED] text-white shadow-xs'
                         : 'bg-black/[0.06] dark:bg-white/[0.1] text-[#333333] dark:text-[#D4D4D4]'
                     }`}
                   >
@@ -222,7 +222,7 @@ export const LeadershipPage: React.FC = () => {
             inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
           }`}
         >
-          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#D4A017] dark:text-[#F2C230] mb-2 inline-block">
+          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#6D28D9] dark:text-[#7C3AED] mb-2 inline-block">
             — VISION
           </span>
           <div className="rounded-[22px] sm:rounded-[24px] bg-white/80 dark:bg-[#161616]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] p-5 sm:p-6 lg:p-7 shadow-xs h-[calc(100%-28px)] flex items-center">
@@ -238,10 +238,10 @@ export const LeadershipPage: React.FC = () => {
             inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
           }`}
         >
-          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#D4A017] dark:text-[#F2C230] mb-2 inline-block">
+          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#6D28D9] dark:text-[#7C3AED] mb-2 inline-block">
             — LONG-TERM VISION
           </span>
-          <div className="rounded-[22px] sm:rounded-[24px] bg-[#F2C230]/[0.08] dark:bg-[#F2C230]/[0.10] border border-[#F2C230]/40 p-5 sm:p-6 lg:p-7 shadow-xs space-y-3 h-[calc(100%-28px)] flex flex-col justify-center">
+          <div className="rounded-[22px] sm:rounded-[24px] bg-[#7C3AED]/[0.08] dark:bg-[#7C3AED]/[0.10] border border-[#7C3AED]/40 p-5 sm:p-6 lg:p-7 shadow-xs space-y-3 h-[calc(100%-28px)] flex flex-col justify-center">
             <p className="text-[14px] sm:text-[15px] leading-[1.65] text-[#222222] dark:text-[#E0E0E0]">
               The long-term vision of SHS Virtual Academy is to build a comprehensive digital education ecosystem for Pakistani students. Through online teaching, educational technology, and affordable exam preparation, the academy aims to make learning more convenient, structured, and accessible.
             </p>
@@ -257,14 +257,14 @@ export const LeadershipPage: React.FC = () => {
             inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
           }`}
         >
-          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#D4A017] dark:text-[#F2C230] mb-2 inline-block">
+          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#6D28D9] dark:text-[#7C3AED] mb-2 inline-block">
             — MISSION
           </span>
           <div className="rounded-[22px] sm:rounded-[24px] bg-white/80 dark:bg-[#161616]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] p-5 sm:p-6 lg:p-7 shadow-xs">
             <ul className="space-y-3 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-x-6 sm:gap-y-4">
               {missionPoints.map((point) => (
                 <li key={point} className="flex items-start gap-3">
-                  <div className="w-5 h-5 min-w-[20px] min-h-[20px] rounded-full bg-[#F2C230]/20 dark:bg-[#F2C230]/25 text-[#D4A017] dark:text-[#F2C230] flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-5 h-5 min-w-[20px] min-h-[20px] rounded-full bg-[#7C3AED]/20 dark:bg-[#7C3AED]/25 text-[#6D28D9] dark:text-[#7C3AED] flex items-center justify-center shrink-0 mt-0.5">
                     <Check size={13} className="stroke-[3]" />
                   </div>
                   <span className="text-[14px] sm:text-[15px] leading-[1.6] text-[#333333] dark:text-[#D4D4D4]">
@@ -282,7 +282,7 @@ export const LeadershipPage: React.FC = () => {
             inView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
           }`}
         >
-          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#D4A017] dark:text-[#F2C230] mb-2 inline-block">
+          <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#6D28D9] dark:text-[#7C3AED] mb-2 inline-block">
             — OUR PLATFORMS
           </span>
           <div className="space-y-3.5 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-5">
@@ -293,7 +293,7 @@ export const LeadershipPage: React.FC = () => {
                   <h3 className="text-[18px] sm:text-[20px] font-extrabold text-[#111111] dark:text-white">
                     Scholario
                   </h3>
-                  <span className="text-[12px] font-mono font-bold text-[#D4A017] dark:text-[#F2C230] bg-[#F2C230]/10 dark:bg-[#F2C230]/20 px-2.5 py-0.5 rounded-full border border-[#F2C230]/30">
+                  <span className="text-[12px] font-mono font-bold text-[#6D28D9] dark:text-[#7C3AED] bg-[#7C3AED]/10 dark:bg-[#7C3AED]/20 px-2.5 py-0.5 rounded-full border border-[#7C3AED]/30">
                     scholario.me
                   </span>
                 </div>
@@ -305,7 +305,7 @@ export const LeadershipPage: React.FC = () => {
               <a
                 id="platform-scholario-link"
                 href="https://scholario.me/"
-                className="w-full h-12 min-h-[48px] rounded-full bg-black/[0.05] dark:bg-white/[0.08] hover:bg-[#F2C230] hover:text-[#111111] text-[#111111] dark:text-white font-extrabold text-[14px] border border-black/[0.12] dark:border-white/[0.15] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                className="w-full h-12 min-h-[48px] rounded-full bg-[#F7F5FF] hover:bg-[#7C3AED] hover:text-white text-[#5B21B6] font-extrabold text-[14px] border border-[#DDD6FE] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 <span>Visit Scholario</span>
                 <ArrowRight size={15} />
@@ -319,7 +319,7 @@ export const LeadershipPage: React.FC = () => {
                   <h3 className="text-[18px] sm:text-[20px] font-extrabold text-[#111111] dark:text-white">
                     Boardly
                   </h3>
-                  <span className="text-[12px] font-mono font-bold text-[#D4A017] dark:text-[#F2C230] bg-[#F2C230]/10 dark:bg-[#F2C230]/20 px-2.5 py-0.5 rounded-full border border-[#F2C230]/30">
+                  <span className="text-[12px] font-mono font-bold text-[#6D28D9] dark:text-[#7C3AED] bg-[#7C3AED]/10 dark:bg-[#7C3AED]/20 px-2.5 py-0.5 rounded-full border border-[#7C3AED]/30">
                     boardly.cfd
                   </span>
                 </div>
@@ -333,7 +333,7 @@ export const LeadershipPage: React.FC = () => {
                 href="https://boardly.cfd/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full h-12 min-h-[48px] rounded-full bg-black/[0.05] dark:bg-white/[0.08] hover:bg-[#F2C230] hover:text-[#111111] text-[#111111] dark:text-white font-extrabold text-[14px] border border-black/[0.12] dark:border-white/[0.15] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+                className="w-full h-12 min-h-[48px] rounded-full bg-[#F7F5FF] hover:bg-[#7C3AED] hover:text-white text-[#5B21B6] font-extrabold text-[14px] border border-[#DDD6FE] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 <span>Visit Boardly</span>
                 <ExternalLink size={15} />
@@ -349,7 +349,7 @@ export const LeadershipPage: React.FC = () => {
           }`}
         >
           <div className="mb-2">
-            <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#D4A017] dark:text-[#F2C230] inline-block">
+            <span className="text-[12px] font-extrabold uppercase tracking-[0.16em] text-[#6D28D9] dark:text-[#7C3AED] inline-block">
               — LEADERSHIP SUMMARY
             </span>
           </div>
@@ -378,7 +378,7 @@ export const LeadershipPage: React.FC = () => {
                     key={leader.name}
                     className={
                       leader.isFounder
-                        ? 'bg-[#F2C230]/[0.06] dark:bg-[#F2C230]/[0.08]'
+                        ? 'bg-[#7C3AED]/[0.06] dark:bg-[#7C3AED]/[0.08]'
                         : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.02]'
                     }
                   >
@@ -389,7 +389,7 @@ export const LeadershipPage: React.FC = () => {
                       <span
                         className={
                           leader.isFounder
-                            ? 'text-[#D4A017] dark:text-[#F2C230] font-extrabold'
+                            ? 'text-[#6D28D9] dark:text-[#7C3AED] font-extrabold'
                             : ''
                         }
                       >
@@ -415,7 +415,7 @@ export const LeadershipPage: React.FC = () => {
                 id="leadership-cta-btn"
                 type="button"
                 onClick={handleGetStarted}
-                className="w-full sm:w-auto sm:px-8 h-12 min-h-[48px] rounded-full bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-extrabold text-[15px] shadow-[0_4px_16px_rgba(242,194,48,0.25)] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
+                className="w-full sm:w-auto sm:px-8 h-12 min-h-[48px] rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-extrabold text-[15px] shadow-[0_4px_16px_rgba(124, 58, 237,0.25)] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
               >
                 <span>Get Started</span>
                 <ArrowRight size={16} />

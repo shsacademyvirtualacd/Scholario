@@ -23,20 +23,20 @@ export const TeacherTestsPage: React.FC = () => {
   const { user, profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Tab navigation: 'class-test' vs 'test-sessions' vs 'student-results' vs 'ielts-writing'
+  // Tab navigation: 'test-sessions' (default) vs 'class-test' vs 'student-results' vs 'ielts-writing'
   const rawTab = searchParams.get('tab');
-  const activeTab: 'class-test' | 'test-sessions' | 'student-results' | 'ielts-writing' =
+  const activeTab: 'test-sessions' | 'class-test' | 'student-results' | 'ielts-writing' =
     rawTab === 'ielts-writing' || rawTab === 'ielts'
       ? 'ielts-writing'
-      : rawTab === 'test-sessions' || rawTab === 'sessions'
-      ? 'test-sessions'
+      : rawTab === 'class-test' || rawTab === 'tests'
+      ? 'class-test'
       : rawTab === 'student-results' || rawTab === 'results'
       ? 'student-results'
-      : 'class-test';
+      : 'test-sessions';
 
-  const setActiveTab = (tab: 'class-test' | 'test-sessions' | 'student-results' | 'ielts-writing') => {
+  const setActiveTab = (tab: 'test-sessions' | 'class-test' | 'student-results' | 'ielts-writing') => {
     const newParams = new URLSearchParams(searchParams);
-    if (tab === 'class-test') {
+    if (tab === 'test-sessions') {
       newParams.delete('tab');
     } else {
       newParams.set('tab', tab);
@@ -277,7 +277,7 @@ export const TeacherTestsPage: React.FC = () => {
                     onClick={() => setGradeFilter(g)}
                     className={`min-h-[38px] px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 snap-start cursor-pointer ${
                       gradeFilter === g
-                        ? 'bg-[#111111] dark:bg-amber-400 text-white dark:text-neutral-950 shadow-xs'
+                        ? 'bg-[#111111] dark:bg-violet-600 text-white dark:text-white shadow-xs'
                         : 'text-[#525252] dark:text-neutral-400 hover:text-[#111111] dark:hover:text-neutral-100'
                     }`}
                   >

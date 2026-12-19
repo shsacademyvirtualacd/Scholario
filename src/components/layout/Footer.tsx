@@ -53,10 +53,10 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
       {/* 
         Full-width solid brand-colored block with a very large rounded top 
         (border-radius ~48-64px on top-left and top-right).
-        In both light and dark mode, we keep Scholario's gold (#F2C230) background with black/dark text.
+        In both light and dark mode, we keep Scholario's gold (#7C3AED) background with black/dark text.
       */}
       <footer
-        className="w-full bg-[#F2C230] text-[#111111] rounded-t-[48px] sm:rounded-t-[64px] overflow-hidden pt-12 sm:pt-16 pb-0 relative shadow-[0_-12px_48px_rgba(242,194,48,0.22)]"
+        className="w-full bg-[#7C3AED] text-white rounded-t-[48px] sm:rounded-t-[64px] overflow-hidden pt-12 sm:pt-16 pb-0 relative shadow-[0_-12px_48px_rgba(124, 58, 237,0.22)]"
         style={{
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
@@ -139,6 +139,15 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
                   >
                     Contact
                   </button>
+                </li>
+                <li>
+                  <Link
+                    id="footer-comments-link"
+                    to="/comments"
+                    className="text-base sm:text-lg font-bold text-[#111111] hover:text-black/70 transition-colors inline-block py-1"
+                  >
+                    Comments
+                  </Link>
                 </li>
                 {apkInfo && apkInfo.url && (
                   <li>
@@ -398,7 +407,7 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
           aria-hidden="true"
           className="absolute left-0 right-0 bottom-0 h-[56px] lg:h-[80px] pointer-events-none z-[2] footer-bottom-blur-strip"
           style={{
-            background: 'linear-gradient(to top, rgba(242, 194, 48, 0.85) 0%, rgba(242, 194, 48, 0) 100%)',
+            background: 'linear-gradient(to top, rgba(124, 58, 237, 0.85) 0%, rgba(124, 58, 237, 0) 100%)',
             maskImage: 'linear-gradient(to top, #000 0%, transparent 100%)',
             WebkitMaskImage: 'linear-gradient(to top, #000 0%, transparent 100%)',
           }}

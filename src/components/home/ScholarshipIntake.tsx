@@ -22,7 +22,7 @@ const boards: Record<string, string> = {
 const field =
   'mt-1 block min-h-11 w-full rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-2.5 text-neutral-950 dark:text-neutral-100';
 const button =
-  'min-h-11 rounded-xl bg-neutral-950 dark:bg-[#F4C430] px-5 py-2.5 font-semibold text-white dark:text-neutral-950 disabled:opacity-50';
+  'min-h-11 rounded-xl bg-neutral-950 dark:bg-[#7C3AED] px-5 py-2.5 font-semibold text-white dark:text-white disabled:opacity-50';
 const endpoint = '/api/scholarship/apply';
 
 export default function ScholarshipIntake({ standalone = false }: { standalone?: boolean }) {
@@ -111,11 +111,11 @@ export default function ScholarshipIntake({ standalone = false }: { standalone?:
       id="scholarship-application"
       aria-labelledby="scholarship-intake-title"
       className={
-        'mx-auto my-8 max-w-4xl rounded-3xl border border-amber-200 dark:border-amber-900/60 bg-white dark:bg-neutral-950 p-5 shadow-sm sm:p-8 ' +
+        'mx-auto my-8 max-w-4xl rounded-3xl border border-violet-200 dark:border-amber-900/60 bg-white dark:bg-neutral-950 p-5 shadow-sm sm:p-8 ' +
         (standalone ? '' : 'w-[calc(100%-2rem)]')
       }
     >
-      <p className="mb-2 text-xs font-bold uppercase tracking-widest text-amber-800 dark:text-amber-400">
+      <p className="mb-2 text-xs font-bold uppercase tracking-widest text-violet-700 dark:text-amber-400">
         SHS Virtual Academy · Scholario
       </p>
       <h1 id="scholarship-intake-title" className="text-2xl font-black text-neutral-950 dark:text-white">
@@ -275,7 +275,7 @@ export default function ScholarshipIntake({ standalone = false }: { standalone?:
                 20–600 characters. Don’t include ID numbers or private financial information.
               </p>
               <label className="flex gap-3 text-sm text-neutral-800 dark:text-neutral-200">
-                <input className="mt-0.5 size-4 flex-none accent-[#F4C430]" name="rules" type="checkbox" required />
+                <input className="mt-0.5 size-4 flex-none accent-[#7C3AED]" name="rules" type="checkbox" required />
                 <span>
                   I understand that approval is required, questions are timed, and leaving the exam can submit my attempt.
                 </span>

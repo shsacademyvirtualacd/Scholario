@@ -62,7 +62,7 @@ const ScholarshipConfirmPage: React.FC = () => {
       <div className="w-full max-w-lg mt-6 p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#141416] border border-black/[0.08] dark:border-white/[0.08] text-center space-y-5 shadow-sm">
         {status === 'loading' && (
           <div role="status" className="space-y-3 py-6">
-            <Loader2 size={28} className="animate-spin mx-auto text-[#F4C430]" />
+            <Loader2 size={28} className="animate-spin mx-auto text-[#7C3AED]" />
             <h1 className="text-xl font-black">Confirming your application…</h1>
             <p className="text-sm text-[#737373]">Please wait a moment while we verify your email link.</p>
           </div>
@@ -105,7 +105,7 @@ const ScholarshipConfirmPage: React.FC = () => {
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <Link
                 to="/"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold"
               >
                 <span>Back to Scholario</span>
                 <ArrowRight size={14} />
@@ -132,7 +132,7 @@ const ScholarshipConfirmPage: React.FC = () => {
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
               <Link
                 to="/scholarship/apply"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold"
               >
                 <span>Submit Scholarship Application</span>
                 <ArrowRight size={14} />

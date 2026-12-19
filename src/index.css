@@ -150,8 +150,8 @@
   }
 
   ::selection {
-    background-color: #F4C430;
-    color: #111111;
+    background-color: #EDE9FE;
+    color: #1E1B2E;
   }
 
   ::-webkit-scrollbar {
@@ -198,7 +198,7 @@
   }
 
   .btn:focus-visible {
-    outline: 2px solid #F4C430;
+    outline: 2px solid #7C3AED;
     outline-offset: 2px;
   }
 
@@ -229,15 +229,15 @@
   }
 
   .btn-primary {
-    background-color: #111111;
+    background-color: #7C3AED;
     color: #ffffff;
-    border-color: #111111;
+    border-color: #7C3AED;
   }
 
   .btn-primary:hover {
-    background-color: #1a1a1a;
+    background-color: #6D28D9;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(17, 17, 17, 0.25);
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.28);
   }
 
   .btn-primary:active {
@@ -245,15 +245,15 @@
   }
 
   .btn-gold {
-    background-color: #F4C430;
-    color: #111111;
-    border-color: #F4C430;
+    background-color: #7C3AED;
+    color: #ffffff;
+    border-color: #7C3AED;
   }
 
   .btn-gold:hover {
-    background-color: #e6b82a;
+    background-color: #6D28D9;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(244, 196, 48, 0.35);
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.28);
   }
 
   .btn-ghost {
@@ -437,8 +437,8 @@
   }
 
   .input:focus {
-    border-color: #F4C430;
-    box-shadow: 0 0 0 3px rgba(244, 196, 48, 0.12);
+    border-color: #7C3AED;
+    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
   }
 
   /* ========================
@@ -584,7 +584,7 @@
   }
 
   .sidebar-link.active .sidebar-icon {
-    color: #F4C430;
+    color: #7C3AED;
   }
 
   /* ========================
@@ -601,7 +601,7 @@
   .progress-fill {
     height: 100%;
     border-radius: 9999px;
-    background-color: #F4C430;
+    background-color: #7C3AED;
     transition: width 600ms ease;
   }
 
@@ -624,7 +624,7 @@
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #F4C430;
+    color: #7C3AED;
   }
 
   .section-label::before {
@@ -632,7 +632,7 @@
     display: block;
     width: 16px;
     height: 2px;
-    background-color: #F4C430;
+    background-color: #7C3AED;
     border-radius: 1px;
   }
 
@@ -837,7 +837,7 @@
     right: -2px;
     width: 8px;
     height: 8px;
-    background-color: #F4C430;
+    background-color: #7C3AED;
     border-radius: 9999px;
     border: 2px solid #ffffff;
   }
@@ -845,9 +845,9 @@
   /* ========================
      GOLD HIGHLIGHT
   ======================== */
-  .text-gold { color: #F4C430; }
-  .bg-gold { background-color: #F4C430; }
-  .border-gold { border-color: #F4C430; }
+  .text-gold { color: #7C3AED; }
+  .bg-gold { background-color: #7C3AED; }
+  .border-gold { border-color: #7C3AED; }
 
   .highlight-gold {
     position: relative;
@@ -861,7 +861,7 @@
     left: 0;
     right: 0;
     height: 3px;
-    background: #F4C430;
+    background: #7C3AED;
     border-radius: 2px;
   }
 
@@ -932,7 +932,7 @@
    - Vertical gradient mask on wordmark: 100% solid down to 55%, fading to transparent at 100%
    - Progressive blur strip overlay pinned to bottom edge with backdrop-filter: blur(6px)
    - Fallback when backdrop-filter is not supported: keeps only the gold gradient
-   - Light and dark mode: stays gold (#F2C230) in both modes
+   - Light and dark mode: stays gold (#7C3AED) in both modes
    ========================================================================== */
 .wordmark-bottom-fade {
   mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
@@ -946,7 +946,7 @@
   bottom: 0;
   pointer-events: none;
   z-index: 2;
-  background: linear-gradient(to top, rgba(242, 194, 48, 0.85) 0%, rgba(242, 194, 48, 0) 100%);
+  background: linear-gradient(to top, rgba(124, 58, 237, 0.85) 0%, rgba(124, 58, 237, 0) 100%);
   mask-image: linear-gradient(to top, #000 0%, transparent 100%);
   -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 100%);
   backdrop-filter: blur(6px);
@@ -966,7 +966,7 @@
    - Dark: page #0E0E0E, card rgba(255,255,255,0.06) border rgba(255,255,255,0.14), text #F5F5F5, muted rgba(255,255,255,0.65)
    - Status:
      - Success: light #E6F6EC / #0F6B35, dark rgba(34,197,94,0.16) / #6EE7A0
-     - Warning: light #FFF4D6 / #7A5200, dark rgba(242,194,48,0.16) / #FFD866
+     - Warning: light #FFF4D6 / #7A5200, dark rgba(124, 58, 237,0.16) / #FFD866
      - Danger: light #FDE8E8 / #9B1C1C, dark rgba(239,68,68,0.16) / #FCA5A5
      - Neutral: light #F0F0F0 / #444444, dark rgba(255,255,255,0.08) / rgba(255,255,255,0.75)
    ========================================================================== */
@@ -1039,8 +1039,8 @@
 /* Ensure Gold Buttons and Pills always use Dark Text (#111) in both themes */
 .badge-gold,
 .btn-gold,
-button.bg-\[\#F4C430\],
-button.bg-amber-400,
+button.bg-\[\#7C3AED\],
+button.bg-violet-600,
 .bg-gold-btn {
   color: #111111 !important;
 }
@@ -1053,7 +1053,7 @@ button.bg-amber-400,
   --admin-text: #111111;
   --admin-muted: #5B5B5B;
   --admin-gold-text: #8A6A00;
-  --admin-gold-icon-bg: rgba(242, 194, 48, 0.16);
+  --admin-gold-icon-bg: rgba(124, 58, 237, 0.16);
 }
 
 

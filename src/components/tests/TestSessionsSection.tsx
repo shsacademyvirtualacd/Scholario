@@ -17,6 +17,16 @@ import {
   Link as LinkIcon,
   Award,
   RefreshCw,
+  Copy,
+  Radio,
+  Filter,
+  LayoutGrid,
+  Table2,
+  Eye,
+  Lock,
+  Send,
+  Globe,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -24,19 +34,27 @@ import {
   getTestSessionsForTeacher,
   getTestSessionsForStudent,
   createTestSession,
+  duplicateTestSession,
   updateTestSession,
   deleteTestSession,
   getStudentsForTestSession,
   getSubmissionsForTestSession,
+  getStudentSubmissionStatusMap,
   formatPKTDateLabel,
   formatTime12hPKT,
+  formatGradeDisplay,
+  computeDurationMinutes,
   getPKTTodayString,
-  getSessionTimingState,
+  getSessionLifecycleGroup,
+  normalizeGradeKey,
+  isValidOptionalUrl,
   isMissingTestSessionsTableError,
   type TestSession,
   type TestSessionInput,
   type TestSessionStatus,
+  type TestSessionVisibility,
   type TestSessionStudent,
+  type SessionLifecycleGroup,
 } from '../../lib/testSessionService';
 import { getAllTeachers, getAllTests, getTaxonomy } from '../../lib/db';
 import { BOARDS, getGradesForBoard } from '../../lib/taxonomy';
@@ -46,10 +64,8 @@ import type { ClassOffering, Teacher, TestPaper, TestSubmission } from '../../ty
 interface TestSessionsSectionProps {
   role: 'admin' | 'teacher' | 'student';
   currentUserId?: string | null;
-  // Teacher context
   teacherEmail?: string | null;
   teacherOfferings?: ClassOffering[];
-  // Student context
   studentClassId?: string | null;
   studentGrade?: string;
   studentBoardId?: string;
@@ -60,8 +76,38 @@ interface TestSessionsSectionProps {
 
 const STATUS_BADGE: Record<TestSessionStatus, string> = {
   draft: 'bg-slate-100 text-slate-700 border-slate-200',
-  published: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  published: 'bg-violet-50 text-violet-700 border-violet-200',
+  live: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   closed: 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+const VISIBILITY_LABEL: Record<TestSessionVisibility, string> = {
+  class_only: 'Assigned Class',
+  board_grade: 'Board & Grade',
+  all_students: 'All Students',
+};
+
+const GROUP_META: Record<SessionLifecycleGroup, { title: string; subtitle: string; badge: string }> = {
+  live: {
+    title: 'Live Now',
+    subtitle: 'Sessions currently open or marked live (Asia/Karachi PKT)',
+    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  upcoming: {
+    title: 'Upcoming Sessions',
+    subtitle: 'Scheduled test sessions coming up in PKT',
+    badge: 'bg-violet-50 text-violet-700 border-violet-200',
+  },
+  draft: {
+    title: 'Drafts',
+    subtitle: 'Not yet visible to students',
+    badge: 'bg-slate-100 text-slate-700 border-slate-200',
+  },
+  completed: {
+    title: 'Completed & Closed',
+    subtitle: 'Past or closed test sessions and results',
+    badge: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
 };
 
 const EMPTY_FORM: TestSessionInput = {
@@ -75,14 +121,21 @@ const EMPTY_FORM: TestSessionInput = {
   session_date: getPKTTodayString(),
   start_time: '16:00',
   end_time: '17:00',
+  duration_minutes: 60,
   teacher_id: null,
   teacher_name: '',
   test_id: null,
   test_link: '',
   material_link: '',
   instructions: '',
+  visibility: 'class_only',
   status: 'draft',
 };
+
+function boardLabel(boardId: string): string {
+  const found = BOARDS.find((b) => b.id.toLowerCase() === (boardId || '').toLowerCase());
+  return found ? found.shortName : (boardId || 'FBISE').toUpperCase();
+}
 
 export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   role,
@@ -97,6 +150,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   onOpenLinkedTest,
 }) => {
   const [sessions, setSessions] = useState<TestSession[]>([]);
+  const [studentSubsMap, setStudentSubsMap] = useState<Map<string, TestSubmission>>(new Map());
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [missingTable, setMissingTable] = useState(false);
@@ -106,10 +160,17 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const [tests, setTests] = useState<TestPaper[]>([]);
   const [classes, setClasses] = useState<Array<{ id: string; grade: string; board_id?: string; board?: any }>>([]);
 
-  // Filters
+  // Toolbar & Filters
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | TestSessionStatus>('all');
+  const [showFilters, setShowFilters] = useState(false);
   const [boardFilter, setBoardFilter] = useState<string>('all');
+  const [gradeFilter, setGradeFilter] = useState<string>('all');
+  const [streamFilter, setStreamFilter] = useState<string>('all');
+  const [subjectFilter, setSubjectFilter] = useState<string>('all');
+  const [teacherFilter, setTeacherFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | TestSessionStatus>('all');
+  const [dateFilter, setDateFilter] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
 
   // Create / Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -118,48 +179,56 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Delete confirmation modal
-  const [deleteTarget, setDeleteTarget] = useState<TestSession | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // Confirm Dialogs (Delete / Close)
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'delete' | 'close';
+    session: TestSession;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
-  // Roster / Submissions inspection modal
-  const [inspectSession, setInspectSession] = useState<TestSession | null>(null);
-  const [inspectLoading, setInspectLoading] = useState(false);
-  const [inspectStudents, setInspectStudents] = useState<TestSessionStudent[]>([]);
-  const [inspectSubs, setInspectSubs] = useState<TestSubmission[]>([]);
-  const [inspectTab, setInspectTab] = useState<'students' | 'submissions'>('students');
-  const [inspectError, setInspectError] = useState<string | null>(null);
+  // Session Detail Drawer / Modal
+  const [detailSession, setDetailSession] = useState<TestSession | null>(null);
+  const [detailTab, setDetailTab] = useState<'overview' | 'students' | 'submissions'>('overview');
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailStudents, setDetailStudents] = useState<TestSessionStudent[]>([]);
+  const [detailSubs, setDetailSubs] = useState<TestSubmission[]>([]);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const loadSessions = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     setMissingTable(false);
     try {
-      let data: TestSession[] = [];
       if (role === 'admin') {
-        data = await getAllTestSessions();
+        const data = await getAllTestSessions();
+        setSessions(data);
       } else if (role === 'teacher') {
-        data = await getTestSessionsForTeacher({
+        const data = await getTestSessionsForTeacher({
           teacherProfileId: currentUserId,
           teacherEmail,
           offerings: teacherOfferings,
         });
+        setSessions(data);
       } else {
-        data = await getTestSessionsForStudent({
-          classId: studentClassId,
-          grade: studentGrade,
-          boardId: studentBoardId,
-          streamId: studentStreamId,
-          stream: studentStream,
-        });
+        const [data, subMap] = await Promise.all([
+          getTestSessionsForStudent({
+            classId: studentClassId,
+            grade: studentGrade,
+            boardId: studentBoardId,
+            streamId: studentStreamId,
+            stream: studentStream,
+          }),
+          currentUserId ? getStudentSubmissionStatusMap(currentUserId) : Promise.resolve(new Map()),
+        ]);
+        setSessions(data);
+        setStudentSubsMap(subMap);
       }
-      setSessions(data);
     } catch (err: any) {
       console.error('[TestSessionsSection] load error:', err);
       if (isMissingTestSessionsTableError(err)) {
         setMissingTable(true);
         setErrorMsg(
-          'The test_sessions table has not been created in Supabase yet. Run supabase/migrations/20261219120000_fix_schedule_links_test_sessions.sql in the Supabase SQL Editor.'
+          'The test_sessions table has not been created in Supabase yet. Run supabase/migrations/20261219140000_test_center_redesign_complete.sql in the Supabase SQL Editor.'
         );
       } else {
         setErrorMsg(err?.message || 'Could not load test sessions.');
@@ -183,18 +252,24 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     void loadSessions();
   }, [loadSessions]);
 
-  // Load admin metadata (teachers, tests, classes)
+  // Load reference data for Admin & Teacher (teacher uses tests dropdown to attach papers)
   useEffect(() => {
-    if (role !== 'admin') return;
-    Promise.all([
-      getAllTeachers().catch(() => []),
-      getAllTests().catch(() => []),
-      getTaxonomy().catch(() => ({ classes: [] })),
-    ]).then(([t, ts, tax]: any) => {
-      setTeachers(t || []);
-      setTests(ts || []);
-      setClasses(tax?.classes || []);
-    });
+    if (role === 'student') return;
+    if (role === 'admin') {
+      Promise.all([
+        getAllTeachers().catch(() => []),
+        getAllTests().catch(() => []),
+        getTaxonomy().catch(() => ({ classes: [] })),
+      ]).then(([t, ts, tax]: any) => {
+        setTeachers(t || []);
+        setTests(ts || []);
+        setClasses(tax?.classes || []);
+      });
+    } else if (role === 'teacher') {
+      getAllTests()
+        .then((ts) => setTests(ts || []))
+        .catch(() => {});
+    }
   }, [role]);
 
   useRealtimeTable({
@@ -205,19 +280,108 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     },
   });
 
+  // Dynamic filter option lists from loaded sessions
+  const filterOptions = useMemo(() => {
+    const grades = new Set<string>();
+    const streams = new Set<string>();
+    const subjects = new Set<string>();
+    const teacherNames = new Set<string>();
+    sessions.forEach((s) => {
+      if (s.grade) grades.add(normalizeGradeKey(s.grade) || s.grade);
+      if (s.stream) streams.add(s.stream);
+      if (s.subject) subjects.add(s.subject);
+      if (s.teacher_name) teacherNames.add(s.teacher_name);
+    });
+    return {
+      grades: Array.from(grades).sort(),
+      streams: Array.from(streams).sort(),
+      subjects: Array.from(subjects).sort(),
+      teachers: Array.from(teacherNames).sort(),
+    };
+  }, [sessions]);
+
   const filteredSessions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return sessions.filter((s) => {
-      if (role !== 'student' && statusFilter !== 'all' && s.status !== statusFilter) return false;
-      if (role === 'admin' && boardFilter !== 'all' && s.board_id !== boardFilter) return false;
+      if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+      if (boardFilter !== 'all' && s.board_id.toLowerCase() !== boardFilter.toLowerCase()) return false;
+      if (gradeFilter !== 'all' && normalizeGradeKey(s.grade) !== normalizeGradeKey(gradeFilter)) return false;
+      if (streamFilter !== 'all' && (s.stream || '').toLowerCase() !== streamFilter.toLowerCase()) return false;
+      if (subjectFilter !== 'all' && s.subject.toLowerCase() !== subjectFilter.toLowerCase()) return false;
+      if (teacherFilter !== 'all' && (s.teacher_name || '').toLowerCase() !== teacherFilter.toLowerCase()) return false;
+      if (dateFilter && s.session_date !== dateFilter) return false;
       if (q) {
-        const hay = `${s.title} ${s.subject} ${s.grade} ${s.teacher_name || ''} ${s.instructions || ''}`.toLowerCase();
+        const hay = `${s.title} ${s.subject} ${s.grade} ${s.board_id} ${s.stream || ''} ${s.teacher_name || ''} ${s.instructions || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [sessions, role, statusFilter, boardFilter, searchTerm]);
+  }, [
+    sessions,
+    statusFilter,
+    boardFilter,
+    gradeFilter,
+    streamFilter,
+    subjectFilter,
+    teacherFilter,
+    dateFilter,
+    searchTerm,
+  ]);
 
+  const groupedSessions = useMemo(() => {
+    const groups: Record<SessionLifecycleGroup, TestSession[]> = {
+      live: [],
+      upcoming: [],
+      draft: [],
+      completed: [],
+    };
+    filteredSessions.forEach((s) => {
+      groups[getSessionLifecycleGroup(s)].push(s);
+    });
+    return groups;
+  }, [filteredSessions]);
+
+  const stats = useMemo(() => {
+    let live = 0;
+    let upcoming = 0;
+    let completed = 0;
+    let draft = 0;
+    let submitted = 0;
+    sessions.forEach((s) => {
+      const g = getSessionLifecycleGroup(s);
+      if (g === 'live') live++;
+      else if (g === 'upcoming') upcoming++;
+      else if (g === 'draft') draft++;
+      else completed++;
+      if (role === 'student' && s.test_id && studentSubsMap.has(s.test_id)) submitted++;
+    });
+    return { live, upcoming, completed, draft, submitted };
+  }, [sessions, role, studentSubsMap]);
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (boardFilter !== 'all') count++;
+    if (gradeFilter !== 'all') count++;
+    if (streamFilter !== 'all') count++;
+    if (subjectFilter !== 'all') count++;
+    if (teacherFilter !== 'all') count++;
+    if (statusFilter !== 'all') count++;
+    if (dateFilter) count++;
+    return count;
+  }, [boardFilter, gradeFilter, streamFilter, subjectFilter, teacherFilter, statusFilter, dateFilter]);
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setBoardFilter('all');
+    setGradeFilter('all');
+    setStreamFilter('all');
+    setSubjectFilter('all');
+    setTeacherFilter('all');
+    setStatusFilter('all');
+    setDateFilter('');
+  };
+
+  // Modal openers
   const openCreateModal = () => {
     setEditingSession(null);
     setForm({ ...EMPTY_FORM, session_date: getPKTTodayString(), created_by: currentUserId || null });
@@ -238,12 +402,14 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       session_date: session.session_date,
       start_time: session.start_time.slice(0, 5),
       end_time: session.end_time.slice(0, 5),
+      duration_minutes: session.duration_minutes || computeDurationMinutes(session.start_time, session.end_time),
       teacher_id: session.teacher_id,
       teacher_name: session.teacher_name || '',
       test_id: session.test_id,
       test_link: session.test_link || '',
       material_link: session.material_link || '',
       instructions: session.instructions || '',
+      visibility: session.visibility || 'class_only',
       status: session.status,
     });
     setFormError(null);
@@ -253,150 +419,514 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (role === 'admin') {
+      if (!form.title.trim()) return setFormError('Please enter a session title.');
+      if (!form.subject.trim()) return setFormError('Please enter a subject.');
+      if (!form.grade.trim()) return setFormError('Please select a class / grade.');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(form.session_date)) return setFormError('Please select a valid date.');
+      if (form.start_time.slice(0, 5) >= form.end_time.slice(0, 5)) {
+        return setFormError('End time must be after start time (PKT).');
+      }
+    }
+    if (!isValidOptionalUrl(form.test_link)) {
+      return setFormError('Test link must be a valid http(s) URL (e.g. https://forms.gle/...).');
+    }
+    if (!isValidOptionalUrl(form.material_link)) {
+      return setFormError('Material link must be a valid http(s) URL.');
+    }
+
     setSaving(true);
     try {
       if (editingSession) {
-        await updateTestSession(editingSession.id, form, role === 'admin' ? 'admin' : 'teacher');
+        const updated = await updateTestSession(
+          editingSession.id,
+          role === 'teacher'
+            ? {
+                test_id: form.test_id || null,
+                test_link: form.test_link,
+                material_link: form.material_link,
+                instructions: form.instructions,
+                status: form.status,
+              }
+            : {
+                ...form,
+                duration_minutes: computeDurationMinutes(form.start_time, form.end_time),
+              },
+          role === 'admin' ? 'admin' : 'teacher'
+        );
+        setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        if (detailSession?.id === updated.id) setDetailSession(updated);
         toast.success('Test session updated.');
       } else {
-        // Resolve matching class_id from taxonomy if not set
-        let resolvedClassId = form.class_id || null;
-        if (!resolvedClassId) {
-          const matchedClass = classes.find((c: any) => {
-            const gMatch = String(c.grade || '').replace(/\D+/g, '') === String(form.grade || '').replace(/\D+/g, '');
-            const bName = String(c.board?.slug || c.board?.name || c.board_id || '').toLowerCase();
-            return gMatch && bName.includes(form.board_id.toLowerCase());
-          });
-          if (matchedClass?.id) resolvedClassId = matchedClass.id;
-        }
-        await createTestSession({
+        const matchedClass = classes.find((c) => {
+          const cb = String(c.board_id || c.board?.slug || '').toLowerCase();
+          return (
+            normalizeGradeKey(c.grade) === normalizeGradeKey(form.grade) &&
+            (!cb || cb.includes(form.board_id.toLowerCase()))
+          );
+        });
+        const created = await createTestSession({
           ...form,
-          class_id: resolvedClassId,
+          class_id: form.class_id || matchedClass?.id || null,
+          duration_minutes: computeDurationMinutes(form.start_time, form.end_time),
           created_by: currentUserId || null,
         });
+        setSessions((prev) => [created, ...prev]);
         toast.success('Test session created.');
       }
       setModalOpen(false);
-      await loadSessions();
     } catch (err: any) {
-      setFormError(err?.message || 'Failed to save test session.');
+      const msg = err?.message || 'Failed to save test session.';
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
+  const handleDuplicate = async (session: TestSession) => {
     try {
-      await deleteTestSession(deleteTarget.id);
-      toast.success('Test session deleted.');
-      setDeleteTarget(null);
-      await loadSessions();
+      const copy = await duplicateTestSession(session, currentUserId);
+      setSessions((prev) => [copy, ...prev]);
+      toast.success(`Duplicated as "${copy.title}" (Draft).`);
     } catch (err: any) {
-      toast.error(err?.message || 'Failed to delete test session.');
-    } finally {
-      setDeleting(false);
+      toast.error(err?.message || 'Failed to duplicate session.');
     }
   };
 
-  const handleInspect = async (session: TestSession) => {
-    setInspectSession(session);
-    setInspectTab('students');
-    setInspectLoading(true);
-    setInspectError(null);
+  const handleQuickStatusChange = async (session: TestSession, status: TestSessionStatus) => {
+    if (status === 'closed') {
+      setConfirmAction({ type: 'close', session });
+      return;
+    }
+    try {
+      const updated = await updateTestSession(session.id, { status }, role === 'admin' ? 'admin' : 'teacher');
+      setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      if (detailSession?.id === updated.id) setDetailSession(updated);
+      toast.success(`Session marked ${status}.`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not update session status.');
+    }
+  };
+
+  const executeConfirmedAction = async () => {
+    if (!confirmAction) return;
+    setConfirmBusy(true);
+    try {
+      if (confirmAction.type === 'delete') {
+        await deleteTestSession(confirmAction.session.id);
+        setSessions((prev) => prev.filter((s) => s.id !== confirmAction.session.id));
+        if (detailSession?.id === confirmAction.session.id) setDetailSession(null);
+        toast.success(`Deleted "${confirmAction.session.title}".`);
+      } else {
+        const updated = await updateTestSession(
+          confirmAction.session.id,
+          { status: 'closed' },
+          role === 'admin' ? 'admin' : 'teacher'
+        );
+        setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+        if (detailSession?.id === updated.id) setDetailSession(updated);
+        toast.success(`Closed "${updated.title}".`);
+      }
+      setConfirmAction(null);
+    } catch (err: any) {
+      toast.error(err?.message || 'Action failed.');
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const openDetail = async (session: TestSession, initialTab: 'overview' | 'students' | 'submissions' = 'overview') => {
+    setDetailSession(session);
+    setDetailTab(initialTab);
+    setDetailStudents([]);
+    setDetailSubs([]);
+    setDetailError(null);
+    if (role === 'student') return;
+
+    setDetailLoading(true);
     try {
       const [students, subs] = await Promise.all([
         getStudentsForTestSession(session),
         getSubmissionsForTestSession(session),
       ]);
-      setInspectStudents(students);
-      setInspectSubs(subs);
+      setDetailStudents(students);
+      setDetailSubs(subs);
     } catch (err: any) {
-      setInspectError(err?.message || 'Could not load session details.');
+      setDetailError(err?.message || 'Could not load roster or submissions.');
     } finally {
-      setInspectLoading(false);
+      setDetailLoading(false);
     }
   };
 
-  const availableGrades = getGradesForBoard(form.board_id);
+  const availableGrades = getGradesForBoard(form.board_id || 'fbise');
+  const computedDuration = computeDurationMinutes(form.start_time, form.end_time);
+  const groupOrder: SessionLifecycleGroup[] = role === 'student' ? ['live', 'upcoming', 'completed'] : ['live', 'upcoming', 'draft', 'completed'];
+
+  const renderSessionCard = (session: TestSession) => {
+    const group = getSessionLifecycleGroup(session);
+    const sub = role === 'student' && session.test_id ? studentSubsMap.get(session.test_id) : undefined;
+    const duration = session.duration_minutes || computeDurationMinutes(session.start_time, session.end_time);
+
+    return (
+      <article
+        key={session.id}
+        className="rounded-2xl bg-white border border-[#E4DDF8] hover:border-[#C4B5FD] p-4 shadow-[0_2px_10px_rgba(124,58,237,0.05)] hover:shadow-[0_8px_22px_rgba(124,58,237,0.09)] transition-all flex flex-col justify-between gap-3.5"
+      >
+        <div className="space-y-2.5">
+          {/* Top Badges */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border inline-flex items-center gap-1 ${STATUS_BADGE[session.status]}`}>
+                {group === 'live' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                {session.status}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EDE9FE] text-[#6D28D9]">
+                {boardLabel(session.board_id)} · {formatGradeDisplay(session.grade)}
+              </span>
+              {session.stream && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F7F5FF] text-[#4C4766] border border-[#E4DDF8]">
+                  {session.stream}
+                </span>
+              )}
+              {role !== 'student' && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-[#6B6584] border border-[#E4DDF8] inline-flex items-center gap-1">
+                  <Globe size={10} />
+                  {VISIBILITY_LABEL[session.visibility || 'class_only']}
+                </span>
+              )}
+            </div>
+
+            {role === 'student' && sub && (
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 border ${
+                sub.status === 'graded'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-violet-50 text-violet-700 border-violet-200'
+              }`}>
+                {sub.status === 'graded'
+                  ? `Graded${sub.marks_obtained !== null ? ` · ${sub.marks_obtained}/${sub.max_marks}` : ''}`
+                  : 'Submitted'}
+              </span>
+            )}
+          </div>
+
+          {/* Title & Subject */}
+          <div>
+            <button
+              type="button"
+              onClick={() => openDetail(session, 'overview')}
+              className="text-left text-sm sm:text-[15px] font-extrabold text-[#1E1B2E] hover:text-[#6D28D9] transition-colors leading-snug cursor-pointer"
+            >
+              {session.title}
+            </button>
+            <p className="text-xs font-semibold text-[#6D28D9] mt-0.5">{session.subject}</p>
+          </div>
+
+          {/* Schedule & Teacher Meta */}
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs text-[#4C4766]">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar size={13} className="text-[#7C3AED] shrink-0" />
+              {formatPKTDateLabel(session.session_date)}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Clock size={13} className="text-[#7C3AED] shrink-0" />
+              {formatTime12hPKT(session.start_time)} – {formatTime12hPKT(session.end_time)} PKT
+              {duration ? <span className="text-[#6B6584]">({duration}m)</span> : null}
+            </span>
+            {session.teacher_name && (
+              <span className="inline-flex items-center gap-1.5 text-[#4C4766]">
+                <Award size={13} className="text-[#7C3AED] shrink-0" />
+                {session.teacher_name}
+              </span>
+            )}
+          </div>
+
+          {session.instructions && (
+            <p className="text-xs text-[#4C4766] bg-[#F7F5FF] border border-[#EFEAFB] rounded-xl px-3 py-2 line-clamp-2">
+              {session.instructions}
+            </p>
+          )}
+        </div>
+
+        {/* Actions Footer */}
+        <div className="pt-3 border-t border-[#EFEAFB] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {session.test_link && (
+              <a
+                href={session.test_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold transition-colors"
+              >
+                <ExternalLink size={12} />
+                <span>{role === 'student' ? 'Join / Open Test' : 'Test Link'}</span>
+              </a>
+            )}
+            {session.material_link && (
+              <a
+                href={session.material_link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] text-xs font-bold transition-colors"
+              >
+                <BookOpen size={12} />
+                <span>Materials</span>
+              </a>
+            )}
+            {role === 'student' && session.test_id && onOpenLinkedTest && (
+              <button
+                type="button"
+                onClick={() => onOpenLinkedTest(session.test_id!)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F7F5FF] text-[#6D28D9] border border-[#C4B5FD] text-xs font-bold transition-colors cursor-pointer"
+              >
+                <FileText size={12} />
+                <span>{sub ? 'View Submission' : 'Open & Submit'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => openDetail(session, 'overview')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C1D95] text-[11px] font-bold transition-colors cursor-pointer"
+              title="View details"
+            >
+              <Eye size={12} />
+              <span>Details</span>
+            </button>
+            {role !== 'student' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openDetail(session, 'students')}
+                  className="p-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C1D95] transition-colors cursor-pointer"
+                  title="Students & Submissions"
+                >
+                  <Users size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditModal(session)}
+                  className="p-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#6D28D9] transition-colors cursor-pointer"
+                  title="Edit session"
+                >
+                  <Edit2 size={13} />
+                </button>
+              </>
+            )}
+            {role === 'admin' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleDuplicate(session)}
+                  className="p-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C4766] transition-colors cursor-pointer"
+                  title="Duplicate as draft"
+                >
+                  <Copy size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction({ type: 'delete', session })}
+                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
+                  title="Delete session"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="space-y-5">
-      {/* Header Banner — Light Violet Boardly Style */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-[#F7F5FF] border border-violet-200/90">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-violet-600 text-white shadow-xs">
-              <Calendar className="w-4 h-4" />
-            </span>
-            <h2 className="text-base sm:text-lg font-extrabold text-[#1E1B2E] tracking-tight">
-              Test Sessions
-            </h2>
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 border border-violet-200">
-              Asia/Karachi (PKT)
-            </span>
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">Live Now</p>
+            <p className="text-2xl font-black text-emerald-600 mt-0.5">{stats.live}</p>
           </div>
-          <p className="text-xs text-slate-600">
-            {role === 'admin'
-              ? 'Schedule, assign teachers, publish links & materials, and review class submissions.'
-              : role === 'teacher'
-              ? 'Manage your assigned test sessions, share links/materials, and review student submissions.'
-              : 'Your published class test schedule, meeting/test links, and preparation materials.'}
-          </p>
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+            <Radio size={18} />
+          </div>
         </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => void loadSessions()}
-            className="min-h-[42px] px-3 py-2 rounded-xl border border-violet-200 bg-white hover:bg-violet-50 text-violet-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-
-          {role === 'admin' && (
-            <button
-              type="button"
-              id="create-test-session-btn"
-              onClick={openCreateModal}
-              disabled={missingTable}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Test Session</span>
-            </button>
-          )}
+        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">Upcoming</p>
+            <p className="text-2xl font-black text-[#6D28D9] mt-0.5">{stats.upcoming}</p>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-[#EDE9FE] border border-[#DDD6FE] flex items-center justify-center text-[#6D28D9]">
+            <Calendar size={18} />
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">Completed</p>
+            <p className="text-2xl font-black text-[#1E1B2E] mt-0.5">{stats.completed}</p>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] flex items-center justify-center text-[#4C4766]">
+            <CheckCircle2 size={18} />
+          </div>
+        </div>
+        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">
+              {role === 'student' ? 'Submitted' : 'Drafts'}
+            </p>
+            <p className="text-2xl font-black text-[#1E1B2E] mt-0.5">
+              {role === 'student' ? stats.submitted : stats.draft}
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] flex items-center justify-center text-[#7C3AED]">
+            {role === 'student' ? <Send size={18} /> : <FileText size={18} />}
+          </div>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="p-3.5 rounded-2xl bg-white border border-violet-200/80 shadow-2xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-        <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by title, subject, grade, or teacher..."
-            className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-xl border border-violet-200 bg-[#F7F5FF]/50 text-xs sm:text-sm text-[#1E1B2E] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500"
-          />
+      {/* Search, Filter & Primary Action Toolbar */}
+      <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 shadow-2xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B6584]" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search sessions by title, subject, grade, or teacher..."
+              className="w-full min-h-[42px] pl-10 pr-4 py-2 rounded-xl text-xs sm:text-sm bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E] placeholder:text-[#6B6584] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`min-h-[42px] px-3.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                showFilters || activeFilterCount > 0
+                  ? 'bg-[#EDE9FE] border-[#C4B5FD] text-[#6D28D9]'
+                  : 'bg-[#F7F5FF] hover:bg-[#EDE9FE] border-[#E4DDF8] text-[#1E1B2E]'
+              }`}
+            >
+              <Filter size={14} />
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#7C3AED] text-white text-[10px] leading-none">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            <div className="hidden md:flex items-center p-1 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8]">
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  viewMode === 'cards' ? 'bg-white text-[#6D28D9] shadow-2xs' : 'text-[#6B6584] hover:text-[#1E1B2E]'
+                }`}
+                title="Card view"
+                aria-label="Card view"
+              >
+                <LayoutGrid size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  viewMode === 'table' ? 'bg-white text-[#6D28D9] shadow-2xs' : 'text-[#6B6584] hover:text-[#1E1B2E]'
+                }`}
+                title="Table view"
+                aria-label="Table view"
+              >
+                <Table2 size={15} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void loadSessions()}
+              className="min-h-[42px] w-[42px] rounded-xl bg-[#F7F5FF] hover:bg-[#EDE9FE] border border-[#E4DDF8] text-[#4C1D95] inline-flex items-center justify-center transition-colors cursor-pointer"
+              title="Refresh test sessions"
+              aria-label="Refresh test sessions"
+            >
+              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            </button>
+
+            {role === 'admin' && (
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="min-h-[42px] px-4 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                <Plus size={15} />
+                <span>New Session</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {role !== 'student' && (
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        {/* Collapsible Advanced Filters */}
+        {showFilters && (
+          <div className="pt-3 border-t border-[#EFEAFB] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
             {role === 'admin' && (
               <select
                 value={boardFilter}
                 onChange={(e) => setBoardFilter(e.target.value)}
-                className="min-h-[42px] px-3 rounded-xl border border-violet-200 bg-white text-xs font-semibold text-[#1E1B2E] focus:outline-none focus:border-violet-500 cursor-pointer"
+                className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
               >
                 <option value="all">All Boards</option>
                 {BOARDS.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.shortName}
-                  </option>
+                  <option key={b.id} value={b.id}>{b.shortName}</option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={gradeFilter}
+              onChange={(e) => setGradeFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
+            >
+              <option value="all">All Classes</option>
+              {filterOptions.grades.map((g) => (
+                <option key={g} value={g}>{formatGradeDisplay(g)}</option>
+              ))}
+            </select>
+
+            <select
+              value={streamFilter}
+              onChange={(e) => setStreamFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
+            >
+              <option value="all">All Streams</option>
+              {filterOptions.streams.map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+
+            <select
+              value={subjectFilter}
+              onChange={(e) => setSubjectFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
+            >
+              <option value="all">All Subjects</option>
+              {filterOptions.subjects.map((sub) => (
+                <option key={sub} value={sub}>{sub}</option>
+              ))}
+            </select>
+
+            {role === 'admin' && (
+              <select
+                value={teacherFilter}
+                onChange={(e) => setTeacherFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
+              >
+                <option value="all">All Teachers</option>
+                {filterOptions.teachers.map((t) => (
+                  <option key={t} value={t}>{t}</option>
                 ))}
               </select>
             )}
@@ -404,598 +934,761 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="min-h-[42px] px-3 rounded-xl border border-violet-200 bg-white text-xs font-semibold text-[#1E1B2E] focus:outline-none focus:border-violet-500 cursor-pointer"
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
             >
               <option value="all">All Statuses</option>
-              <option value="draft">Draft</option>
+              {role !== 'student' && <option value="draft">Draft</option>}
               <option value="published">Published</option>
-              <option value="closed">Closed</option>
+              <option value="live">Live</option>
+              {role !== 'student' && <option value="closed">Closed</option>}
             </select>
+
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
+            />
+
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-[#6D28D9] hover:bg-[#EDE9FE] border border-[#DDD6FE] cursor-pointer"
+              >
+                <RotateCcw size={12} />
+                <span>Reset</span>
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* Error State */}
+      {/* Error / Missing Migration State */}
       {errorMsg && (
-        <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 text-amber-900 flex items-start gap-3">
-          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          <div className="space-y-1 text-xs">
-            <p className="font-bold">Unable to load test sessions</p>
-            <p className="leading-relaxed">{errorMsg}</p>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 flex items-start gap-3">
+          <AlertCircle size={18} className="text-rose-600 shrink-0 mt-0.5" />
+          <div className="min-w-0 space-y-1">
+            <p className="text-xs sm:text-sm font-bold text-rose-900">
+              {missingTable ? 'Database migration required' : 'Could not load test sessions'}
+            </p>
+            <p className="text-xs text-rose-700 leading-relaxed break-words">{errorMsg}</p>
           </div>
         </div>
       )}
 
-      {/* Loading State */}
+      {/* Content */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-44 rounded-2xl bg-violet-50/70 border border-violet-100 animate-pulse" />
-          ))}
+        <div className="rounded-2xl bg-white border border-[#E4DDF8] py-16 flex flex-col items-center justify-center gap-3">
+          <Loader2 size={24} className="animate-spin text-[#7C3AED]" />
+          <p className="text-xs font-semibold text-[#6B6584]">Loading test sessions…</p>
         </div>
       ) : filteredSessions.length === 0 ? (
-        <div className="p-10 rounded-2xl bg-white border border-dashed border-violet-200 text-center space-y-2.5">
-          <BookOpen className="w-9 h-9 text-violet-400 mx-auto" />
-          <h3 className="text-sm font-bold text-[#1E1B2E]">No test sessions found</h3>
-          <p className="text-xs text-slate-600 max-w-md mx-auto">
+        <div className="rounded-2xl bg-white border border-dashed border-[#C4B5FD] py-14 px-6 text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#EDE9FE] text-[#7C3AED] mx-auto flex items-center justify-center">
+            <Calendar size={22} />
+          </div>
+          <h3 className="text-sm sm:text-base font-extrabold text-[#1E1B2E]">
+            {sessions.length === 0 ? 'No test sessions scheduled yet' : 'No matching test sessions'}
+          </h3>
+          <p className="text-xs text-[#6B6584] max-w-md mx-auto">
             {role === 'admin'
-              ? 'Create a new test session to schedule exams, assign teachers, and share test links with students.'
+              ? 'Create a scheduled test session with class assignment, PKT timing, links, and teacher oversight.'
               : role === 'teacher'
-              ? 'No test sessions are currently assigned to your classes.'
-              : 'Your teachers have not published any test sessions for your class yet.'}
+              ? 'Sessions assigned to you or your classes will appear here automatically.'
+              : 'Published and live test sessions for your class will appear here.'}
           </p>
-          {role === 'admin' && !missingTable && (
+          {activeFilterCount > 0 || searchTerm ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="px-4 py-2 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#6D28D9] text-xs font-bold cursor-pointer"
+            >
+              Clear filters
+            </button>
+          ) : role === 'admin' ? (
             <button
               type="button"
               onClick={openCreateModal}
-              className="mt-2 min-h-[40px] px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>Create First Session</span>
+              <Plus size={14} />
+              <span>Schedule First Session</span>
             </button>
-          )}
+          ) : null}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredSessions.map((session) => {
-            const timing = getSessionTimingState(session);
-            const boardLabel = BOARDS.find((b) => b.id === session.board_id)?.shortName || session.board_id.toUpperCase();
-
-            return (
-              <div
-                key={session.id}
-                className="bg-white rounded-2xl border border-violet-200/90 hover:border-violet-400 transition-all p-5 shadow-2xs flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-3">
-                  {/* Title & Status */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                        <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 border border-violet-200">
-                          {boardLabel} • Grade {session.grade}
-                        </span>
-                        {session.stream && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                            {session.stream}
-                          </span>
-                        )}
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${STATUS_BADGE[session.status]}`}>
-                          {session.status}
-                        </span>
-                      </div>
-                      <h3 className="text-sm sm:text-base font-extrabold text-[#1E1B2E] leading-snug">
+      ) : viewMode === 'table' ? (
+        <div className="hidden md:block rounded-2xl bg-white border border-[#E4DDF8] overflow-hidden shadow-2xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F7F5FF] border-b border-[#E4DDF8] text-[#4C4766] uppercase tracking-wider text-[10px]">
+                  <th className="py-3 px-4 font-bold">Session</th>
+                  <th className="py-3 px-3 font-bold">Class</th>
+                  <th className="py-3 px-3 font-bold">Date &amp; Time (PKT)</th>
+                  <th className="py-3 px-3 font-bold">Teacher</th>
+                  <th className="py-3 px-3 font-bold">Status</th>
+                  <th className="py-3 px-4 font-bold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFEAFB]">
+                {filteredSessions.map((session) => (
+                  <tr key={session.id} className="hover:bg-[#FAF9FF] transition-colors">
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        onClick={() => openDetail(session, 'overview')}
+                        className="font-bold text-[#1E1B2E] hover:text-[#6D28D9] text-left cursor-pointer"
+                      >
                         {session.title}
-                      </h3>
-                      <p className="text-xs font-semibold text-violet-700 mt-0.5">
-                        {session.subject}
-                        {session.teacher_name ? ` • ${session.teacher_name}` : ''}
-                      </p>
-                    </div>
-
-                    {timing === 'live' && session.status === 'published' && (
-                      <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                        Live Now
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Date / Time in PKT */}
-                  <div className="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-[#F7F5FF] border border-violet-100 text-xs">
-                    <div className="flex items-center gap-2 text-[#1E1B2E] font-semibold">
-                      <Calendar className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                      <span className="truncate">{formatPKTDateLabel(session.session_date)}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-[#1E1B2E] font-semibold">
-                      <Clock className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                      <span className="truncate tabular-nums">
+                      </button>
+                      <div className="text-[11px] text-[#6D28D9] font-semibold">{session.subject}</div>
+                    </td>
+                    <td className="py-3 px-3 text-[#4C4766]">
+                      {boardLabel(session.board_id)} · {formatGradeDisplay(session.grade)}
+                      {session.stream ? <div className="text-[10px] text-[#6B6584]">{session.stream}</div> : null}
+                    </td>
+                    <td className="py-3 px-3 text-[#4C4766] whitespace-nowrap">
+                      <div className="font-semibold text-[#1E1B2E]">{formatPKTDateLabel(session.session_date)}</div>
+                      <div className="text-[11px] text-[#6B6584]">
                         {formatTime12hPKT(session.start_time)} – {formatTime12hPKT(session.end_time)}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-[#4C4766]">{session.teacher_name || '—'}</td>
+                    <td className="py-3 px-3">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${STATUS_BADGE[session.status]}`}>
+                        {session.status}
                       </span>
-                    </div>
-                  </div>
-
-                  {/* Instructions */}
-                  {session.instructions && (
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                      {session.instructions}
-                    </p>
-                  )}
-
-                  {/* Links & Linked Test */}
-                  <div className="flex flex-wrap gap-2">
-                    {session.test_link && (
-                      <a
-                        href={session.test_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold transition-colors"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Open Test Link</span>
-                      </a>
-                    )}
-                    {session.material_link && (
-                      <a
-                        href={session.material_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-800 border border-violet-200 text-xs font-bold transition-colors"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>Materials</span>
-                      </a>
-                    )}
-                    {session.test_id && role === 'student' && onOpenLinkedTest && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenLinkedTest(session.test_id!)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Open & Submit Test</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Role Actions */}
-                {role !== 'student' && (
-                  <div className="pt-3 border-t border-violet-100 flex items-center justify-between gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => void handleInspect(session)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F7F5FF] hover:bg-violet-100 text-violet-800 text-xs font-bold border border-violet-200 transition-colors cursor-pointer"
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                      <span>Students & Submissions</span>
-                    </button>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(session)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-violet-50 text-[#1E1B2E] border border-violet-200 text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        <Edit2 className="w-3.5 h-3.5 text-violet-600" />
-                        <span>{role === 'admin' ? 'Edit' : 'Update Links'}</span>
-                      </button>
-                      {role === 'admin' && (
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => setDeleteTarget(session)}
-                          className="inline-flex items-center justify-center p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
-                          title="Delete session"
-                          aria-label="Delete session"
+                          onClick={() => openDetail(session, 'overview')}
+                          className="p-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C1D95] cursor-pointer"
+                          title="View details"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Eye size={13} />
                         </button>
-                      )}
-                    </div>
+                        {role !== 'student' && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(session)}
+                            className="p-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#6D28D9] cursor-pointer"
+                            title="Edit"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                        )}
+                        {role === 'admin' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicate(session)}
+                              className="p-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C4766] cursor-pointer"
+                              title="Duplicate"
+                            >
+                              <Copy size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction({ type: 'delete', session })}
+                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                              title="Delete"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {groupOrder.map((groupKey) => {
+            const list = groupedSessions[groupKey];
+            if (list.length === 0) return null;
+            const meta = GROUP_META[groupKey];
+            return (
+              <section key={groupKey} className="space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-sm sm:text-base font-black text-[#1E1B2E]">{meta.title}</h2>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${meta.badge}`}>
+                      {list.length}
+                    </span>
                   </div>
-                )}
-              </div>
+                  <p className="text-[11px] text-[#6B6584]">{meta.subtitle}</p>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  {list.map(renderSessionCard)}
+                </div>
+              </section>
             );
           })}
         </div>
       )}
 
-      {/* Create / Edit Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-violet-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto">
-            <div className="sticky top-0 bg-[#F7F5FF] border-b border-violet-200 px-5 py-4 flex items-center justify-between rounded-t-2xl">
-              <div>
-                <h3 className="text-base font-extrabold text-[#1E1B2E]">
-                  {editingSession
-                    ? role === 'admin'
-                      ? 'Edit Test Session'
-                      : 'Update Session Links & Instructions'
-                    : 'Create Test Session'}
+      {/* ─── Session Detail Modal (Role-Based) ─── */}
+      {detailSession && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#1E1B2E]/45 backdrop-blur-xs">
+          <div className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4DDF8] shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 bg-gradient-to-r from-[#F7F5FF] to-[#EDE9FE] border-b border-[#DDD6FE] flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${STATUS_BADGE[detailSession.status]}`}>
+                    {detailSession.status}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#6D28D9]">
+                    {boardLabel(detailSession.board_id)} · {formatGradeDisplay(detailSession.grade)}
+                    {detailSession.stream ? ` · ${detailSession.stream}` : ''}
+                  </span>
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-[#1E1B2E] leading-snug">
+                  {detailSession.title}
                 </h3>
-                <p className="text-xs text-slate-600">All dates and times use Asia/Karachi (PKT).</p>
+                <p className="text-xs font-semibold text-[#4C4766]">{detailSession.subject}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailSession(null)}
+                className="p-2 rounded-xl bg-white hover:bg-[#EDE9FE] text-[#4C1D95] border border-[#DDD6FE] cursor-pointer shrink-0"
+                aria-label="Close details"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {role !== 'student' && (
+              <div className="px-5 pt-3 bg-[#FAF9FF] border-b border-[#EFEAFB] flex items-center gap-1.5 overflow-x-auto">
+                {[
+                  { id: 'overview' as const, label: 'Overview', icon: Calendar },
+                  { id: 'students' as const, label: `Students (${detailStudents.length})`, icon: Users },
+                  { id: 'submissions' as const, label: `Submissions (${detailSubs.length})`, icon: FileText },
+                ].map((t) => {
+                  const Icon = t.icon;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setDetailTab(t.id)}
+                      className={`px-3.5 py-2 text-xs font-bold border-b-2 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                        detailTab === t.id
+                          ? 'border-[#7C3AED] text-[#6D28D9]'
+                          : 'border-transparent text-[#6B6584] hover:text-[#1E1B2E]'
+                      }`}
+                    >
+                      <Icon size={13} />
+                      <span>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="p-5 overflow-y-auto flex-1 space-y-4 text-xs sm:text-sm">
+              {detailTab === 'overview' ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] p-3">
+                      <p className="text-[10px] font-bold uppercase text-[#6B6584]">Date (PKT)</p>
+                      <p className="font-bold text-[#1E1B2E] mt-0.5">{formatPKTDateLabel(detailSession.session_date)}</p>
+                    </div>
+                    <div className="rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] p-3">
+                      <p className="text-[10px] font-bold uppercase text-[#6B6584]">Time Window (PKT)</p>
+                      <p className="font-bold text-[#1E1B2E] mt-0.5">
+                        {formatTime12hPKT(detailSession.start_time)} – {formatTime12hPKT(detailSession.end_time)}
+                        {detailSession.duration_minutes ? ` (${detailSession.duration_minutes} mins)` : ''}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] p-3">
+                      <p className="text-[10px] font-bold uppercase text-[#6B6584]">Assigned Teacher</p>
+                      <p className="font-bold text-[#1E1B2E] mt-0.5">{detailSession.teacher_name || 'Unassigned'}</p>
+                    </div>
+                    <div className="rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] p-3">
+                      <p className="text-[10px] font-bold uppercase text-[#6B6584]">Visibility</p>
+                      <p className="font-bold text-[#1E1B2E] mt-0.5">{VISIBILITY_LABEL[detailSession.visibility || 'class_only']}</p>
+                    </div>
+                  </div>
+
+                  {detailSession.instructions && (
+                    <div className="rounded-xl bg-[#FAF9FF] border border-[#E4DDF8] p-3.5 space-y-1">
+                      <p className="text-[11px] font-bold uppercase text-[#6D28D9]">Instructions</p>
+                      <p className="text-xs sm:text-sm text-[#1E1B2E] whitespace-pre-line leading-relaxed">
+                        {detailSession.instructions}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {detailSession.test_link && (
+                      <a
+                        href={detailSession.test_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold"
+                      >
+                        <ExternalLink size={14} />
+                        <span>{role === 'student' ? 'Join / Open Test' : 'Open Test Link'}</span>
+                      </a>
+                    )}
+                    {detailSession.material_link && (
+                      <a
+                        href={detailSession.material_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] text-xs font-bold"
+                      >
+                        <BookOpen size={14} />
+                        <span>Open Materials</span>
+                      </a>
+                    )}
+                    {role === 'student' && detailSession.test_id && onOpenLinkedTest && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tid = detailSession.test_id!;
+                          setDetailSession(null);
+                          onOpenLinkedTest(tid);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#F7F5FF] text-[#6D28D9] border border-[#C4B5FD] text-xs font-bold cursor-pointer"
+                      >
+                        <FileText size={14} />
+                        <span>Open &amp; Submit Answer Sheet</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : detailLoading ? (
+                <div className="py-12 flex items-center justify-center gap-2 text-[#6B6584] text-xs">
+                  <Loader2 size={16} className="animate-spin text-[#7C3AED]" />
+                  <span>Loading class data…</span>
+                </div>
+              ) : detailError ? (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-700">
+                  {detailError}
+                </div>
+              ) : detailTab === 'students' ? (
+                detailStudents.length === 0 ? (
+                  <p className="text-xs text-[#6B6584] text-center py-8">No matching students found for this session.</p>
+                ) : (
+                  <div className="divide-y divide-[#EFEAFB] border border-[#E4DDF8] rounded-2xl overflow-hidden">
+                    {detailStudents.map((st) => (
+                      <div key={st.id} className="px-4 py-3 flex items-center justify-between gap-3 bg-white">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#1E1B2E] truncate">{st.full_name}</p>
+                          <p className="text-[11px] text-[#6B6584] truncate">{st.email}</p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-[#F7F5FF] border border-[#E4DDF8] text-[10px] font-semibold text-[#4C4766] shrink-0">
+                          {formatGradeDisplay(st.grade)}
+                          {st.stream ? ` · ${st.stream}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : detailSubs.length === 0 ? (
+                <p className="text-xs text-[#6B6584] text-center py-8">
+                  {detailSession.test_id
+                    ? 'No student submissions have been uploaded for the linked test yet.'
+                    : 'No class test paper is linked to this session yet. Edit the session to link a test paper.'}
+                </p>
+              ) : (
+                <div className="divide-y divide-[#EFEAFB] border border-[#E4DDF8] rounded-2xl overflow-hidden">
+                  {detailSubs.map((sub: any) => (
+                    <div key={sub.id} className="px-4 py-3 flex items-center justify-between gap-3 bg-white">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#1E1B2E] truncate">
+                          {sub.student?.full_name || 'Student'}
+                        </p>
+                        <p className="text-[11px] text-[#6B6584] truncate">
+                          Submitted {new Date(sub.submitted_at).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                          sub.status === 'graded'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-violet-50 text-violet-700 border-violet-200'
+                        }`}>
+                          {sub.status}
+                        </span>
+                        {sub.marks_obtained !== null && (
+                          <span className="text-xs font-extrabold text-[#1E1B2E]">
+                            {sub.marks_obtained}/{sub.max_marks}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {role !== 'student' && (
+              <div className="px-5 py-3.5 bg-[#F7F5FF] border-t border-[#E4DDF8] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {detailSession.status !== 'published' && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickStatusChange(detailSession, 'published')}
+                      className="px-3 py-1.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#6D28D9] text-xs font-bold cursor-pointer"
+                    >
+                      Publish
+                    </button>
+                  )}
+                  {detailSession.status !== 'live' && detailSession.status !== 'closed' && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickStatusChange(detailSession, 'live')}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Mark Live
+                    </button>
+                  )}
+                  {detailSession.status !== 'draft' && role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickStatusChange(detailSession, 'draft')}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-[#4C4766] border border-[#E4DDF8] text-xs font-bold cursor-pointer"
+                    >
+                      Unpublish
+                    </button>
+                  )}
+                  {detailSession.status !== 'closed' && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickStatusChange(detailSession, 'closed')}
+                      className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Lock size={12} />
+                      <span>Close</span>
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = detailSession;
+                    setDetailSession(null);
+                    openEditModal(target);
+                  }}
+                  className="px-4 py-1.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Edit2 size={12} />
+                  <span>Edit Session</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ─── Create / Edit Modal ─── */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#1E1B2E]/45 backdrop-blur-xs">
+          <form
+            onSubmit={handleSave}
+            className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4DDF8] shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-gradient-to-r from-[#F7F5FF] to-[#EDE9FE] border-b border-[#DDD6FE] flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-[#1E1B2E]">
+                  {editingSession ? 'Edit Test Session' : 'Schedule New Test Session'}
+                </h3>
+                <p className="text-[11px] text-[#6B6584]">All times are in Asia/Karachi (PKT).</p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-violet-100 text-slate-600 cursor-pointer"
+                className="p-2 rounded-xl bg-white hover:bg-[#EDE9FE] text-[#4C1D95] border border-[#DDD6FE] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X size={16} />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
+            <div className="p-5 overflow-y-auto flex-1 space-y-4">
               {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
+                <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700 flex items-center gap-2">
+                  <AlertCircle size={14} className="shrink-0" />
                   <span>{formError}</span>
                 </div>
               )}
 
               {role === 'admin' && (
                 <>
-                  <div>
-                    <label className="block font-bold text-[#1E1B2E] mb-1">Session Title *</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-[#1E1B2E]">Session Title *</label>
                     <input
                       type="text"
                       required
                       value={form.title}
                       onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                      placeholder="e.g. Physics Chapter 4 Assessment Session"
-                      className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                      placeholder="e.g. Physics Chapter 3 Weekly Assessment"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E] focus:outline-none focus:border-[#7C3AED]"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">Board *</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">Board *</label>
                       <select
                         value={form.board_id}
-                        onChange={(e) => {
-                          const bId = e.target.value;
-                          const gList = getGradesForBoard(bId);
-                          setForm((f) => ({
-                            ...f,
-                            board_id: bId,
-                            grade: gList[0]?.grade || f.grade,
-                            class_id: null,
-                          }));
-                        }}
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 bg-white text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                        onChange={(e) => setForm((f) => ({ ...f, board_id: e.target.value, class_id: null }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                       >
                         {BOARDS.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.shortName}
+                          <option key={b.id} value={b.id}>{b.shortName}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">Class / Grade *</label>
+                      <select
+                        value={form.grade}
+                        onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value, class_id: null }))}
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
+                      >
+                        {availableGrades.map((g) => (
+                          <option key={g.grade} value={normalizeGradeKey(g.grade) || g.grade}>
+                            {g.displayName || g.grade}
                           </option>
                         ))}
                       </select>
                     </div>
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">Grade / Class *</label>
-                      <select
-                        value={form.grade}
-                        onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value, class_id: null }))}
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 bg-white text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
-                      >
-                        {availableGrades.length > 0 ? (
-                          availableGrades.map((g) => (
-                            <option key={g.grade} value={g.grade}>
-                              {g.grade}
-                            </option>
-                          ))
-                        ) : (
-                          ['9', '10', '11', '12'].map((g) => (
-                            <option key={g} value={g}>
-                              Grade {g}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">Stream (Optional)</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">Stream (optional)</label>
                       <input
                         type="text"
                         value={form.stream || ''}
                         onChange={(e) => setForm((f) => ({ ...f, stream: e.target.value }))}
                         placeholder="e.g. Pre-Medical"
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">Subject *</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">Subject *</label>
                       <input
                         type="text"
                         required
                         value={form.subject}
                         onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
                         placeholder="e.g. Physics"
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                       />
                     </div>
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">Assigned Teacher</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">Assigned Teacher</label>
                       <select
                         value={form.teacher_id || ''}
                         onChange={(e) => {
-                          const tId = e.target.value || null;
-                          const matched = teachers.find((t) => t.id === tId);
+                          const tid = e.target.value || null;
+                          const matched = teachers.find((t) => t.id === tid);
                           setForm((f) => ({
                             ...f,
-                            teacher_id: tId,
+                            teacher_id: tid,
                             teacher_name: matched?.full_name || '',
                           }));
                         }}
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 bg-white text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                       >
                         <option value="">Unassigned</option>
                         {teachers.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.full_name}
-                          </option>
+                          <option key={t.id} value={t.id}>{t.full_name}</option>
                         ))}
                       </select>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">Date (PKT) *</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">Date (PKT) *</label>
                       <input
                         type="date"
                         required
                         value={form.session_date}
                         onChange={(e) => setForm((f) => ({ ...f, session_date: e.target.value }))}
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                       />
                     </div>
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">Start Time (PKT) *</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">Start Time *</label>
                       <input
                         type="time"
                         required
                         value={form.start_time}
                         onChange={(e) => setForm((f) => ({ ...f, start_time: e.target.value }))}
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                       />
                     </div>
-                    <div>
-                      <label className="block font-bold text-[#1E1B2E] mb-1">End Time (PKT) *</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-[#1E1B2E]">
+                        End Time * {computedDuration ? <span className="text-[#6D28D9]">({computedDuration}m)</span> : null}
+                      </label>
                       <input
                         type="time"
                         required
                         value={form.end_time}
                         onChange={(e) => setForm((f) => ({ ...f, end_time: e.target.value }))}
-                        className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                        className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                       />
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-[#1E1B2E] mb-1">Link Existing Test Paper (Optional)</label>
-                    <select
-                      value={form.test_id || ''}
-                      onChange={(e) => setForm((f) => ({ ...f, test_id: e.target.value || null }))}
-                      className="w-full px-3 py-2.5 rounded-xl border border-violet-200 bg-white text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
-                    >
-                      <option value="">None (external link or announcement only)</option>
-                      {tests.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.title} — {t.subject} (Gr. {t.grade})
-                        </option>
-                      ))}
-                    </select>
                   </div>
                 </>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-[#1E1B2E] mb-1 flex items-center gap-1">
-                    <LinkIcon className="w-3.5 h-3.5 text-violet-600" />
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#1E1B2E]">Link Existing Test Paper</label>
+                  <select
+                    value={form.test_id || ''}
+                    onChange={(e) => setForm((f) => ({ ...f, test_id: e.target.value || null }))}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
+                  >
+                    <option value="">None linked</option>
+                    {tests.map((t) => (
+                      <option key={t.id} value={t.id}>{t.title} ({t.subject})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#1E1B2E]">Status *</label>
+                  <select
+                    value={form.status}
+                    onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as TestSessionStatus }))}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
+                  >
+                    <option value="draft">Draft (Hidden from students)</option>
+                    <option value="published">Published (Visible to students)</option>
+                    <option value="live">Live Now</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
+              </div>
+
+              {role === 'admin' && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#1E1B2E]">Visibility Scope</label>
+                  <select
+                    value={form.visibility || 'class_only'}
+                    onChange={(e) => setForm((f) => ({ ...f, visibility: e.target.value as TestSessionVisibility }))}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
+                  >
+                    <option value="class_only">Assigned Class Only (strictest)</option>
+                    <option value="board_grade">All students matching Board &amp; Grade</option>
+                    <option value="all_students">All Students</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#1E1B2E] flex items-center gap-1">
+                    <LinkIcon size={12} className="text-[#7C3AED]" />
                     <span>Test / Meeting Link</span>
                   </label>
                   <input
-                    type="url"
+                    type="text"
                     value={form.test_link || ''}
                     onChange={(e) => setForm((f) => ({ ...f, test_link: e.target.value }))}
-                    placeholder="https://..."
-                    className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                    placeholder="https://meet.google.com/..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-[#1E1B2E] mb-1 flex items-center gap-1">
-                    <FileText className="w-3.5 h-3.5 text-violet-600" />
-                    <span>Material / Syllabus Link</span>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-[#1E1B2E] flex items-center gap-1">
+                    <BookOpen size={12} className="text-[#7C3AED]" />
+                    <span>Material / Notes Link</span>
                   </label>
                   <input
-                    type="url"
+                    type="text"
                     value={form.material_link || ''}
                     onChange={(e) => setForm((f) => ({ ...f, material_link: e.target.value }))}
-                    placeholder="https://..."
-                    className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                    placeholder="https://drive.google.com/..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E]"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block font-bold text-[#1E1B2E] mb-1">Instructions for Students</label>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#1E1B2E]">Instructions</label>
                 <textarea
                   rows={3}
                   value={form.instructions || ''}
                   onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))}
-                  placeholder="Include syllabus, submission rules, and camera/joining instructions..."
-                  className="w-full px-3 py-2.5 rounded-xl border border-violet-200 text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
+                  placeholder="Syllabus, submission rules, duration, and guidelines..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] text-xs sm:text-sm text-[#1E1B2E] resize-none"
                 />
               </div>
+            </div>
 
-              <div>
-                <label className="block font-bold text-[#1E1B2E] mb-1">Session Status</label>
-                <select
-                  value={form.status}
-                  onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as TestSessionStatus }))}
-                  className="w-full px-3 py-2.5 rounded-xl border border-violet-200 bg-white text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-violet-500/25"
-                >
-                  <option value="draft">Draft (Hidden from students)</option>
-                  <option value="published">Published (Visible to assigned class)</option>
-                  <option value="closed">Closed (Session completed)</option>
-                </select>
-              </div>
-
-              <div className="pt-3 border-t border-violet-100 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60"
-                >
-                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{editingSession ? 'Save Changes' : 'Create Session'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
+            <div className="px-5 py-3.5 bg-[#F7F5FF] border-t border-[#E4DDF8] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-[#EDE9FE] border border-[#E4DDF8] text-[#4C4766] text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {saving && <Loader2 size={13} className="animate-spin" />}
+                <span>{editingSession ? 'Save Changes' : 'Create Session'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
-      {/* Delete Confirm Modal */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-violet-200 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="text-base font-extrabold text-[#1E1B2E]">Delete Test Session?</h3>
-            <p className="text-xs text-slate-600">
-              This removes <strong className="text-[#1E1B2E]">{deleteTarget.title}</strong> from the schedule. Existing student test submissions are never deleted.
-            </p>
-            <div className="flex justify-end gap-2 pt-2">
+      {/* ─── Confirm Delete / Close Dialog ─── */}
+      {confirmAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1E1B2E]/45 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-[#E4DDF8] shadow-2xl p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                {confirmAction.type === 'delete' ? <Trash2 size={18} /> : <Lock size={18} />}
+              </div>
+              <div>
+                <h3 className="text-base font-black text-[#1E1B2E]">
+                  {confirmAction.type === 'delete' ? 'Delete Test Session?' : 'Close Test Session?'}
+                </h3>
+                <p className="text-xs text-[#6B6584] mt-1 leading-relaxed">
+                  {confirmAction.type === 'delete'
+                    ? `"${confirmAction.session.title}" will be permanently removed from Supabase. Linked tests and student submissions will NOT be deleted.`
+                    : `Closing "${confirmAction.session.title}" will hide it from students' active upcoming/live lists.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                disabled={confirmBusy}
+                onClick={() => setConfirmAction(null)}
+                className="px-4 py-2 rounded-xl bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C4766] text-xs font-bold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={handleConfirmDelete}
-                disabled={deleting}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                disabled={confirmBusy}
+                onClick={executeConfirmedAction}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
               >
-                {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Delete Session</span>
+                {confirmBusy && <Loader2 size={13} className="animate-spin" />}
+                <span>{confirmAction.type === 'delete' ? 'Delete Session' : 'Close Session'}</span>
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Class Students & Submissions Inspector Modal */}
-      {inspectSession && (
-        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-violet-200 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col">
-            <div className="px-5 py-4 bg-[#F7F5FF] border-b border-violet-200 rounded-t-2xl flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-extrabold text-[#1E1B2E]">{inspectSession.title}</h3>
-                <p className="text-xs text-slate-600">
-                  Grade {inspectSession.grade} • {inspectSession.subject} • {formatPKTDateLabel(inspectSession.session_date)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectSession(null)}
-                className="p-1.5 rounded-lg hover:bg-violet-100 text-slate-600 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="px-5 pt-3 flex items-center gap-2 border-b border-violet-100">
-              <button
-                type="button"
-                onClick={() => setInspectTab('students')}
-                className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  inspectTab === 'students'
-                    ? 'border-violet-600 text-violet-700'
-                    : 'border-transparent text-slate-500 hover:text-[#1E1B2E]'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Students ({inspectStudents.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setInspectTab('submissions')}
-                className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  inspectTab === 'submissions'
-                    ? 'border-violet-600 text-violet-700'
-                    : 'border-transparent text-slate-500 hover:text-[#1E1B2E]'
-                }`}
-              >
-                <Award className="w-3.5 h-3.5" />
-                <span>Submissions ({inspectSubs.length})</span>
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto flex-1 text-xs">
-              {inspectLoading ? (
-                <div className="py-12 flex items-center justify-center gap-2 text-violet-700 font-semibold">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Loading class data...</span>
-                </div>
-              ) : inspectError ? (
-                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800">{inspectError}</div>
-              ) : inspectTab === 'students' ? (
-                inspectStudents.length === 0 ? (
-                  <p className="text-center text-slate-500 py-8">No students found for this class.</p>
-                ) : (
-                  <div className="divide-y divide-violet-100">
-                    {inspectStudents.map((st) => (
-                      <div key={st.id} className="py-2.5 flex items-center justify-between gap-2">
-                        <div>
-                          <p className="font-bold text-[#1E1B2E]">{st.full_name}</p>
-                          <p className="text-[11px] text-slate-500">{st.email}</p>
-                        </div>
-                        {st.stream && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 border border-violet-200">
-                            {st.stream}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )
-              ) : !inspectSession.test_id ? (
-                <p className="text-center text-slate-500 py-8">
-                  No test paper is linked to this session yet. Edit the session to link a test paper and track submissions here.
-                </p>
-              ) : inspectSubs.length === 0 ? (
-                <p className="text-center text-slate-500 py-8">No submissions recorded yet for the linked test.</p>
-              ) : (
-                <div className="divide-y divide-violet-100">
-                  {inspectSubs.map((sub: any) => (
-                    <div key={sub.id} className="py-2.5 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="font-bold text-[#1E1B2E]">{sub.student?.full_name || 'Student'}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : ''}
-                        </p>
-                      </div>
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200">
-                        {sub.status === 'graded' && sub.marks_obtained !== null
-                          ? `${sub.marks_obtained}/${sub.max_marks}`
-                          : sub.status || 'Submitted'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         </div>

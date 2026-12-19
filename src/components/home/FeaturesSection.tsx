@@ -108,12 +108,12 @@ const FeaturesSection: React.FC = () => {
 
         {/* ── 1. Section Header ── */}
         <div className="flex flex-col items-start md:items-center text-left md:text-center max-w-xl md:max-w-2xl mx-auto mb-6">
-          <span className="text-[12px] font-extrabold uppercase tracking-[0.18em] text-[#D4A017] dark:text-[#F2C230] mb-2">
+          <span className="text-[12px] font-extrabold uppercase tracking-[0.18em] text-[#6D28D9] dark:text-[#7C3AED] mb-2">
             — FEATURES
           </span>
           <h2 className="text-[28px] sm:text-[36px] lg:text-[44px] font-[800] leading-[1.2] tracking-[-0.02em] text-[#111111] dark:text-white mb-3 [text-wrap:balance]">
             Everything you need to run a{' '}
-            <span className="text-[#D4A017] dark:text-[#F2C230]">modern institution</span>
+            <span className="text-[#6D28D9] dark:text-[#7C3AED]">modern institution</span>
           </h2>
           <p className="text-[15px] sm:text-[16px] lg:text-[17px] leading-[1.6] text-[#666666] dark:text-[#A3A3A3] max-w-[36ch] md:max-w-xl text-left md:text-center">
             Scholario is the complete operating system for modern education — designed from the ground up for the Pakistani context.
@@ -134,7 +134,7 @@ const FeaturesSection: React.FC = () => {
                     onClick={() => setActiveCategory(cat)}
                     className={`h-[40px] min-h-[44px] px-4 rounded-full flex items-center justify-center shrink-0 snap-start text-xs sm:text-sm font-bold cursor-pointer transition-all active:scale-[0.98] ${
                       isSelected
-                        ? 'bg-[#F2C230] text-[#111111] shadow-xs font-black'
+                        ? 'bg-[#7C3AED] text-white shadow-xs font-black'
                         : 'border border-black/[0.12] dark:border-white/[0.15] bg-transparent text-[#525252] dark:text-[#D4D4D4] hover:text-[#111111] dark:hover:text-white hover:border-black/30 dark:hover:border-white/30'
                     }`}
                   >
@@ -160,7 +160,7 @@ const FeaturesSection: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveCategory('All')}
-                className="text-xs font-bold text-[#D4A017] dark:text-[#F2C230] hover:underline cursor-pointer"
+                className="text-xs font-bold text-[#6D28D9] dark:text-[#7C3AED] hover:underline cursor-pointer"
               >
                 Show all
               </button>
@@ -175,15 +175,15 @@ const FeaturesSection: React.FC = () => {
             <div
               id="feature-card-sage-hero"
               onClick={() => setExpandedCard(expandedCard === sageFeature.title ? null : sageFeature.title)}
-              className={`col-span-1 min-[340px]:col-span-2 sm:col-span-2 lg:col-span-2 group relative w-full rounded-[24px] bg-gradient-to-br from-white/95 via-white/85 to-[#F2C230]/10 dark:from-[#161616]/95 dark:via-[#161616]/90 dark:to-[#F2C230]/15 backdrop-blur-xl border border-[#F2C230]/40 dark:border-[#F2C230]/50 p-5 sm:p-6 shadow-[0_8px_32px_rgba(242,194,48,0.12)] hover:shadow-[0_8px_32px_rgba(242,194,48,0.22)] active:scale-[0.98] transition-all duration-300 cursor-pointer ${
+              className={`col-span-1 min-[340px]:col-span-2 sm:col-span-2 lg:col-span-2 group relative w-full rounded-[24px] bg-gradient-to-br from-white/95 via-white/85 to-[#7C3AED]/10 dark:from-[#161616]/95 dark:via-[#161616]/90 dark:to-[#7C3AED]/15 backdrop-blur-xl border border-[#7C3AED]/40 dark:border-[#7C3AED]/50 p-5 sm:p-6 shadow-[0_8px_32px_rgba(124, 58, 237,0.12)] hover:shadow-[0_8px_32px_rgba(124, 58, 237,0.22)] active:scale-[0.98] transition-all duration-300 cursor-pointer ${
                 isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
               }`}
             >
               <div className="flex items-start justify-between gap-3 mb-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#F2C230]/20 border border-[#F2C230]/35 text-[#D4A017] dark:text-[#F2C230] flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
+                <div className="w-11 h-11 rounded-2xl bg-[#7C3AED]/20 border border-[#7C3AED]/35 text-[#6D28D9] dark:text-[#7C3AED] flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
                   <Bot size={22} className="stroke-[2.5]" />
                 </div>
-                <span className="text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-[#F2C230] text-[#111111] shadow-xs shrink-0">
+                <span className="text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-[#7C3AED] text-white shadow-xs shrink-0">
                   AI FEATURE
                 </span>
               </div>
@@ -201,10 +201,10 @@ const FeaturesSection: React.FC = () => {
               </p>
 
               <div className="mt-4 pt-3 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between">
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F2C230]/15 text-[#111111] dark:text-[#F2C230] border border-[#F2C230]/30">
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#7C3AED]/15 text-[#111111] dark:text-[#7C3AED] border border-[#7C3AED]/30">
                   AI · Sage
                 </span>
-                <span className="text-xs font-bold text-[#D4A017] dark:text-[#F2C230] flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                <span className="text-xs font-bold text-[#6D28D9] dark:text-[#7C3AED] flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                   <span>{expandedCard === sageFeature.title ? 'Collapse' : 'Explore capabilities'}</span>
                   <ArrowRight size={13} />
                 </span>
@@ -224,18 +224,18 @@ const FeaturesSection: React.FC = () => {
                 style={{
                   transitionDelay: `${idx * 50}ms`,
                 }}
-                className={`group relative rounded-[20px] bg-white/80 dark:bg-[#161616]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] hover:border-[#F2C230]/60 dark:hover:border-[#F2C230]/60 p-4 sm:p-5 flex flex-col justify-between shadow-xs hover:shadow-[0_8px_24px_rgba(242,194,48,0.18)] active:scale-[0.98] transition-all duration-200 cursor-pointer min-h-[170px] ${
+                className={`group relative rounded-[20px] bg-white/80 dark:bg-[#161616]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.1] hover:border-[#7C3AED]/60 dark:hover:border-[#7C3AED]/60 p-4 sm:p-5 flex flex-col justify-between shadow-xs hover:shadow-[0_8px_24px_rgba(124, 58, 237,0.18)] active:scale-[0.98] transition-all duration-200 cursor-pointer min-h-[170px] ${
                   isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
                 }`}
               >
                 <div>
                   {/* 40px soft gold-tinted rounded square with gold icon */}
-                  <div className="w-10 h-10 min-w-[40px] rounded-xl bg-[#F2C230]/15 dark:bg-[#F2C230]/20 border border-[#F2C230]/30 text-[#D4A017] dark:text-[#F2C230] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                  <div className="w-10 h-10 min-w-[40px] rounded-xl bg-[#7C3AED]/15 dark:bg-[#7C3AED]/20 border border-[#7C3AED]/30 text-[#6D28D9] dark:text-[#7C3AED] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                     <Icon size={19} className="stroke-[2.2]" />
                   </div>
 
                   {/* Title (16px, bold, max 2 lines) */}
-                  <h3 className="text-[15px] sm:text-[16px] font-bold text-[#111111] dark:text-white line-clamp-2 leading-snug mb-1.5 group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230] transition-colors">
+                  <h3 className="text-[15px] sm:text-[16px] font-bold text-[#111111] dark:text-white line-clamp-2 leading-snug mb-1.5 group-hover:text-[#6D28D9] dark:group-hover:text-[#7C3AED] transition-colors">
                     {feature.title}
                   </h3>
 

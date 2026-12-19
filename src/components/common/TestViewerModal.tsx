@@ -161,7 +161,7 @@ export const TestViewerModal: React.FC<TestViewerModalProps> = ({
                     className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${
                       submission.status === 'graded'
                         ? 'bg-[#E8F5E9] dark:bg-emerald-950/40 text-[#2E7D32] dark:text-emerald-400 border border-[#C8E6C9] dark:border-emerald-800/40'
-                        : 'bg-[#FFF8E1] dark:bg-amber-950/40 text-[#F57F17] dark:text-amber-400 border border-[#FFE082] dark:border-amber-800/40'
+                        : 'bg-[#F7F5FF] dark:bg-amber-950/40 text-[#6D28D9] dark:text-amber-400 border border-[#DDD6FE] dark:border-amber-800/40'
                     }`}
                   >
                     {submission.status}

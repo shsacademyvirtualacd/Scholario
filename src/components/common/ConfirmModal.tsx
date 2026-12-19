@@ -154,7 +154,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all shadow-xs disabled:opacity-40 cursor-pointer text-center ${
               danger
                 ? 'bg-red-600 hover:bg-red-700 text-white'
-                : 'bg-slate-900 hover:bg-slate-800 text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950'
+                : 'bg-slate-900 hover:bg-slate-800 text-white dark:bg-violet-600 dark:hover:bg-amber-300 dark:text-white'
             }`}
           >
             {isPending && <Loader2 size={13} className="animate-spin shrink-0" />}

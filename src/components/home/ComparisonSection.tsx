@@ -87,7 +87,7 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
         aria-hidden="true"
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] sm:w-[540px] h-[380px] sm:h-[540px] rounded-full pointer-events-none opacity-15 dark:opacity-10 blur-3xl"
         style={{
-          background: 'radial-gradient(circle, rgba(242,194,48,0.55) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(124, 58, 237,0.55) 0%, transparent 70%)',
         }}
       />
 
@@ -95,12 +95,12 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
 
         {/* ── 1. Section Header ── */}
         <div className="flex flex-col items-start md:items-center text-left md:text-center max-w-xl md:max-w-2xl mx-auto mb-8 sm:mb-10">
-          <span className="text-[12px] font-extrabold uppercase tracking-[0.18em] text-[#D4A017] dark:text-[#F2C230] mb-2">
+          <span className="text-[12px] font-extrabold uppercase tracking-[0.18em] text-[#6D28D9] dark:text-[#7C3AED] mb-2">
             — WHY SCHOLARIO
           </span>
           <h2 className="text-[28px] sm:text-[36px] lg:text-[44px] font-[800] leading-[1.2] tracking-[-0.02em] text-[#111111] dark:text-white mb-3 [text-wrap:balance]">
             Built specifically{' '}
-            <span className="text-[#D4A017] dark:text-[#F2C230]">for Pakistan</span>
+            <span className="text-[#6D28D9] dark:text-[#7C3AED]">for Pakistan</span>
           </h2>
           <p className="text-[15px] sm:text-[16px] lg:text-[17px] leading-[1.6] text-[#666666] dark:text-[#A3A3A3] max-w-[36ch] md:max-w-xl text-left md:text-center">
             Generic LMS platforms weren't built with Pakistani educators in mind. Scholario was.
@@ -127,7 +127,7 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                     onClick={() => handleCompetitorSelect(name)}
                     className={`h-[36px] min-h-[36px] px-3.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-[0.98] ${
                       isSelected
-                        ? 'bg-[#111111] dark:bg-[#F2C230] text-white dark:text-[#111111] shadow-xs font-black'
+                        ? 'bg-[#111111] dark:bg-[#7C3AED] text-white dark:text-white shadow-xs font-black'
                         : 'text-[#737373] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
@@ -140,8 +140,8 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
 
           {/* ── Summary Count Line for Mobile & Tablet ── */}
           <div className="flex items-center justify-between flex-wrap gap-2 text-xs sm:text-[13px] font-semibold text-[#737373] dark:text-[#A3A3A3] mb-3 px-0.5 lg:hidden">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F2C230]/15 border border-[#F2C230]/30 text-[#111111] dark:text-[#F2C230] font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#F2C230]" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#7C3AED]/15 border border-[#7C3AED]/30 text-[#111111] dark:text-[#7C3AED] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" />
               <span>Scholario: {scholarioScore} of {FEATURES.length} features</span>
             </div>
 
@@ -162,9 +162,9 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                   <th className="w-[50%] py-3 px-2 sm:px-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#737373] dark:text-[#A3A3A3] align-bottom">
                     Feature
                   </th>
-                  <th className="w-[25%] py-3 px-1.5 sm:px-2 text-center align-bottom bg-[#F2C230]/[0.10] dark:bg-[#F2C230]/[0.12] border-x border-t border-[#F2C230]/35 rounded-t-[16px]">
+                  <th className="w-[25%] py-3 px-1.5 sm:px-2 text-center align-bottom bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-t border-[#7C3AED]/35 rounded-t-[16px]">
                     <div className="flex flex-col items-center">
-                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F2C230] text-[#111111] shadow-xs mb-1">
+                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#7C3AED] text-white shadow-xs mb-1">
                         Recommended
                       </span>
                       <span className="font-extrabold text-xs sm:text-sm text-[#111111] dark:text-white truncate">
@@ -206,11 +206,11 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                       </td>
 
                       <td
-                        className={`py-3 px-1.5 sm:px-2 text-center bg-[#F2C230]/[0.10] dark:bg-[#F2C230]/[0.12] border-x border-[#F2C230]/35 ${
+                        className={`py-3 px-1.5 sm:px-2 text-center bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-[#7C3AED]/35 ${
                           isLastRow ? 'border-b rounded-b-[16px]' : ''
                         }`}
                       >
-                        <div className="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full bg-[#F2C230] text-[#111111] flex items-center justify-center shadow-xs mx-auto">
+                        <div className="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full bg-[#7C3AED] text-white flex items-center justify-center shadow-xs mx-auto">
                           <Check size={13} className="stroke-[3]" />
                         </div>
                       </td>
@@ -247,9 +247,9 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                   </th>
 
                   {/* Scholario: Highlighted Gold Lane Header */}
-                  <th className="w-[16%] py-3.5 px-2 text-center align-bottom bg-[#F2C230]/[0.10] dark:bg-[#F2C230]/[0.12] border-x border-t border-[#F2C230]/35 rounded-t-[16px]">
+                  <th className="w-[16%] py-3.5 px-2 text-center align-bottom bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-t border-[#7C3AED]/35 rounded-t-[16px]">
                     <div className="flex flex-col items-center">
-                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F2C230] text-[#111111] shadow-xs mb-1">
+                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#7C3AED] text-white shadow-xs mb-1">
                         Recommended
                       </span>
                       <span className="font-extrabold text-sm text-[#111111] dark:text-white truncate">
@@ -287,11 +287,11 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
 
                       {/* Scholario Gold Lane Column */}
                       <td
-                        className={`py-3 px-2 text-center bg-[#F2C230]/[0.10] dark:bg-[#F2C230]/[0.12] border-x border-[#F2C230]/35 ${
+                        className={`py-3 px-2 text-center bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-[#7C3AED]/35 ${
                           isLastRow ? 'border-b rounded-b-[16px]' : ''
                         }`}
                       >
-                        <div className="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full bg-[#F2C230] text-[#111111] flex items-center justify-center shadow-xs mx-auto">
+                        <div className="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full bg-[#7C3AED] text-white flex items-center justify-center shadow-xs mx-auto">
                           <Check size={13} className="stroke-[3]" />
                         </div>
                       </td>
@@ -325,7 +325,7 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
             id="comparison-get-started-btn"
             type="button"
             onClick={handleGetStarted}
-            className="w-full h-12 min-h-[48px] rounded-full bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-extrabold text-[15px] shadow-[0_4px_16px_rgba(242,194,48,0.3)] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer mt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
+            className="w-full h-12 min-h-[48px] rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-extrabold text-[15px] shadow-[0_4px_16px_rgba(124, 58, 237,0.3)] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer mt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
           >
             <span>Get Started</span>
             <ArrowRight size={16} className="shrink-0" />

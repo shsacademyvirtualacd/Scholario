@@ -106,20 +106,20 @@ export default function AuthConfirmPage() {
               </div>
               {codeError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{codeError}</p>}
               {notice && <p role="status" className="text-sm text-neutral-700 dark:text-neutral-300">{notice}</p>}
-              <button type="submit" disabled={Boolean(busy)} className="min-h-[44px] w-full rounded-xl bg-[#F4C430] px-4 py-2 text-sm font-bold text-neutral-900 disabled:opacity-50">
+              <button type="submit" disabled={Boolean(busy)} className="min-h-[44px] w-full rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-bold text-neutral-900 disabled:opacity-50">
                 {busy === 'verify' ? 'Verifying…' : 'Verify email'}
               </button>
               <button type="button" onClick={resend} disabled={Boolean(busy)} className="min-h-[44px] w-full rounded-xl border border-neutral-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">
                 {busy === 'resend' ? 'Requesting…' : 'Resend verification email'}
               </button>
             </form>
-            <Link to="/login" className="inline-block px-5 py-3 rounded-xl bg-[#F4C430] text-[#111111] font-bold">
+            <Link to="/login" className="inline-block px-5 py-3 rounded-xl bg-[#7C3AED] text-white font-bold">
               Go to sign in
             </Link>
           </div>
         ) : (
           <div role="status" className="space-y-3">
-            <Loader2 size={24} className="animate-spin mx-auto text-[#F4C430]" />
+            <Loader2 size={24} className="animate-spin mx-auto text-[#7C3AED]" />
             <h1 className="text-xl font-black">Verifying your email…</h1>
           </div>
         )}

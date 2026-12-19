@@ -193,7 +193,7 @@ const PublicScholarshipPage: React.FC = () => {
             </Link>
             <Link
               to={session ? (profile?.role === 'student' ? '/student/scholarship' : '/') : '/login'}
-              className="px-4 py-2 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold transition-colors"
+              className="px-4 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold transition-colors"
             >
               {session ? 'Go to Dashboard' : 'Sign In'}
             </Link>
@@ -203,8 +203,8 @@ const PublicScholarshipPage: React.FC = () => {
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
         <div className="text-center space-y-3 max-w-2xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-bold">
-            <Award size={14} className="text-[#D4A017]" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-100 dark:bg-amber-950/50 border border-violet-300 dark:border-amber-800 text-violet-900 dark:text-amber-200 text-xs font-bold">
+            <Award size={14} className="text-[#6D28D9]" />
             <span>Scholario Merit Scholarship Program</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
@@ -229,15 +229,15 @@ const PublicScholarshipPage: React.FC = () => {
               className="p-3.5 rounded-2xl bg-white dark:bg-[#141416] border border-black/[0.08] dark:border-white/[0.08] text-center"
             >
               <div className="text-xs font-bold text-[#737373] dark:text-[#A3A3A3]">{t.label}</div>
-              <div className="text-base font-black text-[#D4A017] mt-0.5">{t.waiver}</div>
+              <div className="text-base font-black text-[#6D28D9] mt-0.5">{t.waiver}</div>
               <div className="text-[11px] text-[#737373] mt-0.5">{t.note}</div>
             </div>
           ))}
         </div>
 
         {session ? (
-          <div className="rounded-3xl bg-white dark:bg-[#141416] border border-amber-300 dark:border-amber-800 p-6 sm:p-8 text-center space-y-4">
-            <ShieldCheck size={32} className="mx-auto text-[#D4A017]" />
+          <div className="rounded-3xl bg-white dark:bg-[#141416] border border-violet-300 dark:border-amber-800 p-6 sm:p-8 text-center space-y-4">
+            <ShieldCheck size={32} className="mx-auto text-[#6D28D9]" />
             <h2 className="text-lg font-black">You are signed in as a Scholario user</h2>
             <p className="text-sm text-[#737373] dark:text-[#A3A3A3] max-w-lg mx-auto">
               Existing students apply directly from their student dashboard so your scholarship stays linked to your classes, tuition invoice, and scheduled scholarship tests.
@@ -245,7 +245,7 @@ const PublicScholarshipPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
                 to={profile?.role === 'student' ? '/student/scholarship' : '/'}
-                className="px-5 py-3 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-sm font-extrabold inline-flex items-center gap-2"
+                className="px-5 py-3 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-sm font-extrabold inline-flex items-center gap-2"
               >
                 <span>Open Scholarship Dashboard</span>
                 <ArrowRight size={15} />
@@ -268,7 +268,7 @@ const PublicScholarshipPage: React.FC = () => {
               We sent a confirmation link to <strong className="text-[#111111] dark:text-white">{submittedEmail}</strong>.
               Please open that email and click the confirmation button to finalize your scholarship application.
             </p>
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-900 dark:text-amber-200 max-w-md mx-auto">
+            <div className="p-4 rounded-2xl bg-violet-50 dark:bg-amber-950/30 border border-violet-200 dark:border-amber-900/50 text-xs text-violet-900 dark:text-amber-200 max-w-md mx-auto">
               Your application is only forwarded to admissions after you confirm your email address.
             </div>
             <div className="pt-2">
@@ -298,7 +298,7 @@ const PublicScholarshipPage: React.FC = () => {
                   <div className="pl-7">
                     <Link
                       to="/login"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4C430] text-[#111111] text-xs font-extrabold"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#7C3AED] text-white text-xs font-extrabold"
                     >
                       <span>Sign In to Apply</span>
                       <ArrowRight size={13} />
@@ -359,7 +359,7 @@ const PublicScholarshipPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handlePhoneChange(suggestedFix)}
-                        className="ml-2 font-bold underline text-amber-700 dark:text-amber-300"
+                        className="ml-2 font-bold underline text-violet-700 dark:text-amber-300"
                       >
                         Use {suggestedFix}
                       </button>
@@ -459,7 +459,7 @@ const PublicScholarshipPage: React.FC = () => {
                     type="checkbox"
                     checked={isImprovement}
                     onChange={(e) => setIsImprovement(e.target.checked)}
-                    className="rounded text-[#F4C430] focus:ring-[#F4C430]"
+                    className="rounded text-[#7C3AED] focus:ring-[#7C3AED]"
                   />
                   <span>Improvement Candidate (50% Tier)</span>
                 </label>
@@ -483,10 +483,10 @@ const PublicScholarshipPage: React.FC = () => {
               <label className="block text-xs font-bold mb-1.5">
                 Result Card / Marksheet Proof (Optional — PDF or Image)
               </label>
-              <label className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-dashed border-black/20 dark:border-white/20 hover:border-[#F4C430] cursor-pointer transition-colors">
+              <label className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-dashed border-black/20 dark:border-white/20 hover:border-[#7C3AED] cursor-pointer transition-colors">
                 <div className="flex items-center gap-3 min-w-0">
                   {uploadingProof ? (
-                    <Loader2 size={18} className="animate-spin text-[#D4A017] shrink-0" />
+                    <Loader2 size={18} className="animate-spin text-[#6D28D9] shrink-0" />
                   ) : proofUrl ? (
                     <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
                   ) : (
@@ -518,7 +518,7 @@ const PublicScholarshipPage: React.FC = () => {
             <button
               type="submit"
               disabled={submitting || uploadingProof}
-              className="w-full min-h-[48px] py-3.5 px-6 rounded-2xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] font-extrabold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+              className="w-full min-h-[48px] py-3.5 px-6 rounded-2xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
             >
               {submitting ? (
                 <>

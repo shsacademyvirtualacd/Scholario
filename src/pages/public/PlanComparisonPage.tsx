@@ -376,7 +376,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                         <div
                           className={`w-4 h-4 rounded flex items-center justify-center text-[10px] shrink-0 border ${
                             isSelected
-                              ? 'bg-[#F4C430] text-[#111111] border-[#F4C430]'
+                              ? 'bg-[#7C3AED] text-white border-[#7C3AED]'
                               : 'border-[#D4D4D4] bg-white'
                           }`}
                         >
@@ -384,7 +384,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                         </div>
                         <span className="text-xs font-bold truncate">{sub}</span>
                       </div>
-                      <span className={`text-[11px] font-mono shrink-0 whitespace-nowrap ${isSelected ? 'text-[#F4C430] font-bold' : 'text-[#737373]'}`}>
+                      <span className={`text-[11px] font-mono shrink-0 whitespace-nowrap ${isSelected ? 'text-[#7C3AED] font-bold' : 'text-[#737373]'}`}>
                         PKR {effectivePerSubRate.toLocaleString()} / term
                       </span>
                     </button>
@@ -393,21 +393,21 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
               </div>
 
               {/* Live Tuition Breakdown Box */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/60 border border-amber-200/70 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/60 pb-3">
+              <div className="p-4 sm:p-5 rounded-2xl bg-violet-50/60 border border-violet-200/70 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-violet-200/60 pb-3">
                   <div>
-                    <span className="text-[10px] font-extrabold text-amber-900 uppercase tracking-wider block">
+                    <span className="text-[10px] font-extrabold text-violet-900 uppercase tracking-wider block">
                       Total Tuition Due (Live Calculation)
                     </span>
                     <div className="text-2xl font-black text-[#111111] font-mono">
-                      PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-amber-900">/ term</span>
+                      PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-violet-900">/ term</span>
                     </div>
                   </div>
                   <div className="text-left sm:text-right">
-                    <span className="text-xs font-bold text-amber-900 block">
+                    <span className="text-xs font-bold text-violet-900 block">
                       {selectedSubjects.length} of {totalAvailableCount} Subjects Selected
                     </span>
-                    <span className="text-[11px] text-amber-800 font-mono">
+                    <span className="text-[11px] text-violet-700 font-mono">
                       {selectedSubjects.length === 0
                         ? 'No subjects selected'
                         : `${selectedSubjects.length} × PKR ${effectivePerSubRate.toLocaleString()} = PKR ${rawTotal.toLocaleString()}`}
@@ -418,11 +418,11 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                 {/* Calculation Details */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   {selectedSubjects.length === 0 ? (
-                    <span className="text-amber-800 font-medium">
+                    <span className="text-violet-700 font-medium">
                       Please select at least 1 subject to calculate your tuition.
                     </span>
                   ) : selectedSubjects.length === 1 ? (
-                    <span className="text-amber-900 font-medium">
+                    <span className="text-violet-900 font-medium">
                       Single subject enrollment: Full standard price (no multi-subject discount).
                     </span>
                   ) : (
@@ -436,7 +436,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                     </div>
                   )}
 
-                  <div className="text-[11px] text-amber-800">
+                  <div className="text-[11px] text-violet-700">
                     Formula: {selectedSubjects.length >= 2 ? '(Count × Rate) × 0.95' : 'Count × Rate'}
                   </div>
                 </div>
@@ -552,7 +552,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                               <div 
                                 className={`w-4 h-4 rounded flex items-center justify-center text-[10px] shrink-0 border ${
                                   isSelected
-                                    ? 'bg-[#F4C430] text-[#111111] border-[#F4C430]'
+                                    ? 'bg-[#7C3AED] text-white border-[#7C3AED]'
                                     : 'border-[#D4D4D4] bg-white'
                                 }`}
                               >
@@ -560,7 +560,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                               </div>
                               <span className="text-xs font-bold truncate">{sub}</span>
                             </div>
-                            <span className={`text-[10px] sm:text-[11px] font-mono shrink-0 whitespace-nowrap ${isSelected ? 'text-[#F4C430] font-bold' : 'text-[#737373]'}`}>
+                            <span className={`text-[10px] sm:text-[11px] font-mono shrink-0 whitespace-nowrap ${isSelected ? 'text-[#7C3AED] font-bold' : 'text-[#737373]'}`}>
                               PKR {effectivePerSubRate.toLocaleString()} / term
                             </span>
                           </button>
@@ -569,20 +569,20 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="p-3.5 rounded-xl bg-violet-50/60 border border-violet-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <span className="text-[10px] font-extrabold text-amber-900 uppercase tracking-wider block">
+                      <span className="text-[10px] font-extrabold text-violet-900 uppercase tracking-wider block">
                         Running Total (Live Updating)
                       </span>
                       <div className="text-xl font-black text-[#111111] font-mono">
-                        PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-amber-900">/ term</span>
+                        PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-violet-900">/ term</span>
                       </div>
                     </div>
                     <div className="text-left sm:text-right">
-                      <span className="text-xs font-bold text-amber-900 block">
+                      <span className="text-xs font-bold text-violet-900 block">
                         {selectedSubjects.length} of {totalAvailableCount} Subjects
                       </span>
-                      <span className="text-[10px] text-amber-700 block">
+                      <span className="text-[10px] text-violet-700 block">
                         {selectedSubjects.length === 0 ? 'None chosen' : `${selectedSubjects.length} × PKR ${effectivePerSubRate.toLocaleString()}`}
                       </span>
                     </div>
@@ -613,7 +613,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                 <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
                   <span
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider shadow-md whitespace-nowrap"
-                    style={{ background: '#F4C430', color: '#111111' }}
+                    style={{ background: '#7C3AED', color: '#111111' }}
                   >
                     <span className="whitespace-nowrap">Recommended • Best Value</span>
                   </span>
@@ -625,7 +625,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                       <span className="text-xs font-bold text-[#A3A3A3] uppercase tracking-wider whitespace-nowrap">
                         Option B
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#262626] text-[#F4C430] whitespace-nowrap shrink-0">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#262626] text-[#7C3AED] whitespace-nowrap shrink-0">
                         Complete Curriculum
                       </span>
                     </div>
@@ -633,7 +633,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                       <h2 className="text-xl font-black text-white tracking-tight">
                         All-Subjects Plan
                       </h2>
-                      <Zap size={16} className="text-[#F4C430]" />
+                      <Zap size={16} className="text-[#7C3AED]" />
                     </div>
                     <p className="text-xs text-[#A3A3A3] mt-1 leading-relaxed">
                       Full bundled access to every single subject in your academic grade and stream, including lectures, notes vaults, and scheduled assessments.
@@ -648,7 +648,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                       </span>
                       <span className="text-xs font-semibold text-[#A3A3A3]">/ term</span>
                     </div>
-                    <div className="text-xs font-bold text-[#F4C430] mt-1 flex items-center gap-1.5">
+                    <div className="text-xs font-bold text-[#7C3AED] mt-1 flex items-center gap-1.5">
                       <Check size={13} strokeWidth={3} />
                       <span>Flat Rate — All {totalAvailableCount} Subjects Included</span>
                     </div>
@@ -679,25 +679,25 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                     <ul className="space-y-2 text-xs text-[#D4D4D4]">
                       <li className="flex items-center gap-2.5">
                         <div className="w-4 h-4 rounded-full bg-[#262626] flex items-center justify-center shrink-0">
-                          <Check size={11} className="text-[#F4C430]" strokeWidth={2.5} />
+                          <Check size={11} className="text-[#7C3AED]" strokeWidth={2.5} />
                         </div>
                         <span>All {totalAvailableCount} subjects in the {resolvedStreamName} curriculum</span>
                       </li>
                       <li className="flex items-center gap-2.5">
                         <div className="w-4 h-4 rounded-full bg-[#262626] flex items-center justify-center shrink-0">
-                          <Check size={11} className="text-[#F4C430]" strokeWidth={2.5} />
+                          <Check size={11} className="text-[#7C3AED]" strokeWidth={2.5} />
                         </div>
                         <span>Unrestricted access to all live interactive class schedules</span>
                       </li>
                       <li className="flex items-center gap-2.5">
                         <div className="w-4 h-4 rounded-full bg-[#262626] flex items-center justify-center shrink-0">
-                          <Check size={11} className="text-[#F4C430]" strokeWidth={2.5} />
+                          <Check size={11} className="text-[#7C3AED]" strokeWidth={2.5} />
                         </div>
                         <span>Class tests, timed assessments & solution vaults across all subjects</span>
                       </li>
                       <li className="flex items-center gap-2.5">
                         <div className="w-4 h-4 rounded-full bg-[#262626] flex items-center justify-center shrink-0">
-                          <Check size={11} className="text-[#F4C430]" strokeWidth={2.5} />
+                          <Check size={11} className="text-[#7C3AED]" strokeWidth={2.5} />
                         </div>
                         <span>Comprehensive revision & exam prep for board examination</span>
                       </li>
@@ -728,7 +728,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
         {/* Bottom Help / Information Footer */}
         <div className="p-4 bg-white rounded-xl border border-[#E5E5E5] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#737373]">
           <div className="flex items-center gap-2">
-            <BookOpen size={16} className="text-[#F4C430] shrink-0" />
+            <BookOpen size={16} className="text-[#7C3AED] shrink-0" />
             <span>Need advice? Both plans grant full student access to student dashboards, Sage AI, and teacher announcements.</span>
           </div>
           <button

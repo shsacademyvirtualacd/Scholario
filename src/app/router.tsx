@@ -38,6 +38,7 @@ const TermsOfServicePage = lazyWithRetry(() => import('../pages/public/TermsOfSe
 const RefundPolicyPage = lazyWithRetry(() => import('../pages/public/RefundPolicyPage'), 'RefundPolicyPage');
 const CookiePolicyPage = lazyWithRetry(() => import('../pages/public/CookiePolicyPage'), 'CookiePolicyPage');
 const LeadershipPage = lazyWithRetry(() => import('../pages/public/LeadershipPage'), 'LeadershipPage');
+const CommentsPage = lazyWithRetry(() => import('../pages/public/CommentsPage'), 'CommentsPage');
 import { CookieConsentBanner } from '../components/common/CookieConsentBanner';
 
 // ─── Marketing page (eager — entry point) ───
@@ -97,6 +98,7 @@ const RosterManagerPage    = lazyWithRetry(() => import('../pages/admin/RosterMa
 const AdminChatPage        = lazyWithRetry(() => import('../pages/admin/AdminChatPage'), 'AdminChatPage');
 const AdminVisibilityRequestsPage = lazyWithRetry(() => import('../pages/admin/AdminVisibilityRequestsPage'), 'AdminVisibilityRequestsPage');
 const AdminAndroidAppPage  = lazyWithRetry(() => import('../pages/admin/AdminAndroidAppPage'), 'AdminAndroidAppPage');
+const AdminCommentsPage    = lazyWithRetry(() => import('../pages/admin/AdminCommentsPage'), 'AdminCommentsPage');
 
 // ─── Page loader ────────────────────────────
 const PageLoader: React.FC = () => {
@@ -202,6 +204,7 @@ const AppRouter: React.FC = () => (
           <Route path="/cookie-policy" element={<CookiePolicyPage />} />
           <Route path="/policies/cookies" element={<CookiePolicyPage />} />
           <Route path="/leadership" element={<LeadershipPage />} />
+          <Route path="/comments" element={<CommentsPage />} />
 
           {/* Student Portal */}
           <Route
@@ -263,6 +266,10 @@ const AppRouter: React.FC = () => (
           <Route
             path="/student/announcements"
             element={<ProtectedRoute requiredRole="student"><StudentAnnouncementsPage /></ProtectedRoute>}
+          />
+          <Route
+            path="/student/comments"
+            element={<ProtectedRoute requiredRole="student"><CommentsPage /></ProtectedRoute>}
           />
           <Route
             path="/student/notifications"
@@ -341,6 +348,10 @@ const AppRouter: React.FC = () => (
           <Route
             path="/admin/announcements"
             element={<ProtectedRoute requiredRole="admin"><SiteAnnouncementsPage /></ProtectedRoute>}
+          />
+          <Route
+            path="/admin/comments"
+            element={<ProtectedRoute requiredRole="admin"><AdminCommentsPage /></ProtectedRoute>}
           />
           <Route
             path="/admin/modal-announcements"

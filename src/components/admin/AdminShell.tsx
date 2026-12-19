@@ -23,6 +23,7 @@ import {
   Smartphone,
   ShieldCheck,
   Award,
+  MessageSquareQuote,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -84,6 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Communication',
     items: [
       { icon: Megaphone, label: 'Announcements', path: '/admin/announcements' },
+      { icon: MessageSquareQuote, label: 'Comments', path: '/admin/comments' },
     ],
   },
   {
@@ -356,7 +358,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
                             )}
 
                             {isVisibility && pendingVisibilityCount > 0 && !disabled && (
-                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500 text-white leading-none">
+                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-violet-600 text-white leading-none">
                                 {pendingVisibilityCount > 99 ? '99+' : pendingVisibilityCount}
                               </span>
                             )}

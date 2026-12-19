@@ -102,11 +102,11 @@ export const LoginPageOld: React.FC = () => {
           {/* Terms & Privacy */}
           <p className="mt-4 text-center text-xs text-[#737373]">
             By continuing, you agree to Scholario's{' '}
-            <Link id="login-terms-link" to="/terms" className="font-semibold text-[#D4A017] hover:underline">
+            <Link id="login-terms-link" to="/terms" className="font-semibold text-[#6D28D9] hover:underline">
               Terms of Service
             </Link>{' '}
             and{' '}
-            <Link id="login-privacy-link" to="/privacy" className="font-semibold text-[#D4A017] hover:underline">
+            <Link id="login-privacy-link" to="/privacy" className="font-semibold text-[#6D28D9] hover:underline">
               Privacy Policy
             </Link>
             .
@@ -122,7 +122,7 @@ export const LoginPageOld: React.FC = () => {
           {/* Admin note */}
           <div className="mt-5 pt-4 border-t border-[#F0F0F0]">
             <p className="flex items-center gap-1.5 text-xs text-[#A3A3A3] justify-center">
-              <ShieldCheck size={12} className="text-[#F4C430]" />
+              <ShieldCheck size={12} className="text-[#7C3AED]" />
               All roles — Admin, Teacher, Student — use the same Google sign-in.
             </p>
           </div>
@@ -142,14 +142,14 @@ export const LoginPageOld: React.FC = () => {
         <div>
           <div
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-8"
-            style={{ background: 'rgba(244,196,48,0.12)', border: '1px solid rgba(244,196,48,0.2)' }}
+            style={{ background: 'rgba(124, 58, 237,0.12)', border: '1px solid rgba(124, 58, 237,0.2)' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F4C430]" />
-            <span className="text-xs font-semibold text-[#F4C430]">SHS Virtual Academy — Scholario</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" />
+            <span className="text-xs font-semibold text-[#7C3AED]">SHS Virtual Academy — Scholario</span>
           </div>
           <h2 className="text-4xl font-extrabold text-white tracking-tight leading-tight mb-5">
             Learn smarter,<br />
-            <span style={{ color: '#F4C430' }}>achieve more.</span>
+            <span style={{ color: '#7C3AED' }}>achieve more.</span>
           </h2>
           <p className="text-[#737373] text-base leading-relaxed max-w-xs">
             Pakistan's most focused academy platform — built for students who are serious about their results.

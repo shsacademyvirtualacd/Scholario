@@ -658,7 +658,7 @@ export const UnregisteredPage: React.FC = () => {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA]">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 size={32} className="animate-spin text-[#F4C430]" />
+          <Loader2 size={32} className="animate-spin text-[#7C3AED]" />
           <span className="text-xs text-[#737373] font-bold">Loading educational structure...</span>
         </div>
       </div>
@@ -747,7 +747,7 @@ export const UnregisteredPage: React.FC = () => {
             <div className="space-y-6 text-center">
               {terminationStep === 'idle' && (
                 <>
-                  <div className="mx-auto w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <div className="mx-auto w-16 h-16 rounded-2xl bg-violet-50 text-amber-600 flex items-center justify-center">
                     <DollarSign size={32} />
                   </div>
 
@@ -763,7 +763,7 @@ export const UnregisteredPage: React.FC = () => {
                   <div className="flex flex-col gap-3 pt-4 border-t border-[#F5F5F5]">
                     <button
                       onClick={() => proceedToPaymentCheckout && proceedToPaymentCheckout()}
-                      className="btn bg-[#F4C430] hover:bg-[#eab308] text-[#111111] w-full flex items-center justify-center gap-2 py-3 font-extrabold rounded-xl shadow-sm text-sm transition-all hover:scale-[1.01] interactive"
+                      className="btn bg-[#7C3AED] hover:bg-[#eab308] text-white w-full flex items-center justify-center gap-2 py-3 font-extrabold rounded-xl shadow-sm text-sm transition-all hover:scale-[1.01] interactive"
                     >
                       Proceed to Payment Details
                       <ArrowRight size={16} />
@@ -889,7 +889,7 @@ export const UnregisteredPage: React.FC = () => {
               <div className="border-b border-[#F5F5F5] pb-4">
                 <div className="flex items-center justify-between mb-1">
                   <div className="flex items-center gap-2">
-                    <GraduationCap size={18} className="text-[#F4C430]" />
+                    <GraduationCap size={18} className="text-[#7C3AED]" />
                     <h1 className="text-xl font-black text-[#111111] tracking-tight">Student Registration</h1>
                   </div>
                   <span className="text-xs font-bold text-[#111111] bg-[#F5F5F5] px-2.5 py-1 rounded-full uppercase tracking-wider whitespace-nowrap shrink-0">
@@ -901,7 +901,7 @@ export const UnregisteredPage: React.FC = () => {
                 </p>
               </div>
 
-              {assignedPlan?.classId && <p role="note" className="rounded-xl border border-amber-300 p-3 text-sm">
+              {assignedPlan?.classId && <p role="note" className="rounded-xl border border-violet-300 p-3 text-sm">
                 Your school has assigned your class and courses: {assignedPlan.subjectNames?.join(', ')}. Complete your personal details and accept the policies to continue.
               </p>}
               {error && (
@@ -915,7 +915,7 @@ export const UnregisteredPage: React.FC = () => {
                 {/* Section 1: Personal Details */}
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#111111] uppercase tracking-wider">
-                    <User size={14} className="text-[#F4C430]" />
+                    <User size={14} className="text-[#7C3AED]" />
                     <span>Step 1: Personal Information</span>
                   </div>
 
@@ -1004,7 +1004,7 @@ export const UnregisteredPage: React.FC = () => {
                   </div>
 
                   {/* Minor Contact: Users Under 18 */}
-                  <div className="p-4 rounded-2xl bg-amber-50/40 border border-amber-200/70 space-y-3">
+                  <div className="p-4 rounded-2xl bg-violet-50/40 border border-violet-200/70 space-y-3">
                     <div className="flex items-center justify-between">
                       <div>
                         <span className="text-xs font-bold text-[#111111] block">
@@ -1020,15 +1020,15 @@ export const UnregisteredPage: React.FC = () => {
                           type="checkbox"
                           checked={isMinor}
                           onChange={(e) => setIsMinor(e.target.checked)}
-                          className="w-4 h-4 rounded text-[#D4A017] focus:ring-[#D4A017] cursor-pointer"
+                          className="w-4 h-4 rounded text-[#6D28D9] focus:ring-[#6D28D9] cursor-pointer"
                         />
                         <span className="text-xs font-semibold text-[#111111]">Under 18</span>
                       </label>
                     </div>
 
                     {isMinor && (
-                      <div className="pt-2 border-t border-amber-200/60 animate-in fade-in duration-200">
-                        <label className="label text-[10px] font-bold text-amber-900 uppercase tracking-wide mb-1 block">
+                      <div className="pt-2 border-t border-violet-200/60 animate-in fade-in duration-200">
+                        <label className="label text-[10px] font-bold text-violet-900 uppercase tracking-wide mb-1 block">
                           Parent / Guardian Email
                         </label>
                         <input
@@ -1101,11 +1101,11 @@ export const UnregisteredPage: React.FC = () => {
                               aria-pressed={isSelected}
                               className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                                 isSelected
-                                  ? 'border-[#F4C430] bg-amber-50 text-[#111111] ring-1 ring-[#F4C430]'
+                                  ? 'border-[#7C3AED] bg-violet-50 text-[#111111] ring-1 ring-[#7C3AED]'
                                   : 'border-[#E5E5E5] bg-white text-[#525252] hover:bg-[#FAFAFA]'
                               }`}
                             >
-                              {isSelected && <Check size={12} className="text-[#D4A017] shrink-0" />}
+                              {isSelected && <Check size={12} className="text-[#6D28D9] shrink-0" />}
                               <span>{opt.label}</span>
                             </button>
                           );
@@ -1131,7 +1131,7 @@ export const UnregisteredPage: React.FC = () => {
                 <div className="space-y-3 pt-4 border-t border-[#F5F5F5]">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-bold text-[#111111] uppercase tracking-wider">
-                      <Layers size={14} className="text-[#F4C430]" />
+                      <Layers size={14} className="text-[#7C3AED]" />
                       <span>Step 2: Select Educational Board</span>
                     </div>
                     <span className="text-[10px] text-[#A3A3A3] font-medium">Curriculum Standard</span>
@@ -1150,7 +1150,7 @@ export const UnregisteredPage: React.FC = () => {
                             : 'text-[#737373] hover:text-[#111111]'
                         }`}
                       >
-                        <div className={`w-2 h-2 rounded-full shrink-0 ${selectedBoardId === b.id ? 'bg-[#F4C430]' : 'bg-[#D4D4D4]'}`} />
+                        <div className={`w-2 h-2 rounded-full shrink-0 ${selectedBoardId === b.id ? 'bg-[#7C3AED]' : 'bg-[#D4D4D4]'}`} />
                         <span className="truncate">{b.shortName || b.name}</span>
                       </button>
                     ))}
@@ -1162,15 +1162,15 @@ export const UnregisteredPage: React.FC = () => {
                   <div className="space-y-3 pt-4 border-t border-[#F5F5F5] animate-in fade-in duration-300">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs font-bold text-[#111111] uppercase tracking-wider">
-                        <GraduationCap size={14} className="text-[#F4C430]" />
+                        <GraduationCap size={14} className="text-[#7C3AED]" />
                         <span>IELTS Preparation Program</span>
                       </div>
-                      <span className="text-[10px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md border border-amber-200">
+                      <span className="text-[10px] font-bold text-violet-900 bg-violet-100 px-2 py-0.5 rounded-md border border-violet-200">
                         Complete 4-Skill Track
                       </span>
                     </div>
 
-                    <div className="p-4 rounded-2xl border-2 border-[#F4C430] bg-[#FFFBF0] shadow-sm">
+                    <div className="p-4 rounded-2xl border-2 border-[#7C3AED] bg-[#FFFBF0] shadow-sm">
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-black text-[#111111]">IELTS Complete Preparation</span>
@@ -1178,7 +1178,7 @@ export const UnregisteredPage: React.FC = () => {
                             Unified Syllabus
                           </span>
                         </div>
-                        <CheckCircle2 size={18} className="text-[#F4C430] shrink-0" />
+                        <CheckCircle2 size={18} className="text-[#7C3AED] shrink-0" />
                       </div>
                       <p className="text-xs text-[#737373] leading-relaxed mb-3">
                         One streamlined comprehensive program covering all four core exam modules with personalized feedback, practice tests, and live interactive speaking drills. No grade level or version selection needed.
@@ -1189,7 +1189,7 @@ export const UnregisteredPage: React.FC = () => {
                             key={skill}
                             className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl bg-white text-[#111111] border border-[#E5E5E5] shadow-xs"
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#F4C430]" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" />
                             <span>{skill}</span>
                           </div>
                         ))}
@@ -1202,7 +1202,7 @@ export const UnregisteredPage: React.FC = () => {
                     <div className="space-y-3 pt-4 border-t border-[#F5F5F5]">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2 text-xs font-bold text-[#111111] uppercase tracking-wider">
-                          <BookOpen size={14} className="text-[#F4C430]" />
+                          <BookOpen size={14} className="text-[#7C3AED]" />
                           <span>Step 3: Select Academic Grade ({currentBoardDef.shortName})</span>
                         </div>
                         <button
@@ -1211,7 +1211,7 @@ export const UnregisteredPage: React.FC = () => {
                           onClick={() => setShowPlanComparison(true)}
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold text-[#111111] bg-[#FFFBF0] border border-[#FDE68A] hover:bg-[#FEF3C7] transition-all cursor-pointer shadow-2xs"
                         >
-                          <Layers size={12} className="text-[#F4C430]" />
+                          <Layers size={12} className="text-[#7C3AED]" />
                           <span>Compare Plans</span>
                         </button>
                       </div>
@@ -1224,7 +1224,7 @@ export const UnregisteredPage: React.FC = () => {
                             type="button"
                             onClick={() => setSelectedClassId(c.id)}
                             className={`p-3.5 rounded-2xl border-2 text-center transition-all duration-200 cursor-pointer ${selectedClassId === c.id
-                                ? 'border-[#F4C430] bg-[#FFFBF0] shadow-sm font-black text-[#111111]'
+                                ? 'border-[#7C3AED] bg-[#FFFBF0] shadow-sm font-black text-[#111111]'
                                 : 'border-[#E5E5E5] bg-white hover:border-[#D4D4D4] font-bold text-[#737373]'
                               }`}
                           >
@@ -1240,7 +1240,7 @@ export const UnregisteredPage: React.FC = () => {
                       <div className="space-y-3 pt-4 border-t border-[#F5F5F5] animate-in fade-in duration-300">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 text-xs font-bold text-[#111111] uppercase tracking-wider">
-                            <GraduationCap size={14} className="text-[#F4C430]" />
+                            <GraduationCap size={14} className="text-[#7C3AED]" />
                             <span>Step 4: Choose Stream ({selectedClassObj?.display_name} - {currentBoardDef.shortName})</span>
                           </div>
                           <span className="text-[10px] text-[#A3A3A3] font-medium">Select one</span>
@@ -1279,7 +1279,7 @@ export const UnregisteredPage: React.FC = () => {
                                   }
                                 }}
                                 className={`p-4 rounded-2xl border-2 text-left transition-all duration-200 flex flex-col justify-between cursor-pointer ${selectedStreamId === s.id
-                                    ? 'border-[#F4C430] bg-[#FFFBF0] shadow-sm'
+                                    ? 'border-[#7C3AED] bg-[#FFFBF0] shadow-sm'
                                     : 'border-[#E5E5E5] bg-white hover:border-[#D4D4D4]'
                                   }`}
                               >
@@ -1287,7 +1287,7 @@ export const UnregisteredPage: React.FC = () => {
                                   <div className="flex items-center justify-between mb-2">
                                     <span className="text-sm font-black text-[#111111]">{s.name} Stream</span>
                                     {selectedStreamId === s.id && (
-                                      <CheckCircle2 size={16} className="text-[#F4C430] shrink-0" />
+                                      <CheckCircle2 size={16} className="text-[#7C3AED] shrink-0" />
                                     )}
                                   </div>
                                   <div className="flex flex-wrap gap-1.5 mt-2">
@@ -1320,7 +1320,7 @@ export const UnregisteredPage: React.FC = () => {
                         <div className="space-y-3 pt-4 border-t border-[#F5F5F5] animate-in fade-in duration-300">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2 text-xs font-bold text-[#111111] uppercase tracking-wider">
-                              <BookMarked size={14} className="text-[#F4C430]" />
+                              <BookMarked size={14} className="text-[#7C3AED]" />
                               <span>
                                 {isCambridge
                                   ? `Step 5: Select Your Subjects (${isALevel ? 'A Levels' : 'O Levels'})`
@@ -1333,7 +1333,7 @@ export const UnregisteredPage: React.FC = () => {
                               onClick={() => setShowPlanComparison(true)}
                               className="inline-flex items-center gap-1 text-[11px] font-bold text-[#92700A] hover:underline cursor-pointer"
                             >
-                              <Layers size={11} className="text-[#F4C430]" />
+                              <Layers size={11} className="text-[#7C3AED]" />
                               <span>{isCambridge ? 'View Rates & Discounts' : 'Compare Plans'}</span>
                             </button>
                           </div>
@@ -1390,7 +1390,7 @@ export const UnregisteredPage: React.FC = () => {
                                       <div
                                         className={`w-4 h-4 rounded flex items-center justify-center text-[10px] border ${
                                           isSelected
-                                            ? 'bg-[#F4C430] text-[#111111] border-[#F4C430]'
+                                            ? 'bg-[#7C3AED] text-white border-[#7C3AED]'
                                             : 'border-[#D4D4D4] bg-white'
                                         }`}
                                       >
@@ -1403,7 +1403,7 @@ export const UnregisteredPage: React.FC = () => {
                               </div>
 
                               {selectedSubjects.length === 0 && (
-                                <p className="text-xs text-amber-800 font-medium bg-white/80 p-2.5 rounded-xl border border-amber-200">
+                                <p className="text-xs text-violet-700 font-medium bg-white/80 p-2.5 rounded-xl border border-violet-200">
                                   Please select at least 1 subject to enroll in Cambridge {isALevel ? 'A Levels' : 'O Levels'}.
                                 </p>
                               )}
@@ -1420,13 +1420,13 @@ export const UnregisteredPage: React.FC = () => {
                                   }}
                                   className={`p-3.5 rounded-2xl border-2 text-left transition-all duration-200 ${
                                     enrollmentMode === 'all'
-                                      ? 'border-[#F4C430] bg-[#FFFBF0] shadow-sm'
+                                      ? 'border-[#7C3AED] bg-[#FFFBF0] shadow-sm'
                                       : 'border-[#E5E5E5] bg-white hover:border-[#D4D4D4]'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between mb-1">
                                     <span className="text-sm font-black text-[#111111]">All Subjects Package</span>
-                                    {enrollmentMode === 'all' && <CheckCircle2 size={16} className="text-[#F4C430] shrink-0" />}
+                                    {enrollmentMode === 'all' && <CheckCircle2 size={16} className="text-[#7C3AED] shrink-0" />}
                                   </div>
                                   <p className="text-xs text-[#737373]">
                                     Full curriculum access to all {availSubs.length} stream subjects.
@@ -1443,13 +1443,13 @@ export const UnregisteredPage: React.FC = () => {
                                   }}
                                   className={`p-3.5 rounded-2xl border-2 text-left transition-all duration-200 ${
                                     enrollmentMode === 'custom'
-                                      ? 'border-[#F4C430] bg-[#FFFBF0] shadow-sm'
+                                      ? 'border-[#7C3AED] bg-[#FFFBF0] shadow-sm'
                                       : 'border-[#E5E5E5] bg-white hover:border-[#D4D4D4]'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between mb-1">
                                     <span className="text-sm font-black text-[#111111]">Select Specific Subjects</span>
-                                    {enrollmentMode === 'custom' && <CheckCircle2 size={16} className="text-[#F4C430] shrink-0" />}
+                                    {enrollmentMode === 'custom' && <CheckCircle2 size={16} className="text-[#7C3AED] shrink-0" />}
                                   </div>
                                   <p className="text-xs text-[#737373]">
                                     Enroll in 1, 2, 3, or more specific subjects of your choice.
@@ -1508,7 +1508,7 @@ export const UnregisteredPage: React.FC = () => {
                                           <div
                                             className={`w-4 h-4 rounded flex items-center justify-center text-[10px] border ${
                                               isSelected
-                                                ? 'bg-[#F4C430] text-[#111111] border-[#F4C430]'
+                                                ? 'bg-[#7C3AED] text-white border-[#7C3AED]'
                                                 : 'border-[#D4D4D4] bg-white'
                                             }`}
                                           >
@@ -1521,7 +1521,7 @@ export const UnregisteredPage: React.FC = () => {
                                   </div>
 
                                   {selectedSubjects.length === 0 && (
-                                    <p className="text-xs text-amber-700 font-medium bg-amber-50 p-2 rounded-lg border border-amber-200">
+                                    <p className="text-xs text-violet-700 font-medium bg-violet-50 p-2 rounded-lg border border-violet-200">
                                       Please select at least 1 subject to enroll, or switch to All Subjects Package.
                                     </p>
                                   )}
@@ -1542,10 +1542,10 @@ export const UnregisteredPage: React.FC = () => {
                   <div className="space-y-4 pt-2 border-t border-[#F5F5F5] animate-in fade-in duration-300">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs font-black text-[#111111] uppercase tracking-wider">
-                        <span className="w-5 h-5 rounded-full bg-[#F4C430] text-[#111111] flex items-center justify-center text-[10px] font-black shrink-0">
+                        <span className="w-5 h-5 rounded-full bg-[#7C3AED] text-white flex items-center justify-center text-[10px] font-black shrink-0">
                           6
                         </span>
-                        <Award size={15} className="text-[#D4A017]" />
+                        <Award size={15} className="text-[#6D28D9]" />
                         <span>Merit Scholarship Application (Optional)</span>
                       </div>
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
@@ -1568,7 +1568,7 @@ export const UnregisteredPage: React.FC = () => {
                               setProofError(null);
                             }
                           }}
-                          className="mt-1 w-4 h-4 rounded text-[#D4A017] focus:ring-[#D4A017] border-[#D4D4D4] cursor-pointer"
+                          className="mt-1 w-4 h-4 rounded text-[#6D28D9] focus:ring-[#6D28D9] border-[#D4D4D4] cursor-pointer"
                         />
                         <label htmlFor="apply-scholarship-toggle" className="cursor-pointer text-xs font-semibold text-[#262626] leading-relaxed">
                           <span className="font-bold text-[#111111] block text-sm mb-0.5">
@@ -1590,7 +1590,7 @@ export const UnregisteredPage: React.FC = () => {
                                   setIsImprovementStudent(e.target.checked);
                                   setProofError(null);
                                 }}
-                                className="w-4 h-4 rounded text-[#D4A017] focus:ring-[#D4A017] cursor-pointer"
+                                className="w-4 h-4 rounded text-[#6D28D9] focus:ring-[#6D28D9] cursor-pointer"
                               />
                               <div>
                                 <span className="text-xs font-bold text-slate-800">
@@ -1621,7 +1621,7 @@ export const UnregisteredPage: React.FC = () => {
                                     setClaimedMarks(e.target.value);
                                     setProofError(null);
                                   }}
-                                  className="w-full bg-white border border-[#D4D4D4] focus:border-[#D4A017] focus:ring-1 focus:ring-[#D4A017] rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#111111] placeholder:text-[#A3A3A3] outline-none"
+                                  className="w-full bg-white border border-[#D4D4D4] focus:border-[#6D28D9] focus:ring-1 focus:ring-[#6D28D9] rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#111111] placeholder:text-[#A3A3A3] outline-none"
                                 />
                                 <span className="absolute right-3.5 top-2.5 text-xs font-extrabold text-[#737373]">
                                   %
@@ -1660,8 +1660,8 @@ export const UnregisteredPage: React.FC = () => {
                                   );
                                 }
                                 return (
-                                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 flex items-center gap-2 font-medium">
-                                    <AlertCircle size={16} className="text-amber-700 shrink-0" />
+                                  <div className="bg-violet-50 border border-violet-200 rounded-xl p-3 text-xs text-violet-900 flex items-center gap-2 font-medium">
+                                    <AlertCircle size={16} className="text-violet-700 shrink-0" />
                                     <span>Merit scholarships start at 80% marks (or select Improvement Student).</span>
                                   </div>
                                 );
@@ -1674,7 +1674,7 @@ export const UnregisteredPage: React.FC = () => {
                             <label className="block text-xs font-bold text-[#404040] mb-1">
                               Upload Result Card / Marksheet Proof <span className="text-red-500">*</span>
                             </label>
-                            <div className="border-2 border-dashed border-[#D4D4D4] hover:border-[#D4A017] bg-white rounded-xl p-4 text-center transition-colors">
+                            <div className="border-2 border-dashed border-[#D4D4D4] hover:border-[#6D28D9] bg-white rounded-xl p-4 text-center transition-colors">
                               <input
                                 type="file"
                                 id="scholarship-proof-file"
@@ -1699,7 +1699,7 @@ export const UnregisteredPage: React.FC = () => {
                               />
                               <label htmlFor="scholarship-proof-file" className="cursor-pointer flex flex-col items-center justify-center gap-1.5">
                                 {uploadingProof ? (
-                                  <Loader2 size={24} className="animate-spin text-[#D4A017]" />
+                                  <Loader2 size={24} className="animate-spin text-[#6D28D9]" />
                                 ) : proofFile || proofUrl ? (
                                   <div className="flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200">
                                     <FileText size={15} />
@@ -1726,7 +1726,7 @@ export const UnregisteredPage: React.FC = () => {
 
                           {/* Policy Disclaimer */}
                           <div className="bg-[#FFFDF7] border border-[#F0EAD6] rounded-xl p-3 text-[11px] text-[#525252] leading-relaxed flex items-start gap-2">
-                            <ShieldAlert size={15} className="text-[#D4A017] shrink-0 mt-0.5" />
+                            <ShieldAlert size={15} className="text-[#6D28D9] shrink-0 mt-0.5" />
                             <span>
                               <strong>Verification Policy:</strong> Scholarship applications are submitted with status <span className="font-bold text-[#111111]">"Pending Verification"</span>. Our academic administration verifies all uploaded marksheets. Once verified, the discount is automatically authorized. Accounts are initially registered with pending status.
                             </span>
@@ -1766,11 +1766,11 @@ export const UnregisteredPage: React.FC = () => {
                   return (
                     <div className={`bg-[#FFFBF0] border border-[#FDE68A] rounded-2xl p-4 flex ${isMobile ? 'flex-col items-start' : 'flex-row items-center'} justify-between gap-3 animate-in fade-in duration-300`}>
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#F4C430]/20 flex items-center justify-center text-[#92700A] shrink-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#7C3AED]/20 flex items-center justify-center text-[#92700A] shrink-0">
                           <DollarSign size={20} />
                         </div>
                         <div>
-                          <span className="text-[10px] font-extrabold text-amber-800 uppercase tracking-wider block">
+                          <span className="text-[10px] font-extrabold text-violet-700 uppercase tracking-wider block">
                             {selectedBoardId === 'ielts'
                               ? 'Live Tuition Summary (IELTS Preparation)'
                               : `Live Tuition Summary (${selectedClassObj?.display_name || ''} - ${currentBoardDef.shortName})`}
@@ -1794,7 +1794,7 @@ export const UnregisteredPage: React.FC = () => {
                               ) : (
                                 <span className="text-xl font-black text-[#111111]">
                                   PKR {effectiveFee.toLocaleString()}{' '}
-                                  <span className="text-xs font-bold text-amber-800">
+                                  <span className="text-xs font-bold text-violet-700">
                                     {isCambridge
                                       ? `(${targetSubs.length} ${targetSubs.length === 1 ? 'subject' : 'subjects'} @ PKR ${effectivePerSubRate.toLocaleString()} / subject / term)`
                                       : '/ term'}
@@ -1803,7 +1803,7 @@ export const UnregisteredPage: React.FC = () => {
                               )}
                             </div>
                           ) : (
-                            <span className="text-sm font-black text-amber-900 block mt-0.5">
+                            <span className="text-sm font-black text-violet-900 block mt-0.5">
                               {isCambridge && targetSubs.length === 0
                                 ? 'Select at least 1 subject to see tuition'
                                 : 'Price not yet set — contact admin'}
@@ -1811,7 +1811,7 @@ export const UnregisteredPage: React.FC = () => {
                           )}
                         </div>
                       </div>
-                      <div className="text-left sm:text-right text-[11px] text-amber-900 font-semibold leading-snug">
+                      <div className="text-left sm:text-right text-[11px] text-violet-900 font-semibold leading-snug">
                         {effectiveFee !== null && effectiveFee > 0 ? (
                           <>
                             {schEligible && schDiscountPct > 0 && (
@@ -1827,7 +1827,7 @@ export const UnregisteredPage: React.FC = () => {
                                     5% Multi-Subject Discount (-PKR {pricingCalc.discountAmount.toLocaleString()})
                                   </span>
                                 ) : (
-                                  <span className="text-amber-800 text-[10px] block">
+                                  <span className="text-violet-700 text-[10px] block">
                                     (Add 1 more subject to unlock flat 5% discount)
                                   </span>
                                 )}
@@ -1870,19 +1870,19 @@ export const UnregisteredPage: React.FC = () => {
                         type="checkbox"
                         checked={termsConsent}
                         onChange={(e) => setTermsConsent(e.target.checked)}
-                        className="mt-0.5 w-4 h-4 rounded text-[#D4A017] focus:ring-[#D4A017] border-[#D4D4D4] cursor-pointer shrink-0"
+                        className="mt-0.5 w-4 h-4 rounded text-[#6D28D9] focus:ring-[#6D28D9] border-[#D4D4D4] cursor-pointer shrink-0"
                       />
                       <span className="text-xs text-[#262626] font-semibold leading-relaxed">
                         I agree to the{' '}
-                        <Link to="/terms" target="_blank" className="font-extrabold text-[#D4A017] hover:underline">
+                        <Link to="/terms" target="_blank" className="font-extrabold text-[#6D28D9] hover:underline">
                           Terms
                         </Link>
                         ,{' '}
-                        <Link to="/privacy" target="_blank" className="font-extrabold text-[#D4A017] hover:underline">
+                        <Link to="/privacy" target="_blank" className="font-extrabold text-[#6D28D9] hover:underline">
                           Privacy Policy
                         </Link>{' '}
                         and{' '}
-                        <Link to="/refund" target="_blank" className="font-extrabold text-[#D4A017] hover:underline">
+                        <Link to="/refund" target="_blank" className="font-extrabold text-[#6D28D9] hover:underline">
                           Refund Policy
                         </Link>
                         . <span className="text-red-500">*</span>
@@ -1937,15 +1937,15 @@ export const UnregisteredPage: React.FC = () => {
         <div className="mt-6 text-center space-y-2">
           <p className="text-xs text-[#737373]">
             By continuing, you agree to our{' '}
-            <Link id="unregistered-terms-link" to="/terms" className="font-semibold text-[#D4A017] hover:underline">
+            <Link id="unregistered-terms-link" to="/terms" className="font-semibold text-[#6D28D9] hover:underline">
               Terms of Service
             </Link>
             ,{' '}
-            <Link id="unregistered-privacy-link" to="/privacy" className="font-semibold text-[#D4A017] hover:underline">
+            <Link id="unregistered-privacy-link" to="/privacy" className="font-semibold text-[#6D28D9] hover:underline">
               Privacy Policy
             </Link>
             , and{' '}
-            <Link id="unregistered-refund-link" to="/refund" className="font-semibold text-[#D4A017] hover:underline">
+            <Link id="unregistered-refund-link" to="/refund" className="font-semibold text-[#6D28D9] hover:underline">
               Refund Policy
             </Link>
             .

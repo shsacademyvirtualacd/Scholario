@@ -300,14 +300,14 @@ export const ProfilePage: React.FC = () => {
             onClick={() => navigate('/student/chat')}
             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black dark:bg-slate-800 text-white text-xs font-bold flex items-center gap-2 self-start sm:self-auto cursor-pointer shadow-xs min-h-[40px]"
           >
-            <MessageCircle size={15} className="text-[#E6A900]" />
+            <MessageCircle size={15} className="text-[#7C3AED]" />
             <span>Message Admin</span>
           </button>
         </div>
 
         {loadingData ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl py-16 flex flex-col items-center justify-center gap-3">
-            <Loader2 size={32} className="animate-spin text-[#E6A900]" />
+            <Loader2 size={32} className="animate-spin text-[#7C3AED]" />
             <span className="text-xs text-slate-500 font-medium">Loading profile details...</span>
           </div>
         ) : (
@@ -316,7 +316,7 @@ export const ProfilePage: React.FC = () => {
             {/* ─── Left Column: Sticky Identity Card ─── */}
             <div className="lg:col-span-1 lg:sticky lg:top-20 space-y-4">
               <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 text-center shadow-xs relative overflow-hidden">
-                <div className="absolute top-0 inset-x-0 h-2 bg-[#E6A900]" />
+                <div className="absolute top-0 inset-x-0 h-2 bg-[#7C3AED]" />
 
                 {/* Avatar with upload support */}
                 <div className="mt-2 mb-4 flex justify-center">
@@ -338,7 +338,7 @@ export const ProfilePage: React.FC = () => {
                     Student Account
                   </span>
                   {studentId && (
-                    <span className="inline-flex items-center gap-1 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center gap-1 bg-violet-50 dark:bg-amber-950/40 border border-violet-200 dark:border-amber-800 text-violet-900 dark:text-amber-200 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
                       <Hash size={10} className="text-amber-600" />
                       <span>#{studentId}</span>
                     </span>
@@ -403,13 +403,13 @@ export const ProfilePage: React.FC = () => {
               <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
                   <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <User size={16} className="text-[#E6A900]" />
+                    <User size={16} className="text-[#7C3AED]" />
                     <span>Personal Details</span>
                   </h3>
                   <button
                     type="button"
                     onClick={() => setIsEditing(true)}
-                    className="text-xs font-bold text-[#082B5C] dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-bold text-[#6D28D9] dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     <Edit3 size={12} />
                     <span>Edit details</span>
@@ -453,7 +453,7 @@ export const ProfilePage: React.FC = () => {
               <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
                   <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <Book size={16} className="text-[#E6A900]" />
+                    <Book size={16} className="text-[#7C3AED]" />
                     <span>Course Registration</span>
                   </h3>
                 </div>
@@ -487,7 +487,7 @@ export const ProfilePage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-2xl text-[11px] text-amber-900 dark:text-amber-300">
+                <div className="p-3 bg-violet-50/60 dark:bg-amber-950/20 border border-violet-200 dark:border-amber-900 rounded-2xl text-[11px] text-violet-900 dark:text-amber-300">
                   To switch academic streams or add custom subjects, message the administration via Scholario Chat.
                 </div>
               </div>
@@ -496,7 +496,7 @@ export const ProfilePage: React.FC = () => {
               <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-5">
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
                   <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <CreditCard size={16} className="text-[#E6A900]" />
+                    <CreditCard size={16} className="text-[#7C3AED]" />
                     <span>Enrollment &amp; Subscription</span>
                   </h3>
                   <div className="flex items-center gap-2">
@@ -570,7 +570,7 @@ export const ProfilePage: React.FC = () => {
                           daysLeft <= 0
                             ? 'bg-red-100 text-red-800'
                             : daysLeft <= 7
-                            ? 'bg-amber-100 text-amber-800'
+                            ? 'bg-violet-100 text-violet-700'
                             : 'bg-emerald-100 text-emerald-800'
                         }`}
                       >
@@ -601,11 +601,11 @@ export const ProfilePage: React.FC = () => {
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-1.5">
-                      <Award size={15} className="text-[#E6A900]" />
+                      <Award size={15} className="text-[#7C3AED]" />
                       <span className="text-xs font-black text-slate-900 dark:text-white">
                         Scholarship Status:
                       </span>
-                      <span className="text-xs font-bold capitalize text-amber-800 dark:text-amber-300">
+                      <span className="text-xs font-bold capitalize text-violet-700 dark:text-amber-300">
                         {scholarshipStatus === 'approved' || scholarshipApp?.status === 'verified'
                           ? `Approved (${scholarshipApp?.discount_percentage || feeConfig?.scholarship_discount_percentage || 40}% off)`
                           : scholarshipStatus === 'pending'
@@ -721,7 +721,7 @@ export const ProfilePage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2.5 rounded-xl bg-[#082B5C] hover:bg-[#0c3b7a] text-white text-xs font-black flex items-center gap-1.5"
+                    className="px-5 py-2.5 rounded-xl bg-[#6D28D9] hover:bg-[#6D28D9] text-white text-xs font-black flex items-center gap-1.5"
                   >
                     {saving && <Loader2 size={13} className="animate-spin" />}
                     <span>Save Changes</span>
@@ -738,7 +738,7 @@ export const ProfilePage: React.FC = () => {
             <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
                 <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <Award size={18} className="text-[#E6A900]" />
+                  <Award size={18} className="text-[#7C3AED]" />
                   <span>Request Scholarship Review</span>
                 </h3>
                 <button
@@ -804,7 +804,7 @@ export const ProfilePage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={submittingReview}
-                    className="px-5 py-2 rounded-xl bg-[#082B5C] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    className="px-5 py-2 rounded-xl bg-[#6D28D9] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     {submittingReview && <Loader2 size={13} className="animate-spin" />}
                     <span>Submit for Review</span>

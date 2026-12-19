@@ -185,7 +185,7 @@ export const RegisterPage: React.FC = () => {
         <div className="w-full max-w-md flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#F4C430] rounded-lg p-1 transition-transform active:scale-95"
+            className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#7C3AED] rounded-lg p-1 transition-transform active:scale-95"
             aria-label="Scholario Home"
           >
             <Logo size="md" variant="full" />
@@ -204,7 +204,7 @@ export const RegisterPage: React.FC = () => {
           {signupSuccess ? (
             /* ── Post-Signup Verification Screen ── */
             <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#141416] border border-black/[0.08] dark:border-white/[0.08] shadow-sm text-center space-y-5 animate-fade-in">
-              <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-[#D4A017] dark:text-[#F4C430] flex items-center justify-center mx-auto shadow-inner">
+              <div className="w-16 h-16 rounded-2xl bg-violet-50 dark:bg-amber-950/40 text-[#6D28D9] dark:text-[#7C3AED] flex items-center justify-center mx-auto shadow-inner">
                 <Mail size={32} />
               </div>
 
@@ -220,9 +220,9 @@ export const RegisterPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-[#FFFDF5] dark:bg-[#1A1813] border border-[#F4C430]/30 text-xs text-[#737373] dark:text-[#A3A3A3] text-left space-y-1.5 leading-relaxed">
+              <div className="p-3.5 rounded-2xl bg-[#FFFDF5] dark:bg-[#1A1813] border border-[#7C3AED]/30 text-xs text-[#737373] dark:text-[#A3A3A3] text-left space-y-1.5 leading-relaxed">
                 <div className="flex items-center gap-1.5 font-bold text-[#111111] dark:text-white">
-                  <ShieldCheck size={14} className="text-[#F4C430]" />
+                  <ShieldCheck size={14} className="text-[#7C3AED]" />
                   <span>Activation instructions</span>
                 </div>
                 <p>1. Open the email sent from Scholario.</p>
@@ -244,7 +244,7 @@ export const RegisterPage: React.FC = () => {
               </button>
 
               {resendNotice && (
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-800 dark:text-amber-300 font-medium animate-fade-in">
+                <div className="p-3 rounded-xl bg-violet-50 dark:bg-amber-950/40 text-xs text-violet-700 dark:text-amber-300 font-medium animate-fade-in">
                   {resendNotice}
                 </div>
               )}
@@ -257,9 +257,9 @@ export const RegisterPage: React.FC = () => {
                   className="w-full sm:flex-1 min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262626] border border-[#D4D4D4] dark:border-[#404040] text-xs font-bold text-[#111111] dark:text-white hover:bg-[#FAFAFA] dark:hover:bg-[#333333] transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {resending ? (
-                    <Loader2 size={14} className="animate-spin text-[#F4C430]" />
+                    <Loader2 size={14} className="animate-spin text-[#7C3AED]" />
                   ) : (
-                    <RefreshCw size={14} className="text-[#F4C430]" />
+                    <RefreshCw size={14} className="text-[#7C3AED]" />
                   )}
                   <span>
                     {resendCooldown > 0 ? `Resend email in ${resendCooldown}s` : 'Resend verification email'}
@@ -268,7 +268,7 @@ export const RegisterPage: React.FC = () => {
 
                 <Link
                   to="/login"
-                  className="w-full sm:w-auto min-h-[44px] flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold transition-colors shadow-xs"
+                  className="w-full sm:w-auto min-h-[44px] flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold transition-colors shadow-xs"
                 >
                   <span>Sign In</span>
                   <ArrowRight size={14} />
@@ -327,19 +327,19 @@ export const RegisterPage: React.FC = () => {
                     type="checkbox"
                     checked={termsConsent}
                     onChange={(e) => setTermsConsent(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded text-[#D4A017] focus:ring-[#D4A017] border-[#D4D4D4] dark:border-[#525252] cursor-pointer"
+                    className="mt-0.5 w-4 h-4 rounded text-[#6D28D9] focus:ring-[#6D28D9] border-[#D4D4D4] dark:border-[#525252] cursor-pointer"
                   />
                   <span className="text-xs text-[#525252] dark:text-[#A3A3A3] leading-relaxed">
                     I agree to the{' '}
-                    <Link id="register-terms-link" to="/terms" target="_blank" className="font-bold text-[#D4A017] dark:text-[#F4C430] hover:underline">
+                    <Link id="register-terms-link" to="/terms" target="_blank" className="font-bold text-[#6D28D9] dark:text-[#7C3AED] hover:underline">
                       Terms
                     </Link>
                     ,{' '}
-                    <Link id="register-privacy-link" to="/privacy" target="_blank" className="font-bold text-[#D4A017] dark:text-[#F4C430] hover:underline">
+                    <Link id="register-privacy-link" to="/privacy" target="_blank" className="font-bold text-[#6D28D9] dark:text-[#7C3AED] hover:underline">
                       Privacy Policy
                     </Link>{' '}
                     and{' '}
-                    <Link id="register-refund-link" to="/refund" target="_blank" className="font-bold text-[#D4A017] dark:text-[#F4C430] hover:underline">
+                    <Link id="register-refund-link" to="/refund" target="_blank" className="font-bold text-[#6D28D9] dark:text-[#7C3AED] hover:underline">
                       Refund Policy
                     </Link>
                     .
@@ -356,7 +356,7 @@ export const RegisterPage: React.FC = () => {
                 type="button"
                 onClick={handleGoogleSignUp}
                 disabled={googleLoading || emailLoading || authLoading || !termsConsent}
-                className="w-full min-h-[48px] flex items-center justify-center gap-3 px-5 py-3.5 rounded-2xl border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#1A1A1A] hover:bg-[#F5F5F5] dark:hover:bg-[#262626] hover:border-[#A3A3A3] dark:hover:border-[#525252] active:scale-[0.99] transition-all font-bold text-sm text-[#262626] dark:text-white shadow-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4C430]"
+                className="w-full min-h-[48px] flex items-center justify-center gap-3 px-5 py-3.5 rounded-2xl border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#1A1A1A] hover:bg-[#F5F5F5] dark:hover:bg-[#262626] hover:border-[#A3A3A3] dark:hover:border-[#525252] active:scale-[0.99] transition-all font-bold text-sm text-[#262626] dark:text-white shadow-xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 {googleLoading ? (
                   <>
@@ -407,7 +407,7 @@ export const RegisterPage: React.FC = () => {
                       autoComplete="name"
                       required
                       disabled={emailLoading || googleLoading || authLoading}
-                      className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                      className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                     />
                   </div>
                 </div>
@@ -429,7 +429,7 @@ export const RegisterPage: React.FC = () => {
                       autoComplete="email"
                       required
                       disabled={emailLoading || googleLoading || authLoading}
-                      className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                      className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                     />
                   </div>
                 </div>
@@ -452,7 +452,7 @@ export const RegisterPage: React.FC = () => {
                       required
                       minLength={8}
                       disabled={emailLoading || googleLoading || authLoading}
-                      className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                      className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                     />
                     <button
                       type="button"
@@ -513,7 +513,7 @@ export const RegisterPage: React.FC = () => {
                           ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-400/20'
                           : passwordsMatch
                           ? 'border-emerald-500 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20'
-                          : 'border-[#D4D4D4] dark:border-[#333333] focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20'
+                          : 'border-[#D4D4D4] dark:border-[#333333] focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20'
                       }`}
                     />
                     <button
@@ -552,7 +552,7 @@ export const RegisterPage: React.FC = () => {
                     password.length < 8 ||
                     password !== confirmPassword
                   }
-                  className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#F4C430] hover:bg-[#E5B520] active:scale-[0.99] transition-all font-extrabold text-sm text-[#111111] shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F4C430]"
+                  className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-[0.99] transition-all font-extrabold text-sm text-white shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
                 >
                   {emailLoading ? (
                     <>
@@ -575,7 +575,7 @@ export const RegisterPage: React.FC = () => {
               {/* Switch to login */}
               <div className="mt-6 text-center text-xs text-[#737373] dark:text-[#A3A3A3]">
                 Already have an account?{' '}
-                <Link to="/login" className="font-bold text-[#D4A017] dark:text-[#F4C430] hover:underline">
+                <Link to="/login" className="font-bold text-[#6D28D9] dark:text-[#7C3AED] hover:underline">
                   Sign In
                 </Link>
               </div>
@@ -601,17 +601,17 @@ export const RegisterPage: React.FC = () => {
         <div
           className="absolute -top-24 -right-24 w-96 h-96 pointer-events-none rounded-full"
           style={{
-            background: 'radial-gradient(circle, rgba(244,196,48,0.12) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(124, 58, 237,0.12) 0%, transparent 70%)',
           }}
         />
 
         <div className="relative z-10">
           <div
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full"
-            style={{ background: 'rgba(244,196,48,0.12)', border: '1px solid rgba(244,196,48,0.2)' }}
+            style={{ background: 'rgba(124, 58, 237,0.12)', border: '1px solid rgba(124, 58, 237,0.2)' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F4C430]" />
-            <span className="text-xs font-semibold text-[#F4C430]">SHS Virtual Academy — Scholario</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED]" />
+            <span className="text-xs font-semibold text-[#7C3AED]">SHS Virtual Academy — Scholario</span>
           </div>
         </div>
 
@@ -619,7 +619,7 @@ export const RegisterPage: React.FC = () => {
         <div className="relative z-10 max-w-sm">
           <h2 className="text-4xl font-extrabold text-white tracking-tight leading-tight mb-5">
             Start your learning<br />
-            <span style={{ color: '#F4C430' }}>journey today.</span>
+            <span style={{ color: '#7C3AED' }}>journey today.</span>
           </h2>
           <p className="text-[#A3A3A3] text-sm xl:text-base leading-relaxed">
             Join Pakistan's premier academy platform. Access structured notes, live timetables, and automated testing with verified performance tracking.
@@ -629,7 +629,7 @@ export const RegisterPage: React.FC = () => {
         <div className="relative z-10 flex items-center justify-between text-xs text-[#737373]">
           <p>© {new Date().getFullYear()} Scholario</p>
           <span className="flex items-center gap-1.5 text-[#A3A3A3]">
-            <ShieldCheck size={14} className="text-[#F4C430]" />
+            <ShieldCheck size={14} className="text-[#7C3AED]" />
             Secure Supabase Identity & Auth
           </span>
         </div>

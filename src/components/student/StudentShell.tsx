@@ -17,6 +17,7 @@ import {
   LogOut,
   ShieldCheck,
   Award,
+  MessageSquareQuote,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -166,6 +167,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
           badge: unreadCount > 0 ? (unreadCount > 99 ? '99+' : unreadCount) : null,
         },
         { icon: Bell, label: 'Announcements', path: '/student/announcements' },
+        { icon: MessageSquareQuote, label: 'Comments', path: '/comments' },
       ],
     },
     {

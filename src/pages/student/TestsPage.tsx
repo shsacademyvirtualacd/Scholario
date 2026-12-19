@@ -49,13 +49,13 @@ export const TestsPage: React.FC = () => {
   const studentGrade = profile?.class?.grade || (profile as any)?.grade || '10';
   const studentStreamId = profile?.stream_id || profile?.stream_obj?.id || null;
   const studentStream = profile?.stream_obj?.name || (profile as any)?.stream || '';
-  const sectionTab: 'tests' | 'test-sessions' =
-    searchParams.get('tab') === 'test-sessions' || searchParams.get('tab') === 'sessions'
-      ? 'test-sessions'
-      : 'tests';
-  const setSectionTab = (tab: 'tests' | 'test-sessions') => {
+  const sectionTab: 'test-sessions' | 'tests' =
+    searchParams.get('tab') === 'tests' || searchParams.get('tab') === 'class-test'
+      ? 'tests'
+      : 'test-sessions';
+  const setSectionTab = (tab: 'test-sessions' | 'tests') => {
     const next = new URLSearchParams(searchParams);
-    if (tab === 'tests') next.delete('tab');
+    if (tab === 'test-sessions') next.delete('tab');
     else next.set('tab', tab);
     setSearchParams(next);
   };
@@ -396,7 +396,7 @@ export const TestsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveSubject('All')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-[11px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-bold cursor-pointer"
                 >
                   <span>Subject: {activeSubject}</span>
                   <X size={12} />
@@ -451,8 +451,8 @@ export const TestsPage: React.FC = () => {
               onClick={() => setActiveTab(tab.id as StatusTab)}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 snap-start ${
                 activeTab === tab.id
-                  ? 'bg-neutral-950 text-white dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
-                  : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-850'
+                  ? 'bg-violet-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-violet-50 hover:text-violet-700'
               }`}
             >
               <span>{tab.label}</span>
@@ -601,7 +601,7 @@ export const TestsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setFilterModalOpen(false)}
-              className="min-h-[44px] w-full py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer shadow-xs"
+              className="min-h-[44px] w-full py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer shadow-xs"
             >
               Apply Filters
             </button>

@@ -1,7 +1,8 @@
 import { supabase } from './supabase';
 import type { ClassOffering, TestSubmission } from '../types';
 
-export type TestSessionStatus = 'draft' | 'published' | 'closed';
+export type TestSessionStatus = 'draft' | 'published' | 'live' | 'closed';
+export type TestSessionVisibility = 'class_only' | 'board_grade' | 'all_students';
 
 export interface TestSession {
   id: string;
@@ -12,15 +13,17 @@ export interface TestSession {
   stream_id: string | null;
   stream: string | null;
   subject: string;
-  session_date: string; // YYYY-MM-DD (PKT)
+  session_date: string; // YYYY-MM-DD (Asia/Karachi PKT)
   start_time: string;   // HH:MM or HH:MM:SS (PKT)
   end_time: string;     // HH:MM or HH:MM:SS (PKT)
+  duration_minutes: number | null;
   teacher_id: string | null;
   teacher_name: string | null;
   test_id: string | null;
   test_link: string | null;
   material_link: string | null;
   instructions: string | null;
+  visibility: TestSessionVisibility;
   status: TestSessionStatus;
   created_by: string | null;
   created_at: string;
@@ -38,12 +41,14 @@ export interface TestSessionInput {
   session_date: string;
   start_time: string;
   end_time: string;
+  duration_minutes?: number | null;
   teacher_id?: string | null;
   teacher_name?: string | null;
   test_id?: string | null;
   test_link?: string | null;
   material_link?: string | null;
   instructions?: string | null;
+  visibility?: TestSessionVisibility;
   status: TestSessionStatus;
   created_by?: string | null;
 }
@@ -56,6 +61,8 @@ export interface TestSessionStudent {
   stream?: string | null;
 }
 
+export type SessionLifecycleGroup = 'live' | 'upcoming' | 'completed' | 'draft';
+
 export function normalizeGradeKey(raw: unknown): string {
   return String(raw ?? '')
     .trim()
@@ -64,13 +71,38 @@ export function normalizeGradeKey(raw: unknown): string {
     .replace(/(st|nd|rd|th)$/, '');
 }
 
+export function formatGradeDisplay(raw: unknown): string {
+  const clean = String(raw ?? '').trim();
+  if (!clean) return '—';
+  const key = normalizeGradeKey(clean);
+  if (/^\d+$/.test(key)) {
+    const suffix = key === '1' ? 'st' : key === '2' ? 'nd' : key === '3' ? 'rd' : 'th';
+    return `Grade ${key} (${key}${suffix})`;
+  }
+  return clean;
+}
+
+export function computeDurationMinutes(startTime?: string | null, endTime?: string | null): number | null {
+  if (!startTime || !endTime) return null;
+  const toMins = (t: string) => {
+    const [hh, mm] = String(t).split(':').map(Number);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) return NaN;
+    return hh * 60 + mm;
+  };
+  const s = toMins(startTime);
+  const e = toMins(endTime);
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
+  return e - s;
+}
+
 export function isValidOptionalUrl(value?: string | null): boolean {
   const trimmed = String(value || '').trim();
   if (!trimmed) return true;
+  if (/[\s\\]/.test(trimmed)) return false;
   try {
     const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     const u = new URL(candidate);
-    return (u.protocol === 'https:' || u.protocol === 'http:') && Boolean(u.hostname);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && Boolean(u.hostname) && u.hostname.includes('.');
   } catch {
     return false;
   }
@@ -95,6 +127,17 @@ export function isMissingTestSessionsTableError(err: any): boolean {
     code === 'PGRST205' ||
     /relation .*test_sessions.* does not exist/i.test(msg) ||
     /could not find the table .*test_sessions/i.test(msg)
+  );
+}
+
+function isMissingOptionalColumnError(err: any): boolean {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    /column .* (duration_minutes|visibility) .* does not exist/i.test(msg) ||
+    /could not find the '(duration_minutes|visibility)' column/i.test(msg)
   );
 }
 
@@ -132,6 +175,9 @@ export function getPKTTodayString(): string {
 }
 
 export function getSessionTimingState(session: TestSession): 'upcoming' | 'live' | 'ended' {
+  if (session.status === 'live') return 'live';
+  if (session.status === 'closed') return 'ended';
+
   const now = new Date();
   const pktNow = new Date(now.getTime() + 5 * 3600000);
   const todayStr = pktNow.toISOString().slice(0, 10);
@@ -151,19 +197,45 @@ export function getSessionTimingState(session: TestSession): 'upcoming' | 'live'
   return 'live';
 }
 
+export function getSessionLifecycleGroup(session: TestSession): SessionLifecycleGroup {
+  if (session.status === 'draft') return 'draft';
+  if (session.status === 'closed') return 'completed';
+  const timing = getSessionTimingState(session);
+  if (timing === 'live') return 'live';
+  if (timing === 'ended') return 'completed';
+  return 'upcoming';
+}
+
 function isUuid(val?: string | null): val is string {
   return Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim()));
 }
 
-function cleanSessionPayload(input: TestSessionInput) {
+function normalizeRow(row: any): TestSession {
+  const duration =
+    typeof row.duration_minutes === 'number' && row.duration_minutes > 0
+      ? row.duration_minutes
+      : computeDurationMinutes(row.start_time, row.end_time);
+  return {
+    ...row,
+    duration_minutes: duration,
+    visibility: (row.visibility || 'class_only') as TestSessionVisibility,
+    status: (row.status || 'draft') as TestSessionStatus,
+  } as TestSession;
+}
+
+function cleanSessionPayload(input: TestSessionInput, includeOptionalCols = true) {
   if (!input.title.trim()) throw new Error('Session title is required.');
   if (!input.subject.trim()) throw new Error('Subject is required.');
   if (!input.grade.trim()) throw new Error('Class / Grade is required.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.session_date)) throw new Error('Please select a valid session date.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.session_date)) {
+    throw new Error('Please select a valid session date (YYYY-MM-DD).');
+  }
   if (!/^\d{2}:\d{2}/.test(input.start_time) || !/^\d{2}:\d{2}/.test(input.end_time)) {
     throw new Error('Please provide valid start and end times (PKT).');
   }
-  if (input.start_time.slice(0, 5) >= input.end_time.slice(0, 5)) {
+  const startHHMM = input.start_time.slice(0, 5);
+  const endHHMM = input.end_time.slice(0, 5);
+  if (startHHMM >= endHHMM) {
     throw new Error('End time must be after start time.');
   }
   if (!isValidOptionalUrl(input.test_link)) {
@@ -173,7 +245,7 @@ function cleanSessionPayload(input: TestSessionInput) {
     throw new Error('Material link must be a valid http(s) URL.');
   }
 
-  return {
+  const base: Record<string, any> = {
     title: input.title.trim(),
     board_id: (input.board_id || 'fbise').trim().toLowerCase(),
     class_id: isUuid(input.class_id) ? input.class_id.trim() : null,
@@ -182,8 +254,8 @@ function cleanSessionPayload(input: TestSessionInput) {
     stream: input.stream && input.stream !== 'all' ? input.stream.trim() : null,
     subject: input.subject.trim(),
     session_date: input.session_date,
-    start_time: input.start_time.slice(0, 5) + ':00',
-    end_time: input.end_time.slice(0, 5) + ':00',
+    start_time: `${startHHMM}:00`,
+    end_time: `${endHHMM}:00`,
     teacher_id: isUuid(input.teacher_id) ? input.teacher_id.trim() : null,
     teacher_name: input.teacher_name?.trim() || null,
     test_id: isUuid(input.test_id) ? input.test_id.trim() : null,
@@ -194,6 +266,14 @@ function cleanSessionPayload(input: TestSessionInput) {
     created_by: isUuid(input.created_by) ? input.created_by.trim() : null,
     updated_at: new Date().toISOString(),
   };
+
+  if (includeOptionalCols) {
+    base.duration_minutes = input.duration_minutes && input.duration_minutes > 0
+      ? Math.round(input.duration_minutes)
+      : computeDurationMinutes(startHHMM, endHHMM);
+    base.visibility = input.visibility || 'class_only';
+  }
+  return base;
 }
 
 /** Admin: list all test sessions */
@@ -204,7 +284,7 @@ export async function getAllTestSessions(): Promise<TestSession[]> {
     .order('session_date', { ascending: false })
     .order('start_time', { ascending: true });
   if (error) throw error;
-  return (data || []) as TestSession[];
+  return (data || []).map(normalizeRow);
 }
 
 /** Teacher: list only sessions assigned to this teacher (RLS also enforces this) */
@@ -220,7 +300,7 @@ export async function getTestSessionsForTeacher(params: {
     .order('start_time', { ascending: true });
   if (error) throw error;
 
-  const rows = (data || []) as TestSession[];
+  const rows = (data || []).map(normalizeRow);
   const teacherIds = new Set<string>();
   if (params.teacherProfileId) teacherIds.add(params.teacherProfileId);
 
@@ -243,7 +323,7 @@ export async function getTestSessionsForTeacher(params: {
     if (o.teacher_id) teacherIds.add(o.teacher_id);
   });
 
-  return rows.filter((row) => {
+  return rows.filter((row: TestSession) => {
     if (row.teacher_id && teacherIds.has(row.teacher_id)) return true;
     if (row.class_id) {
       const sub = (row.subject || '').trim().toLowerCase();
@@ -254,7 +334,7 @@ export async function getTestSessionsForTeacher(params: {
   });
 }
 
-/** Student: list only published sessions matching student's own class/grade/board/stream (RLS also enforces this) */
+/** Student: list only published/live sessions matching student's own class/grade/board/stream (RLS also enforces this) */
 export async function getTestSessionsForStudent(params: {
   classId?: string | null;
   grade: string;
@@ -265,7 +345,7 @@ export async function getTestSessionsForStudent(params: {
   const { data, error } = await (supabase as any)
     .from('test_sessions')
     .select('*')
-    .eq('status', 'published')
+    .in('status', ['published', 'live'])
     .order('session_date', { ascending: true })
     .order('start_time', { ascending: true });
   if (error) throw error;
@@ -274,50 +354,93 @@ export async function getTestSessionsForStudent(params: {
   const studentBoard = (params.boardId || '').trim().toLowerCase();
   const studentStream = (params.stream || '').trim().toLowerCase();
 
-  return ((data || []) as TestSession[]).filter((row) => {
-    if (row.status !== 'published') return false;
+  return (data || [])
+    .map(normalizeRow)
+    .filter((row: TestSession) => {
+      if (row.status !== 'published' && row.status !== 'live') return false;
+      if (row.visibility === 'all_students') return true;
 
-    const classMatches = Boolean(params.classId && row.class_id && row.class_id === params.classId);
-    const gradeMatches =
-      !row.class_id &&
-      Boolean(studentGradeKey && normalizeGradeKey(row.grade) === studentGradeKey) &&
-      (!studentBoard ||
-        !row.board_id ||
-        row.board_id.toLowerCase().includes(studentBoard) ||
-        studentBoard.includes(row.board_id.toLowerCase()));
+      const classMatches = Boolean(params.classId && row.class_id && row.class_id === params.classId);
+      const gradeMatches =
+        (row.visibility === 'board_grade' || !row.class_id) &&
+        Boolean(studentGradeKey && normalizeGradeKey(row.grade) === studentGradeKey) &&
+        (!studentBoard ||
+          !row.board_id ||
+          row.board_id.toLowerCase().includes(studentBoard) ||
+          studentBoard.includes(row.board_id.toLowerCase()));
 
-    if (!classMatches && !gradeMatches) return false;
+      if (!classMatches && !gradeMatches) return false;
 
-    if (row.stream_id && params.streamId && row.stream_id !== params.streamId) return false;
-    if (
-      row.stream &&
-      row.stream.toLowerCase() !== 'all' &&
-      studentStream &&
-      row.stream.toLowerCase() !== studentStream
-    ) {
-      return false;
-    }
+      if (row.stream_id && params.streamId && row.stream_id !== params.streamId) return false;
+      if (
+        row.stream &&
+        row.stream.toLowerCase() !== 'all' &&
+        studentStream &&
+        row.stream.toLowerCase() !== studentStream
+      ) {
+        return false;
+      }
 
-    return true;
-  });
+      return true;
+    });
 }
 
 /** Admin: create a new test session */
 export async function createTestSession(input: TestSessionInput): Promise<TestSession> {
-  const payload = cleanSessionPayload(input);
-  const { data, error } = await (supabase as any)
+  const fullPayload = cleanSessionPayload(input, true);
+  let { data, error } = await (supabase as any)
     .from('test_sessions')
-    .insert(payload)
+    .insert(fullPayload)
     .select();
+
+  if (error && isMissingOptionalColumnError(error)) {
+    const corePayload = cleanSessionPayload(input, false);
+    const fallback = await (supabase as any)
+      .from('test_sessions')
+      .insert(corePayload)
+      .select();
+    data = fallback.data;
+    error = fallback.error;
+  }
+
   if (error) throw error;
   const rows = Array.isArray(data) ? data : data ? [data] : [];
   if (rows.length === 0) {
     throw new Error('Test session could not be created. Check admin permissions and Supabase RLS policies.');
   }
-  return rows[0] as TestSession;
+  return normalizeRow(rows[0]);
 }
 
-/** Admin: full update; Teacher: update links/instructions/status on assigned session */
+/** Admin: duplicate an existing test session as a fresh draft */
+export async function duplicateTestSession(
+  source: TestSession,
+  createdBy?: string | null
+): Promise<TestSession> {
+  return createTestSession({
+    title: `${source.title} (Copy)`,
+    board_id: source.board_id,
+    class_id: source.class_id,
+    grade: source.grade,
+    stream_id: source.stream_id,
+    stream: source.stream,
+    subject: source.subject,
+    session_date: source.session_date,
+    start_time: source.start_time.slice(0, 5),
+    end_time: source.end_time.slice(0, 5),
+    duration_minutes: source.duration_minutes,
+    teacher_id: source.teacher_id,
+    teacher_name: source.teacher_name,
+    test_id: source.test_id,
+    test_link: source.test_link,
+    material_link: source.material_link,
+    instructions: source.instructions,
+    visibility: source.visibility,
+    status: 'draft',
+    created_by: createdBy || source.created_by,
+  });
+}
+
+/** Admin: full update; Teacher: update links/test/materials/instructions/status on assigned session */
 export async function updateTestSession(
   id: string,
   patch: Partial<TestSessionInput>,
@@ -331,12 +454,20 @@ export async function updateTestSession(
   if (patch.material_link !== undefined && !isValidOptionalUrl(patch.material_link)) {
     throw new Error('Material link must be a valid http(s) URL.');
   }
+  if (
+    patch.start_time !== undefined &&
+    patch.end_time !== undefined &&
+    patch.start_time.slice(0, 5) >= patch.end_time.slice(0, 5)
+  ) {
+    throw new Error('End time must be after start time.');
+  }
 
   const updateFields: Record<string, any> = {
     updated_at: new Date().toISOString(),
   };
 
   if (role === 'teacher') {
+    if (patch.test_id !== undefined) updateFields.test_id = isUuid(patch.test_id) ? patch.test_id.trim() : null;
     if (patch.test_link !== undefined) updateFields.test_link = normalizeOptionalUrl(patch.test_link);
     if (patch.material_link !== undefined) updateFields.material_link = normalizeOptionalUrl(patch.material_link);
     if (patch.instructions !== undefined) updateFields.instructions = patch.instructions?.trim() || null;
@@ -356,28 +487,43 @@ export async function updateTestSession(
       updateFields.subject = patch.subject.trim();
     }
     if (patch.session_date !== undefined) updateFields.session_date = patch.session_date;
-    if (patch.start_time !== undefined) updateFields.start_time = patch.start_time.slice(0, 5) + ':00';
-    if (patch.end_time !== undefined) updateFields.end_time = patch.end_time.slice(0, 5) + ':00';
+    if (patch.start_time !== undefined) updateFields.start_time = `${patch.start_time.slice(0, 5)}:00`;
+    if (patch.end_time !== undefined) updateFields.end_time = `${patch.end_time.slice(0, 5)}:00`;
+    if (patch.duration_minutes !== undefined) updateFields.duration_minutes = patch.duration_minutes;
     if (patch.teacher_id !== undefined) updateFields.teacher_id = isUuid(patch.teacher_id) ? patch.teacher_id.trim() : null;
     if (patch.teacher_name !== undefined) updateFields.teacher_name = patch.teacher_name?.trim() || null;
     if (patch.test_id !== undefined) updateFields.test_id = isUuid(patch.test_id) ? patch.test_id.trim() : null;
     if (patch.test_link !== undefined) updateFields.test_link = normalizeOptionalUrl(patch.test_link);
     if (patch.material_link !== undefined) updateFields.material_link = normalizeOptionalUrl(patch.material_link);
     if (patch.instructions !== undefined) updateFields.instructions = patch.instructions?.trim() || null;
+    if (patch.visibility !== undefined) updateFields.visibility = patch.visibility;
     if (patch.status !== undefined) updateFields.status = patch.status;
   }
 
-  const { data, error } = await (supabase as any)
+  let { data, error } = await (supabase as any)
     .from('test_sessions')
     .update(updateFields)
     .eq('id', id)
     .select();
+
+  if (error && isMissingOptionalColumnError(error)) {
+    delete updateFields.duration_minutes;
+    delete updateFields.visibility;
+    const fallback = await (supabase as any)
+      .from('test_sessions')
+      .update(updateFields)
+      .eq('id', id)
+      .select();
+    data = fallback.data;
+    error = fallback.error;
+  }
+
   if (error) throw error;
   const rows = Array.isArray(data) ? data : data ? [data] : [];
   if (rows.length === 0) {
     throw new Error('Update was not saved. You may not have permission to edit this test session.');
   }
-  return rows[0] as TestSession;
+  return normalizeRow(rows[0]);
 }
 
 /** Admin: delete a test session with silent-RLS verification */
@@ -402,7 +548,7 @@ export async function getStudentsForTestSession(session: TestSession): Promise<T
     .eq('role', 'student')
     .order('full_name', { ascending: true });
 
-  if (session.class_id) {
+  if (session.class_id && session.visibility !== 'all_students') {
     query = query.eq('class_id', session.class_id);
   }
 
@@ -414,6 +560,7 @@ export async function getStudentsForTestSession(session: TestSession): Promise<T
 
   return (data || [])
     .filter((p: any) => {
+      if (session.visibility === 'all_students') return true;
       if (!session.class_id) {
         const g = normalizeGradeKey(p.class?.grade);
         if (targetGrade && g && g !== targetGrade) return false;
@@ -442,4 +589,21 @@ export async function getSubmissionsForTestSession(session: TestSession): Promis
     .order('submitted_at', { ascending: false });
   if (error) throw error;
   return (data || []) as TestSubmission[];
+}
+
+/** Student: fetch own submissions map keyed by test_id */
+export async function getStudentSubmissionStatusMap(
+  studentId: string
+): Promise<Map<string, TestSubmission>> {
+  const map = new Map<string, TestSubmission>();
+  if (!studentId) return map;
+  const { data, error } = await (supabase as any)
+    .from('test_submissions')
+    .select('*')
+    .eq('student_id', studentId);
+  if (error) return map;
+  (data || []).forEach((s: any) => {
+    if (s?.test_id) map.set(s.test_id, s as TestSubmission);
+  });
+  return map;
 }

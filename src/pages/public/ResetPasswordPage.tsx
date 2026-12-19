@@ -147,7 +147,7 @@ export const ResetPasswordPage: React.FC = () => {
       <div className="w-full max-w-md flex items-center justify-between">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#F4C430] rounded-lg p-1 transition-transform active:scale-95"
+          className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#7C3AED] rounded-lg p-1 transition-transform active:scale-95"
           aria-label="Scholario Home"
         >
           <Logo size="md" variant="full" />
@@ -164,7 +164,7 @@ export const ResetPasswordPage: React.FC = () => {
       <div className="w-full max-w-md my-auto py-8">
         {checkingRecovery ? (
           <div className="py-12 flex flex-col items-center justify-center gap-3 text-[#737373]">
-            <Loader2 size={24} className="animate-spin text-[#F4C430]" />
+            <Loader2 size={24} className="animate-spin text-[#7C3AED]" />
             <span className="text-xs font-medium">Verifying password recovery session...</span>
           </div>
         ) : success ? (
@@ -182,7 +182,7 @@ export const ResetPasswordPage: React.FC = () => {
             <div className="pt-2">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F4C430] text-[#111111] font-bold text-xs hover:bg-[#E5B520] transition-colors shadow-xs"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C3AED] text-white font-bold text-xs hover:bg-[#6D28D9] transition-colors shadow-xs"
               >
                 <span>Sign In Now</span>
                 <ArrowRight size={14} />
@@ -192,7 +192,7 @@ export const ResetPasswordPage: React.FC = () => {
         ) : !recoveryUserId ? (
           /* Expired or Missing Link Notice */
           <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#141416] border border-black/[0.08] dark:border-white/[0.08] shadow-sm text-center space-y-4 animate-fade-in">
-            <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-[#D4A017] dark:text-[#F4C430] flex items-center justify-center mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-violet-50 dark:bg-amber-950/40 text-[#6D28D9] dark:text-[#7C3AED] flex items-center justify-center mx-auto">
               <KeyRound size={28} />
             </div>
             <h2 className="text-xl font-black text-[#111111] dark:text-white">
@@ -218,14 +218,14 @@ export const ResetPasswordPage: React.FC = () => {
               </div>
               {codeError && <p role="alert" className="text-sm text-rose-700 dark:text-rose-400">{codeError}</p>}
               <button type="submit" disabled={verifyingCode}
-                className="min-h-[44px] w-full rounded-xl bg-[#F4C430] px-4 py-2 text-sm font-bold text-neutral-900 disabled:opacity-50">
+                className="min-h-[44px] w-full rounded-xl bg-[#7C3AED] px-4 py-2 text-sm font-bold text-neutral-900 disabled:opacity-50">
                 {verifyingCode ? 'Verifying code…' : 'Verify reset code'}
               </button>
             </form>
             <div className="pt-2 flex flex-col sm:flex-row gap-2 justify-center">
               <Link
                 to="/forgot-password"
-                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#F4C430] text-[#111111] font-bold text-xs hover:bg-[#E5B520] transition-colors shadow-xs"
+                className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C3AED] text-white font-bold text-xs hover:bg-[#6D28D9] transition-colors shadow-xs"
               >
                 <span>Request a new link</span>
                 <ArrowRight size={14} />
@@ -236,7 +236,7 @@ export const ResetPasswordPage: React.FC = () => {
           /* Reset Password Form */
           <div className="space-y-6">
             <div className="text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4C430]/10 text-[#D4A017] dark:text-[#F4C430] text-xs font-bold mb-3">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#7C3AED]/10 text-[#6D28D9] dark:text-[#7C3AED] text-xs font-bold mb-3">
                 <ShieldCheck size={14} />
                 <span>Account Security</span>
               </div>
@@ -274,7 +274,7 @@ export const ResetPasswordPage: React.FC = () => {
                     placeholder="Enter new password"
                     required
                     disabled={submitting}
-                    className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                    className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                   />
                   <button
                     type="button"
@@ -312,7 +312,7 @@ export const ResetPasswordPage: React.FC = () => {
                               ? strength.score >= 3
                                 ? 'bg-emerald-500'
                                 : strength.score === 2
-                                ? 'bg-amber-500'
+                                ? 'bg-violet-600'
                                 : 'bg-rose-500'
                               : 'bg-transparent'
                           }`}
@@ -344,7 +344,7 @@ export const ResetPasswordPage: React.FC = () => {
                     placeholder="Re-enter new password"
                     required
                     disabled={submitting}
-                    className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                    className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                   />
                   <button
                     type="button"
@@ -372,7 +372,7 @@ export const ResetPasswordPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting || !strength.hasMinLength || !doPasswordsMatch}
-                className="w-full min-h-[48px] mt-2 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#F4C430] hover:bg-[#E5B520] active:scale-[0.99] transition-all font-extrabold text-sm text-[#111111] shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F4C430]"
+                className="w-full min-h-[48px] mt-2 flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-[0.99] transition-all font-extrabold text-sm text-white shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 {submitting ? (
                   <>

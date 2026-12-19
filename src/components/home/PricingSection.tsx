@@ -225,7 +225,7 @@ const PricingSection: React.FC = () => {
 
         {/* ── 1. Section Header ── */}
         <div className="text-center mb-8 sm:mb-10 lg:mb-12">
-          <span className="inline-block text-[11px] font-black uppercase tracking-[0.18em] text-[#D4A017] dark:text-[#F2C230] mb-2.5">
+          <span className="inline-block text-[11px] font-black uppercase tracking-[0.18em] text-[#6D28D9] dark:text-[#7C3AED] mb-2.5">
             PRICING CALCULATOR
           </span>
           <h2 className="text-[26px] sm:text-[34px] lg:text-[44px] font-[800] tracking-tight text-[#111111] dark:text-white mb-2.5 leading-tight [text-wrap:balance]">
@@ -266,7 +266,7 @@ const PricingSection: React.FC = () => {
                     >
                       <span className="flex items-center gap-2">
                         {isSelected && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#F2C230] shrink-0" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#7C3AED] shrink-0" />
                         )}
                         <span>{getBoardLabel(board)}</span>
                       </span>
@@ -295,7 +295,7 @@ const PricingSection: React.FC = () => {
                           onClick={() => handleIeltsStreamSelect(stream)}
                           className={`h-[40px] flex-1 px-3 rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center ${
                             isSelected
-                              ? 'bg-[#F2C230] text-[#111111] shadow-xs'
+                              ? 'bg-[#7C3AED] text-white shadow-xs'
                               : 'text-[#737373] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white'
                           }`}
                         >
@@ -316,7 +316,7 @@ const PricingSection: React.FC = () => {
                           onClick={() => handleGradeSelect(g.grade)}
                           className={`h-[40px] px-2 rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center whitespace-nowrap ${
                             isSelected
-                              ? 'bg-[#F2C230] text-[#111111] shadow-xs'
+                              ? 'bg-[#7C3AED] text-white shadow-xs'
                               : 'text-[#737373] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white'
                           }`}
                         >
@@ -346,7 +346,7 @@ const PricingSection: React.FC = () => {
                       }}
                       className={`min-h-11 rounded-full border px-4 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 sm:text-sm ${
                         stream.name === selectedStream?.name
-                          ? 'border-[#F2C230] bg-[#F2C230] text-[#111111]'
+                          ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
                           : 'border-black/10 text-[#525252] hover:border-amber-500 dark:border-white/15 dark:text-[#D4D4D4]'
                       }`}
                     >
@@ -371,7 +371,7 @@ const PricingSection: React.FC = () => {
             >
               {/* Gold "ACTIVE SYLLABUS" Badge Tab */}
               <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
-                <span className="inline-flex items-center justify-center px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-md bg-[#F2C230] text-[#111111]">
+                <span className="inline-flex items-center justify-center px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-md bg-[#7C3AED] text-white">
                   {isCambridge ? 'PER-SUBJECT ACTIVE SYLLABUS' : 'ACTIVE SYLLABUS'}
                 </span>
               </div>
@@ -382,10 +382,10 @@ const PricingSection: React.FC = () => {
                   <span className="text-base sm:text-lg font-bold text-white truncate">
                     {planTitle}
                   </span>
-                  <Zap size={15} className="text-[#F2C230] shrink-0" />
+                  <Zap size={15} className="text-[#7C3AED] shrink-0" />
                 </div>
                 <span
-                  className="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-[#262626] text-[#F2C230] border border-white/5 whitespace-nowrap truncate max-w-[200px] shrink-0"
+                  className="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-[#262626] text-[#7C3AED] border border-white/5 whitespace-nowrap truncate max-w-[200px] shrink-0"
                   title={currentBoardDef.name}
                 >
                   {activeBadgeLabel}
@@ -407,7 +407,7 @@ const PricingSection: React.FC = () => {
                   <span
                     className={`text-xs font-bold px-2 py-0.5 rounded border whitespace-nowrap shrink-0 ${
                       isCambridge
-                        ? 'text-[#111111] bg-[#F2C230] border-[#F2C230]'
+                        ? 'text-[#111111] bg-[#7C3AED] border-[#7C3AED]'
                         : 'text-[#D4D4D4] bg-[#222222] border-white/10'
                     }`}
                   >
@@ -417,7 +417,7 @@ const PricingSection: React.FC = () => {
 
                 {/* 5% Multi-Subject Discount Note for Cambridge */}
                 {isCambridge && (
-                  <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F2C230]/15 border border-[#F2C230]/30 text-xs text-[#F2C230] font-semibold">
+                  <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C3AED]/15 border border-[#7C3AED]/30 text-xs text-[#7C3AED] font-semibold">
                     <span>★</span>
                     <span>
                       Strictly per subject • Flat <strong>5% discount</strong> applies for 2+ subjects
@@ -437,7 +437,7 @@ const PricingSection: React.FC = () => {
                       key={sub}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 text-white text-[14px] font-semibold border border-white/10 hover:border-white/20 transition-colors whitespace-nowrap"
                     >
-                      <Check size={14} className="text-[#F2C230] shrink-0" />
+                      <Check size={14} className="text-[#7C3AED] shrink-0" />
                       <span className="whitespace-nowrap">{sub}</span>
                     </div>
                   ))}
@@ -447,7 +447,7 @@ const PricingSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowAllSubjects(true)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#F2C230]/20 hover:bg-[#F2C230]/30 text-[#F2C230] text-[14px] font-bold border border-[#F2C230]/40 transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#7C3AED]/20 hover:bg-[#6D28D9]/30 text-[#7C3AED] text-[14px] font-bold border border-[#7C3AED]/40 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>+{remainingSubjectsCount} more</span>
                       <ChevronDown size={14} />
@@ -470,8 +470,8 @@ const PricingSection: React.FC = () => {
               {/* Three Short Feature Lines with Check Icons */}
               <ul className="space-y-2.5 mb-6 text-[14px] sm:text-[15px] leading-[1.5] text-[#E5E5E5]">
                 <li className="flex items-center gap-2.5">
-                  <div className="w-4 h-4 rounded-full bg-[#F2C230]/20 flex items-center justify-center shrink-0">
-                    <Check size={11} className="text-[#F2C230] stroke-[3]" />
+                  <div className="w-4 h-4 rounded-full bg-[#7C3AED]/20 flex items-center justify-center shrink-0">
+                    <Check size={11} className="text-[#7C3AED] stroke-[3]" />
                   </div>
                   <span>
                     {isCambridge
@@ -480,14 +480,14 @@ const PricingSection: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <div className="w-4 h-4 rounded-full bg-[#F2C230]/20 flex items-center justify-center shrink-0">
-                    <Check size={11} className="text-[#F2C230] stroke-[3]" />
+                  <div className="w-4 h-4 rounded-full bg-[#7C3AED]/20 flex items-center justify-center shrink-0">
+                    <Check size={11} className="text-[#7C3AED] stroke-[3]" />
                   </div>
                   <span>Daily live interactive schedule</span>
                 </li>
                 <li className="flex items-center gap-2.5">
-                  <div className="w-4 h-4 rounded-full bg-[#F2C230]/20 flex items-center justify-center shrink-0">
-                    <Check size={11} className="text-[#F2C230] stroke-[3]" />
+                  <div className="w-4 h-4 rounded-full bg-[#7C3AED]/20 flex items-center justify-center shrink-0">
+                    <Check size={11} className="text-[#7C3AED] stroke-[3]" />
                   </div>
                   <span>Resource library &amp; solved practice vaults</span>
                 </li>
@@ -498,7 +498,7 @@ const PricingSection: React.FC = () => {
                 <a
                   id="pricing-get-started-btn"
                   href={registerUrl}
-                  className="w-full min-h-[52px] h-[52px] px-5 rounded-full bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-extrabold text-[15px] sm:text-base leading-[1.25] shadow-[0_4px_16px_rgba(242,194,48,0.35)] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white text-center"
+                  className="w-full min-h-[52px] h-[52px] px-5 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-extrabold text-[15px] sm:text-base leading-[1.25] shadow-[0_4px_16px_rgba(124, 58, 237,0.35)] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white text-center"
                 >
                   <span className="line-clamp-2 text-center">Get Started</span>
                   <ArrowRight size={16} className="shrink-0" />
@@ -509,19 +509,19 @@ const PricingSection: React.FC = () => {
                   <Link
                     id="pricing-compare-plans-link"
                     to={compareUrl}
-                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#A3A3A3] hover:text-[#F2C230] transition-colors group cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#A3A3A3] hover:text-[#7C3AED] transition-colors group cursor-pointer"
                   >
                     <span>
                       {isCambridge
                         ? 'Per-Subject Tuition Calculator & Multi-Subject Discount'
                         : 'Compare Full Package vs Per-Subject'}
                     </span>
-                    <ArrowRight size={13} className="text-[#F2C230] group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight size={13} className="text-[#7C3AED] group-hover:translate-x-1 transition-transform" />
                   </Link>
                   <div>
                     <Link
                       to="/scholarship/apply"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2C230] hover:underline transition-colors"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7C3AED] hover:underline transition-colors"
                     >
                       <span>Apply for Merit Scholarship (up to 60% tuition waiver)</span>
                       <ArrowRight size={12} />
@@ -535,9 +535,9 @@ const PricingSection: React.FC = () => {
 
         {/* ── 4. Footnote (Small Rounded Info Row with Info Icon) ── */}
         <div className="max-w-2xl mx-auto mt-8 flex items-start gap-2.5 p-3.5 sm:p-4 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.08] text-[13px] text-[#737373] dark:text-[#A3A3A3] leading-[1.5]">
-          <Info size={16} className="text-[#F2C230] shrink-0 mt-0.5" />
+          <Info size={16} className="text-[#7C3AED] shrink-0 mt-0.5" />
           <span>
-            Figures are in Pakistani Rupees (PKR). See the <a href="#revision-test-session" className="font-semibold text-amber-800 underline underline-offset-2">Revision &amp; Test Session</a> for monthly Matric and FSc/ICS fees. Cambridge plans are priced separately per subject per term.
+            Figures are in Pakistani Rupees (PKR). See the <a href="#revision-test-session" className="font-semibold text-violet-700 underline underline-offset-2">Revision &amp; Test Session</a> for monthly Matric and FSc/ICS fees. Cambridge plans are priced separately per subject per term.
           </span>
         </div>
 
@@ -575,7 +575,7 @@ const PricingSection: React.FC = () => {
 
           <a
             href={registerUrl}
-            className="h-10 px-4 rounded-full bg-[#F2C230] hover:bg-[#E5B520] text-[#111111] font-extrabold text-xs shrink-0 shadow-xs flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+            className="h-10 px-4 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-extrabold text-xs shrink-0 shadow-xs flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
           >
             <span className="whitespace-nowrap">Get Started</span>
             <ArrowRight size={13} className="shrink-0" />

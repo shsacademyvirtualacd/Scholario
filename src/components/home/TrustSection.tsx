@@ -24,7 +24,7 @@ export const TrustSection: React.FC = () => {
     <section className="py-24 bg-white dark:bg-[#111111]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-14">
-          <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4A017] bg-[#FFFBF0] dark:bg-amber-950/40 px-3 py-1 rounded-full border border-[#FDE68A] dark:border-amber-800/40 mb-3">
+          <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6D28D9] bg-[#F7F5FF] dark:bg-amber-950/40 px-3 py-1 rounded-full border border-[#FDE68A] dark:border-amber-800/40 mb-3">
             <ShieldCheck size={14} />
             Institutional Standards
           </span>
@@ -44,7 +44,7 @@ export const TrustSection: React.FC = () => {
                 key={p.title}
                 className="p-6 rounded-2xl border border-[#E5E5E5] dark:border-[#262626] bg-[#FAFAFA] dark:bg-[#181818] space-y-3"
               >
-                <div className="w-10 h-10 rounded-xl bg-[#FFFBF0] dark:bg-amber-950/40 border border-[#FDE68A] dark:border-amber-800/40 text-[#D4A017] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-[#F7F5FF] dark:bg-amber-950/40 border border-[#FDE68A] dark:border-amber-800/40 text-[#6D28D9] flex items-center justify-center">
                   <Icon size={20} />
                 </div>
                 <h3 className="text-base font-bold text-[#111111] dark:text-white">{p.title}</h3>

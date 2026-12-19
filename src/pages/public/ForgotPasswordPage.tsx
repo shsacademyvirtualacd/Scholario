@@ -49,7 +49,7 @@ export const ForgotPasswordPage: React.FC = () => {
       <div className="w-full max-w-md flex items-center justify-between">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#F4C430] rounded-lg p-1 transition-transform active:scale-95"
+          className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#7C3AED] rounded-lg p-1 transition-transform active:scale-95"
           aria-label="Scholario Home"
         >
           <Logo size="md" variant="full" />
@@ -66,7 +66,7 @@ export const ForgotPasswordPage: React.FC = () => {
       <div className="w-full max-w-md my-auto py-8">
         {submitted ? (
           <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-[#141416] border border-black/[0.08] dark:border-white/[0.08] shadow-sm text-center space-y-4 animate-fade-in">
-            <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-[#D4A017] dark:text-[#F4C430] flex items-center justify-center mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-violet-50 dark:bg-amber-950/40 text-[#6D28D9] dark:text-[#7C3AED] flex items-center justify-center mx-auto">
               <CheckCircle2 size={30} />
             </div>
             <h2 className="text-xl font-black text-[#111111] dark:text-white">
@@ -81,7 +81,7 @@ export const ForgotPasswordPage: React.FC = () => {
             <div className="pt-2">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F4C430] text-[#111111] font-bold text-xs hover:bg-[#E5B520] transition-colors shadow-xs"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#7C3AED] text-white font-bold text-xs hover:bg-[#6D28D9] transition-colors shadow-xs"
               >
                 <span>Return to Sign In</span>
                 <ArrowRight size={14} />
@@ -91,7 +91,7 @@ export const ForgotPasswordPage: React.FC = () => {
         ) : (
           <div className="space-y-6">
             <div className="text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4C430]/10 text-[#D4A017] dark:text-[#F4C430] text-xs font-bold mb-3">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#7C3AED]/10 text-[#6D28D9] dark:text-[#7C3AED] text-xs font-bold mb-3">
                 <ShieldCheck size={14} />
                 <span>Password Recovery</span>
               </div>
@@ -126,7 +126,7 @@ export const ForgotPasswordPage: React.FC = () => {
                     placeholder="name@example.com"
                     required
                     disabled={submitting}
-                    className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                    className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                   />
                 </div>
               </div>
@@ -134,7 +134,7 @@ export const ForgotPasswordPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting || !email.trim()}
-                className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#F4C430] hover:bg-[#E5B520] active:scale-[0.99] transition-all font-extrabold text-sm text-[#111111] shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F4C430]"
+                className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-[0.99] transition-all font-extrabold text-sm text-white shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
               >
                 {submitting ? (
                   <>
@@ -152,7 +152,7 @@ export const ForgotPasswordPage: React.FC = () => {
                 to="/login"
                 className="text-xs font-semibold text-[#737373] dark:text-[#A3A3A3] hover:text-[#111111] dark:hover:text-white transition-colors"
               >
-                Remember your password? <span className="text-[#D4A017] font-bold">Sign In</span>
+                Remember your password? <span className="text-[#6D28D9] font-bold">Sign In</span>
               </Link>
             </div>
           </div>

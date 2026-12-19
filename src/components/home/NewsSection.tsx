@@ -13,7 +13,7 @@ const articles = [
   },
   {
     tag: 'Product',
-    tagColor: '#F4C430',
+    tagColor: '#7C3AED',
     title: 'Boosting Student Engagement with Streaks & XP: The Science Behind Gamified Learning',
     excerpt: 'Our new gamified Student Portal is live, featuring study streaks, XP rankings, and interactive progress trackers designed to keep students motivated and focused.',
     date: 'June 28, 2025',
@@ -75,7 +75,7 @@ const NewsSection: React.FC = () => {
                     color: article.tag === 'Product' ? '#111111' : article.tagColor,
                     border: `1px solid ${article.tagColor}40`,
                     backdropFilter: 'blur(8px)',
-                    backgroundColor: `${article.tagColor === '#F4C430' ? '#FFFBF0' : article.tagColor + '15'}`,
+                    backgroundColor: `${article.tagColor === '#7C3AED' ? '#F7F5FF' : article.tagColor + '15'}`,
                   }}
                 >
                   {article.tag}

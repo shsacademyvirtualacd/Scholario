@@ -461,7 +461,7 @@ export const StudentCheckoutPage: React.FC = () => {
           description={`View your active session dues (${config.sessionLabel}), transfer details, and verification status. Access is gated until verification completes.`}
         />
 
-        <Link to="/student/store" className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-slate-900 hover:border-amber-400">
+        <Link to="/student/store" className="flex items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm font-semibold text-slate-900 hover:border-amber-400">
           <span>Browse booklets. Buy individual PDFs without paying tuition.</span>
           <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
         </Link>
@@ -475,7 +475,7 @@ export const StudentCheckoutPage: React.FC = () => {
 
         {loading ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl py-16 flex flex-col items-center justify-center gap-3">
-            <Loader2 size={32} className="animate-spin text-[#E6A900]" />
+            <Loader2 size={32} className="animate-spin text-[#7C3AED]" />
             <span className="text-xs text-slate-500 font-medium">Loading checkout and tuition details...</span>
           </div>
         ) : (
@@ -483,28 +483,28 @@ export const StudentCheckoutPage: React.FC = () => {
             {/* ════════════ 1. STATE-DRIVEN STATUS CARD ════════════ */}
             {/* UNPAID STATE */}
             {currentStatus === 'unpaid' && (
-              <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-900/60 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="bg-violet-50/70 dark:bg-amber-950/30 border border-violet-300/80 dark:border-amber-900/60 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-900 dark:text-amber-200 flex items-center justify-center shrink-0 mt-0.5">
-                    <ShieldAlert size={22} className="text-[#E6A900]" />
+                  <div className="w-11 h-11 rounded-2xl bg-violet-600/20 text-violet-900 dark:text-amber-200 flex items-center justify-center shrink-0 mt-0.5">
+                    <ShieldAlert size={22} className="text-[#7C3AED]" />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm sm:text-base font-black text-amber-950 dark:text-amber-100">
                         Status: Unpaid / Awaiting Payment Proof
                       </h3>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-200">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-violet-900 dark:bg-amber-900 dark:text-amber-200">
                         Action Required
                       </span>
                     </div>
-                    <p className="text-xs text-amber-900/80 dark:text-amber-300/80 max-w-xl leading-relaxed">
+                    <p className="text-xs text-violet-900/80 dark:text-amber-300/80 max-w-xl leading-relaxed">
                       Amount due: <strong>PKR {(feeConfig?.amount || 0).toLocaleString()}</strong> /{config.billingLabel}.
                       Dashboard access is currently restricted under our deny-by-default policy until payment verification is approved.
                     </p>
                   </div>
                 </div>
                 <div className="shrink-0 flex items-center gap-2">
-                  <span className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-white/80 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-violet-700 dark:text-amber-300 bg-white/80 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-violet-300 dark:border-amber-800 flex items-center gap-1.5">
                     <Lock size={13} />
                     <span>Dashboard Locked</span>
                   </span>
@@ -660,14 +660,14 @@ export const StudentCheckoutPage: React.FC = () => {
                         </span>
                       </div>
                     ) : feeConfig?.scholarship_status === 'pending' || scholarshipApp?.status === 'pending' ? (
-                      <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 flex items-center justify-between text-xs">
+                      <div className="p-3 rounded-2xl bg-violet-50 dark:bg-amber-950/40 border border-violet-200 dark:border-amber-800 flex items-center justify-between text-xs">
                         <div className="flex items-center gap-2">
                           <Clock size={16} className="text-amber-600 shrink-0" />
-                          <span className="font-bold text-amber-900 dark:text-amber-200">
+                          <span className="font-bold text-violet-900 dark:text-amber-200">
                             Scholarship Review Pending ({scholarshipApp?.claimed_marks_percentage || '80+'}% Marks)
                           </span>
                         </div>
-                        <span className="text-[11px] text-amber-700">Waiver applies upon verification</span>
+                        <span className="text-[11px] text-violet-700">Waiver applies upon verification</span>
                       </div>
                     ) : null}
 
@@ -696,13 +696,13 @@ export const StudentCheckoutPage: React.FC = () => {
                 <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
                     <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                      <CreditCard size={18} className="text-[#E6A900]" />
+                      <CreditCard size={18} className="text-[#7C3AED]" />
                       <span>Academy Payment Accounts</span>
                     </h3>
                     <button
                       type="button"
                       onClick={handleCopyAllDetails}
-                      className="text-xs font-bold text-[#082B5C] dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-bold text-[#6D28D9] dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       {copiedAll ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
                       <span>{copiedAll ? 'Copied All!' : 'Copy transfer details'}</span>
@@ -757,7 +757,7 @@ export const StudentCheckoutPage: React.FC = () => {
                   </div>
 
                   {/* Prominent Instruction Note */}
-                  <div className="p-3.5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                  <div className="p-3.5 rounded-2xl bg-violet-50/60 dark:bg-amber-950/20 border border-violet-200 dark:border-amber-900 text-xs text-violet-900 dark:text-amber-200 leading-relaxed">
                     💡 <strong>Important Note:</strong> Send the exact tuition amount (PKR {(feeConfig?.amount || 0).toLocaleString()}) and take a screenshot of your digital receipt to upload below.
                   </div>
                 </div>
@@ -779,7 +779,7 @@ export const StudentCheckoutPage: React.FC = () => {
                   <div className="space-y-4 text-xs">
                     {/* Step 1 */}
                     <div className="flex items-start gap-3">
-                      <span className="w-5 h-5 rounded-full bg-[#082B5C] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-[#6D28D9] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                         1
                       </span>
                       <div>
@@ -794,14 +794,14 @@ export const StudentCheckoutPage: React.FC = () => {
 
                     {/* Step 2: Upload receipt */}
                     <div className="flex items-start gap-3">
-                      <span className="w-5 h-5 rounded-full bg-[#082B5C] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-[#6D28D9] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                         2
                       </span>
                       <div className="flex-1 space-y-2">
                         <span className="font-bold text-slate-900 dark:text-white block">
                           Upload Receipt Screenshot
                         </span>
-                        <label className="block p-3 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#E6A900] bg-slate-50/50 dark:bg-slate-900/50 text-center cursor-pointer transition-all">
+                        <label className="block p-3 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#7C3AED] bg-slate-50/50 dark:bg-slate-900/50 text-center cursor-pointer transition-all">
                           <input
                             type="file"
                             accept="image/*,application/pdf"
@@ -820,11 +820,11 @@ export const StudentCheckoutPage: React.FC = () => {
                           <div className="space-y-1.5 py-1">
                             <div className="flex justify-between text-[10px] text-slate-600 dark:text-slate-400 font-bold">
                               <span>Uploading & securing proof...</span>
-                              <span className="font-mono text-[#E6A900]">{uploadProgress}%</span>
+                              <span className="font-mono text-[#7C3AED]">{uploadProgress}%</span>
                             </div>
                             <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
                               <div
-                                className="bg-[#E6A900] h-1.5 rounded-full transition-all duration-300"
+                                className="bg-[#7C3AED] h-1.5 rounded-full transition-all duration-300"
                                 style={{ width: `${uploadProgress}%` }}
                               />
                             </div>
@@ -890,7 +890,7 @@ export const StudentCheckoutPage: React.FC = () => {
 
                     {/* Step 3: Button State */}
                     <div className="flex items-start gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                      <span className="w-5 h-5 rounded-full bg-[#082B5C] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-[#6D28D9] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                         3
                       </span>
                       <div className="flex-1 space-y-2">
@@ -906,7 +906,7 @@ export const StudentCheckoutPage: React.FC = () => {
                               ? 'bg-emerald-600 text-white cursor-not-allowed'
                               : currentStatus === 'pending'
                               ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                              : 'bg-[#E6A900] hover:bg-[#d49b00] text-slate-950'
+                              : 'bg-[#7C3AED] hover:bg-[#d49b00] text-white'
                           }`}
                         >
                           {updating || uploadingReceipt ? (
@@ -936,14 +936,14 @@ export const StudentCheckoutPage: React.FC = () => {
                           By submitting payment proof, you acknowledge our{' '}
                           <Link
                             to="/policies/fees"
-                            className="font-bold text-[#C78F00] dark:text-[#F2C230] hover:underline"
+                            className="font-bold text-[#C78F00] dark:text-[#7C3AED] hover:underline"
                           >
                             Fee &amp; Payment Policy
                           </Link>{' '}
                           and{' '}
                           <Link
                             to="/refund"
-                            className="font-bold text-[#C78F00] dark:text-[#F2C230] hover:underline"
+                            className="font-bold text-[#C78F00] dark:text-[#7C3AED] hover:underline"
                           >
                             Refund Policy
                           </Link>

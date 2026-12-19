@@ -261,7 +261,7 @@ const LoginPage: React.FC = () => {
         <div className="w-full max-w-md flex items-center justify-between">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#F4C430] rounded-lg p-1 transition-transform active:scale-95"
+            className="inline-flex items-center gap-2 focus-visible:ring-2 focus-visible:ring-[#7C3AED] rounded-lg p-1 transition-transform active:scale-95"
             aria-label="Scholario Home"
           >
             <Logo size="md" variant="full" />
@@ -290,11 +290,11 @@ const LoginPage: React.FC = () => {
           {localError?.type === 'roster' ? (
             <div
               id="login-roster-error-card"
-              className="mb-6 p-5 rounded-2xl bg-[#FFFDF5] dark:bg-[#1A1813] border border-[#F4C430]/40 shadow-sm space-y-4 animate-fade-in"
+              className="mb-6 p-5 rounded-2xl bg-[#FFFDF5] dark:bg-[#1A1813] border border-[#7C3AED]/40 shadow-sm space-y-4 animate-fade-in"
               role="alert"
             >
               <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-violet-100 dark:bg-amber-900/40 text-violet-700 dark:text-amber-400 flex items-center justify-center shrink-0">
                   <AlertCircle size={20} />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -313,20 +313,20 @@ const LoginPage: React.FC = () => {
               </div>
 
               {/* Action buttons with minimum 44px touch targets */}
-              <div className="pt-2 border-t border-[#F4C430]/20 flex flex-col gap-2.5">
+              <div className="pt-2 border-t border-[#7C3AED]/20 flex flex-col gap-2.5">
                 <button
                   type="button"
                   onClick={handleTryDifferentAccount}
                   className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-[#262626] border border-[#D4D4D4] dark:border-[#404040] text-xs font-bold text-[#111111] dark:text-white hover:bg-[#FAFAFA] dark:hover:bg-[#333333] transition-colors shadow-xs active:scale-[0.99] cursor-pointer"
                 >
-                  <RefreshCw size={14} className="text-[#F4C430]" />
+                  <RefreshCw size={14} className="text-[#7C3AED]" />
                   <span>Try a different Google account</span>
                 </button>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Link
                     to="/register"
-                    className="min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold transition-colors shadow-xs active:scale-[0.99]"
+                    className="min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold transition-colors shadow-xs active:scale-[0.99]"
                   >
                     <UserPlus size={14} />
                     <span>Register & Apply</span>
@@ -385,7 +385,7 @@ const LoginPage: React.FC = () => {
             type="button"
             onClick={handleGoogleSignIn}
             disabled={signingIn || submittingEmail || authLoading}
-            className="w-full min-h-[48px] flex items-center justify-center gap-3 px-5 py-3.5 rounded-2xl border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#1A1A1A] hover:bg-[#F5F5F5] dark:hover:bg-[#262626] hover:border-[#A3A3A3] dark:hover:border-[#525252] active:scale-[0.99] transition-all font-bold text-sm text-[#262626] dark:text-white shadow-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4C430]"
+            className="w-full min-h-[48px] flex items-center justify-center gap-3 px-5 py-3.5 rounded-2xl border border-[#D4D4D4] dark:border-[#333333] bg-white dark:bg-[#1A1A1A] hover:bg-[#F5F5F5] dark:hover:bg-[#262626] hover:border-[#A3A3A3] dark:hover:border-[#525252] active:scale-[0.99] transition-all font-bold text-sm text-[#262626] dark:text-white shadow-xs disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
             aria-label="Continue with Google account"
           >
             {signingIn ? (
@@ -421,16 +421,16 @@ const LoginPage: React.FC = () => {
           {/* Unconfirmed Email Notice / Resend Option */}
           {unconfirmedEmail && (
             <div
-              className="mb-5 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-900/60 text-left space-y-3 animate-fade-in"
+              className="mb-5 p-4 rounded-2xl bg-violet-50 dark:bg-amber-950/40 border border-violet-300 dark:border-amber-900/60 text-left space-y-3 animate-fade-in"
               role="alert"
             >
               <div className="flex items-start gap-2.5">
                 <AlertCircle size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div className="flex-1">
-                  <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                  <p className="text-xs font-bold text-violet-900 dark:text-amber-200">
                     Please verify your email
                   </p>
-                  <p className="text-xs text-amber-800 dark:text-amber-300 mt-1 leading-relaxed">
+                  <p className="text-xs text-violet-700 dark:text-amber-300 mt-1 leading-relaxed">
                     Check the inbox for <strong className="font-semibold text-amber-950 dark:text-amber-100">{unconfirmedEmail}</strong> and verify your address before signing in.
                   </p>
                 </div>
@@ -441,7 +441,7 @@ const LoginPage: React.FC = () => {
                   type="button"
                   onClick={handleResendVerification}
                   disabled={resending || resendCooldown > 0}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] text-xs font-extrabold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-1.5"
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-extrabold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   {resending ? <Loader2 size={13} className="animate-spin text-[#111111]" /> : <RefreshCw size={13} />}
                   <span>{resendCooldown > 0 ? `Resend email in ${resendCooldown}s` : 'Resend verification email'}</span>
@@ -478,7 +478,7 @@ const LoginPage: React.FC = () => {
                   autoComplete="email"
                   required
                   disabled={submittingEmail || signingIn || authLoading}
-                  className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                  className="w-full h-12 pl-10 pr-4 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                 />
               </div>
             </div>
@@ -490,7 +490,7 @@ const LoginPage: React.FC = () => {
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-semibold text-[#D4A017] dark:text-[#F4C430] hover:underline"
+                  className="text-xs font-semibold text-[#6D28D9] dark:text-[#7C3AED] hover:underline"
                 >
                   Forgot password?
                 </Link>
@@ -507,7 +507,7 @@ const LoginPage: React.FC = () => {
                   autoComplete="current-password"
                   required
                   disabled={submittingEmail || signingIn || authLoading}
-                  className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#F4C430] focus:ring-2 focus:ring-[#F4C430]/20 transition-all font-medium"
+                  className="w-full h-12 pl-10 pr-11 rounded-2xl bg-white dark:bg-[#1A1A1A] border border-[#D4D4D4] dark:border-[#333333] text-sm text-[#111111] dark:text-white placeholder-[#A3A3A3] focus:outline-hidden focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/20 transition-all font-medium"
                 />
                 <button
                   type="button"
@@ -524,7 +524,7 @@ const LoginPage: React.FC = () => {
               id="email-sign-in"
               type="submit"
               disabled={submittingEmail || signingIn || authLoading || !email.trim() || !password}
-              className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#F4C430] hover:bg-[#E5B520] active:scale-[0.99] transition-all font-extrabold text-sm text-[#111111] shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F4C430]"
+              className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-[0.99] transition-all font-extrabold text-sm text-white shadow-md disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
             >
               {submittingEmail ? (
                 <>
@@ -543,14 +543,14 @@ const LoginPage: React.FC = () => {
               Existing members sign in above. New students{' '}
               <Link
                 to="/register"
-                className="font-bold text-[#D4A017] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#D4A017] rounded"
+                className="font-bold text-[#6D28D9] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#6D28D9] rounded"
               >
                 register and apply
               </Link>
               {' '}or{' '}
               <Link
                 to="/scholarship/apply"
-                className="font-bold text-[#D4A017] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#D4A017] rounded"
+                className="font-bold text-[#6D28D9] hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#6D28D9] rounded"
               >
                 apply for scholarship
               </Link>
@@ -558,7 +558,7 @@ const LoginPage: React.FC = () => {
             </p>
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#A3A3A3] dark:text-[#737373]">
-              <ShieldCheck size={13} className="text-[#F4C430]" />
+              <ShieldCheck size={13} className="text-[#7C3AED]" />
               <span>Admins, Teachers, and Students use institutional Google sign-in.</span>
             </div>
           </div>
@@ -569,7 +569,7 @@ const LoginPage: React.FC = () => {
             <Link
               id="login-terms-link"
               to="/terms"
-              className="font-medium text-[#111111] dark:text-white underline hover:text-[#D4A017]"
+              className="font-medium text-[#111111] dark:text-white underline hover:text-[#6D28D9]"
             >
               Terms of Service
             </Link>
@@ -577,7 +577,7 @@ const LoginPage: React.FC = () => {
             <Link
               id="login-privacy-link"
               to="/privacy"
-              className="font-medium text-[#111111] dark:text-white underline hover:text-[#D4A017]"
+              className="font-medium text-[#111111] dark:text-white underline hover:text-[#6D28D9]"
             >
               Privacy Policy
             </Link>
@@ -585,7 +585,7 @@ const LoginPage: React.FC = () => {
             <Link
               id="login-refund-link"
               to="/refund"
-              className="font-medium text-[#111111] dark:text-white underline hover:text-[#D4A017]"
+              className="font-medium text-[#111111] dark:text-white underline hover:text-[#6D28D9]"
             >
               Refund Policy
             </Link>
@@ -612,20 +612,20 @@ const LoginPage: React.FC = () => {
         <div
           className="absolute -top-24 -right-24 w-96 h-96 pointer-events-none rounded-full"
           style={{
-            background: 'radial-gradient(circle, rgba(244,196,48,0.12) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(124, 58, 237,0.12) 0%, transparent 70%)',
           }}
         />
         <div
           className="absolute -bottom-24 -left-24 w-96 h-96 pointer-events-none rounded-full"
           style={{
-            background: 'radial-gradient(circle, rgba(244,196,48,0.06) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(124, 58, 237,0.06) 0%, transparent 70%)',
           }}
         />
 
         {/* Brand Kicker */}
         <div className="relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#F4C430]/10 border border-[#F4C430]/20">
-            <span className="text-xs font-bold text-[#F4C430] uppercase tracking-wider">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#7C3AED]/10 border border-[#7C3AED]/20">
+            <span className="text-xs font-bold text-[#7C3AED] uppercase tracking-wider">
               SHS Virtual Academy Portal
             </span>
           </div>
@@ -670,7 +670,7 @@ const LoginPage: React.FC = () => {
                 key={title}
                 className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.06] hover:bg-white/[0.06] transition-colors"
               >
-                <div className="w-8 h-8 rounded-xl bg-[#F4C430]/15 text-[#F4C430] flex items-center justify-center shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-xl bg-[#7C3AED]/15 text-[#7C3AED] flex items-center justify-center shrink-0 mt-0.5">
                   <Icon size={16} />
                 </div>
                 <div>
@@ -686,7 +686,7 @@ const LoginPage: React.FC = () => {
         <div className="relative z-10 pt-6 border-t border-white/10 flex items-center justify-between text-xs text-[#737373]">
           <span>© {new Date().getFullYear()} Scholario</span>
           <span className="flex items-center gap-1.5 text-[#A3A3A3]">
-            <ShieldCheck size={14} className="text-[#F4C430]" />
+            <ShieldCheck size={14} className="text-[#7C3AED]" />
             Enterprise Google Identity Security
           </span>
         </div>
