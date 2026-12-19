@@ -22,6 +22,7 @@ import ConfirmModal from '../admin/ConfirmModal';
 import { getAllTeachers } from '../../lib/db';
 import { formatPKTDateLabel, formatTime12hPKT, isValidOptionalUrl } from '../../lib/testSessionService';
 import {
+  DEFAULT_SESSION_NAME,
   DEFAULT_WINDOW_DAYS_BEFORE,
   FBISE_GRADES,
   FBISE_PHASE_LABELS,
@@ -32,6 +33,7 @@ import {
   deleteFbiseBatch,
   deleteFbiseEntry,
   flagDuplicateDraftRows,
+  formatDraftValidationError,
   getFbiseScheduleSettings,
   isSundayDatePKT,
   listFbiseBatches,
@@ -40,6 +42,7 @@ import {
   saveFbiseImportBatch,
   saveFbiseScheduleSettings,
   updateFbiseEntry,
+  validateDraftRowsForSave,
   type FbiseEntryStatus,
   type FbisePhase,
   type FbiseScheduleBatch,
@@ -250,9 +253,10 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
           if (row.tempId !== tempId) return row;
           const next = { ...row, ...patch };
           const warnings: string[] = [];
-          if (!next.test_date) warnings.push('Missing or invalid date');
+          if (!next.test_date.trim()) warnings.push('Missing or invalid date');
           if (!next.subject.trim()) warnings.push('Missing subject');
           if (!['9', '10', '11', '12'].includes(next.grade)) warnings.push('Grade should be 9–12');
+          if (!String(next.session_name ?? '').trim()) warnings.push('Missing session');
           return { ...next, warnings };
         })
       )
@@ -289,9 +293,14 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
   };
 
   const handleSaveBatch = async (publishImmediately: boolean) => {
-    const selectedCount = draftRows.filter((r) => r.included && r.test_date && r.subject).length;
-    if (selectedCount === 0) {
-      toast.error('Select at least one valid row with a date and subject.');
+    const selectedRows = draftRows.filter((r) => r.included);
+    if (selectedRows.length === 0) {
+      toast.error('Select at least one row to import.');
+      return;
+    }
+    const validationIssues = validateDraftRowsForSave(draftRows);
+    if (validationIssues.length > 0) {
+      toast.error(formatDraftValidationError(validationIssues));
       return;
     }
     setSavingBatch(true);
@@ -796,6 +805,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                       </label>
                     </th>
                     <th className="p-2.5">Date (PKT)</th>
+                    <th className="p-2.5">Session</th>
                     <th className="p-2.5">Grade / Stream</th>
                     <th className="p-2.5">Phase</th>
                     <th className="p-2.5">Subject</th>
@@ -829,6 +839,18 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                             updateDraftRow(row.tempId, { test_date: e.target.value })
                           }
                           className="rounded border border-violet-200 px-1.5 py-1 text-xs w-32"
+                        />
+                      </td>
+                      <td className="p-2">
+                        <input
+                          type="text"
+                          list="fbise-session-options"
+                          value={row.session_name}
+                          onChange={(e) =>
+                            updateDraftRow(row.tempId, { session_name: e.target.value })
+                          }
+                          placeholder={DEFAULT_SESSION_NAME}
+                          className="rounded border border-violet-200 px-1.5 py-1 text-xs w-24"
                         />
                       </td>
                       <td className="p-2">
@@ -949,6 +971,11 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                   ))}
                 </tbody>
               </table>
+              <datalist id="fbise-session-options">
+                <option value="General" />
+                <option value="Morning" />
+                <option value="Evening" />
+              </datalist>
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2.5">

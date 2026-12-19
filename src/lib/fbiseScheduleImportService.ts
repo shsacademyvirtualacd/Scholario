@@ -39,6 +39,7 @@ export interface FbiseScheduleEntry {
   id: string;
   batch_id: string | null;
   board_id: string;
+  session_name?: string;
   grade: string;
   stream: string;
   phase: FbisePhase;
@@ -72,6 +73,7 @@ export interface ParsedScheduleDraftRow {
   sourceFileName: string;
   sheetName: string;
   sourceRowNumber: number;
+  session_name: string;
   grade: string;
   stream: string;
   phase: FbisePhase;
@@ -95,6 +97,7 @@ export interface ParsedScheduleDraftRow {
 export interface FbiseEntryInput {
   batch_id?: string | null;
   board_id?: string;
+  session_name?: string | null;
   grade: string;
   stream: string;
   phase: FbisePhase;
@@ -138,6 +141,42 @@ export const FBISE_STREAMS_BY_GRADE: Record<string, string[]> = {
 export const FBISE_GRADES = ['9', '10', '11', '12'] as const;
 export const FBISE_SESSION_START_DATE = '2026-12-28';
 export const DEFAULT_WINDOW_DAYS_BEFORE = 7;
+export const DEFAULT_SESSION_NAME = 'General';
+
+export function normalizeSessionName(raw: unknown): string {
+  const trimmed = String(raw ?? '').trim();
+  return trimmed || DEFAULT_SESSION_NAME;
+}
+
+export function validateDraftRowsForSave(
+  rows: ParsedScheduleDraftRow[]
+): { rowNumber: number; missing: string[] }[] {
+  const issues: { rowNumber: number; missing: string[] }[] = [];
+  rows.forEach((r, idx) => {
+    if (!r.included) return;
+    const missing: string[] = [];
+    if (!String(r.test_date || '').trim()) missing.push('Date');
+    if (!String(r.subject || '').trim()) missing.push('Subject');
+    const normGrade = normalizeGradeKey(r.grade);
+    if (!normGrade || !['9', '10', '11', '12'].includes(normGrade)) missing.push('Grade (9–12)');
+    if (!String(r.session_name ?? '').trim()) missing.push('Session');
+    if (missing.length > 0) {
+      issues.push({ rowNumber: r.sourceRowNumber || idx + 1, missing });
+    }
+  });
+  return issues;
+}
+
+export function formatDraftValidationError(
+  issues: { rowNumber: number; missing: string[] }[]
+): string {
+  const preview = issues
+    .slice(0, 5)
+    .map((item) => `Row ${item.rowNumber} (missing ${item.missing.join(', ')})`)
+    .join('; ');
+  const extra = issues.length > 5 ? ` and ${issues.length - 5} more row(s)` : '';
+  return `Cannot save yet: ${preview}${extra}. Fill in the required fields or untick those rows.`;
+}
 
 export interface FbiseScheduleSettings {
   window_days_before: number;
@@ -357,6 +396,7 @@ function normalizeHeaderKey(h: string): string {
 
 const HEADER_ALIASES: Record<string, string[]> = {
   test_date: ['date', 'test date', 'exam date', 'scheduled date', 'schedule date'],
+  session_name: ['session', 'session name', 'shift', 'academic session', 'batch'],
   phase: ['phase', 'round', 'test phase', 'test type', 'category', 'cycle', 'term'],
   grade: ['grade', 'class', 'level', 'class grade'],
   stream: ['stream', 'group', 'track', 'program', 'discipline', 'combination'],
@@ -496,6 +536,7 @@ export function parseWorkbookBuffer(
 
       const grade = normalizeGradeKey(String(record.grade ?? '').trim() || sheetGrade);
       const stream = normalizeFbiseStream(String(record.stream ?? '').trim()) || sheetStream;
+      const sessionName = normalizeSessionName(record.session_name);
       const startTime = parseSpreadsheetTime(record.start_time) || defaults?.startTime || '16:00';
       const endTime = parseSpreadsheetTime(record.end_time) || defaults?.endTime || '17:30';
       const marksNum = Number(String(record.total_marks ?? '').replace(/[^\d.]/g, ''));
@@ -515,6 +556,7 @@ export function parseWorkbookBuffer(
         sourceFileName: fileName,
         sheetName,
         sourceRowNumber: r + 1,
+        session_name: sessionName,
         grade: grade || '9',
         stream: stream || '',
         phase: phaseInfo.phase,
@@ -802,10 +844,15 @@ export async function saveFbiseImportBatch(params: {
   publishImmediately: boolean;
   uploadedBy: string;
 }): Promise<{ batch: FbiseScheduleBatch; insertedCount: number }> {
-  const includedRows = params.rows.filter((r) => r.included && r.test_date && r.subject);
-  if (includedRows.length === 0) {
-    throw new Error('No valid rows selected to import.');
+  const selectedRows = params.rows.filter((r) => r.included);
+  if (selectedRows.length === 0) {
+    throw new Error('Select at least one row to import.');
   }
+  const issues = validateDraftRowsForSave(params.rows);
+  if (issues.length > 0) {
+    throw new Error(formatDraftValidationError(issues));
+  }
+  const includedRows = selectedRows;
 
   const nowIso = new Date().toISOString();
   const batchPayload = {
@@ -837,12 +884,13 @@ export async function saveFbiseImportBatch(params: {
   const entryPayloads = includedRows.map((r) => ({
     batch_id: batchRes.data.id,
     board_id: 'fbise',
+    session_name: normalizeSessionName(r.session_name),
     grade: normalizeGradeKey(r.grade) || '9',
     stream: normalizeFbiseStream(r.stream),
     phase: r.phase,
     phase_label: r.phase_label || FBISE_PHASE_LABELS[r.phase],
     subject: r.subject.trim(),
-    test_date: r.test_date,
+    test_date: r.test_date.trim(),
     start_time: r.start_time || null,
     end_time: r.end_time || null,
     duration_minutes: r.duration_minutes,
@@ -881,6 +929,7 @@ export async function createFbiseEntry(
   const payload = {
     ...input,
     board_id: input.board_id || 'fbise',
+    session_name: normalizeSessionName(input.session_name),
     grade: normalizeGradeKey(input.grade) || input.grade,
     stream: normalizeFbiseStream(input.stream),
     phase_label: input.phase_label || FBISE_PHASE_LABELS[input.phase],
@@ -907,6 +956,9 @@ export async function updateFbiseEntry(
 ): Promise<FbiseScheduleEntry> {
   const payload = {
     ...patch,
+    ...(patch.session_name !== undefined
+      ? { session_name: normalizeSessionName(patch.session_name) }
+      : {}),
     updated_by: actorId,
     updated_at: new Date().toISOString(),
   };

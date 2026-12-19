@@ -222,3 +222,39 @@ test('missing test_schedule_entries.test_date column error is handled cleanly an
     assert.doesNotMatch(body, /\bFROM\s+public\./i);
   }
 });
+
+test('session_name defaults cleanly, trims whitespace, and validates missing fields before save/publish', async () => {
+  const {
+    DEFAULT_SESSION_NAME,
+    formatDraftValidationError,
+    normalizeSessionName,
+    validateDraftRowsForSave,
+  } = await import('../src/lib/fbiseScheduleImportService');
+
+  assert.equal(normalizeSessionName(null), DEFAULT_SESSION_NAME);
+  assert.equal(normalizeSessionName('   '), DEFAULT_SESSION_NAME);
+  assert.equal(normalizeSessionName('  Morning  '), 'Morning');
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['Date', 'Subject', 'Session'],
+    ['15/01/2027', 'Physics', '   '],
+    ['16/01/2027', 'Chemistry', ' Morning '],
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws, 'Grade 9');
+  const ab = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const parsed = parseWorkbookBuffer(ab, 'g9.xlsx');
+  assert.equal(parsed[0].session_name, DEFAULT_SESSION_NAME);
+  assert.equal(parsed[1].session_name, 'Morning');
+  assert.equal(parsed[0].included, true);
+  assert.equal(parsed[1].included, true);
+
+  const issues = validateDraftRowsForSave([
+    { ...parsed[0], test_date: '', subject: '   ', session_name: '   ' },
+    parsed[1],
+  ]);
+  assert.equal(issues.length, 1);
+  assert.deepEqual(issues[0].missing, ['Date', 'Subject', 'Session']);
+  assert.match(formatDraftValidationError(issues), /Row 2 \(missing Date, Subject, Session\)/);
+});
+
