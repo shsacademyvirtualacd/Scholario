@@ -210,6 +210,11 @@ function isUuid(val?: string | null): val is string {
   return Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim()));
 }
 
+function cleanTextId(val?: string | null): string | null {
+  const trimmed = String(val ?? '').trim();
+  return trimmed ? trimmed : null;
+}
+
 function normalizeRow(row: any): TestSession {
   const duration =
     typeof row.duration_minutes === 'number' && row.duration_minutes > 0
@@ -258,7 +263,7 @@ function cleanSessionPayload(input: TestSessionInput, includeOptionalCols = true
     end_time: `${endHHMM}:00`,
     teacher_id: isUuid(input.teacher_id) ? input.teacher_id.trim() : null,
     teacher_name: input.teacher_name?.trim() || null,
-    test_id: isUuid(input.test_id) ? input.test_id.trim() : null,
+    test_id: cleanTextId(input.test_id),
     test_link: normalizeOptionalUrl(input.test_link),
     material_link: normalizeOptionalUrl(input.material_link),
     instructions: input.instructions?.trim() || null,
@@ -467,7 +472,7 @@ export async function updateTestSession(
   };
 
   if (role === 'teacher') {
-    if (patch.test_id !== undefined) updateFields.test_id = isUuid(patch.test_id) ? patch.test_id.trim() : null;
+    if (patch.test_id !== undefined) updateFields.test_id = cleanTextId(patch.test_id);
     if (patch.test_link !== undefined) updateFields.test_link = normalizeOptionalUrl(patch.test_link);
     if (patch.material_link !== undefined) updateFields.material_link = normalizeOptionalUrl(patch.material_link);
     if (patch.instructions !== undefined) updateFields.instructions = patch.instructions?.trim() || null;
@@ -492,7 +497,7 @@ export async function updateTestSession(
     if (patch.duration_minutes !== undefined) updateFields.duration_minutes = patch.duration_minutes;
     if (patch.teacher_id !== undefined) updateFields.teacher_id = isUuid(patch.teacher_id) ? patch.teacher_id.trim() : null;
     if (patch.teacher_name !== undefined) updateFields.teacher_name = patch.teacher_name?.trim() || null;
-    if (patch.test_id !== undefined) updateFields.test_id = isUuid(patch.test_id) ? patch.test_id.trim() : null;
+    if (patch.test_id !== undefined) updateFields.test_id = cleanTextId(patch.test_id);
     if (patch.test_link !== undefined) updateFields.test_link = normalizeOptionalUrl(patch.test_link);
     if (patch.material_link !== undefined) updateFields.material_link = normalizeOptionalUrl(patch.material_link);
     if (patch.instructions !== undefined) updateFields.instructions = patch.instructions?.trim() || null;

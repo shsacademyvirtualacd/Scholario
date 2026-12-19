@@ -3,42 +3,39 @@
 --            + SHS Community Comments Section (public.shs_comments)
 -- File: supabase/migrations/20261219150000_test_center_and_comments_complete.sql
 --
+-- VERIFIED AGAINST LIVE SCHEMA:
+-- - public.profiles: id:uuid, role, full_name, class_id:uuid, board, grade,
+--   stream, subject, batch (NO grade_level column)
+-- - public.classes: id:uuid, board_id:text, grade:text, display_name:text,
+--   teacher_id:uuid, subject:text, batch
+-- - public.class_offerings: id:uuid, teacher_id:uuid, class_id:uuid, subject...
+-- - public.class_slots: id:uuid, offering_id:uuid, day_of_week:smallint,
+--   start_time:time, end_time (NO class_id, NO teacher_id)
+-- - public.class_session_links: id:uuid, slot_id:uuid, offering_id:uuid,
+--   session_date:date, meeting_url, posted_by (additive link_url/created_by too)
+-- - public.tests: id:TEXT, title, instructions, subject, grade, stream, offering_id:uuid
+-- - public.test_submissions: exists
+--
 -- SAFETY:
 -- - Strictly additive, idempotent, and re-runnable on live production.
 -- - ZERO DROP TABLE, ZERO DELETE, ZERO TRUNCATE of production/student data.
--- - Safe whether or not 20261219120000_fix_schedule_links_test_sessions.sql
---   or 20261219140000_test_center_redesign_complete.sql were already executed
---   (this single SQL script supersedes both).
+-- - Unique index on class_session_links(slot_id, session_date) is guarded so
+--   duplicate legacy rows never crash the migration or get deleted.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
--- 1. Shared helper functions (SECURITY DEFINER / IMMUTABLE)
+-- 1. Safe optional column setup on public.teachers (if table exists)
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.my_teacher_ids()
-RETURNS uuid[]
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-  SELECT COALESCE(array_agg(DISTINCT t.id), '{}'::uuid[])
-  FROM public.teachers t
-  WHERE t.user_id = auth.uid()
-     OR EXISTS (
-       SELECT 1
-       FROM public.roster r
-       WHERE r.profile_id = auth.uid()
-         AND NOT COALESCE(r.suspended, false)
-         AND lower(r.email) = lower(t.email)
-     )
-     OR EXISTS (
-       SELECT 1
-       FROM auth.users u
-       WHERE u.id = auth.uid()
-         AND lower(u.email) = lower(t.email)
-     );
-$$;
+DO $$
+BEGIN
+  IF to_regclass('public.teachers') IS NOT NULL THEN
+    ALTER TABLE public.teachers ADD COLUMN IF NOT EXISTS user_id UUID;
+  END IF;
+END $$;
 
+-- -----------------------------------------------------------------------------
+-- 2. Shared helper functions (PL/pgSQL avoids parse errors on optional tables)
+-- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.normalize_grade_key(raw TEXT)
 RETURNS TEXT
 LANGUAGE sql
@@ -71,15 +68,176 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.my_teacher_ids()
+RETURNS uuid[]
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_ids uuid[] := '{}'::uuid[];
+  v_uid uuid := auth.uid();
+BEGIN
+  IF v_uid IS NULL OR to_regclass('public.teachers') IS NULL THEN
+    RETURN v_ids;
+  END IF;
+
+  IF to_regclass('public.roster') IS NOT NULL THEN
+    EXECUTE $q$
+      SELECT COALESCE(array_agg(DISTINCT t.id), '{}'::uuid[])
+      FROM public.teachers t
+      WHERE t.user_id = $1
+         OR EXISTS (
+           SELECT 1
+           FROM public.roster r
+           WHERE r.profile_id = $1
+             AND NOT COALESCE(r.suspended, false)
+             AND lower(COALESCE(r.email, '')) = lower(COALESCE(t.email, ''))
+         )
+         OR EXISTS (
+           SELECT 1
+           FROM auth.users u
+           WHERE u.id = $1
+             AND lower(COALESCE(u.email, '')) = lower(COALESCE(t.email, ''))
+         )
+    $q$ INTO v_ids USING v_uid;
+  ELSE
+    EXECUTE $q$
+      SELECT COALESCE(array_agg(DISTINCT t.id), '{}'::uuid[])
+      FROM public.teachers t
+      WHERE t.user_id = $1
+         OR EXISTS (
+           SELECT 1
+           FROM auth.users u
+           WHERE u.id = $1
+             AND lower(COALESCE(u.email, '')) = lower(COALESCE(t.email, ''))
+         )
+    $q$ INTO v_ids USING v_uid;
+  END IF;
+
+  RETURN COALESCE(v_ids, '{}'::uuid[]);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.my_teacher_offering_ids()
+RETURNS uuid[]
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_ids uuid[] := '{}'::uuid[];
+  v_uid uuid := auth.uid();
+  v_teacher_ids uuid[] := public.my_teacher_ids();
+BEGIN
+  IF v_uid IS NULL OR to_regclass('public.class_offerings') IS NULL THEN
+    RETURN v_ids;
+  END IF;
+
+  SELECT COALESCE(array_agg(DISTINCT co.id), '{}'::uuid[])
+  INTO v_ids
+  FROM public.class_offerings co
+  LEFT JOIN public.classes c ON c.id = co.class_id
+  WHERE co.teacher_id = v_uid
+     OR co.teacher_id = ANY(v_teacher_ids)
+     OR c.teacher_id = v_uid;
+
+  RETURN COALESCE(v_ids, '{}'::uuid[]);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_teacher_for_test_session(
+  p_teacher_id UUID,
+  p_class_id UUID,
+  p_subject TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_teacher_ids uuid[] := public.my_teacher_ids();
+  v_offering_ids uuid[] := public.my_teacher_offering_ids();
+  v_clean_subject text := lower(trim(COALESCE(p_subject, '')));
+  v_has_subjects_tbl boolean := (to_regclass('public.subjects') IS NOT NULL);
+  v_match boolean := false;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF p_teacher_id IS NOT NULL AND (p_teacher_id = v_uid OR p_teacher_id = ANY(v_teacher_ids)) THEN
+    RETURN true;
+  END IF;
+
+  IF p_class_id IS NULL THEN
+    RETURN false;
+  END IF;
+
+  -- Direct match on classes.teacher_id (matches live schema)
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.classes c
+    WHERE c.id = p_class_id
+      AND c.teacher_id = v_uid
+  ) INTO v_match;
+  IF v_match THEN
+    RETURN true;
+  END IF;
+
+  -- Match via class_offerings (safe whether subject is TEXT column or subject_id UUID FK)
+  IF v_has_subjects_tbl THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      LEFT JOIN public.subjects s
+        ON s.id::text = NULLIF(to_jsonb(co)->>'subject_id', '')
+      WHERE (co.teacher_id = v_uid OR co.id = ANY(v_offering_ids))
+        AND co.class_id = p_class_id
+        AND (
+          v_clean_subject = ''
+          OR lower(trim(COALESCE(to_jsonb(co)->>'subject', s.name, ''))) = v_clean_subject
+        )
+    ) INTO v_match;
+  ELSE
+    SELECT EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE (co.teacher_id = v_uid OR co.id = ANY(v_offering_ids))
+        AND co.class_id = p_class_id
+        AND (
+          v_clean_subject = ''
+          OR lower(trim(COALESCE(to_jsonb(co)->>'subject', ''))) = v_clean_subject
+        )
+    ) INTO v_match;
+  END IF;
+
+  RETURN COALESCE(v_match, false);
+END;
+$$;
+
 -- -----------------------------------------------------------------------------
--- 2. Schedule persistence: class_slots columns & explicit Admin/Teacher/Student RLS
+-- 3. Schedule persistence: public.class_slots
+--    NOTE: class_slots has NO class_id and NO teacher_id.
+--          Class & teacher ALWAYS resolve via offering_id -> class_offerings.
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.class_slots
   ADD COLUMN IF NOT EXISTS link_updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS link_updated_at TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS link_updated_by_role TEXT,
-  ADD COLUMN IF NOT EXISTS substitute_teacher_id UUID REFERENCES public.teachers(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS substitute_teacher_id UUID,
   ADD COLUMN IF NOT EXISTS substitute_teacher_name TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_class_slots_offering_id
+  ON public.class_slots (offering_id);
+
+CREATE INDEX IF NOT EXISTS idx_class_slots_day_start
+  ON public.class_slots (day_of_week, start_time);
 
 ALTER TABLE public.class_slots ENABLE ROW LEVEL SECURITY;
 
@@ -89,17 +247,28 @@ CREATE POLICY "slots: read"
   TO authenticated
   USING (
     public.is_admin()
-    OR offering_id = ANY(public.my_enrolled_offering_ids())
     OR offering_id = ANY(public.my_teacher_offering_ids())
+    OR EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE co.id = class_slots.offering_id
+        AND co.teacher_id = auth.uid()
+    )
     OR substitute_teacher_id = ANY(public.my_teacher_ids())
     OR EXISTS (
       SELECT 1
+      FROM public.enrollments e
+      WHERE e.student_id = auth.uid()
+        AND e.offering_id = class_slots.offering_id
+    )
+    OR EXISTS (
+      SELECT 1
       FROM public.profiles p
-      LEFT JOIN public.class_offerings co ON co.id = class_slots.offering_id
+      JOIN public.class_offerings co ON co.id = class_slots.offering_id
       WHERE p.id = auth.uid()
-        AND p.role = 'student'
+        AND p.role::text = 'student'
         AND p.class_id IS NOT NULL
-        AND p.class_id = COALESCE(class_slots.class_id, co.class_id)
+        AND p.class_id = co.class_id
     )
   );
 
@@ -127,19 +296,102 @@ CREATE POLICY "slots: teacher update own"
   ON public.class_slots FOR UPDATE
   TO authenticated
   USING (
-    offering_id = ANY(public.my_teacher_offering_ids())
+    EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE co.id = class_slots.offering_id
+        AND co.teacher_id = auth.uid()
+    )
+    OR offering_id = ANY(public.my_teacher_offering_ids())
     OR substitute_teacher_id = ANY(public.my_teacher_ids())
   )
   WITH CHECK (
-    offering_id = ANY(public.my_teacher_offering_ids())
+    EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE co.id = class_slots.offering_id
+        AND co.teacher_id = auth.uid()
+    )
+    OR offering_id = ANY(public.my_teacher_offering_ids())
     OR substitute_teacher_id = ANY(public.my_teacher_ids())
   );
 
 -- -----------------------------------------------------------------------------
--- 3. Teacher class link visibility: class_session_links RLS
+-- 4. Teacher class link visibility: public.class_session_links
+--    Supports BOTH live columns (meeting_url, posted_by) AND app columns
+--    (link_url, created_by) additively with zero data loss.
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.class_session_links
-  ADD COLUMN IF NOT EXISTS substitute_teacher_name TEXT;
+  ADD COLUMN IF NOT EXISTS link_url TEXT,
+  ADD COLUMN IF NOT EXISTS meeting_url TEXT,
+  ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS posted_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS link_updated_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS link_updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()),
+  ADD COLUMN IF NOT EXISTS link_updated_by_role TEXT DEFAULT 'teacher',
+  ADD COLUMN IF NOT EXISTS substitute_teacher_id UUID,
+  ADD COLUMN IF NOT EXISTS substitute_teacher_name TEXT,
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now());
+
+-- Additive backfill ONLY where target is NULL (never overwrites or deletes)
+UPDATE public.class_session_links
+SET link_url = meeting_url
+WHERE link_url IS NULL AND meeting_url IS NOT NULL;
+
+UPDATE public.class_session_links
+SET meeting_url = link_url
+WHERE meeting_url IS NULL AND link_url IS NOT NULL;
+
+UPDATE public.class_session_links
+SET created_by = posted_by
+WHERE created_by IS NULL AND posted_by IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_class_session_links_session_date
+  ON public.class_session_links (session_date);
+
+CREATE INDEX IF NOT EXISTS idx_class_session_links_offering_date
+  ON public.class_session_links (offering_id, session_date);
+
+-- Guarded unique index on (slot_id, session_date): never deletes duplicate rows
+DO $$
+DECLARE
+  v_dup_count bigint := 0;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public'
+      AND t.relname = 'class_session_links'
+      AND c.contype IN ('p', 'u')
+      AND (
+        SELECT array_agg(a.attname::text ORDER BY k.ord)
+        FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+        JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+      ) = ARRAY['slot_id', 'session_date']
+  ) THEN
+    SELECT count(*)
+    INTO v_dup_count
+    FROM (
+      SELECT slot_id, session_date
+      FROM public.class_session_links
+      WHERE slot_id IS NOT NULL AND session_date IS NOT NULL
+      GROUP BY slot_id, session_date
+      HAVING count(*) > 1
+    ) dups;
+
+    IF v_dup_count = 0 THEN
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_class_session_links_slot_date_uidx
+        ON public.class_session_links (slot_id, session_date);
+    ELSE
+      RAISE NOTICE 'Skipped UNIQUE index on class_session_links(slot_id, session_date): found % duplicate group(s). Existing rows preserved.', v_dup_count;
+      CREATE INDEX IF NOT EXISTS idx_class_session_links_slot_date_idx
+        ON public.class_session_links (slot_id, session_date);
+    END IF;
+  END IF;
+END $$;
 
 ALTER TABLE public.class_session_links ENABLE ROW LEVEL SECURITY;
 
@@ -157,13 +409,23 @@ CREATE POLICY "session_links: admin or teacher insert"
   TO authenticated
   WITH CHECK (
     public.is_admin()
+    OR EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE co.id = class_session_links.offering_id
+        AND co.teacher_id = auth.uid()
+    )
     OR offering_id = ANY(public.my_teacher_offering_ids())
     OR slot_id IN (
-      SELECT id FROM public.class_slots
-      WHERE offering_id = ANY(public.my_teacher_offering_ids())
-         OR substitute_teacher_id = ANY(public.my_teacher_ids())
+      SELECT cs.id
+      FROM public.class_slots cs
+      JOIN public.class_offerings co ON co.id = cs.offering_id
+      WHERE co.teacher_id = auth.uid()
+         OR cs.offering_id = ANY(public.my_teacher_offering_ids())
+         OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
+    OR posted_by = auth.uid()
   );
 
 DROP POLICY IF EXISTS "session_links: admin or teacher update" ON public.class_session_links;
@@ -172,23 +434,43 @@ CREATE POLICY "session_links: admin or teacher update"
   TO authenticated
   USING (
     public.is_admin()
+    OR EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE co.id = class_session_links.offering_id
+        AND co.teacher_id = auth.uid()
+    )
     OR offering_id = ANY(public.my_teacher_offering_ids())
     OR slot_id IN (
-      SELECT id FROM public.class_slots
-      WHERE offering_id = ANY(public.my_teacher_offering_ids())
-         OR substitute_teacher_id = ANY(public.my_teacher_ids())
+      SELECT cs.id
+      FROM public.class_slots cs
+      JOIN public.class_offerings co ON co.id = cs.offering_id
+      WHERE co.teacher_id = auth.uid()
+         OR cs.offering_id = ANY(public.my_teacher_offering_ids())
+         OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
+    OR posted_by = auth.uid()
   )
   WITH CHECK (
     public.is_admin()
+    OR EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE co.id = class_session_links.offering_id
+        AND co.teacher_id = auth.uid()
+    )
     OR offering_id = ANY(public.my_teacher_offering_ids())
     OR slot_id IN (
-      SELECT id FROM public.class_slots
-      WHERE offering_id = ANY(public.my_teacher_offering_ids())
-         OR substitute_teacher_id = ANY(public.my_teacher_ids())
+      SELECT cs.id
+      FROM public.class_slots cs
+      JOIN public.class_offerings co ON co.id = cs.offering_id
+      WHERE co.teacher_id = auth.uid()
+         OR cs.offering_id = ANY(public.my_teacher_offering_ids())
+         OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
+    OR posted_by = auth.uid()
   );
 
 DROP POLICY IF EXISTS "session_links: admin or teacher delete" ON public.class_session_links;
@@ -197,20 +479,30 @@ CREATE POLICY "session_links: admin or teacher delete"
   TO authenticated
   USING (
     public.is_admin()
+    OR EXISTS (
+      SELECT 1
+      FROM public.class_offerings co
+      WHERE co.id = class_session_links.offering_id
+        AND co.teacher_id = auth.uid()
+    )
     OR offering_id = ANY(public.my_teacher_offering_ids())
     OR slot_id IN (
-      SELECT id FROM public.class_slots
-      WHERE offering_id = ANY(public.my_teacher_offering_ids())
-         OR substitute_teacher_id = ANY(public.my_teacher_ids())
+      SELECT cs.id
+      FROM public.class_slots cs
+      JOIN public.class_offerings co ON co.id = cs.offering_id
+      WHERE co.teacher_id = auth.uid()
+         OR cs.offering_id = ANY(public.my_teacher_offering_ids())
+         OR cs.substitute_teacher_id = ANY(public.my_teacher_ids())
     )
     OR created_by = auth.uid()
+    OR posted_by = auth.uid()
   );
 
 -- -----------------------------------------------------------------------------
--- 4. Redesigned Test Center table: public.test_sessions
---    Supports full workflow: draft | published | live | closed
+-- 5. Redesigned Test Center table: public.test_sessions
+--    NOTE: test_id is TEXT to match live public.tests.id (TEXT)!
+--    Supports workflow: draft | published | live | closed
 --    Supports visibility: class_only | board_grade | all_students
---    Supports duration_minutes, teacher/class/test assignment, links & notes
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.test_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -218,7 +510,7 @@ CREATE TABLE IF NOT EXISTS public.test_sessions (
   board_id TEXT NOT NULL DEFAULT 'fbise',
   class_id UUID REFERENCES public.classes(id) ON DELETE SET NULL,
   grade TEXT NOT NULL,
-  stream_id UUID REFERENCES public.streams(id) ON DELETE SET NULL,
+  stream_id UUID,
   stream TEXT,
   subject TEXT NOT NULL,
   session_date DATE NOT NULL,
@@ -227,7 +519,7 @@ CREATE TABLE IF NOT EXISTS public.test_sessions (
   duration_minutes INTEGER,
   teacher_id UUID,
   teacher_name TEXT,
-  test_id UUID,
+  test_id TEXT REFERENCES public.tests(id) ON DELETE SET NULL,
   test_link TEXT,
   material_link TEXT,
   instructions TEXT,
@@ -242,6 +534,46 @@ ALTER TABLE public.test_sessions
   ADD COLUMN IF NOT EXISTS duration_minutes INTEGER,
   ADD COLUMN IF NOT EXISTS visibility TEXT NOT NULL DEFAULT 'class_only';
 
+-- Safely convert test_id to TEXT + FK to public.tests(id) if table pre-existed with UUID
+DO $$
+DECLARE
+  v_type text;
+  c RECORD;
+BEGIN
+  SELECT data_type
+  INTO v_type
+  FROM information_schema.columns
+  WHERE table_schema = 'public'
+    AND table_name = 'test_sessions'
+    AND column_name = 'test_id';
+
+  IF v_type IS NOT NULL AND v_type <> 'text' THEN
+    FOR c IN
+      SELECT conname
+      FROM pg_constraint
+      WHERE conrelid = 'public.test_sessions'::regclass
+        AND contype = 'f'
+        AND pg_get_constraintdef(oid) ILIKE '%(test_id)%'
+    LOOP
+      EXECUTE format('ALTER TABLE public.test_sessions DROP CONSTRAINT IF EXISTS %I', c.conname);
+    END LOOP;
+    EXECUTE 'ALTER TABLE public.test_sessions ALTER COLUMN test_id TYPE TEXT USING test_id::text';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'public.test_sessions'::regclass
+      AND contype = 'f'
+      AND conname = 'test_sessions_test_id_fkey'
+  ) THEN
+    ALTER TABLE public.test_sessions
+      ADD CONSTRAINT test_sessions_test_id_fkey
+      FOREIGN KEY (test_id) REFERENCES public.tests(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+-- Safely ensure CHECK constraints include 'live' and valid visibility/time range
 DO $$
 DECLARE
   c RECORD;
@@ -286,6 +618,9 @@ CREATE INDEX IF NOT EXISTS idx_test_sessions_board_grade_status
 CREATE INDEX IF NOT EXISTS idx_test_sessions_teacher
   ON public.test_sessions (teacher_id);
 
+CREATE INDEX IF NOT EXISTS idx_test_sessions_test_id
+  ON public.test_sessions (test_id);
+
 CREATE INDEX IF NOT EXISTS idx_test_sessions_status_visibility
   ON public.test_sessions (status, visibility);
 
@@ -294,40 +629,6 @@ CREATE TRIGGER trg_test_sessions_updated_at
   BEFORE UPDATE ON public.test_sessions
   FOR EACH ROW
   EXECUTE FUNCTION public.touch_test_sessions_updated_at();
-
-CREATE OR REPLACE FUNCTION public.is_teacher_for_test_session(
-  p_teacher_id UUID,
-  p_class_id UUID,
-  p_subject TEXT
-)
-RETURNS BOOLEAN
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-  SELECT (
-    p_teacher_id IS NOT NULL
-    AND (
-      p_teacher_id = auth.uid()
-      OR p_teacher_id = ANY(public.my_teacher_ids())
-    )
-  )
-  OR (
-    p_class_id IS NOT NULL
-    AND EXISTS (
-      SELECT 1
-      FROM public.class_offerings co
-      LEFT JOIN public.subjects s ON s.id = co.subject_id
-      WHERE co.id = ANY(public.my_teacher_offering_ids())
-        AND co.class_id = p_class_id
-        AND (
-          COALESCE(trim(p_subject), '') = ''
-          OR lower(trim(COALESCE(s.name, ''))) = lower(trim(p_subject))
-        )
-    )
-  );
-$$;
 
 ALTER TABLE public.test_sessions ENABLE ROW LEVEL SECURITY;
 
@@ -369,6 +670,8 @@ CREATE POLICY "test_sessions: teacher update assigned"
   USING (public.is_teacher_for_test_session(teacher_id, class_id, subject))
   WITH CHECK (public.is_teacher_for_test_session(teacher_id, class_id, subject));
 
+-- Student read policy uses ONLY verified live columns (profiles.board, profiles.grade,
+-- profiles.stream, profiles.class_id, classes.board_id, classes.grade — NO grade_level)
 DROP POLICY IF EXISTS "test_sessions: student select own published" ON public.test_sessions;
 CREATE POLICY "test_sessions: student select own published"
   ON public.test_sessions FOR SELECT
@@ -379,9 +682,8 @@ CREATE POLICY "test_sessions: student select own published"
       SELECT 1
       FROM public.profiles p
       LEFT JOIN public.classes c ON c.id = p.class_id
-      LEFT JOIN public.boards b ON b.id = c.board_id
       WHERE p.id = auth.uid()
-        AND p.role = 'student'
+        AND p.role::text = 'student'
         AND (
           test_sessions.visibility = 'all_students'
           OR (
@@ -391,18 +693,15 @@ CREATE POLICY "test_sessions: student select own published"
           )
           OR (
             (test_sessions.visibility = 'board_grade' OR test_sessions.class_id IS NULL)
-            AND public.normalize_grade_key(test_sessions.grade) = public.normalize_grade_key(c.grade)
+            AND public.normalize_grade_key(test_sessions.grade)
+                = public.normalize_grade_key(COALESCE(c.grade, p.grade))
             AND (
               lower(trim(COALESCE(test_sessions.board_id, ''))) = ''
-              OR lower(trim(COALESCE(b.slug, b.name, test_sessions.board_id))) LIKE '%' || lower(trim(test_sessions.board_id)) || '%'
+              OR lower(trim(COALESCE(c.board_id, p.board, ''))) = ''
+              OR lower(trim(COALESCE(c.board_id, p.board, ''))) LIKE '%' || lower(trim(test_sessions.board_id)) || '%'
+              OR lower(trim(test_sessions.board_id)) LIKE '%' || lower(trim(COALESCE(c.board_id, p.board, ''))) || '%'
             )
           )
-        )
-        AND (
-          test_sessions.visibility = 'all_students'
-          OR test_sessions.stream_id IS NULL
-          OR p.stream_id IS NULL
-          OR test_sessions.stream_id = p.stream_id
         )
         AND (
           test_sessions.visibility = 'all_students'
@@ -415,13 +714,12 @@ CREATE POLICY "test_sessions: student select own published"
   );
 
 -- -----------------------------------------------------------------------------
--- 5. SHS Community Comments Section: public.shs_comments
---    - Preserves any existing rows (additive CREATE TABLE IF NOT EXISTS).
+-- 6. SHS Community Comments Section: public.shs_comments
 --    - Public/anon can ONLY read approved comments (NO anonymous posting).
---    - Signed-in students & teachers can submit comments, forced to
---      status = 'pending' and is_featured = false until Admin approves.
---    - Admin has full control: create (including on behalf / custom display
---      name), read all, edit, approve/hide, feature, and delete.
+--    - Signed-in students & teachers submit with status = 'pending',
+--      is_featured = false until Admin approves.
+--    - Admin has full control: create (including custom display names),
+--      read all, edit, approve/hide, feature, and delete.
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.shs_comments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -441,7 +739,6 @@ CREATE TABLE IF NOT EXISTS public.shs_comments (
   CONSTRAINT shs_comments_status_check CHECK (status IN ('pending', 'approved', 'hidden'))
 );
 
--- Safe additive columns in case table already existed with fewer columns
 ALTER TABLE public.shs_comments
   ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS author_role TEXT NOT NULL DEFAULT 'student',
@@ -465,36 +762,30 @@ CREATE TRIGGER trg_shs_comments_updated_at
 
 ALTER TABLE public.shs_comments ENABLE ROW LEVEL SECURITY;
 
--- Public & signed-in users can read APPROVED comments only
 DROP POLICY IF EXISTS "shs_comments: read approved" ON public.shs_comments;
 CREATE POLICY "shs_comments: read approved"
   ON public.shs_comments FOR SELECT
   TO anon, authenticated
   USING (status = 'approved');
 
--- Signed-in users can also read their OWN submitted comments (pending/hidden/approved)
 DROP POLICY IF EXISTS "shs_comments: read own" ON public.shs_comments;
 CREATE POLICY "shs_comments: read own"
   ON public.shs_comments FOR SELECT
   TO authenticated
   USING (user_id = auth.uid() OR created_by = auth.uid());
 
--- Admins can read ALL comments (including pending and hidden)
 DROP POLICY IF EXISTS "shs_comments: admin select all" ON public.shs_comments;
 CREATE POLICY "shs_comments: admin select all"
   ON public.shs_comments FOR SELECT
   TO authenticated
   USING (public.is_admin());
 
--- Admins can insert ANY comment (including manual entries / custom display names)
 DROP POLICY IF EXISTS "shs_comments: admin insert" ON public.shs_comments;
 CREATE POLICY "shs_comments: admin insert"
   ON public.shs_comments FOR INSERT
   TO authenticated
   WITH CHECK (public.is_admin());
 
--- Signed-in students & teachers can submit ONLY their own comment for moderation
--- (forced to status = 'pending', is_featured = false, role matching profile.role)
 DROP POLICY IF EXISTS "shs_comments: member insert pending" ON public.shs_comments;
 CREATE POLICY "shs_comments: member insert pending"
   ON public.shs_comments FOR INSERT
@@ -508,12 +799,11 @@ CREATE POLICY "shs_comments: member insert pending"
       SELECT 1
       FROM public.profiles p
       WHERE p.id = auth.uid()
-        AND p.role IN ('student', 'teacher')
-        AND p.role = shs_comments.author_role
+        AND p.role::text IN ('student', 'teacher')
+        AND p.role::text = shs_comments.author_role
     )
   );
 
--- Only Admins can update (edit/approve/hide/feature) comments
 DROP POLICY IF EXISTS "shs_comments: admin update" ON public.shs_comments;
 CREATE POLICY "shs_comments: admin update"
   ON public.shs_comments FOR UPDATE
@@ -521,7 +811,6 @@ CREATE POLICY "shs_comments: admin update"
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
--- Only Admins can delete comments
 DROP POLICY IF EXISTS "shs_comments: admin delete" ON public.shs_comments;
 CREATE POLICY "shs_comments: admin delete"
   ON public.shs_comments FOR DELETE
@@ -529,7 +818,7 @@ CREATE POLICY "shs_comments: admin delete"
   USING (public.is_admin());
 
 -- -----------------------------------------------------------------------------
--- 6. Realtime publication & PostgREST schema reload
+-- 7. Realtime publication & PostgREST schema reload
 -- -----------------------------------------------------------------------------
 ALTER TABLE public.class_slots REPLICA IDENTITY FULL;
 ALTER TABLE public.class_session_links REPLICA IDENTITY FULL;

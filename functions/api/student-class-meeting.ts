@@ -119,13 +119,24 @@ export async function handleStudentClassMeeting(
           .limit(1)
           .maybeSingle()
       ),
-      read(
-        db
+      (async () => {
+        const fullSlot = await db
           .from('class_slots')
-          .select('id,offering_id,class_id,stream_id,custom_title,day_of_week,start_time,end_time,is_cancelled,room_or_link,substitute_teacher_name')
+          .select('id,offering_id,day_of_week,start_time,end_time,is_cancelled,room_or_link,substitute_teacher_name,custom_title,stream_id')
           .eq('id', slotId)
-          .maybeSingle()
-      ),
+          .maybeSingle();
+        if (!fullSlot.error) return fullSlot.data;
+        if (/42703|PGRST204|column .* does not exist/i.test(String(fullSlot.error.message || fullSlot.error.code || ''))) {
+          return read(
+            db
+              .from('class_slots')
+              .select('id,offering_id,day_of_week,start_time,end_time,is_cancelled,room_or_link')
+              .eq('id', slotId)
+              .maybeSingle()
+          );
+        }
+        throw fullSlot.error;
+      })(),
     ]);
 
     if (
@@ -222,11 +233,14 @@ export async function handleStudentClassMeeting(
     }
 
     // Lookup saved link across class_session_links (slot_id -> authorized offering_id) -> live_sessions -> class_slots.room_or_link
-    let sessionRecord: { link_url?: string | null; substitute_teacher_name?: string | null } | null = null;
+    const extractSessionUrl = (rec: any): string | null =>
+      normalizeMeetingUrl(rec?.link_url) || normalizeMeetingUrl(rec?.meeting_url);
+
+    let sessionRecord: { link_url?: string | null; meeting_url?: string | null; substitute_teacher_name?: string | null } | null = null;
     {
       const fullRes = await db
         .from('class_session_links')
-        .select('link_url,substitute_teacher_name')
+        .select('link_url,meeting_url,substitute_teacher_name')
         .eq('slot_id', slotId)
         .eq('session_date', requestedDate)
         .limit(1)
@@ -234,7 +248,7 @@ export async function handleStudentClassMeeting(
 
       if (!fullRes.error) {
         sessionRecord = fullRes.data;
-      } else if (/substitute_teacher_name|42703|PGRST204/i.test(String(fullRes.error.message || fullRes.error.code || ''))) {
+      } else if (/substitute_teacher_name|meeting_url|link_url|42703|PGRST204/i.test(String(fullRes.error.message || fullRes.error.code || ''))) {
         const baseRes = await db
           .from('class_session_links')
           .select('link_url')
@@ -242,29 +256,40 @@ export async function handleStudentClassMeeting(
           .eq('session_date', requestedDate)
           .limit(1)
           .maybeSingle();
-        if (baseRes.error) throw baseRes.error;
-        sessionRecord = baseRes.data;
+        if (!baseRes.error) {
+          sessionRecord = baseRes.data;
+        } else {
+          const meetingOnlyRes = await db
+            .from('class_session_links')
+            .select('meeting_url')
+            .eq('slot_id', slotId)
+            .eq('session_date', requestedDate)
+            .limit(1)
+            .maybeSingle();
+          if (meetingOnlyRes.error) throw meetingOnlyRes.error;
+          sessionRecord = meetingOnlyRes.data;
+        }
       } else {
         throw fullRes.error;
       }
     }
 
     // Safe fallback: if student is authorized for slot.offering_id and slot_id row is absent, check offering_id on same date
-    if (!normalizeMeetingUrl(sessionRecord?.link_url) && slot.offering_id) {
+    if (!extractSessionUrl(sessionRecord) && slot.offering_id) {
       const offRes = await db
         .from('class_session_links')
-        .select('link_url,substitute_teacher_name')
+        .select('link_url,meeting_url,substitute_teacher_name')
         .eq('offering_id', slot.offering_id)
         .eq('session_date', requestedDate)
         .order('updated_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
-      if (!offRes.error && offRes.data?.link_url) {
+      if (!offRes.error && extractSessionUrl(offRes.data)) {
         sessionRecord = offRes.data;
       } else if (
         offRes.error &&
-        /substitute_teacher_name|42703|PGRST204/i.test(String(offRes.error.message || offRes.error.code || ''))
+        /substitute_teacher_name|meeting_url|link_url|42703|PGRST204/i.test(String(offRes.error.message || offRes.error.code || ''))
       ) {
         const baseOffRes = await db
           .from('class_session_links')
@@ -273,14 +298,26 @@ export async function handleStudentClassMeeting(
           .eq('session_date', requestedDate)
           .limit(1)
           .maybeSingle();
-        if (!baseOffRes.error && baseOffRes.data?.link_url) {
+        if (!baseOffRes.error && extractSessionUrl(baseOffRes.data)) {
           sessionRecord = baseOffRes.data;
+        } else {
+          const meetingOffRes = await db
+            .from('class_session_links')
+            .select('meeting_url')
+            .eq('offering_id', slot.offering_id)
+            .eq('session_date', requestedDate)
+            .limit(1)
+            .maybeSingle();
+          if (!meetingOffRes.error && extractSessionUrl(meetingOffRes.data)) {
+            sessionRecord = meetingOffRes.data;
+          }
         }
       }
     }
 
     let liveSessionUrl: string | null = null;
-    if (!normalizeMeetingUrl(sessionRecord?.link_url)) {
+    const sessionLinkUrl = extractSessionUrl(sessionRecord);
+    if (!sessionLinkUrl) {
       const orFilter = slot.offering_id
         ? `slot_id.eq.${slotId},offering_id.eq.${slot.offering_id},session_key.eq.${slotId}_${requestedDate}`
         : `slot_id.eq.${slotId},session_key.eq.${slotId}_${requestedDate}`;
@@ -298,7 +335,6 @@ export async function handleStudentClassMeeting(
       }
     }
 
-    const sessionLinkUrl = normalizeMeetingUrl(sessionRecord?.link_url);
     const slotFallbackUrl = normalizeMeetingUrl(slot.room_or_link);
     const resolvedLink = sessionLinkUrl || liveSessionUrl || slotFallbackUrl;
     const hasLink = Boolean(resolvedLink);
