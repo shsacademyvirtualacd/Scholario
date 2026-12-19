@@ -238,6 +238,19 @@ export function formatFbiseError(err: any, fallback: string): string {
   ) {
     return `The test schedule table is missing a required column (${raw || 'schema mismatch'}). Please run supabase/migrations/20261219190000_align_test_schedule_tables.sql in Supabase SQL Editor.`;
   }
+  if (code === '23514' || /violates check constraint/i.test(raw)) {
+    const match = raw.match(/check constraint "([^"]+)"/i);
+    const constraint = match ? match[1] : 'database validation rule';
+    if (/status/i.test(constraint)) {
+      return `The schedule status value was rejected by Supabase constraint "${constraint}". Please run the status constraint update SQL in Supabase SQL Editor and retry.`;
+    }
+    return `A schedule field value was rejected by Supabase constraint "${constraint}". Check phase, grade, stream, session, or status values and retry.`;
+  }
+  if (code === '23502' || /violates not-null constraint/i.test(raw)) {
+    const match = raw.match(/column "([^"]+)"/i);
+    const col = match ? match[1] : 'a required field';
+    return `Missing required schedule field "${col}". Please fill it in the preview and try again.`;
+  }
   if (code === '42501' || /row-level security|permission denied/i.test(raw)) {
     return `Permission denied by database policy (RLS): ${raw || fallback}`;
   }
@@ -881,31 +894,41 @@ export async function saveFbiseImportBatch(params: {
     throw new Error(formatFbiseError(batchRes.error, 'Failed to create import batch.'));
   }
 
-  const entryPayloads = includedRows.map((r) => ({
-    batch_id: batchRes.data.id,
-    board_id: 'fbise',
-    session_name: normalizeSessionName(r.session_name),
-    grade: normalizeGradeKey(r.grade) || '9',
-    stream: normalizeFbiseStream(r.stream),
-    phase: r.phase,
-    phase_label: r.phase_label || FBISE_PHASE_LABELS[r.phase],
-    subject: r.subject.trim(),
-    test_date: r.test_date.trim(),
-    start_time: r.start_time || null,
-    end_time: r.end_time || null,
-    duration_minutes: r.duration_minutes,
-    total_marks: r.total_marks,
-    syllabus: r.syllabus.trim() || null,
-    instructions: r.instructions.trim() || null,
-    teacher_id: r.teacher_id || null,
-    teacher_user_id: r.teacher_user_id || null,
-    teacher_name: r.teacher_name.trim() || null,
-    setup_status: 'pending_setup' as FbiseSetupStatus,
-    status: (params.publishImmediately ? 'published' : 'draft') as FbiseEntryStatus,
-    source_row_number: r.sourceRowNumber,
-    created_by: params.uploadedBy,
-    updated_by: params.uploadedBy,
-  }));
+  const ALLOWED_STATUSES: FbiseEntryStatus[] = ['draft', 'published', 'live', 'closed'];
+  const ALLOWED_PHASES: FbisePhase[] = ['round_1', 'round_2', 'half_book', 'flp', 'sunday_test', 'custom'];
+  const targetStatus: FbiseEntryStatus = params.publishImmediately ? 'published' : 'draft';
+  if (!ALLOWED_STATUSES.includes(targetStatus)) {
+    throw new Error(`Invalid schedule status: ${targetStatus}`);
+  }
+
+  const entryPayloads = includedRows.map((r) => {
+    const safePhase: FbisePhase = ALLOWED_PHASES.includes(r.phase) ? r.phase : 'custom';
+    return {
+      batch_id: batchRes.data.id,
+      board_id: 'fbise',
+      session_name: normalizeSessionName(r.session_name),
+      grade: normalizeGradeKey(r.grade) || '9',
+      stream: normalizeFbiseStream(r.stream),
+      phase: safePhase,
+      phase_label: r.phase_label || FBISE_PHASE_LABELS[safePhase],
+      subject: r.subject.trim(),
+      test_date: r.test_date.trim(),
+      start_time: r.start_time || null,
+      end_time: r.end_time || null,
+      duration_minutes: r.duration_minutes,
+      total_marks: r.total_marks,
+      syllabus: r.syllabus.trim() || null,
+      instructions: r.instructions.trim() || null,
+      teacher_id: r.teacher_id || null,
+      teacher_user_id: r.teacher_user_id || null,
+      teacher_name: r.teacher_name.trim() || null,
+      setup_status: 'pending_setup' as FbiseSetupStatus,
+      status: targetStatus,
+      source_row_number: r.sourceRowNumber,
+      created_by: params.uploadedBy,
+      updated_by: params.uploadedBy,
+    };
+  });
 
   const targetEntries = useLegacy ? LEGACY_ENTRIES_TABLE : LIVE_ENTRIES_TABLE;
   const { data: inserted, error: entriesErr } = await db

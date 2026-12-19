@@ -256,5 +256,16 @@ test('session_name defaults cleanly, trims whitespace, and validates missing fie
   assert.equal(issues.length, 1);
   assert.deepEqual(issues[0].missing, ['Date', 'Subject', 'Session']);
   assert.match(formatDraftValidationError(issues), /Row 2 \(missing Date, Subject, Session\)/);
+
+  const { formatFbiseError } = await import('../src/lib/fbiseScheduleImportService');
+  const chkMsg = formatFbiseError(
+    {
+      code: '23514',
+      message: 'new row for relation "test_schedule_entries" violates check constraint "tse_status_chk"',
+    },
+    'Failed to save'
+  );
+  assert.match(chkMsg, /tse_status_chk/);
+  assert.match(chkMsg, /status/i);
 });
 
