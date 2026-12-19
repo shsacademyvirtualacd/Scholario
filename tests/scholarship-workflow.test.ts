@@ -636,3 +636,58 @@ test('admin review approves teacher score, blocks top-10 award until all approve
   assert.equal(canOpenStudentPath('/student/store', false, []), true);
   assert.equal(unpaidStudentHome(['tests']), '/student/tests?tab=timed');
 });
+
+test('public intake validates RESEND_API_KEY, RESEND_FROM (@scholario.me), and SCHOLARIO_PROVISIONING_PASSWORD_KEY cleanly', async (t) => {
+  const spy = setupWorkflowFetch(t, { hasAccount: false, publicApp: null });
+
+  const applyPayload = JSON.stringify({
+    action: 'apply',
+    name: 'Test Applicant',
+    email: 'applicant@example.invalid',
+    motivation: 'Preparing for board exams and applying for the merit scholarship.',
+    accept: true,
+    classId: CLASS_ID,
+    stream: 'pre-medical',
+  });
+
+  // 1. Missing RESEND_API_KEY -> 503 Application email is temporarily unavailable.
+  const noKeyRes = await handleScholarshipIntake(
+    new Request('https://scholario.me/api/scholarship/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.10' },
+      body: applyPayload,
+    }),
+    { ...baseEnv, RESEND_API_KEY: '' },
+    false
+  );
+  assert.equal(noKeyRes.status, 503);
+  assert.equal(((await noKeyRes.json()) as any).error, 'Application email is temporarily unavailable.');
+
+  // 2. Non-@scholario.me RESEND_FROM -> 503 before touching DB or Resend
+  const badFromRes = await handleScholarshipIntake(
+    new Request('https://scholario.me/api/scholarship/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.10' },
+      body: applyPayload,
+    }),
+    { ...baseEnv, RESEND_FROM: 'Scholario <no-reply@gmail.com>' },
+    false
+  );
+  assert.equal(badFromRes.status, 503);
+  assert.equal(((await badFromRes.json()) as any).error, 'Application email is temporarily unavailable.');
+  assert.equal(spy.emailsSent.length, 0);
+
+  // 3. Missing SCHOLARIO_PROVISIONING_PASSWORD_KEY on verify -> 503 verification config error
+  const noSignKeyRes = await handleScholarshipIntake(
+    new Request('https://scholario.me/api/scholarship/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'verify', id: INTAKE_ID, token: 'a'.repeat(64) }),
+    }),
+    { ...baseEnv, SCHOLARIO_PROVISIONING_PASSWORD_KEY: '' },
+    false
+  );
+  assert.equal(noSignKeyRes.status, 503);
+  assert.equal(((await noSignKeyRes.json()) as any).error, 'Application verification is not configured on the server.');
+});
+

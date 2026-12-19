@@ -3,6 +3,7 @@ import {
   buildScholarioEmailLayout,
   escapeHtml,
   normalizeEmailAddress,
+  resolveResendConfig,
   sendTransactionalEmail,
 } from '../_lib/email';
 import { formatServerPktTimestamp, generateTemporaryPassword } from '../_lib/scholarshipHandlers';
@@ -36,14 +37,17 @@ const reply = (data: unknown, status = 200) =>
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-const ownerIds = (env: IntakeEnv) => [
-  ...new Set(
-    (env.SCHOLARIO_PROVISIONING_OWNER_IDS || '')
-      .split(',')
-      .map((v) => v.trim().toLowerCase())
-      .filter((v) => idPattern.test(v))
-  ),
-];
+const ownerIds = (env: IntakeEnv) => {
+  const p = typeof process !== 'undefined' && process.env ? process.env : {};
+  return [
+    ...new Set(
+      (env.SCHOLARIO_PROVISIONING_OWNER_IDS || p.SCHOLARIO_PROVISIONING_OWNER_IDS || '')
+        .split(',')
+        .map((v) => v.trim().toLowerCase())
+        .filter((v) => idPattern.test(v))
+    ),
+  ];
+};
 const textEncoder = new TextEncoder();
 
 type Db = ReturnType<typeof createClient<any>>;
@@ -453,7 +457,13 @@ export async function handleScholarshipIntake(req: Request, env: IntakeEnv, admi
     return reply({ error: 'Use the application on scholario.me.' }, 403);
   }
   const db = getDb(env);
-  if (!db) return reply({ error: 'Scholarship applications are temporarily unavailable.' }, 503);
+  if (!db) {
+    const { url: dbUrl, serviceKey } = resolveDbConfig(env);
+    console.error('scholarship_intake.configuration_error', {
+      setting: !dbUrl ? 'SUPABASE_URL' : !serviceKey ? 'SUPABASE_SERVICE_ROLE_KEY' : 'DATABASE',
+    });
+    return reply({ error: 'Scholarship applications are temporarily unavailable.' }, 503);
+  }
 
   const base = resolveSiteBase(url);
   const queueUrl = `${base}/admin/scholarship-test?view=public-applications`;
@@ -715,6 +725,11 @@ export async function handleScholarshipIntake(req: Request, env: IntakeEnv, admi
     if (!body) return reply({ error: 'Invalid application.' }, 400);
     const emailEnv = resolveEmailEnv(env);
     if (!emailEnv.RESEND_API_KEY) {
+      console.error('scholarship_intake.configuration_error', { setting: 'RESEND_API_KEY' });
+      return reply({ error: 'Application email is temporarily unavailable.' }, 503);
+    }
+    if (!resolveResendConfig(emailEnv)) {
+      console.error('scholarship_intake.configuration_error', { setting: 'RESEND_FROM' });
       return reply({ error: 'Application email is temporarily unavailable.' }, 503);
     }
 
@@ -725,7 +740,8 @@ export async function handleScholarshipIntake(req: Request, env: IntakeEnv, admi
       try {
         expectedSig = await signed(env, 'verify', id);
       } catch {
-        return reply({ error: 'Application email is temporarily unavailable.' }, 503);
+        console.error('scholarship_intake.configuration_error', { setting: 'SCHOLARIO_PROVISIONING_PASSWORD_KEY' });
+        return reply({ error: 'Application verification is not configured on the server.' }, 503);
       }
       if (!idPattern.test(id) || !validSignature(expectedSig, token)) {
         return reply({ error: 'Invalid email confirmation link.' }, 400);
@@ -912,6 +928,7 @@ export async function handleScholarshipIntake(req: Request, env: IntakeEnv, admi
     return reply({ ok: true });
   } catch (err: any) {
     if (String(err?.message || '').includes('missing intake key')) {
+      console.error('scholarship_intake.configuration_error', { setting: 'SCHOLARIO_PROVISIONING_PASSWORD_KEY' });
       return reply({ error: 'Application verification is not configured on the server.' }, 503);
     }
     return reply({ error: 'Could not complete the scholarship request. Please try again.' }, 503);
