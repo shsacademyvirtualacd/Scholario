@@ -142,9 +142,11 @@ export function resolveSupabaseRuntimeConfig(
 
   const supabaseUrl =
     sanitizeHttpUrl(runtimeEnv.SUPABASE_URL) ||
+    sanitizeHttpUrl(runtimeEnv.SCHOLARIO_PROVISIONING_SUPABASE_URL) ||
     sanitizeHttpUrl(runtimeEnv.VITE_SUPABASE_URL) ||
     sanitizeHttpUrl(runtimeEnv.VITE_DATABASE_URL) ||
     sanitizeHttpUrl(procEnv.SUPABASE_URL) ||
+    sanitizeHttpUrl(procEnv.SCHOLARIO_PROVISIONING_SUPABASE_URL) ||
     sanitizeHttpUrl(procEnv.VITE_SUPABASE_URL) ||
     sanitizeHttpUrl(procEnv.VITE_DATABASE_URL) ||
     sanitizeHttpUrl(headerUrl) ||
@@ -152,7 +154,9 @@ export function resolveSupabaseRuntimeConfig(
 
   const serviceRoleKey =
     sanitizeKey(runtimeEnv.SUPABASE_SERVICE_ROLE_KEY) ||
-    sanitizeKey(procEnv.SUPABASE_SERVICE_ROLE_KEY);
+    sanitizeKey(runtimeEnv.SCHOLARIO_PROVISIONING_SERVICE_KEY) ||
+    sanitizeKey(procEnv.SUPABASE_SERVICE_ROLE_KEY) ||
+    sanitizeKey(procEnv.SCHOLARIO_PROVISIONING_SERVICE_KEY);
 
   const anonKey =
     sanitizeKey(runtimeEnv.SUPABASE_ANON_KEY) ||
@@ -179,13 +183,13 @@ export function resolveSupabaseRuntimeConfig(
 
   const missingVars: string[] = [];
   if (!supabaseUrl) {
-    missingVars.push('SUPABASE_URL');
+    missingVars.push('SUPABASE_URL (or SCHOLARIO_PROVISIONING_SUPABASE_URL)');
   }
   if (!supabaseKey) {
     missingVars.push(
       options.useServiceRole
-        ? 'SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_ANON_KEY)'
-        : 'SUPABASE_ANON_KEY'
+        ? 'SUPABASE_SERVICE_ROLE_KEY (or SCHOLARIO_PROVISIONING_SERVICE_KEY / SUPABASE_ANON_KEY)'
+        : 'SUPABASE_ANON_KEY (or SUPABASE_SERVICE_ROLE_KEY / SCHOLARIO_PROVISIONING_SERVICE_KEY)'
     );
   }
 
@@ -255,25 +259,41 @@ export function createSafeSupabaseClient(
   }
 }
 
+export interface AuthenticatedClientResolution {
+  auth: AuthHelperResult | null;
+  missingVars: string[];
+  errorMessage: string | null;
+}
+
 /**
- * Extracts Bearer token from Authorization header (or ?token= query parameter fallback for <a> and <img> tags)
- * and returns an authenticated Supabase client. This ensures exact RLS policy enforcement.
+ * Resolves an authenticated Supabase client AND returns exact missing variable
+ * names (never secret values) so API routes can log and report clear diagnostics.
  */
-export function getAuthenticatedSupabaseClient(request: any, env: Env): AuthHelperResult | null {
+export function resolveAuthenticatedSupabaseClient(
+  request: any,
+  env: Env | Record<string, any> | undefined
+): AuthenticatedClientResolution {
   const token = extractBearerToken(request);
   if (!token) {
-    return null;
+    return {
+      auth: null,
+      missingVars: [],
+      errorMessage: 'Unauthorized: Missing sign-in token. Please sign in again.',
+    };
   }
 
   const { supabaseUrl, supabaseKey, missingVars } = resolveSupabaseRuntimeConfig(env, request, {
     useServiceRole: false,
   });
 
-  if (!supabaseUrl || !supabaseKey) {
-    console.error(
-      `[Supabase Auth] Cannot create authenticated client — missing runtime variable(s): ${missingVars.join(', ')}`
-    );
-    return null;
+  if (!supabaseUrl || !supabaseKey || missingVars.length > 0) {
+    const errorMessage = `Server database configuration is incomplete. Missing runtime environment variable(s): ${missingVars.join(', ')}.`;
+    console.error(`[Supabase Auth] Cannot create authenticated client — ${errorMessage}`);
+    return {
+      auth: null,
+      missingVars,
+      errorMessage,
+    };
   }
 
   const supabase = createClient(supabaseUrl, supabaseKey, {
@@ -288,5 +308,17 @@ export function getAuthenticatedSupabaseClient(request: any, env: Env): AuthHelp
     },
   });
 
-  return { supabase, token };
+  return {
+    auth: { supabase, token },
+    missingVars: [],
+    errorMessage: null,
+  };
+}
+
+/**
+ * Extracts Bearer token from Authorization header (or ?token= query parameter fallback for <a> and <img> tags)
+ * and returns an authenticated Supabase client. This ensures exact RLS policy enforcement.
+ */
+export function getAuthenticatedSupabaseClient(request: any, env: Env): AuthHelperResult | null {
+  return resolveAuthenticatedSupabaseClient(request, env).auth;
 }

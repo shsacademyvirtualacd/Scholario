@@ -120,11 +120,13 @@ function sanitizeSupabaseUrl(rawUrl?: string): string {
 
 const rawSupabaseUrl =
   process.env.SUPABASE_URL ||
+  process.env.SCHOLARIO_PROVISIONING_SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
   process.env.VITE_DATABASE_URL ||
   '';
 const rawSupabaseKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SCHOLARIO_PROVISIONING_SERVICE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
   process.env.VITE_DATABASE_ANON_KEY ||
@@ -138,13 +140,23 @@ const isPlaceholderKey =
   rawSupabaseKey.includes('[');
 const validSupabaseUrl = sanitizeSupabaseUrl(rawSupabaseUrl);
 
+const missingSupabaseVars: string[] = [];
+if (!validSupabaseUrl) {
+  missingSupabaseVars.push('SUPABASE_URL (or SCHOLARIO_PROVISIONING_SUPABASE_URL)');
+}
+if (isPlaceholderKey) {
+  missingSupabaseVars.push('SUPABASE_SERVICE_ROLE_KEY (or SCHOLARIO_PROVISIONING_SERVICE_KEY / SUPABASE_ANON_KEY)');
+}
+
 const isSupabaseConfigured = Boolean(validSupabaseUrl && !isPlaceholderKey);
 
 const SUPABASE_URL = validSupabaseUrl || 'https://placeholder-domain.supabase.co';
 const SUPABASE_ANON_KEY = isPlaceholderKey ? 'placeholder-anon-key' : rawSupabaseKey;
 
 if (!isSupabaseConfigured) {
-  console.log('[Scholario Server] Notice: Supabase credentials not configured. Running in offline/mock-safe mode.');
+  console.error(
+    `[Scholario Server] Incomplete Supabase configuration. Missing runtime environment variable(s): ${missingSupabaseVars.join(', ')}`
+  );
 }
 
 const supabaseServer = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -2116,8 +2128,12 @@ Transcribe what the person said verbatim.
     if (!token) {
       return res.status(401).json({ error: 'Unauthorized: Missing sign-in token.' });
     }
-    if (!supabaseServer) {
-      return res.status(500).json({ error: 'Server database configuration is incomplete.' });
+    if (!isSupabaseConfigured) {
+      console.error('[tests/del] Missing runtime environment variable(s):', missingSupabaseVars);
+      return res.status(500).json({
+        error: `Server database configuration is incomplete. Missing runtime environment variable(s): ${missingSupabaseVars.join(', ')}.`,
+        missingVars: missingSupabaseVars,
+      });
     }
     try {
       const { data: userData, error: userErr } = await (supabaseServer as any).auth.getUser(token);

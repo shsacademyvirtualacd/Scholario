@@ -191,3 +191,34 @@ test('FBISE 7-day teacher Add Test window, session start date, and Sunday detect
   assert.match(svc, /'test_schedule_settings'/);
 });
 
+test('missing test_schedule_entries.test_date column error is handled cleanly and migration aligns it safely', async () => {
+  const { formatFbiseError } = await import('../src/lib/fbiseScheduleImportService');
+  const msg = formatFbiseError(
+    { code: '42703', message: 'column test_schedule_entries.test_date does not exist' },
+    'Failed to load schedule'
+  );
+  assert.match(msg, /missing a required column/i);
+  assert.match(msg, /20261219190000_align_test_schedule_tables\.sql/);
+
+  const sql = read('supabase/migrations/20261219190000_align_test_schedule_tables.sql');
+  const codeOnly = sql
+    .split('\n')
+    .map((l) => l.replace(/--.*$/, ''))
+    .join('\n');
+
+  assert.doesNotMatch(codeOnly, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(codeOnly, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(codeOnly, /\bDELETE\s+FROM\b/i);
+  assert.match(codeOnly, /CREATE TABLE IF NOT EXISTS public\.test_schedule_imports/);
+  assert.match(codeOnly, /CREATE TABLE IF NOT EXISTS public\.test_schedule_settings/);
+  assert.match(codeOnly, /CREATE TABLE IF NOT EXISTS public\.test_schedule_entries/);
+  assert.match(codeOnly, /ADD COLUMN IF NOT EXISTS test_date date/);
+  assert.match(codeOnly, /NOTIFY pgrst,\s*'reload schema'/);
+
+  const policyBodies = codeOnly.match(/CREATE\s+POLICY[\s\S]*?;/gi) || [];
+  assert.ok(policyBodies.length >= 7);
+  for (const body of policyBodies) {
+    assert.doesNotMatch(body, /\bJOIN\b/i);
+    assert.doesNotMatch(body, /\bFROM\s+public\./i);
+  }
+});

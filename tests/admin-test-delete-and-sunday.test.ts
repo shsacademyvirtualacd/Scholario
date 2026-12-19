@@ -95,3 +95,63 @@ test('20261219180000 migration is strictly additive, zero-JOIN RLS, and enables 
     assert.doesNotMatch(body, /\bFROM\s+public\./i);
   }
 });
+
+test('supabaseAuth resolves SCHOLARIO_PROVISIONING_* fallbacks and names exact missing env vars', async () => {
+  const { resolveAuthenticatedSupabaseClient, resolveSupabaseRuntimeConfig } = await import(
+    '../functions/_lib/supabaseAuth'
+  );
+
+  // Missing env vars must be named explicitly (never generic message)
+  const req = new Request('https://scholario.me/api/tests/del/t-1', {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer fake-token-for-unit-test' },
+  });
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevAnon = process.env.SUPABASE_ANON_KEY;
+  const prevSvc = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const prevProvUrl = process.env.SCHOLARIO_PROVISIONING_SUPABASE_URL;
+  const prevProvSvc = process.env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SCHOLARIO_PROVISIONING_SUPABASE_URL;
+  delete process.env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
+
+  try {
+    const missingRes = resolveAuthenticatedSupabaseClient(req, {});
+    assert.equal(missingRes.auth, null);
+    assert.ok(missingRes.missingVars.some((v) => v.includes('SUPABASE_URL')));
+    assert.ok(missingRes.missingVars.some((v) => v.includes('SUPABASE_ANON_KEY')));
+    assert.match(missingRes.errorMessage || '', /Missing runtime environment variable\(s\)/i);
+
+    // Provisioning env vars from wrangler.toml / Worker secrets must satisfy resolution
+    const cfg = resolveSupabaseRuntimeConfig(
+      {
+        SCHOLARIO_PROVISIONING_SUPABASE_URL: 'https://rxgrxjlyrfzojvirkhdc.supabase.co',
+        SCHOLARIO_PROVISIONING_SERVICE_KEY: 'test-service-role-key-value',
+      },
+      req
+    );
+    assert.equal(cfg.missingVars.length, 0);
+    assert.equal(cfg.supabaseUrl, 'https://rxgrxjlyrfzojvirkhdc.supabase.co');
+    assert.equal(cfg.usingServiceRole, true);
+
+    const okRes = resolveAuthenticatedSupabaseClient(req, {
+      SCHOLARIO_PROVISIONING_SUPABASE_URL: 'https://rxgrxjlyrfzojvirkhdc.supabase.co',
+      SCHOLARIO_PROVISIONING_SERVICE_KEY: 'test-service-role-key-value',
+    });
+    assert.ok(okRes.auth);
+    assert.equal(okRes.errorMessage, null);
+  } finally {
+    if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
+    if (prevAnon !== undefined) process.env.SUPABASE_ANON_KEY = prevAnon;
+    if (prevSvc !== undefined) process.env.SUPABASE_SERVICE_ROLE_KEY = prevSvc;
+    if (prevProvUrl !== undefined) process.env.SCHOLARIO_PROVISIONING_SUPABASE_URL = prevProvUrl;
+    if (prevProvSvc !== undefined) process.env.SCHOLARIO_PROVISIONING_SERVICE_KEY = prevProvSvc;
+  }
+
+  const workerDel = read('functions/api/tests/del/[testId].ts');
+  assert.match(workerDel, /resolveAuthenticatedSupabaseClient/);
+  assert.match(workerDel, /missingVars/);
+});
+

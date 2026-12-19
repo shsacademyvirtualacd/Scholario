@@ -2716,10 +2716,15 @@ export async function deleteTestPaper(
     token = refreshed?.data?.session?.access_token || '';
   }
 
+  if (!token) {
+    throw new Error('Test delete failed: Unauthorized — missing sign-in token. Please sign in again.');
+  }
+
   const qs = options?.force ? '?force=true' : '';
   const response = await fetch(`/api/tests/del/${encodeURIComponent(testId)}${qs}`, {
     method: 'DELETE',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'same-origin',
+    headers: { Authorization: `Bearer ${token}` },
   });
 
   if (!response.ok) {

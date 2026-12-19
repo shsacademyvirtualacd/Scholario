@@ -3,7 +3,7 @@ import type { Env } from '../../../env';
 import {
   createSafeSupabaseClient,
   extractBearerToken,
-  getAuthenticatedSupabaseClient,
+  resolveAuthenticatedSupabaseClient,
 } from '../../../_lib/supabaseAuth';
 
 function json(body: Record<string, unknown>, status = 200): Response {
@@ -31,15 +31,23 @@ export async function onRequestDelete(context: EventContext<Env, any, any>): Pro
     return json({ error: 'Unauthorized: Missing sign-in token. Please sign in again.' }, 401);
   }
 
-  const auth = getAuthenticatedSupabaseClient(request, env);
-  if (!auth) {
+  const authResolution = resolveAuthenticatedSupabaseClient(request, env);
+  if (!authResolution.auth) {
+    console.error('[tests/del] Auth client init failed:', {
+      missingVars: authResolution.missingVars,
+    });
     return json(
-      { error: 'Server database configuration is incomplete. Unable to verify session.' },
+      {
+        error:
+          authResolution.errorMessage ||
+          'Server database configuration is incomplete. Unable to verify session.',
+        missingVars: authResolution.missingVars,
+      },
       500
     );
   }
 
-  const { supabase: userClient } = auth;
+  const { supabase: userClient } = authResolution.auth;
   const { data: userData, error: userErr } = await userClient.auth.getUser(token);
   if (userErr || !userData?.user) {
     return json({ error: 'Unauthorized: Session expired or invalid. Please sign in again.' }, 401);

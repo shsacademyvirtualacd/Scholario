@@ -191,6 +191,14 @@ export function formatFbiseError(err: any, fallback: string): string {
   ) {
     return 'The test schedule tables (test_schedule_entries / test_schedule_imports / test_schedule_settings) are not found in Supabase yet.';
   }
+  if (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    /column .*(test_schedule_|fbise_schedule_).* does not exist/i.test(raw) ||
+    /could not find the .* column of .*(test_schedule_|fbise_schedule_)/i.test(raw)
+  ) {
+    return `The test schedule table is missing a required column (${raw || 'schema mismatch'}). Please run supabase/migrations/20261219190000_align_test_schedule_tables.sql in Supabase SQL Editor.`;
+  }
   if (code === '42501' || /row-level security|permission denied/i.test(raw)) {
     return `Permission denied by database policy (RLS): ${raw || fallback}`;
   }
@@ -622,13 +630,15 @@ const LIVE_SETTINGS_TABLE = 'test_schedule_settings';
 const LEGACY_ENTRIES_TABLE = 'fbise_schedule_entries';
 const LEGACY_BATCHES_TABLE = 'fbise_schedule_batches';
 
-function isMissingRelation(err: any): boolean {
+function isMissingSchemaElement(err: any): boolean {
   const code = String(err?.code || '');
   const msg = String(err?.message || '');
   return (
     code === '42P01' ||
     code === 'PGRST205' ||
-    /relation .* does not exist|could not find the table/i.test(msg)
+    code === '42703' ||
+    code === 'PGRST204' ||
+    /relation .* does not exist|could not find the table|column .* does not exist|could not find the .* column/i.test(msg)
   );
 }
 
@@ -698,11 +708,14 @@ export async function listFbiseBatches(): Promise<FbiseScheduleBatch[]> {
     .from(LIVE_IMPORTS_TABLE)
     .select('*')
     .order('created_at', { ascending: false });
-  if (res.error && isMissingRelation(res.error)) {
-    res = await db
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await db
       .from(LEGACY_BATCHES_TABLE)
       .select('*')
       .order('created_at', { ascending: false });
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load import batches.'));
   return (res.data || []) as FbiseScheduleBatch[];
@@ -714,11 +727,14 @@ export async function listFbiseEntriesAdmin(): Promise<FbiseScheduleEntry[]> {
     .from(LIVE_ENTRIES_TABLE)
     .select('*')
     .order('test_date', { ascending: true });
-  if (res.error && isMissingRelation(res.error)) {
-    res = await db
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await db
       .from(LEGACY_ENTRIES_TABLE)
       .select('*')
       .order('test_date', { ascending: true });
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load FBISE schedule entries.'));
   return (res.data || []) as FbiseScheduleEntry[];
@@ -741,8 +757,11 @@ export async function listFbiseEntriesForTeacher(
     return query;
   };
   let res = await runQuery(LIVE_ENTRIES_TABLE);
-  if (res.error && isMissingRelation(res.error)) {
-    res = await runQuery(LEGACY_ENTRIES_TABLE);
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await runQuery(LEGACY_ENTRIES_TABLE);
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load your scheduled test tasks.'));
   return (res.data || []) as FbiseScheduleEntry[];
@@ -761,8 +780,11 @@ export async function listFbiseEntriesForStudent(student: {
       .in('status', ['published', 'live', 'closed'])
       .order('test_date', { ascending: true });
   let res = await runQuery(LIVE_ENTRIES_TABLE);
-  if (res.error && isMissingRelation(res.error)) {
-    res = await runQuery(LEGACY_ENTRIES_TABLE);
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await runQuery(LEGACY_ENTRIES_TABLE);
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load your test schedule.'));
   return ((res.data || []) as FbiseScheduleEntry[]).filter((row) =>
@@ -801,9 +823,12 @@ export async function saveFbiseImportBatch(params: {
 
   let batchRes = await db.from(LIVE_IMPORTS_TABLE).insert(batchPayload).select('*').single();
   let useLegacy = false;
-  if (batchRes.error && isMissingRelation(batchRes.error)) {
-    useLegacy = true;
-    batchRes = await db.from(LEGACY_BATCHES_TABLE).insert(batchPayload).select('*').single();
+  if (batchRes.error && isMissingSchemaElement(batchRes.error)) {
+    const fallbackBatchRes = await db.from(LEGACY_BATCHES_TABLE).insert(batchPayload).select('*').single();
+    if (!fallbackBatchRes.error || !isMissingSchemaElement(fallbackBatchRes.error)) {
+      useLegacy = true;
+      batchRes = fallbackBatchRes;
+    }
   }
   if (batchRes.error || !batchRes.data) {
     throw new Error(formatFbiseError(batchRes.error, 'Failed to create import batch.'));
@@ -863,8 +888,11 @@ export async function createFbiseEntry(
     updated_by: actorId,
   };
   let res = await db.from(LIVE_ENTRIES_TABLE).insert(payload).select('*').single();
-  if (res.error && isMissingRelation(res.error)) {
-    res = await db.from(LEGACY_ENTRIES_TABLE).insert(payload).select('*').single();
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await db.from(LEGACY_ENTRIES_TABLE).insert(payload).select('*').single();
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error || !res.data) {
     throw new Error(formatFbiseError(res.error, 'Failed to create schedule entry.'));
@@ -883,8 +911,11 @@ export async function updateFbiseEntry(
     updated_at: new Date().toISOString(),
   };
   let res = await db.from(LIVE_ENTRIES_TABLE).update(payload).eq('id', id).select('*').single();
-  if (res.error && isMissingRelation(res.error)) {
-    res = await db.from(LEGACY_ENTRIES_TABLE).update(payload).eq('id', id).select('*').single();
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await db.from(LEGACY_ENTRIES_TABLE).update(payload).eq('id', id).select('*').single();
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error || !res.data) {
     throw new Error(formatFbiseError(res.error, 'Failed to update schedule entry (check permissions).'));
@@ -894,8 +925,11 @@ export async function updateFbiseEntry(
 
 export async function deleteFbiseEntry(id: string): Promise<void> {
   let res = await db.from(LIVE_ENTRIES_TABLE).delete().eq('id', id).select('id');
-  if (res.error && isMissingRelation(res.error)) {
-    res = await db.from(LEGACY_ENTRIES_TABLE).delete().eq('id', id).select('id');
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await db.from(LEGACY_ENTRIES_TABLE).delete().eq('id', id).select('id');
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to delete schedule entry.'));
   if (!res.data || res.data.length === 0) {
@@ -905,8 +939,11 @@ export async function deleteFbiseEntry(id: string): Promise<void> {
 
 export async function deleteFbiseBatch(id: string): Promise<void> {
   let res = await db.from(LIVE_IMPORTS_TABLE).delete().eq('id', id).select('id');
-  if (res.error && isMissingRelation(res.error)) {
-    res = await db.from(LEGACY_BATCHES_TABLE).delete().eq('id', id).select('id');
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await db.from(LEGACY_BATCHES_TABLE).delete().eq('id', id).select('id');
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
   }
   if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to delete import batch.'));
   if (!res.data || res.data.length === 0) {
