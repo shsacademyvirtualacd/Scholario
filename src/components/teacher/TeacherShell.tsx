@@ -179,24 +179,24 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
 
       {/* ── Desktop Persistent Sidebar (>= 1024px, 72px rail when collapsed, 256px when expanded) ── */}
       <aside
-        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 bg-[#111111] flex-col border-r border-[#1F1F1F] transition-all duration-300 ${
+        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 bg-white flex-col border-r border-violet-200/80 transition-all duration-300 ${
           isRailCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
         {/* Top Header: Logo + Collapse Toggle */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-[#1F1F1F] shrink-0">
+        <div className="h-16 flex items-center justify-between px-4 border-b border-violet-100 shrink-0">
           <div className={`${isRailCollapsed ? 'hidden' : 'flex'} items-center gap-2 overflow-hidden`}>
-            <Logo size="sm" variant="full" darkMode />
+            <Logo size="sm" variant="full" />
           </div>
           <div className={`${isRailCollapsed ? 'flex' : 'hidden'} mx-auto`}>
-            <Logo size="sm" variant="icon" darkMode />
+            <Logo size="sm" variant="icon" />
           </div>
 
           {/* Desktop Rail Collapse Toggle */}
           <button
             type="button"
             onClick={toggleSidebar}
-            className={`p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230] ${
+            className={`p-1.5 rounded-lg text-slate-500 hover:text-violet-700 hover:bg-violet-50 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
               isRailCollapsed ? 'hidden' : 'flex'
             }`}
             title={isRailCollapsed ? 'Expand sidebar' : 'Collapse to icon rail'}
@@ -207,8 +207,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
         </div>
 
         {/* Teacher badge */}
-        <div className={`px-4 py-3 border-b border-[#1F1F1F] ${isRailCollapsed ? 'hidden' : 'flex'} justify-center`}>
-          <span className="badge badge-gold text-xs px-3.5 py-1 font-bold tracking-wide">🎓 Teacher Portal</span>
+        <div className={`px-4 py-3 border-b border-violet-100 ${isRailCollapsed ? 'hidden' : 'flex'} justify-center`}>
+          <span className="inline-flex items-center rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-xs px-3.5 py-1 font-bold tracking-wide">
+            Teacher Portal
+          </span>
         </div>
 
         {/* Navigation (Independent scrolling with collapsible section headers) */}
@@ -223,10 +225,10 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.title)}
-                  className={`w-full ${isRailCollapsed ? 'hidden' : 'flex'} items-center justify-between px-3 pt-1.5 pb-1 text-xs font-bold uppercase tracking-wider text-neutral-400 hover:text-white transition-colors cursor-pointer`}
+                  className={`w-full ${isRailCollapsed ? 'hidden' : 'flex'} items-center justify-between px-3 pt-1.5 pb-1 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-violet-700 transition-colors cursor-pointer`}
                 >
                   <span>{group.title}</span>
-                  <div className={`transition-transform duration-200 ${isCollapsed ? '' : 'rotate-0'}`}>
+                  <div className="transition-transform duration-200">
                     {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                   </div>
                 </button>
@@ -246,28 +248,28 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
                           disabled={disabled}
                           title={label}
                           aria-label={label}
-                          className={`w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230] ${
+                          className={`w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
                             isRailCollapsed
                               ? 'min-h-[44px] justify-center p-2.5 text-xs'
                               : 'min-h-[44px] justify-between px-3 py-2.5 text-xs'
                           } ${
                             isActive
-                              ? 'bg-[rgba(242,194,48,0.14)] text-white font-bold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:bg-[#F2C230] before:rounded-r'
-                              : 'text-neutral-400 hover:text-white hover:bg-neutral-800/70'
+                              ? 'bg-violet-50 text-violet-700 font-bold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:bg-violet-600 before:rounded-r'
+                              : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50/70'
                           }`}
                         >
                           <div className={`flex items-center gap-3 min-w-0 ${isRailCollapsed ? 'justify-center' : ''}`}>
                             <Icon
                               size={19}
                               className={`shrink-0 transition-colors ${
-                                isActive ? 'text-[#F4C430]' : 'text-neutral-400 group-hover:text-white'
+                                isActive ? 'text-violet-600' : 'text-slate-400 group-hover:text-violet-600'
                               }`}
                             />
                             <span className={`truncate ${isRailCollapsed ? 'hidden' : 'inline'}`}>{label}</span>
                           </div>
 
                           {isChat && unreadCount > 0 && (
-                            <span className={`shrink-0 px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#F4C430] text-[#111111] leading-none shadow-xs ${
+                            <span className={`shrink-0 px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-600 text-white leading-none shadow-xs ${
                               isRailCollapsed ? 'hidden' : 'inline-block'
                             }`}>
                               {unreadCount > 99 ? '99+' : unreadCount}

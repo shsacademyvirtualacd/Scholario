@@ -257,12 +257,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
 
       {/* ── Desktop Persistent Sidebar (>=1024px, 72px rail when collapsed, 256px when expanded) ── */}
       <aside
-        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 bg-white dark:bg-[#111111] border-r border-[var(--admin-card-border)] dark:border-neutral-800 flex-col transition-all duration-300 ${
+        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 bg-white border-r border-violet-200/80 flex-col transition-all duration-300 ${
           isRailCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
         {/* Top Header: Logo + Collapse Toggle */}
-        <div className="h-14 sm:h-16 flex items-center justify-between px-3.5 border-b border-[var(--admin-card-border)] dark:border-neutral-800/80 shrink-0">
+        <div className="h-14 sm:h-16 flex items-center justify-between px-3.5 border-b border-violet-100 shrink-0">
           <div className={`${isRailCollapsed ? 'hidden' : 'flex'} items-center gap-2 overflow-hidden`}>
             <Logo size="sm" variant="full" />
           </div>
@@ -274,7 +274,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
           <button
             type="button"
             onClick={toggleSidebar}
-            className={`p-1.5 rounded-lg text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230] ${
+            className={`p-1.5 rounded-lg text-slate-500 hover:text-violet-700 hover:bg-violet-50 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
               isRailCollapsed ? 'hidden' : 'flex'
             }`}
             title={isRailCollapsed ? 'Expand sidebar' : 'Collapse to icon rail'}
@@ -285,11 +285,11 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
         </div>
 
         {/* Small Admin Panel Badge */}
-        <div className={`px-4 py-2.5 border-b border-[var(--admin-card-border)] dark:border-neutral-800/60 ${isRailCollapsed ? 'hidden' : 'flex'} items-center justify-between`}>
-          <span className="text-xs font-semibold text-[#8A6A00] dark:text-[#F2C230] bg-[rgba(242,194,48,0.16)] px-2.5 py-0.5 rounded-md">
+        <div className={`px-4 py-2.5 border-b border-violet-100 ${isRailCollapsed ? 'hidden' : 'flex'} items-center justify-between`}>
+          <span className="text-xs font-semibold text-violet-700 bg-violet-50 border border-violet-200 px-2.5 py-0.5 rounded-md">
             Admin Panel
           </span>
-          <span className="text-xs text-[var(--admin-muted)] dark:text-neutral-400 font-medium">{APP_VERSION}</span>
+          <span className="text-xs text-slate-500 font-medium">{APP_VERSION}</span>
         </div>
 
         {/* Scrolling Navigation (Independent scroll) */}
@@ -304,10 +304,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.title)}
-                  className={`w-full ${isRailCollapsed ? 'hidden' : 'flex'} items-center justify-between px-3 pt-1.5 pb-1 text-xs font-bold uppercase tracking-wider text-[var(--admin-muted)] dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200 transition-colors cursor-pointer`}
+                  className={`w-full ${isRailCollapsed ? 'hidden' : 'flex'} items-center justify-between px-3 pt-1.5 pb-1 text-xs font-bold uppercase tracking-wider text-slate-400 hover:text-violet-700 transition-colors cursor-pointer`}
                 >
                   <span>{group.title}</span>
-                  <div className={`transition-transform duration-200 ${isCollapsed ? '' : 'rotate-0'}`}>
+                  <div className="transition-transform duration-200">
                     {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                   </div>
                 </button>
@@ -327,21 +327,21 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
                           disabled={disabled}
                           title={label}
                           aria-label={label}
-                          className={`w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230] ${
+                          className={`w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
                             isRailCollapsed
                               ? 'min-h-[44px] justify-center p-2.5 text-xs'
                               : 'min-h-[44px] justify-between px-3 py-2.5 text-xs'
                           } ${
                             isActive
-                              ? 'bg-[rgba(242,194,48,0.14)] text-neutral-900 dark:text-white font-bold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:bg-[#F2C230] before:rounded-r'
-                              : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800/70'
+                              ? 'bg-violet-50 text-violet-700 font-bold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:bg-violet-600 before:rounded-r'
+                              : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50/70'
                           }`}
                         >
                           <div className={`flex items-center gap-3 min-w-0 ${isRailCollapsed ? 'justify-center' : ''}`}>
                             <Icon
                               size={20}
                               className={`shrink-0 transition-colors ${
-                                isActive ? 'text-[#8A6A00] dark:text-[#F2C230]' : 'text-neutral-400 group-hover:text-neutral-900 dark:group-hover:text-white'
+                                isActive ? 'text-violet-600' : 'text-slate-400 group-hover:text-violet-600'
                               }`}
                             />
                             <span className={`truncate tracking-tight ${isRailCollapsed ? 'hidden' : 'inline'}`}>{label}</span>
@@ -350,7 +350,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
                           {/* Right Badges */}
                           <div className={`items-center gap-1.5 shrink-0 ml-2 ${isRailCollapsed ? 'hidden' : 'flex'}`}>
                             {isChat && unreadCount > 0 && !disabled && (
-                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#F2C230] text-neutral-900 leading-none">
+                              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-violet-600 text-white leading-none">
                                 {unreadCount > 99 ? '99+' : unreadCount}
                               </span>
                             )}

@@ -50,6 +50,7 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
   compact = false,
 }) => {
   const [linksMap, setLinksMap] = useState<Record<string, string | null>>({});
+  const linksMapRef = React.useRef<Record<string, string | null>>({});
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
   const [errorSlotMap, setErrorSlotMap] = useState<Record<string, string | null>>({});
@@ -76,12 +77,19 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
         newInputs[id] = url || '';
       });
 
+      const prevLinks = linksMapRef.current;
+      linksMapRef.current = newMap;
       setLinksMap(newMap);
-      setInputs((prev) => {
-        // Retain any user-typed text that hasn't been saved yet if already present
+      setInputs((prevInputs) => {
         const merged: Record<string, string> = { ...newInputs };
-        Object.keys(prev).forEach((key) => {
-          if (prev[key] && !newInputs[key]) merged[key] = prev[key];
+        Object.keys(prevInputs).forEach((key) => {
+          // Only preserve unsaved typing if the slot previously had NO link and still has NO link on the server
+          const hadServerLink = Boolean(prevLinks[key]);
+          const hasServerLink = Boolean(newMap[key]);
+          const isUnsavedDraft = prevInputs[key] && prevInputs[key] !== (prevLinks[key] || '');
+          if (isUnsavedDraft && !hadServerLink && !hasServerLink) {
+            merged[key] = prevInputs[key];
+          }
         });
         return merged;
       });
@@ -192,21 +200,21 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
     <div className="w-full mt-2.5 space-y-3">
       {/* Informational Banner for Simultaneous Classes */}
       {isConcurrent && (
-        <div className="flex items-center justify-between gap-2 p-3 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/80 rounded-xl text-amber-950 dark:text-amber-200">
+        <div className="flex items-center justify-between gap-2 p-3 bg-violet-50 border border-violet-200 rounded-xl text-violet-950">
           <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 shrink-0">
+            <span className="p-1.5 rounded-lg bg-violet-200 text-violet-800 shrink-0">
               <Layers size={14} />
             </span>
             <div>
               <p className="text-xs font-extrabold">
                 {slots.length} Simultaneous Classes at {formatTime12h(slots[0]?.start_time)}
               </p>
-              <p className="text-[11px] text-amber-800 dark:text-amber-300">
+              <p className="text-[11px] text-violet-700">
                 Each class has its own independent meeting link. Enter and save each link below.
               </p>
             </div>
           </div>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-200/80 dark:bg-amber-800/80 text-amber-950 dark:text-amber-100 shrink-0">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-violet-200 text-violet-900 shrink-0">
             {Object.values(linksMap).filter(Boolean).length} of {slots.length} Ready
           </span>
         </div>
@@ -341,12 +349,12 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
                       setInputs((prev) => ({ ...prev, [slot.id]: e.target.value }))
                     }
                     onKeyDown={(e) => e.key === 'Enter' && handleSaveSlotLink(slot)}
-                    className="flex-1 h-12 text-xs sm:text-sm px-3 bg-white dark:bg-zinc-800 border border-[var(--teacher-card-border)] rounded-xl focus:outline-none focus:border-[#F4C430] text-[var(--teacher-text)] placeholder:text-[var(--teacher-muted)] font-medium"
+                    className="flex-1 h-12 text-xs sm:text-sm px-3 bg-white border border-violet-200 rounded-xl focus:outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-500/20 text-[#1E1B2E] placeholder:text-slate-400 font-medium"
                   />
                   <button
                     onClick={() => handleSaveSlotLink(slot)}
                     disabled={isSlotSaving}
-                    className="w-full min-[400px]:w-auto h-12 px-4 bg-[#F4C430] hover:bg-[#E5B520] active:scale-[0.98] text-[#111111] text-xs font-black rounded-xl transition-all shadow-xs cursor-pointer interactive disabled:opacity-50 shrink-0 flex items-center justify-center gap-1.5"
+                    className="w-full min-[400px]:w-auto h-12 px-4 bg-violet-600 hover:bg-violet-700 active:scale-[0.98] text-white text-xs font-black rounded-xl transition-all shadow-xs cursor-pointer interactive disabled:opacity-50 shrink-0 flex items-center justify-center gap-1.5"
                     title={`Save link for ${subj}`}
                   >
                     {isSlotSaving ? (

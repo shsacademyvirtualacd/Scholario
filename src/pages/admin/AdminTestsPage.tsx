@@ -21,6 +21,7 @@ import {
   PenTool,
   FileEdit,
   MoreVertical,
+  Calendar,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import AdminShell from '../../components/admin/AdminShell';
@@ -29,11 +30,13 @@ import TeacherSubmissionsPanel from '../../components/teacher/TeacherSubmissions
 import TestUploadModal from '../../components/teacher/TestUploadModal';
 import TestViewerModal from '../../components/common/TestViewerModal';
 import StudentResultsView from '../../components/tests/StudentResultsView';
+import TestSessionsSection from '../../components/tests/TestSessionsSection';
 import AdminCreateUnifiedTestModal from '../../components/admin/tests/AdminCreateUnifiedTestModal';
 import { WrittenTestSubmissionsList } from '../../components/teacher/WrittenTestSubmissionsList';
 import ConfirmModal from '../../components/admin/ConfirmModal';
 import { getAllTests, deleteTestPaper } from '../../lib/db';
 import { getGradesForBoard, BOARDS } from '../../lib/taxonomy';
+import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { getWrittenTests, publishWrittenTest, deleteWrittenTest } from '../../lib/writtenTestService';
@@ -46,16 +49,19 @@ const SHORT_BOARD_NAMES: Record<string, string> = Object.fromEntries(
 );
 
 export const AdminTestsPage: React.FC = () => {
+  const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Tab navigation: 'class-test' vs 'student-results'
+  // Tab navigation: 'class-test' vs 'test-sessions' vs 'student-results'
   const rawTab = searchParams.get('tab');
-  const activeTab: 'class-test' | 'student-results' =
-    rawTab === 'student-results' || rawTab === 'results'
+  const activeTab: 'class-test' | 'test-sessions' | 'student-results' =
+    rawTab === 'test-sessions' || rawTab === 'sessions'
+      ? 'test-sessions'
+      : rawTab === 'student-results' || rawTab === 'results'
       ? 'student-results'
       : 'class-test';
 
-  const setActiveTab = (tab: 'class-test' | 'student-results') => {
+  const setActiveTab = (tab: 'class-test' | 'test-sessions' | 'student-results') => {
     const newParams = new URLSearchParams(searchParams);
     if (tab === 'class-test') {
       newParams.delete('tab');
@@ -264,15 +270,15 @@ export const AdminTestsPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1E1B2E]">
                 Testing Center
               </h1>
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-300 dark:border-amber-700/50">
-                UI v2
+              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-violet-100 text-violet-700 border border-violet-200">
+                Sessions & Grading
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
-              Institutional examination management, proctored tests, written assessments, and student grading.
+            <p className="text-xs sm:text-sm text-slate-600">
+              Manage test sessions, class assessments, proctored tests, written exams, and student grading.
             </p>
           </div>
 
@@ -283,7 +289,7 @@ export const AdminTestsPage: React.FC = () => {
                 <button
                   id="admin-upload-create-test-btn"
                   onClick={() => setShowActionDropdown((prev) => !prev)}
-                  className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-between sm:justify-start gap-2 px-4 py-2.5 rounded-xl bg-neutral-900 hover:bg-black text-amber-400 text-xs font-bold transition-all shadow-xs cursor-pointer border border-neutral-900 dark:bg-amber-400 dark:text-neutral-950 dark:hover:bg-amber-300"
+                  className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-between sm:justify-start gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer border border-violet-600"
                 >
                   <div className="flex items-center gap-2">
                     <Plus className="w-4 h-4" />
@@ -355,20 +361,35 @@ export const AdminTestsPage: React.FC = () => {
           )}
         </div>
 
-        {/* ── SUBSECTION TABS: CLASS TEST vs STUDENT RESULTS ── */}
-        <div className="flex items-center gap-2 p-1 bg-neutral-100 dark:bg-neutral-800 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
+        {/* ── SUBSECTION TABS: TEST SESSIONS vs CLASS TESTS vs STUDENT RESULTS ── */}
+        <div className="flex items-center gap-1.5 p-1 bg-violet-50 border border-violet-200/80 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
+          <button
+            id="admin-tab-test-sessions"
+            onClick={() => setActiveTab('test-sessions')}
+            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === 'test-sessions'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
+            }`}
+          >
+            <Calendar className={`w-4 h-4 ${activeTab === 'test-sessions' ? 'text-white' : 'text-violet-600'}`} />
+            <span>Test Sessions</span>
+          </button>
+
           <button
             id="admin-tab-class-test"
             onClick={() => setActiveTab('class-test')}
             className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'class-test'
-                ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
             }`}
           >
-            <FileCheck2 className={`w-4 h-4 ${activeTab === 'class-test' ? 'text-amber-500' : 'text-neutral-400'}`} />
+            <FileCheck2 className={`w-4 h-4 ${activeTab === 'class-test' ? 'text-white' : 'text-violet-600'}`} />
             <span>Class Tests</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-200 dark:bg-neutral-700 text-neutral-700 dark:text-neutral-300">
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              activeTab === 'class-test' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-700'
+            }`}>
               {loading ? '…' : totalAssessmentsCount}
             </span>
           </button>
@@ -378,19 +399,23 @@ export const AdminTestsPage: React.FC = () => {
             onClick={() => setActiveTab('student-results')}
             className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
               activeTab === 'student-results'
-                ? 'bg-white dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 shadow-xs'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
             }`}
           >
-            <GraduationCap className={`w-4 h-4 ${activeTab === 'student-results' ? 'text-amber-500' : 'text-neutral-400'}`} />
+            <GraduationCap className={`w-4 h-4 ${activeTab === 'student-results' ? 'text-white' : 'text-violet-600'}`} />
             <span>Student Results</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/50">
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              activeTab === 'student-results' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-700 border border-violet-200'
+            }`}>
               Grading
             </span>
           </button>
         </div>
 
-        {activeTab === 'student-results' ? (
+        {activeTab === 'test-sessions' ? (
+          <TestSessionsSection role="admin" currentUserId={profile?.id} />
+        ) : activeTab === 'student-results' ? (
           <StudentResultsView isTeacher={false} />
         ) : (
           <>

@@ -44,7 +44,13 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   isNextOrLive = false,
 }) => {
   const [pktnow, setPktnow] = useState(getPKTNow);
-  const [meeting, setMeeting] = useState<{key: string; hasLink: boolean; link: string | null; teacher?: string | null}>();
+  const [meeting, setMeeting] = useState<{
+    key: string;
+    hasLink: boolean;
+    link: string | null;
+    teacher?: string | null;
+    restricted?: boolean;
+  }>();
   const requestId = useRef(0);
   const [isMarking, setIsMarking] = useState(false);
   const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance || null);
@@ -118,7 +124,9 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       });
       if (n !== requestId.current) return;
       if (!res.ok) {
-        if (res.status === 401 || res.status === 403) setMeeting({ key, hasLink: false, link: null });
+        if (res.status === 401 || res.status === 403) {
+          setMeeting({ key, hasLink: false, link: null, restricted: res.status === 403 });
+        }
         return;
       }
       const body = await res.json();
@@ -129,6 +137,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
           hasLink: Boolean(body.hasLink || nextLink),
           link: nextLink,
           teacher: body.teacher,
+          restricted: false,
         });
       }
     } catch { /* Keep the last verified link for this occurrence on a temporary failure. */ }
@@ -224,37 +233,37 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     <div
       className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 border-l-[4px] flex flex-col justify-between gap-3.5 shadow-2xs ${
         isFinished
-          ? 'bg-neutral-50 dark:bg-neutral-900/40 border-neutral-200 dark:border-neutral-800 border-l-neutral-400 dark:border-l-neutral-600 opacity-80'
+          ? 'bg-slate-50 border-slate-200 border-l-slate-300 opacity-85'
           : isOngoing
-          ? 'bg-white dark:bg-emerald-950/20 border-emerald-400 dark:border-emerald-600/70 border-l-emerald-500 shadow-xs'
+          ? 'bg-white border-emerald-300 border-l-emerald-500 shadow-xs'
           : isNextOrLive
-          ? 'bg-white dark:bg-amber-950/20 border-amber-300 dark:border-amber-700/60 border-l-amber-500 shadow-xs'
-          : 'bg-white dark:bg-neutral-900 border-neutral-200/90 dark:border-neutral-800 border-l-amber-400'
+          ? 'bg-white border-violet-300 border-l-violet-600 shadow-xs'
+          : 'bg-white border-violet-200/90 border-l-violet-400'
       }`}
     >
       {/* Header Info */}
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1 min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white truncate">
+            <h3 className="text-base sm:text-lg font-bold text-[#1E1B2E] truncate">
               {subject}
             </h3>
             {cleanGrade && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border border-neutral-200 dark:border-neutral-700">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
                 Grade {cleanGrade}
               </span>
             )}
             {boardLabel && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60">
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 border border-violet-200">
                 {boardLabel}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-neutral-600 dark:text-neutral-400 truncate">
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 truncate">
             <span>{teacherName}</span>
             {substituteTeacher && (
-              <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-100/60 dark:bg-amber-950/50 px-1.5 py-0.2 rounded">
+              <span className="text-[10px] font-semibold text-violet-700 bg-violet-100 px-1.5 py-0.2 rounded">
                 Substitute
               </span>
             )}
@@ -327,12 +336,12 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
               <button
                 type="button"
                 onClick={handleJoinClass}
-                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl font-black text-sm bg-amber-400 hover:bg-amber-300 text-neutral-950 flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl font-black text-sm bg-violet-600 hover:bg-violet-700 text-white flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
               >
                 <Video size={17} />
                 <span>Join Now</span>
                 {(!localAttendance || localAttendance.status === 'absent') && (
-                  <span className="text-[11px] font-semibold text-neutral-800 bg-amber-500/30 px-2 py-0.5 rounded-md">
+                  <span className="text-[11px] font-semibold text-violet-100 bg-white/15 px-2 py-0.5 rounded-md">
                     Marks attendance
                   </span>
                 )}
@@ -344,10 +353,10 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
                 disabled={isMarking || Boolean(localAttendance && localAttendance.status !== 'absent')}
                 className={`min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-xs ${
                   localAttendance?.status === 'present' || localAttendance?.status === 'late'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-300'
                     : localAttendance?.status === 'pending'
-                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
-                    : 'bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black cursor-pointer'
+                    ? 'bg-violet-50 text-violet-700 border border-violet-300'
+                    : 'bg-violet-600 hover:bg-violet-700 text-white font-black cursor-pointer'
                 }`}
               >
                 {localAttendance?.status === 'present' || localAttendance?.status === 'late' ? (
@@ -378,41 +387,51 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
               <button
                 type="button"
                 onClick={handleJoinClass}
-                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl font-black text-sm bg-amber-400 hover:bg-amber-300 text-neutral-950 flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl font-black text-sm bg-violet-600 hover:bg-violet-700 text-white flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
               >
                 <Video size={17} />
                 <span>Join Now</span>
-                <span className="text-[11px] font-semibold text-neutral-800 bg-amber-500/30 px-2 py-0.5 rounded-md">
+                <span className="text-[11px] font-semibold text-violet-100 bg-white/15 px-2 py-0.5 rounded-md">
                   Starts in {renderCountdown()}
                 </span>
               </button>
             ) : hasLink ? (
               <div
                 title="Class link is ready. Unlocks 10 minutes before class start time."
-                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 flex items-center justify-between"
+                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-violet-50 border border-violet-200 text-violet-800 flex items-center justify-between"
               >
                 <div className="flex items-center gap-2">
-                  <Play size={14} className="text-amber-500 shrink-0" />
+                  <Play size={14} className="text-violet-600 shrink-0" />
                   <span>Link ready</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                <div className="flex items-center gap-1.5 text-[11px] text-violet-700">
                   <Lock size={12} />
                   <span>
                     {isToday && renderCountdown() ? `Starts in ${renderCountdown()}` : 'Unlocks 10m before'}
                   </span>
                 </div>
               </div>
+            ) : freshMeeting?.restricted ? (
+              <div
+                title="Your account fee status or class enrollment currently restricts live meeting link access."
+                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-2"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle size={14} className="text-amber-600 shrink-0" />
+                  <span className="truncate">Link locked — verify enrollment/fee status</span>
+                </div>
+              </div>
             ) : (
               <div
                 title="Your teacher will publish the class link before session start time."
-                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-medium bg-neutral-50 dark:bg-neutral-850 border border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-500 dark:text-neutral-400 flex items-center justify-between"
+                className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-medium bg-[#F7F5FF] border border-dashed border-violet-200 text-slate-600 flex items-center justify-between"
               >
                 <div className="flex items-center gap-2">
-                  <VideoOff size={14} className="text-neutral-400 shrink-0" />
+                  <VideoOff size={14} className="text-slate-400 shrink-0" />
                   <span>Waiting for teacher link</span>
                 </div>
                 {isToday && renderCountdown() && (
-                  <span className="text-[11px] font-semibold text-neutral-600 dark:text-neutral-400">
+                  <span className="text-[11px] font-semibold text-violet-700">
                     Starts in {renderCountdown()}
                   </span>
                 )}

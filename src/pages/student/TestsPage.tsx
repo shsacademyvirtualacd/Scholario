@@ -8,6 +8,7 @@ import {
   Headphones,
   PenTool,
   X,
+  Calendar,
 } from 'lucide-react';
 import StudentShell from '../../components/student/StudentShell';
 import { StudentPageHeader } from '../../components/student/shared/StudentPageHeader';
@@ -18,6 +19,7 @@ import StudentSubmissionPanel from '../../components/student/StudentSubmissionPa
 import TestViewerModal from '../../components/common/TestViewerModal';
 import PdfViewer from '../../components/ui/PdfViewer';
 import { WrittenTestExamModal } from '../../components/student/WrittenTestExamModal';
+import TestSessionsSection from '../../components/tests/TestSessionsSection';
 import { IELTSListeningCenter } from '../../components/ielts/IELTSListeningCenter';
 import { IELTSReadingCenter } from '../../components/ielts/IELTSReadingCenter';
 import { IELTSWritingCenter } from '../../components/ielts/IELTSWritingCenter';
@@ -41,10 +43,22 @@ type IeltsSectionTab = 'tests' | 'listening' | 'reading' | 'writing';
 
 export const TestsPage: React.FC = () => {
   const { profile } = useAuth();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const studentId = profile?.id || '';
+  const studentClassId = profile?.class_id || profile?.class?.id || null;
   const studentGrade = profile?.class?.grade || (profile as any)?.grade || '10';
+  const studentStreamId = profile?.stream_id || profile?.stream_obj?.id || null;
   const studentStream = profile?.stream_obj?.name || (profile as any)?.stream || '';
+  const sectionTab: 'tests' | 'test-sessions' =
+    searchParams.get('tab') === 'test-sessions' || searchParams.get('tab') === 'sessions'
+      ? 'test-sessions'
+      : 'tests';
+  const setSectionTab = (tab: 'tests' | 'test-sessions') => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'tests') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next);
+  };
   const studentBoardId =
     profile?.board_id ||
     (typeof profile?.board === 'string' ? profile.board : profile?.board?.id) ||
@@ -257,9 +271,56 @@ export const TestsPage: React.FC = () => {
         {/* Header */}
         <StudentPageHeader
           title="Testing Center"
-          description="Access assigned class tests, view question papers, submit answer sheets, and review teacher grading feedback."
+          description="View published test sessions, access assigned class tests, submit answer sheets, and review grading feedback."
         />
 
+        {/* Primary Section Switcher: Class Tests vs Test Sessions */}
+        <div className="flex items-center gap-1.5 p-1.5 bg-violet-50 border border-violet-200 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            id="student-tab-test-sessions"
+            onClick={() => setSectionTab('test-sessions')}
+            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+              sectionTab === 'test-sessions'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
+            }`}
+          >
+            <Calendar size={14} className={sectionTab === 'test-sessions' ? 'text-white' : 'text-violet-600'} />
+            <span>Test Sessions</span>
+          </button>
+          <button
+            type="button"
+            id="student-tab-class-tests"
+            onClick={() => setSectionTab('tests')}
+            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
+              sectionTab === 'tests'
+                ? 'bg-violet-600 text-white shadow-xs'
+                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
+            }`}
+          >
+            <FileCheck2 size={14} className={sectionTab === 'tests' ? 'text-white' : 'text-violet-600'} />
+            <span>Class Tests</span>
+          </button>
+        </div>
+
+        {sectionTab === 'test-sessions' ? (
+          <TestSessionsSection
+            role="student"
+            currentUserId={studentId}
+            studentClassId={studentClassId}
+            studentGrade={studentGrade}
+            studentBoardId={studentBoardId}
+            studentStreamId={studentStreamId}
+            studentStream={studentStream}
+            onOpenLinkedTest={(testId) => {
+              setSectionTab('tests');
+              setSelectedTestId(testId);
+              setMobileDetailOpen(true);
+            }}
+          />
+        ) : (
+        <>
         {/* IELTS Practice Studios Bar (shown only for IELTS students) */}
         {isIelts && (
           <div className="flex items-center gap-2 p-1.5 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
@@ -472,6 +533,8 @@ export const TestsPage: React.FC = () => {
             />
           </div>
         </div>
+        </>
+        )}
         </>
         )}
       </div>

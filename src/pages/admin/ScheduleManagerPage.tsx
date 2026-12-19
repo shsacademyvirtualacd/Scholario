@@ -110,14 +110,10 @@ export const ScheduleManagerPage: React.FC = () => {
   const fetchSessionLinks = useCallback(async () => {
     try {
       const pktnow = getPKTNow();
+      const baseMs = Date.parse(`${pktnow.dateString}T00:00:00.000Z`);
       const dates: string[] = [];
       for (let i = 0; i < 7; i++) {
-        const d = new Date();
-        d.setDate(d.getDate() + i);
-        dates.push(d.toISOString().slice(0, 10));
-      }
-      if (!dates.includes(pktnow.dateString)) {
-        dates.push(pktnow.dateString);
+        dates.push(new Date(baseMs + i * 86_400_000).toISOString().slice(0, 10));
       }
       const links = await getSessionLinksForDates(dates);
       const map: Record<string, ClassSessionLink> = {};
@@ -595,7 +591,7 @@ export const ScheduleManagerPage: React.FC = () => {
       );
     } catch (err: any) {
       console.error(err);
-      toast.error('Failed to save class slot.');
+      toast.error(err?.message || 'Failed to save class slot.');
     }
   };
 
@@ -611,12 +607,12 @@ export const ScheduleManagerPage: React.FC = () => {
     if (!slot) return;
 
     try {
-      await upsertSlot({ ...slot, is_cancelled: false });
+      await upsertSlot({ id: slot.id, is_cancelled: false });
       await loadData();
       toast.success('Class slot restored.');
     } catch (err: any) {
       console.error(err);
-      toast.error('Failed to restore class slot.');
+      toast.error(err?.message || 'Failed to restore class slot.');
     }
   };
 
@@ -626,7 +622,7 @@ export const ScheduleManagerPage: React.FC = () => {
     if (!slot) return;
 
     try {
-      await upsertSlot({ ...slot, is_cancelled: true });
+      await upsertSlot({ id: slot.id, is_cancelled: true });
       await loadData();
 
       if (notifyCancel) {
@@ -652,7 +648,7 @@ export const ScheduleManagerPage: React.FC = () => {
       toast.success('Class slot marked as cancelled.');
     } catch (err: any) {
       console.error(err);
-      toast.error('Failed to cancel class slot.');
+      toast.error(err?.message || 'Failed to cancel class slot.');
     } finally {
       setSlotToCancel(null);
     }
@@ -671,7 +667,7 @@ export const ScheduleManagerPage: React.FC = () => {
         toast.success('Class slot deleted.');
       } catch (err: any) {
         console.error(err);
-        toast.error('Failed to delete class slot.');
+        toast.error(err?.message || 'Failed to delete class slot.');
       } finally {
         setSlotToDelete(null);
       }
@@ -689,7 +685,7 @@ export const ScheduleManagerPage: React.FC = () => {
       toast.success(`Cleared ${targetIds.length} class slots for ${cohortDisplayName}.`);
     } catch (err: any) {
       console.error(err);
-      toast.error('Failed to clear schedule.');
+      toast.error(err?.message || 'Failed to clear schedule.');
     } finally {
       setClearScheduleModalOpen(false);
     }
@@ -704,7 +700,7 @@ export const ScheduleManagerPage: React.FC = () => {
       toast.success(`Deleted ${selectedSlotIds.length} selected class slots.`);
     } catch (err: any) {
       console.error(err);
-      toast.error('Failed to delete selected slots.');
+      toast.error(err?.message || 'Failed to delete selected slots.');
     } finally {
       setSelectedSlotIds([]);
       setBulkDeleteModalOpen(false);

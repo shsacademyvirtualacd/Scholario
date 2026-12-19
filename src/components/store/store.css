@@ -1,10 +1,10 @@
 .bs-store,
 .bs-preview,
 .bs-dialog {
-  --navy: #102943;
-  --muted: #536377;
-  --gold: #f7c43e;
-  --line: #dfe5ea;
+  --navy: #1e1b2e;
+  --muted: #5b5675;
+  --gold: #7c3aed;
+  --line: #e4ddf8;
   color: var(--navy);
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   font-size: 14px;
@@ -89,8 +89,9 @@
   isolation: isolate;
   overflow: hidden;
   border-radius: 26px;
-  background: #102943;
-  color: #fff;
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+  border: 1px solid #ddd6fe;
+  color: #1e1b2e;
   padding: clamp(24px, 4vw, 52px);
   gap: 18px;
 }
@@ -101,22 +102,22 @@
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(ellipse at 84% 12%, #286088, transparent 56%),
+    radial-gradient(ellipse at 84% 12%, rgba(124, 58, 237, 0.14), transparent 56%),
     repeating-radial-gradient(
       circle at 85% 130%,
       transparent 0 34px,
-      #ffffff0d 35px 36px
+      rgba(124, 58, 237, 0.04) 35px 36px
     );
 }
 .bs-kicker {
   letter-spacing: 0.16em;
-  color: #ffda73;
+  color: #6d28d9;
   font-size: 11px;
   font-weight: 800;
 }
 .bs-hero h1,
 .bs-preview h2 {
-  color: white;
+  color: #1e1b2e;
   font-size: clamp(28px, 4vw, 48px);
   font-weight: 800;
   letter-spacing: -0.05em;
@@ -125,13 +126,13 @@
 }
 .bs-hero p,
 .bs-preview p {
-  color: #dce8f5;
+  color: #4c4766;
   max-width: 440px;
 }
 .bs-hero strong {
   display: block;
   font-weight: 800;
-  color: #ffdc76;
+  color: #6d28d9;
   font-size: 17px;
   margin: 19px 0 5px;
 }
@@ -171,7 +172,7 @@
 .bs-review button.bs-button {
   border: 0;
   background: var(--gold);
-  color: #162435;
+  color: #ffffff;
   border-radius: 13px;
   justify-content: center;
   padding: 13px 17px;
@@ -181,7 +182,7 @@
   transition: background 0.15s;
 }
 .bs-button:hover {
-  background: #ffda66;
+  background: #6d28d9;
 }
 .bs-store nav {
   margin: 22px 0;
@@ -195,7 +196,7 @@
   padding: 12px 1px;
 }
 .bs-store nav button[aria-pressed='true'] {
-  border-color: #edb21a;
+  border-color: #7c3aed;
   color: var(--navy);
 }
 .bs-tools button,

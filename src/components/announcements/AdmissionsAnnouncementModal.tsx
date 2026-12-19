@@ -245,21 +245,21 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
         className="relative w-full sm:max-w-[560px] bg-white dark:bg-[#0B1120] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[85dvh] sm:max-h-[88vh] animate-in slide-in-from-bottom sm:zoom-in-95 duration-200 z-10"
       >
         {/* Mobile handle indicator */}
-        <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[#082B5C]">
-          <div className="w-10 h-1 bg-white/30 rounded-full" />
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[#F5F3FF]">
+          <div className="w-10 h-1 bg-[#C4B5FD] rounded-full" />
         </div>
 
-        {/* ─── 1. Header Bar (Navy #082B5C, Gold Underline #E6A900) ─── */}
-        <div className="bg-[#082B5C] border-b-2 border-[#E6A900] px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between text-white shrink-0 shadow-xs">
+        {/* ─── 1. Header Bar (Light Violet Surface) ─── */}
+        <div className="bg-gradient-to-r from-[#F5F3FF] to-[#EDE9FE] border-b border-[#DDD6FE] px-4 py-3 sm:px-6 sm:py-3.5 flex items-center justify-between text-[#1E1B2E] shrink-0 shadow-xs">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-full bg-[#E6A900]/20 flex items-center justify-center text-[#E6A900] shrink-0 border border-[#E6A900]/40">
+            <div className="w-7 h-7 rounded-full bg-[#7C3AED] flex items-center justify-center text-white shrink-0">
               <Megaphone size={14} className="animate-pulse" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1
                   id="admissions-announcement-title"
-                  className="text-xs sm:text-sm font-black tracking-wider uppercase text-white"
+                  className="text-xs sm:text-sm font-black tracking-wider uppercase text-[#1E1B2E]"
                 >
                   Admissions {config.sessionLabel} Now Open
                 </h1>
@@ -272,7 +272,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
           </div>
           <button
             onClick={handleClose}
-            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-1.5 rounded-lg bg-white hover:bg-[#EDE9FE] text-[#4C1D95] border border-[#DDD6FE] transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
             aria-label="Close Announcement"
             title="Close"
           >
@@ -283,68 +283,68 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
         {/* ─── Scrollable Modal Body ─── */}
         <div className="overflow-y-auto p-4 sm:p-5 space-y-4 text-slate-800 dark:text-slate-200 select-text overscroll-contain flex-1">
           <RevisionTestSession compact />
-          {/* ─── 2. Hero Card (Dark Midnight #031426, Rounded, Subtle Border) ─── */}
-          <div className="relative rounded-2xl bg-[#031426] border border-[#0d2847] p-4 text-white overflow-hidden shadow-inner">
-            {/* Ambient gold corner flare */}
-            <div className="absolute -top-12 -right-12 w-32 h-32 bg-[#E6A900]/15 rounded-full blur-2xl pointer-events-none" />
+          {/* ─── 2. Hero Card (Light Lavender Surface) ─── */}
+          <div className="relative rounded-2xl bg-gradient-to-br from-[#F7F5FF] to-[#EDE9FE] border border-[#DDD6FE] p-4 text-[#1E1B2E] overflow-hidden shadow-xs">
+            {/* Ambient violet corner flare */}
+            <div className="absolute -top-12 -right-12 w-32 h-32 bg-[#7C3AED]/10 rounded-full blur-2xl pointer-events-none" />
 
             {/* Top row: SHS Academy branding & Badge */}
-            <div className="flex items-center justify-between gap-3 mb-2.5">
+            <div className="flex items-center justify-between gap-3 mb-2.5 relative">
               <div className="flex items-center gap-2">
                 <img
                   src={SHS_LOGO_URL}
                   alt="SHS Virtual Academy"
-                  className="w-7 h-7 rounded-full object-cover border border-[#E6A900]"
+                  className="w-7 h-7 rounded-full object-cover border border-[#7C3AED]"
                   referrerPolicy="no-referrer"
                 />
-                <span className="text-xs font-black tracking-tight text-slate-100">
+                <span className="text-xs font-black tracking-tight text-[#1E1B2E]">
                   SHS Virtual Academy
                 </span>
               </div>
-              <span className="text-[10px] font-bold text-[#E6A900] bg-[#E6A900]/15 px-2 py-0.5 rounded-md border border-[#E6A900]/30">
+              <span className="text-[10px] font-bold text-[#6D28D9] bg-white px-2 py-0.5 rounded-md border border-[#C4B5FD]">
                 Up to {maxDiscountPercentage}% Merit Off
               </span>
             </div>
 
             {/* Hook Line */}
-            <p className="text-xs text-slate-200 mb-3 leading-relaxed">
-              <span className="font-bold text-white">Live classes, notes, attendance and tests.</span> Enroll 100% online.
-              <span className="block text-[11px] text-slate-400 mt-0.5">
+            <p className="text-xs text-[#334155] mb-3 leading-relaxed relative">
+              <span className="font-bold text-[#1E1B2E]">Live classes, notes, attendance and tests.</span> Enroll 100% online.
+              <span className="block text-[11px] text-[#64748B] mt-0.5">
                 Boards: FBISE, Punjab, Sindh, KPK, Balochistan, A/O Levels, IELTS prep.
               </span>
             </p>
 
             {/* ─── 3. Fee Cards from Config: Side by side on tablet/desktop ─── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 relative">
               {/* Matric Card */}
-              <div className="bg-[#08203a] border border-[#133760] rounded-xl p-3 flex flex-col justify-between">
+              <div className="bg-white border border-[#E4DDF8] rounded-xl p-3 flex flex-col justify-between shadow-2xs">
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className="text-xs font-black text-[#E6A900] uppercase tracking-wide">
+                  <span className="text-xs font-black text-[#6D28D9] uppercase tracking-wide">
                     {config.feeGroups.matric.name}
                   </span>
                 </div>
-                <div className="text-sm font-extrabold text-white">
+                <div className="text-sm font-extrabold text-[#1E1B2E]">
                   All Subjects: PKR {config.feeGroups.matric.allSubjectsFee.toLocaleString()}
-                  <span className="text-[10px] text-slate-300 font-normal"> /{config.billingLabel}</span>
+                  <span className="text-[10px] text-[#64748B] font-normal"> /{config.billingLabel}</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Per Subject: <span className="text-white font-semibold">PKR {config.feeGroups.matric.perSubjectFee.toLocaleString()}</span>
+                <div className="text-[11px] text-[#64748B] mt-0.5">
+                  Per Subject: <span className="text-[#1E1B2E] font-semibold">PKR {config.feeGroups.matric.perSubjectFee.toLocaleString()}</span>
                 </div>
               </div>
 
               {/* FSC Card */}
-              <div className="bg-[#08203a] border border-[#133760] rounded-xl p-3 flex flex-col justify-between">
+              <div className="bg-white border border-[#E4DDF8] rounded-xl p-3 flex flex-col justify-between shadow-2xs">
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className="text-xs font-black text-[#E6A900] uppercase tracking-wide">
+                  <span className="text-xs font-black text-[#6D28D9] uppercase tracking-wide">
                     {config.feeGroups.fsc.name}
                   </span>
                 </div>
-                <div className="text-sm font-extrabold text-white">
+                <div className="text-sm font-extrabold text-[#1E1B2E]">
                   All Subjects: PKR {config.feeGroups.fsc.allSubjectsFee.toLocaleString()}
-                  <span className="text-[10px] text-slate-300 font-normal"> /{config.billingLabel}</span>
+                  <span className="text-[10px] text-[#64748B] font-normal"> /{config.billingLabel}</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Per Subject: <span className="text-white font-semibold">PKR {config.feeGroups.fsc.perSubjectFee.toLocaleString()}</span>
+                <div className="text-[11px] text-[#64748B] mt-0.5">
+                  Per Subject: <span className="text-[#1E1B2E] font-semibold">PKR {config.feeGroups.fsc.perSubjectFee.toLocaleString()}</span>
                 </div>
               </div>
             </div>
@@ -364,7 +364,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
                     handleClose();
                     navigate('/scholarship');
                   }}
-                  className="text-[11px] font-extrabold text-[#082B5C] dark:text-[#F4C430] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-extrabold text-[#6D28D9] hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <span>Apply Directly</span>
                   <ArrowRight size={11} />
@@ -372,7 +372,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCalculator(!showCalculator)}
-                  className="text-[11px] font-bold text-[#082B5C] dark:text-amber-300 hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-bold text-[#6D28D9] hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   <Calculator size={12} />
                   <span>{showCalculator ? 'Hide calculator' : 'Check my eligibility'}</span>
@@ -460,59 +460,59 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {/* Step 1 */}
               <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-[#082B5C] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-5 h-5 rounded-full bg-[#7C3AED] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                   1
                 </span>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-bold text-[#1E1B2E]">
                     Sign in with Google
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                  <div className="text-[11px] text-[#64748B] mt-0.5 leading-snug">
                     Continue with your Google account to create your student profile.
                   </div>
                 </div>
               </div>
 
               {/* Step 2 */}
-              <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-[#082B5C] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+              <div className="p-2.5 rounded-xl border border-[#E4DDF8] bg-[#F7F5FF]/70 flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#7C3AED] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                   2
                 </span>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-bold text-[#1E1B2E]">
                     Choose Board &amp; Subjects
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                  <div className="text-[11px] text-[#64748B] mt-0.5 leading-snug">
                     Select your academic board, grade, and subjects or full package.
                   </div>
                 </div>
               </div>
 
               {/* Step 3 */}
-              <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-[#082B5C] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+              <div className="p-2.5 rounded-xl border border-[#E4DDF8] bg-[#F7F5FF]/70 flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#7C3AED] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                   3
                 </span>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-bold text-[#1E1B2E]">
                     Pay &amp; Upload Receipt
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                  <div className="text-[11px] text-[#64748B] mt-0.5 leading-snug">
                     Transfer fee via Easypaisa or JazzCash and upload proof screenshot.
                   </div>
                 </div>
               </div>
 
               {/* Step 4 */}
-              <div className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-[#082B5C] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
+              <div className="p-2.5 rounded-xl border border-[#E4DDF8] bg-[#F7F5FF]/70 flex items-start gap-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#7C3AED] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
                   4
                 </span>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-bold text-[#1E1B2E]">
                     Dashboard Unlocks
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                  <div className="text-[11px] text-[#64748B] mt-0.5 leading-snug">
                     Class timetable, lecture vaults, and Sage AI unlock upon verification.
                   </div>
                 </div>
@@ -553,14 +553,14 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
             <button
               type="button"
               onClick={handleLogin}
-              className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl border border-[#082B5C] dark:border-blue-500/40 text-[#082B5C] dark:text-blue-400 hover:bg-[#082B5C]/5 text-xs font-bold transition-all text-center cursor-pointer min-h-[44px] flex items-center justify-center"
+              className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl border border-[#DDD6FE] text-[#6D28D9] hover:bg-[#EDE9FE] text-xs font-bold transition-all text-center cursor-pointer min-h-[44px] flex items-center justify-center"
             >
               Sign In
             </button>
             <button
               type="button"
               onClick={handleApplyNow}
-              className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-[#082B5C] hover:bg-[#0c3b7a] text-white text-xs font-black shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px]"
+              className="flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-black shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[44px]"
             >
               <span>Register &amp; Apply</span>
               <ArrowRight size={13} />

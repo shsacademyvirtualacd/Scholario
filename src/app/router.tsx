@@ -106,10 +106,10 @@ const PageLoader: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA]">
+    <div className="min-h-screen flex items-center justify-center bg-[#F7F5FF]">
       <div className="flex flex-col items-center gap-4">
-        <div className="w-10 h-10 rounded-full border-2 border-[#E5E5E5] border-t-[#F4C430] animate-spin" />
-        <span className="text-sm text-[#737373] font-medium">Loading…</span>
+        <div className="w-10 h-10 rounded-full border-2 border-violet-200 border-t-violet-600 animate-spin" />
+        <span className="text-sm text-slate-600 font-medium">Loading…</span>
       </div>
     </div>
   );
@@ -221,6 +221,14 @@ const AppRouter: React.FC = () => (
             element={<ProtectedRoute requiredRole="student"><StudentTestsPage /></ProtectedRoute>}
           />
           <Route
+            path="/student/test-sessions"
+            element={<Navigate to="/student/tests?tab=test-sessions" replace />}
+          />
+          <Route
+            path="/test-sessions"
+            element={<Navigate to="/student/tests?tab=test-sessions" replace />}
+          />
+          <Route
             path="/student/scholarship-test"
             element={<ProtectedRoute requiredRole="student"><ScholarshipExamPage /></ProtectedRoute>}
           />
@@ -305,6 +313,10 @@ const AppRouter: React.FC = () => (
           <Route
             path="/admin/tests"
             element={<ProtectedRoute requiredRole="admin"><AdminTestsPage /></ProtectedRoute>}
+          />
+          <Route
+            path="/admin/test-sessions"
+            element={<Navigate to="/admin/tests?tab=test-sessions" replace />}
           />
           <Route
             path="/admin/scholarship-test"
@@ -395,6 +407,10 @@ const AppRouter: React.FC = () => (
           <Route
             path="/teacher/tests"
             element={<ProtectedRoute requiredRole="teacher"><TeacherTestsPage /></ProtectedRoute>}
+          />
+          <Route
+            path="/teacher/test-sessions"
+            element={<Navigate to="/teacher/tests?tab=test-sessions" replace />}
           />
           <Route
             path="/teacher/scholarship-test"

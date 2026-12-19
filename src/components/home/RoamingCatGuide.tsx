@@ -168,15 +168,15 @@ export const TangoGuideSvg: React.FC<{
 function renderQuickChipIcon(chipId: string): React.ReactNode {
   switch (chipId) {
     case 'offer':
-      return <GraduationCap size={12} className="text-[#F4C430] shrink-0" />;
+      return <GraduationCap size={12} className="text-[#7C3AED] shrink-0" />;
     case 'join':
-      return <UserPlus size={12} className="text-[#F4C430] shrink-0" />;
+      return <UserPlus size={12} className="text-[#7C3AED] shrink-0" />;
     case 'fees':
-      return <Wallet size={12} className="text-[#F4C430] shrink-0" />;
+      return <Wallet size={12} className="text-[#7C3AED] shrink-0" />;
     case 'boards':
-      return <Layers size={12} className="text-[#F4C430] shrink-0" />;
+      return <Layers size={12} className="text-[#7C3AED] shrink-0" />;
     default:
-      return <GraduationCap size={12} className="text-[#F4C430] shrink-0" />;
+      return <GraduationCap size={12} className="text-[#7C3AED] shrink-0" />;
   }
 }
 
@@ -190,10 +190,10 @@ const TypingPawDot: React.FC<{ className?: string }> = ({ className = '' }) => (
     aria-hidden="true"
     className={`inline-block shrink-0 ${className}`}
   >
-    <circle cx="8" cy="10.2" r="3.1" fill="#F4C430" />
-    <circle cx="4.4" cy="6.4" r="1.45" fill="#F4C430" />
-    <circle cx="8" cy="4.8" r="1.5" fill="#F4C430" />
-    <circle cx="11.6" cy="6.4" r="1.45" fill="#F4C430" />
+    <circle cx="8" cy="10.2" r="3.1" fill="#7C3AED" />
+    <circle cx="4.4" cy="6.4" r="1.45" fill="#7C3AED" />
+    <circle cx="8" cy="4.8" r="1.5" fill="#7C3AED" />
+    <circle cx="11.6" cy="6.4" r="1.45" fill="#7C3AED" />
   </svg>
 );
 
@@ -1152,8 +1152,8 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
             onClick={() => setChatOpen(false)}
             className={
               isUserBubble
-                ? 'font-extrabold underline underline-offset-2 text-[#0B1528] hover:opacity-80'
-                : 'font-bold underline underline-offset-2 text-[#F7D154] hover:text-[#FFE58F] transition-colors'
+                ? 'font-extrabold underline underline-offset-2 text-white hover:opacity-85'
+                : 'font-bold underline underline-offset-2 text-[#6D28D9] hover:text-[#5B21B6] transition-colors'
             }
           >
             {linkLabel}
@@ -1163,7 +1163,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
         nodes.push(
           <strong
             key={`${keyPrefix}-b-${partIdx++}`}
-            className={isUserBubble ? 'font-extrabold text-[#0B1528]' : 'font-bold text-[#F7D154]'}
+            className={isUserBubble ? 'font-extrabold text-white' : 'font-bold text-[#5B21B6]'}
           >
             {boldContent}
           </strong>
@@ -1191,7 +1191,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
     const flushBullets = (keyIndex: number) => {
       if (pendingBullets.length === 0) return;
       blocks.push(
-        <ul key={`ul-${keyIndex}`} className="list-disc pl-4 my-1.5 space-y-1 marker:text-[#F4C430]">
+        <ul key={`ul-${keyIndex}`} className="list-disc pl-4 my-1.5 space-y-1 marker:text-[#7C3AED]">
           {pendingBullets.map((item, idx) => (
             <li key={`li-${keyIndex}-${idx}`} className="leading-relaxed">
               {renderTangoInline(item, `li-${keyIndex}-${idx}`, isUserBubble)}
@@ -1323,7 +1323,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
   const activeMood: TangoGuideState =
     tangoState === 'idle' && isWalking && !prefersReducedMotion ? 'walking' : tangoState;
 
-  // Minimized restore pill (sleek navy + gold badge)
+  // Minimized restore pill (clean light violet badge)
   if (isMinimized) {
     return (
       <button
@@ -1333,17 +1333,17 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
         style={{
           bottom: 'max(14px, env(safe-area-inset-bottom))',
         }}
-        className="tango-restore-btn fixed right-3.5 z-40 flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-full bg-[#0F1D3A]/95 hover:bg-[#15284E] text-[#F8FAFC] border border-[#F4C430]/40 shadow-[0_10px_26px_rgba(6,12,28,0.34),0_0_14px_rgba(244,196,48,0.16)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+        className="tango-restore-btn fixed right-3.5 z-40 flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-full bg-white/95 hover:bg-[#F7F5FF] text-[#1E1B2E] border border-[#DDD6FE] shadow-[0_10px_26px_rgba(124,58,237,0.16)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
         title="Bring back Tango the Academy Guide"
         aria-label="Bring back Tango the Academy Guide"
       >
-        <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-[#182B52] border border-[#F4C430]/50 shrink-0 overflow-hidden">
+        <span className="relative flex items-center justify-center w-6 h-6 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] shrink-0 overflow-hidden">
           <TangoMascotSvg mood="idle" size={22} uid="restore-tango" variant="portrait" reducedMotion={prefersReducedMotion} />
         </span>
-        <span className="text-[11px] font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap">
+        <span className="text-[11px] font-bold tracking-tight text-[#1E1B2E] whitespace-nowrap">
           Ask Tango
         </span>
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
       </button>
     );
   }
@@ -1387,10 +1387,10 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
           >
             <div className="flex items-center justify-between gap-2 mb-1">
               <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F4C430] text-[#0B1528] text-[10px] font-extrabold tracking-tight leading-none shrink-0">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#7C3AED] text-white text-[10px] font-extrabold tracking-tight leading-none shrink-0">
                   Tango
                 </span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
               </div>
               <button
                 type="button"
@@ -1399,23 +1399,23 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                   dismissGreetingForSession();
                 }}
                 aria-label="Dismiss Tango greeting"
-                className="w-5 h-5 rounded-full flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                className="w-5 h-5 rounded-full flex items-center justify-center text-[#64748B] hover:text-[#1E1B2E] hover:bg-[#EDE9FE] transition-colors cursor-pointer"
               >
                 <X size={11} />
               </button>
             </div>
-            <p className="text-[12px] sm:text-[12.5px] leading-[1.38] font-medium text-[#F8FAFC]">
+            <p className="text-[12px] sm:text-[12.5px] leading-[1.38] font-medium text-[#1E1B2E]">
               {FIRST_GREETING_TEXT}
             </p>
-            <span className="block mt-1 text-[10px] font-semibold text-[#F4C430]/90">
+            <span className="block mt-1 text-[10px] font-semibold text-[#7C3AED]">
               Tap to chat
             </span>
 
-            {/* Crisp Navy+Gold Speech Tail */}
+            {/* Crisp Light Violet Speech Tail */}
             <span
               aria-hidden="true"
               style={{ left: `${bubbleTailLeftPx}px` }}
-              className={`pointer-events-none absolute -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#0D1A34] border-[#F4C430]/40 ${
+              className={`pointer-events-none absolute -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#F5F3FF] border-[#DDD6FE] ${
                 bubbleTailPlacement === 'above'
                   ? '-bottom-[6px] border-r border-b'
                   : '-top-[6px] border-l border-t'
@@ -1454,10 +1454,10 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
               : 'Tap Tango to ask about SHS Virtual Academy!'
           }
         >
-          {/* Subtle gold ambient halo on hover */}
+          {/* Subtle violet ambient halo on hover */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-2 rounded-full bg-[#F4C430]/0 group-hover:bg-[#F4C430]/12 blur-md transition-colors duration-300"
+            className="pointer-events-none absolute inset-2 rounded-full bg-[#7C3AED]/0 group-hover:bg-[#7C3AED]/10 blur-md transition-colors duration-300"
           />
           <TangoMascotSvg
             mood={activeMood}
@@ -1469,7 +1469,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
           />
         </div>
 
-        {/* Neat Navy + Gold Pill Controls Under Tango ("Stay here" / "Roam" + Minimize) */}
+        {/* Neat Light Violet Pill Controls Under Tango ("Stay here" / "Roam" + Minimize) */}
         <div
           style={{ top: `${avatarSize + 3}px` }}
           className="tango-controls-bar pointer-events-auto absolute left-1/2 -translate-x-1/2 flex items-center justify-center gap-1 whitespace-nowrap"
@@ -1483,22 +1483,22 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
               setIsFrozen((f) => !f);
             }}
             style={{ height: isMobileSize ? '24px' : '26px' }}
-            className={`tango-roam-btn inline-flex items-center gap-1 px-2.5 rounded-full text-[10px] font-bold border shadow-[0_6px_16px_rgba(6,12,28,0.28)] backdrop-blur-md transition-all cursor-pointer whitespace-nowrap ${
+            className={`tango-roam-btn inline-flex items-center gap-1 px-2.5 rounded-full text-[10px] font-bold border shadow-[0_6px_16px_rgba(124,58,237,0.14)] backdrop-blur-md transition-all cursor-pointer whitespace-nowrap ${
               isFrozen
-                ? 'bg-[#F4C430] text-[#0B1528] border-[#F4C430] hover:bg-[#F7D154]'
-                : 'bg-[#0F1D3A]/92 hover:bg-[#172B54] text-[#F8FAFC] border-[#F4C430]/35'
+                ? 'bg-[#7C3AED] text-white border-[#7C3AED] hover:bg-[#6D28D9]'
+                : 'bg-white/95 hover:bg-[#F7F5FF] text-[#1E1B2E] border-[#DDD6FE]'
             }`}
             title={isFrozen ? 'Let Tango roam slowly' : 'Freeze Tango in this spot'}
             aria-label={isFrozen ? 'Let Tango roam slowly' : 'Keep Tango staying here'}
           >
             {isFrozen ? (
               <>
-                <PinOff size={isMobileSize ? 9 : 10} className="text-[#0B1528] shrink-0" />
+                <PinOff size={isMobileSize ? 9 : 10} className="text-white shrink-0" />
                 <span>Roam</span>
               </>
             ) : (
               <>
-                <Pin size={isMobileSize ? 9 : 10} className="text-[#F4C430] shrink-0" />
+                <Pin size={isMobileSize ? 9 : 10} className="text-[#7C3AED] shrink-0" />
                 <span>Stay here</span>
               </>
             )}
@@ -1516,7 +1516,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
               width: isMobileSize ? '24px' : '26px',
               height: isMobileSize ? '24px' : '26px',
             }}
-            className="tango-minimize-btn inline-flex items-center justify-center rounded-full bg-[#0F1D3A]/92 hover:bg-[#172B54] text-[#CBD5E1] hover:text-white border border-white/15 shadow-[0_6px_16px_rgba(6,12,28,0.28)] backdrop-blur-md transition-colors cursor-pointer shrink-0"
+            className="tango-minimize-btn inline-flex items-center justify-center rounded-full bg-white/95 hover:bg-[#F7F5FF] text-[#64748B] hover:text-[#1E1B2E] border border-[#DDD6FE] shadow-[0_6px_16px_rgba(124,58,237,0.14)] backdrop-blur-md transition-colors cursor-pointer shrink-0"
             title="Minimize Tango guide"
             aria-label="Minimize Tango guide"
           >
@@ -1525,7 +1525,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
         </div>
       </div>
 
-      {/* ── Redesigned Navy + Gold Glass Chat Window (Desktop Card / Mobile Bottom Sheet) ── */}
+      {/* ── Light Violet Glass Chat Window (Desktop Card / Mobile Bottom Sheet) ── */}
       {chatOpen && (
         <div
           id="tango-chat-panel"
@@ -1534,18 +1534,18 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
           data-testid="roaming-tango-chat-panel"
           role="dialog"
           aria-label="Tango Academy Guide Chat"
-          className="tango-chat-panel tango-sheet-enter fixed inset-x-0 bottom-0 sm:inset-x-auto sm:right-5 sm:bottom-5 z-50 w-full sm:w-[392px] max-h-[68dvh] sm:max-h-[560px] rounded-t-[26px] rounded-b-none sm:rounded-[24px] flex flex-col overflow-hidden"
+          className="tango-chat-panel tango-sheet-enter fixed inset-x-0 bottom-0 sm:inset-x-auto sm:right-5 sm:bottom-5 z-50 w-full sm:w-[392px] max-h-[68dvh] sm:max-h-[560px] rounded-t-[26px] rounded-b-none sm:rounded-[24px] flex flex-col overflow-hidden text-[#1E1B2E]"
         >
           {/* Mobile Bottom-Sheet Subtle Grab Handle */}
           <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0" aria-hidden="true">
-            <span className="w-10 h-1 rounded-full bg-white/20" />
+            <span className="w-10 h-1 rounded-full bg-[#DDD6FE]" />
           </div>
 
           {/* Header: Larger Avatar + Live Dot, Name, Academy Guide Badge, Tidy Mute & Close */}
-          <div className="tango-chat-header px-4 pt-2.5 pb-3 sm:py-3.5 bg-[#0F1D3A]/70 border-b border-[#F4C430]/18 flex items-center justify-between gap-2.5 shrink-0">
+          <div className="tango-chat-header px-4 pt-2.5 pb-3 sm:py-3.5 bg-white/90 border-b border-[#E4DDF8] flex items-center justify-between gap-2.5 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div className="relative shrink-0">
-                <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#1B315E] to-[#0D1A35] border-2 border-[#F4C430]/60 shadow-[0_0_16px_rgba(244,196,48,0.22)] flex items-center justify-center overflow-hidden">
+                <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#F5F3FF] to-[#EDE9FE] border-2 border-[#C4B5FD] shadow-[0_0_14px_rgba(124,58,237,0.16)] flex items-center justify-center overflow-hidden">
                   <TangoMascotSvg
                     mood={activeMood}
                     size={38}
@@ -1556,20 +1556,20 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                 </div>
                 <span
                   aria-label="Online"
-                  className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0F1D3A] shadow-[0_0_8px_rgba(52,211,153,0.75)]"
+                  className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white shadow-[0_0_6px_rgba(16,185,129,0.5)]"
                 />
               </div>
 
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="text-sm sm:text-[15px] font-extrabold tracking-tight text-white truncate">
+                  <h3 className="text-sm sm:text-[15px] font-extrabold tracking-tight text-[#1E1B2E] truncate">
                     Tango
                   </h3>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F4C430]/18 text-[#F7D154] border border-[#F4C430]/38 text-[10px] font-bold tracking-wide leading-none">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#EDE9FE] text-[#6D28D9] border border-[#DDD6FE] text-[10px] font-bold tracking-wide leading-none">
                     Academy Guide
                   </span>
                 </div>
-                <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">
+                <p className="text-[11px] text-[#64748B] truncate mt-0.5">
                   SHS Virtual Academy · Scholario Official
                 </p>
               </div>
@@ -1583,8 +1583,8 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                 onClick={() => setSpeakerEnabled((s) => !s)}
                 className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all duration-150 active:scale-90 cursor-pointer ${
                   speakerEnabled
-                    ? 'bg-[#F4C430] border-[#F4C430] text-[#0B1528] shadow-[0_0_12px_rgba(244,196,48,0.4)]'
-                    : 'bg-white/[0.06] hover:bg-white/[0.13] border-white/12 text-[#CBD5E1] hover:text-white'
+                    ? 'bg-[#7C3AED] border-[#7C3AED] text-white shadow-[0_0_12px_rgba(124,58,237,0.3)]'
+                    : 'bg-[#F7F5FF] hover:bg-[#EDE9FE] border-[#E4DDF8] text-[#4C1D95]'
                 }`}
                 title={
                   speakerEnabled
@@ -1602,7 +1602,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                 type="button"
                 data-testid="roaming-tango-chat-close"
                 onClick={() => setChatOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/[0.06] hover:bg-white/[0.13] text-[#CBD5E1] hover:text-white border border-white/12 flex items-center justify-center transition-all duration-150 active:scale-90 cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C1D95] border border-[#E4DDF8] flex items-center justify-center transition-all duration-150 active:scale-90 cursor-pointer"
                 title="Close Tango chat"
                 aria-label="Close Tango chat"
               >
@@ -1613,7 +1613,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
 
           {/* Quick-Question Chips: Horizontally Scrollable Pills with Icons; Collapse after 1st Question */}
           {showQuickChips ? (
-            <div className="tango-chat-chips px-3.5 py-2.5 bg-[#0A1428]/70 border-b border-white/[0.08] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+            <div className="tango-chat-chips px-3.5 py-2.5 bg-[#F7F5FF] border-b border-[#E4DDF8] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
               {PUBLIC_GUIDE_QUICK_CHIPS.map((chip) => (
                 <button
                   key={chip.id}
@@ -1621,7 +1621,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                   data-testid={`tango-guide-chip-${chip.id}`}
                   onClick={() => sendPublicGuideQuestion(chip.prompt)}
                   disabled={isSending}
-                  className="inline-flex items-center gap-1.5 shrink-0 px-3 py-1.5 rounded-full bg-[#152546]/90 hover:bg-[#1D3360] border border-[#F4C430]/25 hover:border-[#F4C430]/65 text-[11.5px] font-semibold text-[#F1F5F9] hover:text-white transition-all duration-150 active:scale-95 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 shrink-0 px-3 py-1.5 rounded-full bg-white hover:bg-[#EDE9FE] border border-[#DDD6FE] hover:border-[#7C3AED]/60 text-[11.5px] font-semibold text-[#1E1B2E] hover:text-[#5B21B6] transition-all duration-150 active:scale-95 disabled:opacity-50 cursor-pointer shadow-2xs"
                 >
                   {renderQuickChipIcon(chip.id)}
                   <span className="whitespace-nowrap">{chip.label}</span>
@@ -1632,18 +1632,18 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                   type="button"
                   onClick={() => setChipsExpandedOverride(false)}
                   aria-label="Hide quick topics"
-                  className="inline-flex items-center gap-0.5 shrink-0 px-2 py-1.5 rounded-full text-[10px] font-semibold text-[#94A3B8] hover:text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-0.5 shrink-0 px-2 py-1.5 rounded-full text-[10px] font-semibold text-[#64748B] hover:text-[#1E1B2E] transition-colors cursor-pointer"
                 >
                   <ChevronUp size={12} />
                 </button>
               )}
             </div>
           ) : (
-            <div className="px-3.5 py-1 bg-[#0A1428]/45 border-b border-white/[0.06] flex items-center justify-end shrink-0">
+            <div className="px-3.5 py-1 bg-[#F7F5FF] border-b border-[#E4DDF8] flex items-center justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => setChipsExpandedOverride(true)}
-                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#94A3B8] hover:text-[#F4C430] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#6D28D9] hover:text-[#5B21B6] transition-colors cursor-pointer"
               >
                 <span>Quick questions</span>
                 <ChevronDown size={11} />
@@ -1652,7 +1652,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
           )}
 
           {/* Messages Stream */}
-          <div className="tango-chat-messages flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3 text-[12.5px] sm:text-[13px]">
+          <div className="tango-chat-messages flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3 text-[12.5px] sm:text-[13px] bg-[#FAF9FF]/60">
             {messages.map((m) => {
               const isUser = m.role === 'user';
               return (
@@ -1663,7 +1663,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                   }`}
                 >
                   {!isUser && (
-                    <div className="w-7 h-7 rounded-full bg-[#16284B] border border-[#F4C430]/40 flex items-center justify-center shrink-0 overflow-hidden mb-0.5">
+                    <div className="w-7 h-7 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] flex items-center justify-center shrink-0 overflow-hidden mb-0.5">
                       <TangoMascotSvg
                         mood="idle"
                         size={24}
@@ -1677,8 +1677,8 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                   <div
                     className={`max-w-[82%] rounded-[18px] px-3.5 py-2.5 leading-relaxed ${
                       isUser
-                        ? 'bg-gradient-to-br from-[#F7D154] via-[#F4C430] to-[#E2AE19] text-[#0B1528] font-semibold rounded-br-[6px] shadow-[0_6px_18px_rgba(244,196,48,0.22)]'
-                        : 'bg-[#162647]/90 text-[#F1F5F9] border border-white/[0.1] rounded-bl-[6px] shadow-[0_4px_14px_rgba(4,10,24,0.26)]'
+                        ? 'bg-gradient-to-br from-[#7C3AED] to-[#6D28D9] text-white font-semibold rounded-br-[6px] shadow-[0_6px_16px_rgba(124,58,237,0.22)]'
+                        : 'bg-white text-[#1E1B2E] border border-[#E4DDF8] rounded-bl-[6px] shadow-[0_2px_10px_rgba(124,58,237,0.06)]'
                     }`}
                   >
                     {renderTangoMessageContent(m.content, isUser)}
@@ -1690,7 +1690,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
             {/* Cute 3-Paw Typing Indicator While AI Replies */}
             {isSending && (
               <div className="tango-msg-enter flex items-end gap-2 justify-start">
-                <div className="w-7 h-7 rounded-full bg-[#16284B] border border-[#F4C430]/45 flex items-center justify-center shrink-0 overflow-hidden mb-0.5">
+                <div className="w-7 h-7 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] flex items-center justify-center shrink-0 overflow-hidden mb-0.5">
                   <TangoMascotSvg
                     mood="thinking"
                     size={24}
@@ -1699,13 +1699,13 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                     reducedMotion={prefersReducedMotion}
                   />
                 </div>
-                <div className="rounded-[18px] rounded-bl-[6px] px-3.5 py-2.5 bg-[#162647]/90 border border-[#F4C430]/22 text-[#CBD5E1] text-[11.5px] flex items-center gap-2.5 shadow-[0_4px_14px_rgba(4,10,24,0.26)]">
+                <div className="rounded-[18px] rounded-bl-[6px] px-3.5 py-2.5 bg-white border border-[#E4DDF8] text-[#4C1D95] text-[11.5px] flex items-center gap-2.5 shadow-[0_2px_10px_rgba(124,58,237,0.06)]">
                   <span className="inline-flex items-center gap-1" aria-label="Tango is typing">
                     <TypingPawDot className="tango-paw-dot-1" />
                     <TypingPawDot className="tango-paw-dot-2" />
                     <TypingPawDot className="tango-paw-dot-3" />
                   </span>
-                  <span className="text-[#94A3B8] font-medium">Tango is checking...</span>
+                  <span className="text-[#64748B] font-medium">Tango is checking...</span>
                 </div>
               </div>
             )}
@@ -1717,7 +1717,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
             style={{
               paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
             }}
-            className="tango-chat-footer px-3.5 pt-2.5 bg-[#0A1326]/90 border-t border-white/[0.09] space-y-2 shrink-0"
+            className="tango-chat-footer px-3.5 pt-2.5 bg-white border-t border-[#E4DDF8] space-y-2 shrink-0"
           >
             <form
               onSubmit={(e) => {
@@ -1727,7 +1727,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                 window.setTimeout(() => setSendPulse(false), 180);
                 sendPublicGuideQuestion(input);
               }}
-              className="flex items-center gap-1.5 rounded-full bg-[#12203D]/90 border border-white/[0.14] focus-within:border-[#F4C430]/75 focus-within:ring-2 focus-within:ring-[#F4C430]/20 pl-3.5 pr-1.5 py-1 transition-all"
+              className="flex items-center gap-1.5 rounded-full bg-[#F7F5FF] border border-[#DDD6FE] focus-within:border-[#7C3AED] focus-within:ring-2 focus-within:ring-[#7C3AED]/15 pl-3.5 pr-1.5 py-1 transition-all"
             >
               <input
                 id="tango-chat-input"
@@ -1738,13 +1738,13 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                 maxLength={500}
                 placeholder="Ask about boards, fees, live classes..."
                 aria-label="Ask Tango a question about SHS Virtual Academy"
-                className="flex-1 bg-transparent border-0 text-[12.5px] text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none py-1.5 min-w-0"
+                className="flex-1 bg-transparent border-0 text-[12.5px] text-[#1E1B2E] placeholder:text-[#64748B] focus:outline-none py-1.5 min-w-0"
               />
               <button
                 type="submit"
                 data-testid="tango-guide-send-btn"
                 disabled={!input.trim() || isSending}
-                className={`w-8 h-8 rounded-full bg-gradient-to-br from-[#F7D154] to-[#E5B21E] hover:from-[#FFE074] hover:to-[#F4C430] text-[#0B1528] flex items-center justify-center disabled:opacity-35 transition-all duration-150 cursor-pointer shrink-0 shadow-[0_4px_12px_rgba(244,196,48,0.3)] active:scale-90 ${
+                className={`w-8 h-8 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#6D28D9] hover:from-[#6D28D9] hover:to-[#5B21B6] text-white flex items-center justify-center disabled:opacity-35 transition-all duration-150 cursor-pointer shrink-0 shadow-[0_4px_12px_rgba(124,58,237,0.28)] active:scale-90 ${
                   sendPulse ? 'scale-90' : 'scale-100'
                 }`}
                 title="Send question to Tango"
@@ -1756,7 +1756,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
 
             {onNavigate && (
               <div className="flex items-center justify-between pt-0.5 px-1 text-[11px]">
-                <span className="text-[#94A3B8]">
+                <span className="text-[#64748B]">
                   Ready to join SHS Virtual Academy?
                 </span>
                 <button
@@ -1765,7 +1765,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
                     setChatOpen(false);
                     onNavigate('login');
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4C430]/14 hover:bg-[#F4C430]/24 border border-[#F4C430]/35 font-bold text-[#F7D154] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] font-bold text-[#6D28D9] transition-colors cursor-pointer"
                 >
                   <span>Get Started / Sign In</span>
                   <ArrowRight size={11} />

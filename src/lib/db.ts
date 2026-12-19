@@ -581,17 +581,27 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
 
   const streamSubjects = getSubjectsForStream(studentGrade, studentStreamName) || [];
 
+  const normalizeGradeKey = (val: unknown): string =>
+    String(val ?? '')
+      .trim()
+      .toLowerCase()
+      .replace(/^grade\s+/, '')
+      .replace(/(st|nd|rd|th)$/, '');
+
+  const normalizedStudentGrade = normalizeGradeKey(studentGrade);
+
   const filtered = allRows.filter((r: any) => {
     // 1. If exact offering ID is enrolled, include slot
     if (r.offering_id && ids.includes(r.offering_id)) return true;
 
     // Determine target class and grade for this slot
     const slotClassId = r.class_id || r.offering?.class_id || r.offering?.class?.id || null;
-    const slotGrade = String(r.offering?.grade || allClasses.find((c: any) => c.id === slotClassId)?.grade || '');
+    const slotGrade = r.offering?.grade || allClasses.find((c: any) => c.id === slotClassId)?.grade || '';
+    const normalizedSlotGrade = normalizeGradeKey(slotGrade);
 
-    // 2. Grade & Class check
-    const gradeMatches = studentGrade && slotGrade && String(studentGrade) === String(slotGrade);
-    const classMatches = classId && slotClassId && classId === slotClassId;
+    // 2. Grade & Class check (handles "9th" vs "Grade 9" vs "9")
+    const gradeMatches = Boolean(normalizedStudentGrade && normalizedSlotGrade && normalizedStudentGrade === normalizedSlotGrade);
+    const classMatches = Boolean(classId && slotClassId && classId === slotClassId);
     if (!gradeMatches && !classMatches) return false;
 
     // 3. Determine stream alignment exactly like ScheduleManagerPage does
@@ -643,6 +653,45 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
   return filtered;
 }
 
+const CLASS_SLOT_CORE_COLUMNS = [
+  'id',
+  'offering_id',
+  'custom_title',
+  'class_id',
+  'stream_id',
+  'day_of_week',
+  'start_time',
+  'end_time',
+  'room_or_link',
+  'is_cancelled',
+] as const;
+
+const CLASS_SLOT_OPTIONAL_COLUMNS = [
+  'link_updated_by',
+  'link_updated_at',
+  'link_updated_by_role',
+  'substitute_teacher_id',
+  'substitute_teacher_name',
+] as const;
+
+function sanitizeClassSlotPayload(raw: any, includeOptional = true): Record<string, any> {
+  const allowed = includeOptional
+    ? [...CLASS_SLOT_CORE_COLUMNS, ...CLASS_SLOT_OPTIONAL_COLUMNS]
+    : [...CLASS_SLOT_CORE_COLUMNS];
+  const clean: Record<string, any> = {};
+  for (const key of allowed) {
+    if (key in raw && raw[key] !== undefined) {
+      if (key === 'id' && !raw[key]) continue;
+      if ((key === 'offering_id' || key === 'class_id' || key === 'stream_id') && (raw[key] === '' || raw[key] === 'all')) {
+        clean[key] = null;
+      } else {
+        clean[key] = raw[key];
+      }
+    }
+  }
+  return clean;
+}
+
 /** Admin: upsert a class slot */
 export async function upsertSlot(
   slot: Partial<ClassSlot> & {
@@ -654,13 +703,43 @@ export async function upsertSlot(
   },
   _options?: { allowClash?: boolean }
 ): Promise<ClassSlot> {
-  const { allowClash: _allowClash, ...cleanSlot } = slot as any;
-  const { data, error } = await (supabase as any)
-    .from('class_slots')
-    .upsert(cleanSlot)
-    .select()
-    .single();
-  return throwOnError(data, error, 'upsertSlot') as ClassSlot;
+  const cleanFull = sanitizeClassSlotPayload(slot, true);
+  let res: { data: any; error: any };
+
+  if (cleanFull.id && Object.keys(cleanFull).length <= 3) {
+    const { id, ...updateFields } = cleanFull;
+    res = await (supabase as any)
+      .from('class_slots')
+      .update(updateFields)
+      .eq('id', id)
+      .select();
+    if (res.error && isMissingColumnError(res.error)) {
+      const { id: coreId, ...coreUpdate } = sanitizeClassSlotPayload(slot, false);
+      res = await (supabase as any)
+        .from('class_slots')
+        .update(coreUpdate)
+        .eq('id', coreId)
+        .select();
+    }
+  } else {
+    res = await (supabase as any)
+      .from('class_slots')
+      .upsert(cleanFull)
+      .select();
+    if (res.error && isMissingColumnError(res.error)) {
+      res = await (supabase as any)
+        .from('class_slots')
+        .upsert(sanitizeClassSlotPayload(slot, false))
+        .select();
+    }
+  }
+
+  if (res.error) throw res.error;
+  const rows = Array.isArray(res.data) ? res.data : res.data ? [res.data] : [];
+  if (rows.length === 0) {
+    throw new Error('Class slot was not saved. You may not have permission (check Supabase RLS policies for class_slots).');
+  }
+  return rows[0] as ClassSlot;
 }
 
 /** Admin: batch upsert multiple class slots in a single operation */
@@ -677,25 +756,55 @@ export async function upsertSlots(
   _options?: { allowClash?: boolean }
 ): Promise<ClassSlot[]> {
   if (!slots.length) return [];
-  const cleanSlots = slots.map(({ allowClash: _allowClash, ...rest }: any) => rest);
-  const { data, error } = await (supabase as any)
+  const cleanFull = slots.map((s) => sanitizeClassSlotPayload(s, true));
+  let { data, error } = await (supabase as any)
     .from('class_slots')
-    .upsert(cleanSlots)
+    .upsert(cleanFull)
     .select();
-  return throwOnError(data, error, 'upsertSlots') as ClassSlot[];
+
+  if (error && isMissingColumnError(error)) {
+    const cleanCore = slots.map((s) => sanitizeClassSlotPayload(s, false));
+    const fallback = await (supabase as any)
+      .from('class_slots')
+      .upsert(cleanCore)
+      .select();
+    data = fallback.data;
+    error = fallback.error;
+  }
+
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : data ? [data] : [];
+  if (rows.length === 0) {
+    throw new Error('No class slots were saved. Check your admin permissions and Supabase RLS policies for class_slots.');
+  }
+  return rows as ClassSlot[];
 }
 
 /** Admin: delete a slot */
 export async function deleteSlot(slotId: string): Promise<void> {
-  const { error } = await (supabase as any).from('class_slots').delete().eq('id', slotId);
+  const { data, error } = await (supabase as any)
+    .from('class_slots')
+    .delete()
+    .eq('id', slotId)
+    .select('id');
   if (error) throw error;
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error('Class slot could not be deleted. Check admin permissions / Supabase DELETE RLS policy on class_slots.');
+  }
 }
 
 /** Admin: delete multiple class slots in bulk */
 export async function deleteSlots(slotIds: string[]): Promise<void> {
   if (slotIds.length === 0) return;
-  const { error } = await (supabase as any).from('class_slots').delete().in('id', slotIds);
+  const { data, error } = await (supabase as any)
+    .from('class_slots')
+    .delete()
+    .in('id', slotIds)
+    .select('id');
   if (error) throw error;
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error('Selected class slots could not be deleted. Check admin permissions / Supabase DELETE RLS policy on class_slots.');
+  }
 }
 
 // =============================================================================

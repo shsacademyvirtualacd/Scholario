@@ -221,7 +221,7 @@ export async function handleStudentClassMeeting(
       return respond({ hasLink: false, link: null, teacher: null });
     }
 
-    // Lookup saved link across class_session_links -> live_sessions -> class_slots.room_or_link
+    // Lookup saved link across class_session_links (slot_id -> authorized offering_id) -> live_sessions -> class_slots.room_or_link
     let sessionRecord: { link_url?: string | null; substitute_teacher_name?: string | null } | null = null;
     {
       const fullRes = await db
@@ -249,13 +249,46 @@ export async function handleStudentClassMeeting(
       }
     }
 
+    // Safe fallback: if student is authorized for slot.offering_id and slot_id row is absent, check offering_id on same date
+    if (!normalizeMeetingUrl(sessionRecord?.link_url) && slot.offering_id) {
+      const offRes = await db
+        .from('class_session_links')
+        .select('link_url,substitute_teacher_name')
+        .eq('offering_id', slot.offering_id)
+        .eq('session_date', requestedDate)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!offRes.error && offRes.data?.link_url) {
+        sessionRecord = offRes.data;
+      } else if (
+        offRes.error &&
+        /substitute_teacher_name|42703|PGRST204/i.test(String(offRes.error.message || offRes.error.code || ''))
+      ) {
+        const baseOffRes = await db
+          .from('class_session_links')
+          .select('link_url')
+          .eq('offering_id', slot.offering_id)
+          .eq('session_date', requestedDate)
+          .limit(1)
+          .maybeSingle();
+        if (!baseOffRes.error && baseOffRes.data?.link_url) {
+          sessionRecord = baseOffRes.data;
+        }
+      }
+    }
+
     let liveSessionUrl: string | null = null;
     if (!normalizeMeetingUrl(sessionRecord?.link_url)) {
+      const orFilter = slot.offering_id
+        ? `slot_id.eq.${slotId},offering_id.eq.${slot.offering_id},session_key.eq.${slotId}_${requestedDate}`
+        : `slot_id.eq.${slotId},session_key.eq.${slotId}_${requestedDate}`;
       const liveRes = await db
         .from('live_sessions')
         .select('class_link,status')
         .eq('session_date', requestedDate)
-        .or(`slot_id.eq.${slotId},session_key.eq.${slotId}_${requestedDate}`)
+        .or(orFilter)
         .neq('status', 'ended')
         .limit(1)
         .maybeSingle();
