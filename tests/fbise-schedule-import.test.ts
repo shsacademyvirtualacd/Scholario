@@ -269,3 +269,135 @@ test('session_name defaults cleanly, trims whitespace, and validates missing fie
   assert.match(chkMsg, /status/i);
 });
 
+test('ux_tse_dedupe helpers dedupe batch keeping first occurrence, parse constraint columns, and format readable errors', async () => {
+  const {
+    dedupeSchedulePayloads,
+    formatFbiseError,
+    parseUniqueConstraintColumns,
+  } = await import('../src/lib/fbiseScheduleImportService');
+
+  const deduped = dedupeSchedulePayloads([
+    { board_id: 'fbise', grade: '9', stream: 'Biology', subject: 'Physics', test_date: '2027-01-15', phase: 'round_1', session_name: 'General', syllabus: 'FIRST' },
+    { board_id: 'fbise', grade: '9', stream: 'biology', subject: 'physics', test_date: '2027-01-15', phase: 'round_1', session_name: 'general', syllabus: 'SECOND' },
+    { board_id: 'fbise', grade: '9', stream: 'Biology', subject: 'Chemistry', test_date: '2027-01-16', phase: 'round_1', session_name: 'General', syllabus: 'THIRD' },
+  ]);
+  assert.equal(deduped.unique.length, 2);
+  assert.equal(deduped.skippedCount, 1);
+  assert.equal(deduped.unique[0].syllabus, 'FIRST');
+
+  const cols = parseUniqueConstraintColumns({
+    code: '23505',
+    message: 'duplicate key value violates unique constraint "ux_tse_dedupe"',
+    details: 'Key (board_id, grade, lower(stream::text), subject, test_date)=(fbise, 9, biology, Physics, 2027-01-15) already exists.',
+  });
+  assert.deepEqual(cols, ['board_id', 'grade', 'stream', 'subject', 'test_date']);
+
+  const msg = formatFbiseError(
+    { code: '23505', message: 'duplicate key value violates unique constraint "ux_tse_dedupe"' },
+    'Failed to save'
+  );
+  assert.match(msg, /ux_tse_dedupe/);
+  assert.match(msg, /duplicate/i);
+});
+
+test('visibility normalization, teacher scope matching, shared formatters, and RLS migration work cleanly', async () => {
+  const {
+    doesEntryMatchTeacherScope,
+    formatRelativeCountdownPKT,
+    formatScheduleDateChip,
+    formatScheduleTimeRangePKT,
+    getScheduleStatusMeta,
+    normalizeFbiseGrade,
+    normalizeFbiseStreamForMatch,
+  } = await import('../src/lib/fbiseScheduleImportService');
+
+  assert.equal(normalizeFbiseGrade('9'), '9');
+  assert.equal(normalizeFbiseGrade('Grade 9'), '9');
+  assert.equal(normalizeFbiseGrade('IX'), '9');
+  assert.equal(normalizeFbiseGrade('X'), '10');
+  assert.equal(normalizeFbiseGrade('XI'), '11');
+  assert.equal(normalizeFbiseGrade('HSSC-II'), '12');
+
+  assert.equal(normalizeFbiseStreamForMatch('General'), '');
+  assert.equal(normalizeFbiseStreamForMatch(''), '');
+  assert.equal(normalizeFbiseStreamForMatch('bio'), 'biology');
+
+  assert.equal(
+    doesEntryMatchStudent(
+      { board_id: 'fbise', grade: 'IX', stream: 'General', status: 'Published' as any },
+      { boardId: 'fbise', grade: 'Grade 9', stream: 'Biology' }
+    ),
+    true
+  );
+  assert.equal(
+    doesEntryMatchStudent(
+      { board_id: 'fbise', grade: '9', stream: '', status: 'published' },
+      { boardId: 'fbise', grade: '9', stream: 'Computer' }
+    ),
+    true
+  );
+
+  // Teacher sees published rows for grades & subjects they teach without requiring teacher_id
+  assert.equal(
+    doesEntryMatchTeacherScope(
+      { grade: 'Grade 9', subject: 'Physics', status: 'published', teacher_user_id: null, teacher_id: null },
+      { teacherUserId: 'u-1', grades: ['IX'], subjects: ['Physics'] }
+    ),
+    true
+  );
+  assert.equal(
+    doesEntryMatchTeacherScope(
+      { grade: '10', subject: 'Chemistry', status: 'published', teacher_user_id: null, teacher_id: null },
+      { teacherUserId: 'u-1', grades: ['9'], subjects: ['Physics'] }
+    ),
+    false
+  );
+
+  assert.equal(formatScheduleDateChip('2027-04-17'), 'Sat, 17 Apr 2027');
+  assert.equal(formatScheduleTimeRangePKT('16:00', '17:30'), '4:00 PM - 5:30 PM PKT');
+
+  const nowMs = new Date('2027-04-14T10:00:00+05:00').getTime();
+  assert.equal(
+    formatRelativeCountdownPKT(
+      { test_date: '2027-04-15', start_time: '16:00', end_time: '17:30', status: 'published' },
+      nowMs
+    ),
+    'Tomorrow'
+  );
+  assert.equal(
+    formatRelativeCountdownPKT(
+      { test_date: '2027-04-17', start_time: '16:00', end_time: '17:30', status: 'published' },
+      nowMs
+    ),
+    'in 3 days'
+  );
+
+  assert.equal(
+    getScheduleStatusMeta({ status: 'draft', teacher_id: null, teacher_user_id: null, teacher_name: null }).label,
+    'Draft'
+  );
+  assert.equal(
+    getScheduleStatusMeta({ status: 'published', teacher_id: null, teacher_user_id: null, teacher_name: null }).label,
+    'Needs setup'
+  );
+  assert.equal(
+    getScheduleStatusMeta({ status: 'published', teacher_id: 't-1', teacher_user_id: null, teacher_name: 'Ms. Ali' }).label,
+    'Published'
+  );
+
+  const sql = read('supabase/migrations/20261219200000_fbise_schedule_visibility_rls.sql');
+  const codeOnly = sql
+    .split('\n')
+    .map((l) => l.replace(/--.*$/, ''))
+    .join('\n');
+  assert.doesNotMatch(codeOnly, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(codeOnly, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(codeOnly, /\bDELETE\s+FROM\b/i);
+  assert.match(codeOnly, /NOTIFY pgrst,\s*'reload schema'/);
+  const policyBodies = codeOnly.match(/CREATE\s+POLICY[\s\S]*?;/gi) || [];
+  assert.ok(policyBodies.length >= 3);
+  for (const body of policyBodies) {
+    assert.doesNotMatch(body, /\bJOIN\b/i);
+    assert.doesNotMatch(body, /\bFROM\s+public\./i);
+  }
+});

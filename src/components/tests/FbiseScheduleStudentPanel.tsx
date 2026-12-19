@@ -7,13 +7,20 @@ import {
   Loader2,
   Play,
   RefreshCw,
-  Timer,
 } from 'lucide-react';
-import { formatPKTDateLabel, formatTime12hPKT, isValidOptionalUrl } from '../../lib/testSessionService';
+import { getPKTTodayString, isValidOptionalUrl } from '../../lib/testSessionService';
 import {
+  FBISE_GRADE_CHIP_STYLE,
+  FBISE_PHASE_CHIP_STYLE,
   FBISE_PHASE_LABELS,
+  FBISE_SESSION_CHIP_STYLE,
+  FBISE_STREAM_CHIP_STYLE,
+  formatRelativeCountdownPKT,
+  formatScheduleDateChip,
+  formatScheduleTimeRangePKT,
   getFbiseEntryCountdownPKT,
-  listFbiseEntriesForStudent,
+  listFbiseEntriesForStudentWithStats,
+  normalizeFbiseGrade,
   type FbisePhase,
   type FbiseScheduleEntry,
 } from '../../lib/fbiseScheduleImportService';
@@ -26,7 +33,7 @@ interface FbiseScheduleStudentPanelProps {
 }
 
 const PHASE_FILTERS: Array<{ id: 'all' | FbisePhase; label: string }> = [
-  { id: 'all', label: 'All Phases' },
+  { id: 'all', label: 'All' },
   { id: 'round_1', label: 'Round 1' },
   { id: 'round_2', label: 'Round 2' },
   { id: 'half_book', label: 'Half Book' },
@@ -41,21 +48,26 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   onOpenLinkedTest,
 }) => {
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
+  const [gradePublishedCount, setGradePublishedCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [phaseFilter, setPhaseFilter] = useState<'all' | FbisePhase>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  const normalizedGrade = normalizeFbiseGrade(studentGrade);
+  const gradeLabel = normalizedGrade ? `Grade ${normalizedGrade}` : 'your grade';
+
   const loadSchedule = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const rows = await listFbiseEntriesForStudent({
+      const result = await listFbiseEntriesForStudentWithStats({
         boardId: studentBoardId,
         grade: studentGrade,
         stream: studentStream,
       });
-      setEntries(rows);
+      setEntries(result.entries);
+      setGradePublishedCount(result.gradePublishedCount);
     } catch (err: any) {
       setError(err?.message || 'Could not load your test schedule.');
     } finally {
@@ -64,11 +76,11 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   }, [studentBoardId, studentGrade, studentStream]);
 
   useEffect(() => {
-    loadSchedule();
+    void loadSchedule();
   }, [loadSchedule]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -77,115 +89,63 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
     return entries.filter((e) => e.phase === phaseFilter);
   }, [entries, phaseFilter]);
 
-  const highlighted = useMemo(() => {
-    const live = entries.find(
-      (e) => e.status === 'live' || getFbiseEntryCountdownPKT(e, nowMs).isLive
-    );
-    if (live) return live;
-    const upcoming = entries.find((e) => {
-      const cd = getFbiseEntryCountdownPKT(e, nowMs);
-      return !cd.isPast && e.status !== 'closed';
-    });
-    return upcoming || null;
-  }, [entries, nowMs]);
+  const groupedByDate = useMemo(() => {
+    const map = new Map<string, FbiseScheduleEntry[]>();
+    for (const entry of filtered) {
+      const key = String(entry.test_date || '').slice(0, 10) || 'tba';
+      const list = map.get(key) || [];
+      list.push(entry);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [filtered]);
 
-  const highlightCountdown = highlighted ? getFbiseEntryCountdownPKT(highlighted, nowMs) : null;
+  const todayPKT = getPKTTodayString();
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">Your Test Schedule</h2>
-          <p className="text-xs text-slate-600">
-            Grade {studentGrade || '—'}
-            {studentStream ? ` • ${studentStream}` : ''} • Asia/Karachi (PKT)
+    <div className="space-y-4 w-full max-w-full overflow-x-hidden">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold text-slate-900 leading-tight">Your Test Schedule</h2>
+          <p className="text-sm text-slate-600 mt-0.5">
+            {normalizedGrade ? `Grade ${normalizedGrade}` : 'Grade —'}
+            {studentStream ? ` · ${studentStream}` : ''}
           </p>
         </div>
         <button
           type="button"
-          onClick={loadSchedule}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100 self-start"
+          onClick={() => void loadSchedule()}
+          aria-label="Refresh schedule"
+          className="min-h-[44px] min-w-[44px] px-3 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-semibold hover:bg-violet-100 inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Refresh
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <span className="hidden sm:inline">Refresh</span>
         </button>
       </div>
 
-      {/* Highlighted Today / Next Test Card */}
-      {highlighted && highlightCountdown && (
-        <div className="rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white p-5 shadow-md">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
-                <Timer className="w-3.5 h-3.5" />
-                {highlightCountdown.isLive
-                  ? 'Live Right Now'
-                  : highlightCountdown.isToday
-                  ? 'Today’s Test'
-                  : 'Next Upcoming Test'}
-              </div>
-              <h3 className="text-xl font-bold">{highlighted.subject}</h3>
-              <p className="text-xs text-violet-100">
-                {highlighted.phase_label || FBISE_PHASE_LABELS[highlighted.phase]} •{' '}
-                {formatPKTDateLabel(highlighted.test_date)}{' '}
-                {highlighted.start_time ? `• ${formatTime12hPKT(highlighted.start_time)} PKT` : ''}
-                {highlighted.total_marks ? ` • ${highlighted.total_marks} marks` : ''}
-              </p>
-              {highlighted.syllabus && (
-                <p className="text-xs text-white/90 pt-1">
-                  <span className="font-semibold">Syllabus:</span> {highlighted.syllabus}
-                </p>
-              )}
-            </div>
-            <div className="text-left sm:text-right space-y-2 shrink-0">
-              <div className="text-2xl font-extrabold tracking-tight">
-                {highlightCountdown.label}
-              </div>
-              {(highlighted.status === 'live' || highlightCountdown.isLive) && (
-                <>
-                  {highlighted.linked_test_id && onOpenLinkedTest ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenLinkedTest(highlighted.linked_test_id!)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-violet-700 text-xs font-bold hover:bg-violet-50"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      Start Test
-                    </button>
-                  ) : highlighted.test_url && isValidOptionalUrl(highlighted.test_url) ? (
-                    <a
-                      href={highlighted.test_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-violet-700 text-xs font-bold hover:bg-violet-50"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Start Test
-                    </a>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Phase filter chips */}
-      <div className="flex flex-wrap gap-2">
-        {PHASE_FILTERS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => setPhaseFilter(f.id)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
-              phaseFilter === f.id
-                ? 'bg-violet-600 text-white border-violet-600'
-                : 'bg-white text-slate-700 border-violet-200 hover:bg-violet-50'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
+      {/* Horizontally scrollable phase chips */}
+      <div
+        className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
+        {PHASE_FILTERS.map((f) => {
+          const active = phaseFilter === f.id;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setPhaseFilter(f.id)}
+              className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold border whitespace-nowrap shrink-0 transition cursor-pointer ${
+                active
+                  ? 'bg-violet-600 text-white border-violet-600'
+                  : 'bg-white text-slate-700 border-violet-200 hover:bg-violet-50'
+              }`}
+            >
+              {f.label}
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
@@ -197,118 +157,173 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-700">
           {error}
         </div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-10 text-center">
-          <Calendar className="w-8 h-8 text-violet-400 mx-auto mb-2" />
-          <p className="text-sm font-semibold text-slate-800">
-            No scheduled tests published for your class yet
+      ) : groupedByDate.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-dashed border-violet-200 p-8 text-center space-y-1.5">
+          <Calendar className="w-8 h-8 text-violet-400 mx-auto" />
+          <p className="text-base font-bold text-slate-900">
+            No tests published for {gradeLabel} yet
           </p>
-          <p className="text-xs text-slate-500 mt-1">
-            Check back once your academic schedule is published.
+          <p className="text-xs text-slate-600">
+            {gradePublishedCount} published {gradePublishedCount === 1 ? 'row' : 'rows'} found for{' '}
+            {gradeLabel}
+            {phaseFilter !== 'all' ? ' — try switching phase filter to All.' : '.'}
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((entry) => {
-            const cd = getFbiseEntryCountdownPKT(entry, nowMs);
-            const isLive = entry.status === 'live' || cd.isLive;
-            const isCompleted = entry.status === 'closed' || cd.isPast;
+        <div className="space-y-5">
+          {groupedByDate.map(([dateKey, dayEntries]) => {
+            const isTodayGroup = dateKey === todayPKT;
+            const isPastGroup = /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && dateKey < todayPKT;
             return (
-              <div
-                key={entry.id}
-                className={`rounded-2xl bg-white border p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                  isLive
-                    ? 'border-emerald-300 ring-1 ring-emerald-200'
-                    : cd.isToday
-                    ? 'border-violet-300'
-                    : 'border-violet-100'
-                }`}
-              >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[10px] font-semibold">
-                      {entry.phase_label || FBISE_PHASE_LABELS[entry.phase]}
+              <section key={dateKey} className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h3
+                    className={`text-xs font-bold uppercase tracking-wider ${
+                      isTodayGroup ? 'text-violet-700' : 'text-slate-500'
+                    }`}
+                  >
+                    {dateKey === 'tba' ? 'Date TBA' : formatScheduleDateChip(dateKey)}
+                  </h3>
+                  {isTodayGroup && (
+                    <span className="px-2 py-0.5 rounded-md bg-violet-600 text-white text-[10px] font-bold">
+                      Today
                     </span>
-                    {isLive && (
-                      <span className="inline-flex px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
-                        Live Now
-                      </span>
-                    )}
-                    {isCompleted && (
-                      <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">
-                        Completed
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-base font-bold text-slate-900">
-                    {entry.subject}
-                    {entry.total_marks ? (
-                      <span className="text-xs font-medium text-slate-500 ml-2">
-                        {entry.total_marks} marks
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="w-3.5 h-3.5 text-violet-600" />
-                      {formatPKTDateLabel(entry.test_date)}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-violet-600" />
-                      {entry.start_time ? formatTime12hPKT(entry.start_time) : 'TBA'}
-                      {entry.end_time ? ` – ${formatTime12hPKT(entry.end_time)}` : ''} PKT
-                    </span>
-                  </div>
-                  {entry.syllabus && (
-                    <p className="text-xs text-slate-700 bg-[#F7F5FF] rounded-lg px-2.5 py-1.5 border border-violet-100">
-                      <span className="font-semibold">Syllabus:</span> {entry.syllabus}
-                    </p>
-                  )}
-                  {isCompleted && entry.result_summary && (
-                    <p className="text-xs text-emerald-800 bg-emerald-50 rounded-lg px-2.5 py-1.5 border border-emerald-200">
-                      <span className="font-semibold">Result:</span> {entry.result_summary}
-                    </p>
                   )}
                 </div>
 
-                <div className="flex flex-wrap sm:flex-col items-end gap-2 shrink-0">
-                  {!isCompleted && !isLive && (
-                    <span className="text-xs font-bold text-violet-700">{cd.label}</span>
-                  )}
-                  {isLive && entry.linked_test_id && onOpenLinkedTest && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenLinkedTest(entry.linked_test_id!)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      Start Test
-                    </button>
-                  )}
-                  {isLive && !entry.linked_test_id && entry.test_url && isValidOptionalUrl(entry.test_url) && (
-                    <a
-                      href={entry.test_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Start Test
-                    </a>
-                  )}
-                  {entry.material_url && isValidOptionalUrl(entry.material_url) && (
-                    <a
-                      href={entry.material_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-semibold hover:bg-violet-100"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      Material
-                    </a>
-                  )}
+                <div className="space-y-3">
+                  {dayEntries.map((entry) => {
+                    const cd = getFbiseEntryCountdownPKT(entry, nowMs);
+                    const relativeCountdown = formatRelativeCountdownPKT(entry, nowMs);
+                    const isLive = entry.status === 'live' || cd.isLive;
+                    const isToday = entry.test_date === todayPKT;
+                    const isPast = entry.status === 'closed' || (cd.isPast && !isLive) || isPastGroup;
+                    const phaseStyle = FBISE_PHASE_CHIP_STYLE[entry.phase] || FBISE_PHASE_CHIP_STYLE.custom;
+
+                    return (
+                      <article
+                        key={entry.id}
+                        className={`rounded-2xl bg-white border p-4 space-y-3 transition ${
+                          isLive
+                            ? 'border-emerald-400 ring-2 ring-emerald-100 shadow-sm'
+                            : isToday
+                            ? 'border-violet-400 ring-2 ring-violet-100 shadow-sm'
+                            : isPast
+                            ? 'border-slate-200 opacity-65'
+                            : 'border-violet-100 shadow-xs'
+                        }`}
+                      >
+                        {/* Top line: Subject (largest bold) + Countdown */}
+                        <div className="flex items-start justify-between gap-3">
+                          <h4 className="text-lg font-extrabold text-slate-900 leading-snug break-words min-w-0">
+                            {entry.subject}
+                          </h4>
+                          <span
+                            className={`text-xs font-bold shrink-0 px-2.5 py-1 rounded-lg border ${
+                              isLive
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : isToday
+                                ? 'bg-violet-50 text-violet-700 border-violet-200'
+                                : isPast
+                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            }`}
+                          >
+                            {relativeCountdown}
+                          </span>
+                        </div>
+
+                        {/* Shared colored chips */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${phaseStyle}`}>
+                            {entry.phase_label || FBISE_PHASE_LABELS[entry.phase]}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${FBISE_GRADE_CHIP_STYLE}`}>
+                            Grade {normalizeFbiseGrade(entry.grade) || entry.grade}
+                          </span>
+                          {entry.stream && (
+                            <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${FBISE_STREAM_CHIP_STYLE}`}>
+                              {entry.stream}
+                            </span>
+                          )}
+                          {entry.session_name && (
+                            <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${FBISE_SESSION_CHIP_STYLE}`}>
+                              {entry.session_name}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Date, Time & Marks */}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                            <Calendar className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                            {formatScheduleDateChip(entry.test_date)}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                            {formatScheduleTimeRangePKT(entry.start_time, entry.end_time)}
+                          </span>
+                          {entry.total_marks ? (
+                            <span className="font-semibold text-slate-700">{entry.total_marks} marks</span>
+                          ) : null}
+                        </div>
+
+                        {entry.syllabus && (
+                          <p className="text-xs text-slate-700 bg-[#F7F5FF] rounded-xl px-3 py-2 border border-violet-100 leading-relaxed">
+                            <span className="font-semibold text-slate-900">Syllabus: </span>
+                            {entry.syllabus}
+                          </p>
+                        )}
+
+                        {isPast && entry.result_summary && (
+                          <p className="text-xs text-emerald-800 bg-emerald-50 rounded-xl px-3 py-2 border border-emerald-200">
+                            <span className="font-semibold">Result: </span>
+                            {entry.result_summary}
+                          </p>
+                        )}
+
+                        {/* Actions (44px tap targets) */}
+                        {(isLive || (entry.material_url && isValidOptionalUrl(entry.material_url))) && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {isLive && entry.linked_test_id && onOpenLinkedTest && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenLinkedTest(entry.linked_test_id!)}
+                                className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
+                              >
+                                <Play className="w-4 h-4" />
+                                Start Test
+                              </button>
+                            )}
+                            {isLive && !entry.linked_test_id && entry.test_url && isValidOptionalUrl(entry.test_url) && (
+                              <a
+                                href={entry.test_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                              >
+                                <ExternalLink className="w-4 h-4" />
+                                Start Test
+                              </a>
+                            )}
+                            {entry.material_url && isValidOptionalUrl(entry.material_url) && (
+                              <a
+                                href={entry.material_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold hover:bg-violet-100"
+                              >
+                                <FileText className="w-4 h-4" />
+                                Material
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
                 </div>
-              </div>
+              </section>
             );
           })}
         </div>

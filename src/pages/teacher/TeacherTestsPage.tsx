@@ -268,6 +268,8 @@ export const TeacherTestsPage: React.FC = () => {
           teacherUserId={profile?.id || user?.id || ''}
           teacherRecordId={profile?.id || null}
           availableTests={tests}
+          teacherOfferings={offerings}
+          teacherScope={teacherScope}
         />
       ) : activeTab === 'ielts-writing' && isIeltsAuthorized ? (
         <TeacherIELTSWritingGrading isTeacher={true} teacherScope={teacherScope} />

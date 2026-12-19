@@ -131,6 +131,157 @@ export const FBISE_PHASE_LABELS: Record<FbisePhase, string> = {
   custom: 'Scheduled Test',
 };
 
+export const FBISE_PHASE_CHIP_STYLE: Record<FbisePhase, string> = {
+  round_1: 'bg-violet-50 text-violet-700 border-violet-200',
+  round_2: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  half_book: 'bg-amber-50 text-amber-800 border-amber-200',
+  flp: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+  sunday_test: 'bg-sky-50 text-sky-700 border-sky-200',
+  custom: 'bg-slate-100 text-slate-700 border-slate-200',
+};
+
+export const FBISE_GRADE_CHIP_STYLE = 'bg-slate-100 text-slate-800 border-slate-200';
+export const FBISE_STREAM_CHIP_STYLE = 'bg-teal-50 text-teal-800 border-teal-200';
+export const FBISE_SESSION_CHIP_STYLE = 'bg-violet-50 text-violet-800 border-violet-200';
+
+export function getScheduleStatusMeta(
+  entry: Pick<FbiseScheduleEntry, 'status' | 'teacher_id' | 'teacher_user_id' | 'teacher_name'>
+): { label: 'Draft' | 'Published' | 'Needs setup'; className: string } {
+  const status = String(entry.status || '').trim().toLowerCase();
+  if (status === 'draft') {
+    return {
+      label: 'Draft',
+      className: 'bg-slate-100 text-slate-700 border-slate-200',
+    };
+  }
+  const hasTeacher = Boolean(
+    entry.teacher_id || entry.teacher_user_id || String(entry.teacher_name || '').trim()
+  );
+  if (!hasTeacher && status !== 'closed') {
+    return {
+      label: 'Needs setup',
+      className: 'bg-rose-50 text-rose-700 border-rose-200',
+    };
+  }
+  return {
+    label: 'Published',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  };
+}
+
+export function normalizeFbiseGrade(raw: unknown): string {
+  const cleaned = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+
+  // Direct numeric forms: "9", "Grade 9", "9th", "Class 10"
+  const numMatch = cleaned.match(/^(?:grade|class|gr|std)?\s*(9|10|11|12)(?:th|st|nd|rd)?$/);
+  if (numMatch) return numMatch[1];
+
+  // Roman numerals & board equivalents
+  if (/^(?:grade\s+|class\s+)?ix$/.test(cleaned) || /^(?:ssc\s*i|ssc\s*1|matric\s*part\s*1|matric\s*i)$/.test(cleaned)) {
+    return '9';
+  }
+  if (/^(?:grade\s+|class\s+)?x$/.test(cleaned) || /^(?:ssc\s*ii|ssc\s*2|matric\s*part\s*2|matric\s*ii)$/.test(cleaned)) {
+    return '10';
+  }
+  if (/^(?:grade\s+|class\s+)?xi$/.test(cleaned) || /^(?:hssc\s*i|hssc\s*1|f\.?sc\s*i|1st\s*year|first\s*year)$/.test(cleaned)) {
+    return '11';
+  }
+  if (/^(?:grade\s+|class\s+)?xii$/.test(cleaned) || /^(?:hssc\s*ii|hssc\s*2|f\.?sc\s*ii|2nd\s*year|second\s*year)$/.test(cleaned)) {
+    return '12';
+  }
+
+  return normalizeGradeKey(cleaned);
+}
+
+export function normalizeFbiseStreamForMatch(raw: unknown): string {
+  const norm = normalizeFbiseStream(raw).trim().toLowerCase();
+  if (!norm || norm === 'general' || norm === 'all' || norm === 'all streams' || norm === 'common') {
+    return '';
+  }
+  return norm;
+}
+
+export function formatScheduleDateChip(dateStr?: string | null): string {
+  const clean = String(dateStr || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean || 'Date TBA';
+  const dt = new Date(`${clean}T12:00:00+05:00`);
+  if (Number.isNaN(dt.getTime())) return clean;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Karachi',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).formatToParts(dt);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
+  return `${get('weekday')}, ${get('day')} ${get('month')} ${get('year')}`;
+}
+
+export function formatScheduleTimeRangePKT(
+  startTime?: string | null,
+  endTime?: string | null
+): string {
+  const fmt = (t?: string | null) => {
+    if (!t) return '';
+    const [hhRaw, mmRaw] = String(t).split(':');
+    const h = Number(hhRaw);
+    const m = Number(mmRaw || 0);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return '';
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
+  };
+  const s = fmt(startTime);
+  const e = fmt(endTime);
+  if (s && e) return `${s} - ${e} PKT`;
+  if (s) return `${s} PKT`;
+  return 'Time TBA';
+}
+
+export function formatRelativeCountdownPKT(
+  entry: Pick<FbiseScheduleEntry, 'test_date' | 'start_time' | 'end_time' | 'status'>,
+  nowMs: number = Date.now()
+): string {
+  const cleanDate = String(entry.test_date || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return 'Scheduled';
+
+  const status = String(entry.status || '').toLowerCase();
+  const startClock = (entry.start_time || '09:00').slice(0, 5);
+  const endClock = (entry.end_time || '23:59').slice(0, 5);
+  const startMs = new Date(`${cleanDate}T${startClock}:00+05:00`).getTime();
+  const endMs = new Date(`${cleanDate}T${endClock}:00+05:00`).getTime();
+
+  if (status === 'live' || (!Number.isNaN(startMs) && !Number.isNaN(endMs) && nowMs >= startMs && nowMs <= endMs)) {
+    return 'Live Now';
+  }
+  if (status === 'closed') return 'Completed';
+
+  const todayPKT = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Karachi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(nowMs));
+
+  const targetDayMs = new Date(`${cleanDate}T00:00:00+05:00`).getTime();
+  const todayDayMs = new Date(`${todayPKT}T00:00:00+05:00`).getTime();
+  const dayDiff = Math.round((targetDayMs - todayDayMs) / 86400000);
+
+  if (dayDiff === 0) {
+    if (!Number.isNaN(endMs) && nowMs > endMs) return 'Completed';
+    return 'Today';
+  }
+  if (dayDiff === 1) return 'Tomorrow';
+  if (dayDiff > 1) return `in ${dayDiff} days`;
+  if (dayDiff === -1) return 'Yesterday';
+  return `${Math.abs(dayDiff)} days ago`;
+}
+
 export const FBISE_STREAMS_BY_GRADE: Record<string, string[]> = {
   '9': ['Biology', 'Computer'],
   '10': ['Biology', 'Computer'],
@@ -142,10 +293,62 @@ export const FBISE_GRADES = ['9', '10', '11', '12'] as const;
 export const FBISE_SESSION_START_DATE = '2026-12-28';
 export const DEFAULT_WINDOW_DAYS_BEFORE = 7;
 export const DEFAULT_SESSION_NAME = 'General';
+export const DEFAULT_DEDUPE_COLUMNS = [
+  'board_id',
+  'grade',
+  'stream',
+  'subject',
+  'test_date',
+  'phase',
+  'session_name',
+] as const;
 
 export function normalizeSessionName(raw: unknown): string {
   const trimmed = String(raw ?? '').trim();
   return trimmed || DEFAULT_SESSION_NAME;
+}
+
+export function buildDedupeKey(row: Record<string, any>, columns: readonly string[]): string {
+  return columns
+    .map((col) => String(row?.[col] ?? '').trim().toLowerCase())
+    .join('|');
+}
+
+export function dedupeSchedulePayloads<T extends Record<string, any>>(
+  rows: T[],
+  columns: readonly string[] = DEFAULT_DEDUPE_COLUMNS
+): { unique: T[]; skippedCount: number } {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  let skippedCount = 0;
+  for (const row of rows) {
+    const key = buildDedupeKey(row, columns);
+    if (seen.has(key)) {
+      skippedCount += 1;
+      continue;
+    }
+    seen.add(key);
+    unique.push(row);
+  }
+  return { unique, skippedCount };
+}
+
+export function parseUniqueConstraintColumns(err: any): string[] {
+  const text = `${String(err?.details || '')} ${String(err?.message || '')}`;
+  const match = text.match(/Key\s*\((.+?)\)\s*=/i);
+  if (!match) return [];
+  return match[1]
+    .split(',')
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^(lower|upper|btrim|trim)\s*\(/i, '')
+        .replace(/\)+$/g, '')
+        .replace(/::[a-z0-9_\s]+$/i, '')
+        .replace(/^"|"$/g, '')
+        .trim()
+    )
+    .filter((col) => /^[a-z_][a-z0-9_]*$/i.test(col));
 }
 
 export function validateDraftRowsForSave(
@@ -228,7 +431,7 @@ export function formatFbiseError(err: any, fallback: string): string {
     /relation .*(test_schedule_|fbise_schedule_).* does not exist/i.test(raw) ||
     /could not find the table .*(test_schedule_|fbise_schedule_)/i.test(raw)
   ) {
-    return 'The test schedule tables (test_schedule_entries / test_schedule_imports / test_schedule_settings) are not found in Supabase yet.';
+    return 'The test schedule tables are not ready yet. Please contact the administrator.';
   }
   if (
     code === '42703' ||
@@ -236,25 +439,30 @@ export function formatFbiseError(err: any, fallback: string): string {
     /column .*(test_schedule_|fbise_schedule_).* does not exist/i.test(raw) ||
     /could not find the .* column of .*(test_schedule_|fbise_schedule_)/i.test(raw)
   ) {
-    return `The test schedule table is missing a required column (${raw || 'schema mismatch'}). Please run supabase/migrations/20261219190000_align_test_schedule_tables.sql in Supabase SQL Editor.`;
+    return 'The test schedule table is missing a required column. Please run supabase/migrations/20261219190000_align_test_schedule_tables.sql in Supabase SQL Editor.';
   }
   if (code === '23514' || /violates check constraint/i.test(raw)) {
     const match = raw.match(/check constraint "([^"]+)"/i);
-    const constraint = match ? match[1] : 'database validation rule';
+    const constraint = match ? match[1] : 'validation rule';
     if (/status/i.test(constraint)) {
-      return `The schedule status value was rejected by Supabase constraint "${constraint}". Please run the status constraint update SQL in Supabase SQL Editor and retry.`;
+      return `Schedule status was rejected by database rule "${constraint}". Please update the status constraint in Supabase and retry.`;
     }
-    return `A schedule field value was rejected by Supabase constraint "${constraint}". Check phase, grade, stream, session, or status values and retry.`;
+    return `A schedule value was rejected by database rule "${constraint}". Please check phase, grade, stream, session, or status.`;
   }
   if (code === '23502' || /violates not-null constraint/i.test(raw)) {
     const match = raw.match(/column "([^"]+)"/i);
     const col = match ? match[1] : 'a required field';
-    return `Missing required schedule field "${col}". Please fill it in the preview and try again.`;
+    return `Missing required field "${col}". Please fill it in and try again.`;
+  }
+  if (code === '23505' || /violates unique constraint|duplicate key value/i.test(raw)) {
+    const match = raw.match(/unique constraint "([^"]+)"/i);
+    const constraint = match ? match[1] : 'ux_tse_dedupe';
+    return `Some rows duplicate existing schedule entries ("${constraint}"). Review duplicates and try again.`;
   }
   if (code === '42501' || /row-level security|permission denied/i.test(raw)) {
-    return `Permission denied by database policy (RLS): ${raw || fallback}`;
+    return 'You do not have permission to access or update these schedule rows yet.';
   }
-  return raw || fallback;
+  return fallback;
 }
 
 export function normalizeFbisePhase(raw: unknown): { phase: FbisePhase; label: string } {
@@ -658,23 +866,78 @@ export function computeTeacherSetupState(
   return 'pending';
 }
 
+export function isPublishedScheduleStatus(status: unknown): boolean {
+  const s = String(status || '').trim().toLowerCase();
+  return s === 'published' || s === 'live' || s === 'closed';
+}
+
 export function doesEntryMatchStudent(
   entry: Pick<FbiseScheduleEntry, 'board_id' | 'grade' | 'stream' | 'status'>,
   student: { boardId?: string | null; grade?: string | null; stream?: string | null }
 ): boolean {
-  if (!['published', 'live', 'closed'].includes(entry.status)) return false;
-  const sBoard = String(student.boardId || '').trim().toLowerCase();
-  if (sBoard && sBoard !== String(entry.board_id || 'fbise').trim().toLowerCase()) return false;
+  if (!isPublishedScheduleStatus(entry.status)) return false;
 
-  const sGrade = normalizeGradeKey(student.grade);
-  const eGrade = normalizeGradeKey(entry.grade);
+  const sBoard = String(student.boardId || '').trim().toLowerCase();
+  const eBoard = String(entry.board_id || '').trim().toLowerCase();
+  if (sBoard && eBoard && sBoard !== eBoard && !eBoard.includes(sBoard) && !sBoard.includes(eBoard)) {
+    return false;
+  }
+
+  const sGrade = normalizeFbiseGrade(student.grade);
+  const eGrade = normalizeFbiseGrade(entry.grade);
   if (sGrade && eGrade && sGrade !== eGrade) return false;
 
-  const eStream = normalizeFbiseStream(entry.stream).toLowerCase();
-  const sStream = normalizeFbiseStream(student.stream).toLowerCase();
-  // If the entry specifies a stream, student must match it (or student stream is not set yet)
+  const eStream = normalizeFbiseStreamForMatch(entry.stream);
+  const sStream = normalizeFbiseStreamForMatch(student.stream);
+  // Wildcard: empty / "General" / "All" stream matches every student in the grade
   if (eStream && sStream && eStream !== sStream) return false;
   return true;
+}
+
+export function normalizeSubjectForMatch(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function doesEntryMatchTeacherScope(
+  entry: Pick<FbiseScheduleEntry, 'grade' | 'subject' | 'status' | 'teacher_user_id' | 'teacher_id'>,
+  scope: {
+    teacherUserId?: string | null;
+    teacherRecordId?: string | null;
+    grades?: string[];
+    subjects?: string[];
+  }
+): boolean {
+  const isAssignedToTeacher = Boolean(
+    (scope.teacherUserId &&
+      (entry.teacher_user_id === scope.teacherUserId || entry.teacher_id === scope.teacherUserId)) ||
+      (scope.teacherRecordId && entry.teacher_id === scope.teacherRecordId)
+  );
+  if (isAssignedToTeacher) return true;
+
+  // Published rows are visible to teachers for the grades and subjects they teach
+  if (!isPublishedScheduleStatus(entry.status)) return false;
+
+  const normGrades = (scope.grades || []).map(normalizeFbiseGrade).filter(Boolean);
+  const normSubjects = (scope.subjects || []).map(normalizeSubjectForMatch).filter(Boolean);
+
+  // If teacher has neither grades nor subjects resolved yet, show nothing beyond assigned rows
+  if (normGrades.length === 0 && normSubjects.length === 0) return false;
+
+  const eGrade = normalizeFbiseGrade(entry.grade);
+  const eSubject = normalizeSubjectForMatch(entry.subject);
+
+  const gradeOk = normGrades.length === 0 || (Boolean(eGrade) && normGrades.includes(eGrade));
+  const subjectOk =
+    normSubjects.length === 0 ||
+    (Boolean(eSubject) &&
+      normSubjects.some((s) => s === eSubject || eSubject.includes(s) || s.includes(eSubject)));
+
+  return gradeOk && subjectOk;
 }
 
 const db = supabase as any;
@@ -795,21 +1058,16 @@ export async function listFbiseEntriesAdmin(): Promise<FbiseScheduleEntry[]> {
   return (res.data || []) as FbiseScheduleEntry[];
 }
 
-export async function listFbiseEntriesForTeacher(
-  teacherUserId: string,
-  teacherRecordId?: string | null
-): Promise<FbiseScheduleEntry[]> {
-  if (!isSupabaseConfigured || !teacherUserId) return [];
+export async function listPublishedFbiseEntries(): Promise<FbiseScheduleEntry[]> {
+  if (!isSupabaseConfigured) return [];
   const runQuery = async (table: string) => {
-    let query = db.from(table).select('*').order('test_date', { ascending: true });
-    if (teacherRecordId && teacherRecordId !== teacherUserId) {
-      query = query.or(
-        `teacher_user_id.eq.${teacherUserId},teacher_id.eq.${teacherUserId},teacher_id.eq.${teacherRecordId}`
-      );
-    } else {
-      query = query.or(`teacher_user_id.eq.${teacherUserId},teacher_id.eq.${teacherUserId}`);
-    }
-    return query;
+    const res = await db
+      .from(table)
+      .select('*')
+      .in('status', ['published', 'live', 'closed'])
+      .order('test_date', { ascending: true });
+    if (!res.error) return res;
+    return db.from(table).select('*').order('test_date', { ascending: true });
   };
   let res = await runQuery(LIVE_ENTRIES_TABLE);
   if (res.error && isMissingSchemaElement(res.error)) {
@@ -818,22 +1076,20 @@ export async function listFbiseEntriesForTeacher(
       res = fallbackRes;
     }
   }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load your scheduled test tasks.'));
-  return (res.data || []) as FbiseScheduleEntry[];
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load published schedule rows.'));
+  return ((res.data || []) as FbiseScheduleEntry[]).filter((row) =>
+    isPublishedScheduleStatus(row.status)
+  );
 }
 
-export async function listFbiseEntriesForStudent(student: {
-  boardId?: string | null;
-  grade?: string | null;
-  stream?: string | null;
-}): Promise<FbiseScheduleEntry[]> {
+export async function listFbiseEntriesForTeacher(
+  teacherUserId: string,
+  teacherRecordId?: string | null,
+  scope?: { grades?: string[]; subjects?: string[] }
+): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
   const runQuery = (table: string) =>
-    db
-      .from(table)
-      .select('*')
-      .in('status', ['published', 'live', 'closed'])
-      .order('test_date', { ascending: true });
+    db.from(table).select('*').order('test_date', { ascending: true });
   let res = await runQuery(LIVE_ENTRIES_TABLE);
   if (res.error && isMissingSchemaElement(res.error)) {
     const fallbackRes = await runQuery(LEGACY_ENTRIES_TABLE);
@@ -841,10 +1097,59 @@ export async function listFbiseEntriesForStudent(student: {
       res = fallbackRes;
     }
   }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to load your test schedule.'));
-  return ((res.data || []) as FbiseScheduleEntry[]).filter((row) =>
-    doesEntryMatchStudent(row, student)
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
+  const allRows = (res.data || []) as FbiseScheduleEntry[];
+  return allRows.filter((row) =>
+    doesEntryMatchTeacherScope(row, {
+      teacherUserId,
+      teacherRecordId,
+      grades: scope?.grades,
+      subjects: scope?.subjects,
+    })
   );
+}
+
+export async function listFbiseEntriesForStudentWithStats(student: {
+  boardId?: string | null;
+  grade?: string | null;
+  stream?: string | null;
+}): Promise<{ entries: FbiseScheduleEntry[]; gradePublishedCount: number }> {
+  if (!isSupabaseConfigured) return { entries: [], gradePublishedCount: 0 };
+  const runQuery = async (table: string) => {
+    const primary = await db
+      .from(table)
+      .select('*')
+      .in('status', ['published', 'live', 'closed'])
+      .order('test_date', { ascending: true });
+    if (!primary.error) return primary;
+    return db.from(table).select('*').order('test_date', { ascending: true });
+  };
+  let res = await runQuery(LIVE_ENTRIES_TABLE);
+  if (res.error && isMissingSchemaElement(res.error)) {
+    const fallbackRes = await runQuery(LEGACY_ENTRIES_TABLE);
+    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
+      res = fallbackRes;
+    }
+  }
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
+  const publishedRows = ((res.data || []) as FbiseScheduleEntry[]).filter((row) =>
+    isPublishedScheduleStatus(row.status)
+  );
+  const sGrade = normalizeFbiseGrade(student.grade);
+  const gradePublishedCount = sGrade
+    ? publishedRows.filter((row) => normalizeFbiseGrade(row.grade) === sGrade).length
+    : publishedRows.length;
+  const entries = publishedRows.filter((row) => doesEntryMatchStudent(row, student));
+  return { entries, gradePublishedCount };
+}
+
+export async function listFbiseEntriesForStudent(student: {
+  boardId?: string | null;
+  grade?: string | null;
+  stream?: string | null;
+}): Promise<FbiseScheduleEntry[]> {
+  const result = await listFbiseEntriesForStudentWithStats(student);
+  return result.entries;
 }
 
 export async function saveFbiseImportBatch(params: {
@@ -856,7 +1161,12 @@ export async function saveFbiseImportBatch(params: {
   rows: ParsedScheduleDraftRow[];
   publishImmediately: boolean;
   uploadedBy: string;
-}): Promise<{ batch: FbiseScheduleBatch; insertedCount: number }> {
+}): Promise<{
+  batch: FbiseScheduleBatch;
+  insertedCount: number;
+  updatedCount: number;
+  skippedDuplicates: number;
+}> {
   const selectedRows = params.rows.filter((r) => r.included);
   if (selectedRows.length === 0) {
     throw new Error('Select at least one row to import.');
@@ -867,33 +1177,6 @@ export async function saveFbiseImportBatch(params: {
   }
   const includedRows = selectedRows;
 
-  const nowIso = new Date().toISOString();
-  const batchPayload = {
-    file_name: params.fileName,
-    criteria_file_name: params.criteriaFileName || null,
-    criteria_notes: params.criteriaNotes || null,
-    default_grade: params.defaultGrade || null,
-    default_stream: params.defaultStream || null,
-    total_rows: params.rows.length,
-    imported_rows: includedRows.length,
-    status: params.publishImmediately ? 'published' : 'draft',
-    uploaded_by: params.uploadedBy,
-    published_at: params.publishImmediately ? nowIso : null,
-  };
-
-  let batchRes = await db.from(LIVE_IMPORTS_TABLE).insert(batchPayload).select('*').single();
-  let useLegacy = false;
-  if (batchRes.error && isMissingSchemaElement(batchRes.error)) {
-    const fallbackBatchRes = await db.from(LEGACY_BATCHES_TABLE).insert(batchPayload).select('*').single();
-    if (!fallbackBatchRes.error || !isMissingSchemaElement(fallbackBatchRes.error)) {
-      useLegacy = true;
-      batchRes = fallbackBatchRes;
-    }
-  }
-  if (batchRes.error || !batchRes.data) {
-    throw new Error(formatFbiseError(batchRes.error, 'Failed to create import batch.'));
-  }
-
   const ALLOWED_STATUSES: FbiseEntryStatus[] = ['draft', 'published', 'live', 'closed'];
   const ALLOWED_PHASES: FbisePhase[] = ['round_1', 'round_2', 'half_book', 'flp', 'sunday_test', 'custom'];
   const targetStatus: FbiseEntryStatus = params.publishImmediately ? 'published' : 'draft';
@@ -901,10 +1184,9 @@ export async function saveFbiseImportBatch(params: {
     throw new Error(`Invalid schedule status: ${targetStatus}`);
   }
 
-  const entryPayloads = includedRows.map((r) => {
+  const rawPayloads = includedRows.map((r) => {
     const safePhase: FbisePhase = ALLOWED_PHASES.includes(r.phase) ? r.phase : 'custom';
     return {
-      batch_id: batchRes.data.id,
       board_id: 'fbise',
       session_name: normalizeSessionName(r.session_name),
       grade: normalizeGradeKey(r.grade) || '9',
@@ -930,18 +1212,167 @@ export async function saveFbiseImportBatch(params: {
     };
   });
 
+  // Remove duplicates inside the imported batch (keep first occurrence)
+  const initialDedupe = dedupeSchedulePayloads(rawPayloads, DEFAULT_DEDUPE_COLUMNS);
+  let skippedDuplicates = initialDedupe.skippedCount;
+
+  const nowIso = new Date().toISOString();
+  const batchPayload = {
+    file_name: params.fileName,
+    criteria_file_name: params.criteriaFileName || null,
+    criteria_notes: params.criteriaNotes || null,
+    default_grade: params.defaultGrade || null,
+    default_stream: params.defaultStream || null,
+    total_rows: params.rows.length,
+    imported_rows: initialDedupe.unique.length,
+    status: params.publishImmediately ? 'published' : 'draft',
+    uploaded_by: params.uploadedBy,
+    published_at: params.publishImmediately ? nowIso : null,
+  };
+
+  let batchRes = await db.from(LIVE_IMPORTS_TABLE).insert(batchPayload).select('*').single();
+  let useLegacy = false;
+  if (batchRes.error && isMissingSchemaElement(batchRes.error)) {
+    const fallbackBatchRes = await db.from(LEGACY_BATCHES_TABLE).insert(batchPayload).select('*').single();
+    if (!fallbackBatchRes.error || !isMissingSchemaElement(fallbackBatchRes.error)) {
+      useLegacy = true;
+      batchRes = fallbackBatchRes;
+    }
+  }
+  if (batchRes.error || !batchRes.data) {
+    throw new Error(formatFbiseError(batchRes.error, 'Failed to create import batch.'));
+  }
+
   const targetEntries = useLegacy ? LEGACY_ENTRIES_TABLE : LIVE_ENTRIES_TABLE;
-  const { data: inserted, error: entriesErr } = await db
-    .from(targetEntries)
-    .insert(entryPayloads)
-    .select('id');
-  if (entriesErr) {
-    throw new Error(formatFbiseError(entriesErr, 'Failed to save parsed schedule rows.'));
+  const entryPayloads = initialDedupe.unique.map((row) => ({
+    ...row,
+    batch_id: batchRes.data.id,
+    updated_at: nowIso,
+  }));
+
+  const uniqueDates = Array.from(new Set(entryPayloads.map((r) => r.test_date).filter(Boolean)));
+  const existingMap = new Map<string, string>();
+  if (uniqueDates.length > 0) {
+    const { data: existingRows } = await db
+      .from(targetEntries)
+      .select('id, board_id, grade, stream, subject, test_date, phase, session_name')
+      .in('test_date', uniqueDates);
+    if (Array.isArray(existingRows)) {
+      for (const existing of existingRows) {
+        const key = buildDedupeKey(existing, DEFAULT_DEDUPE_COLUMNS);
+        if (existing?.id && !existingMap.has(key)) {
+          existingMap.set(key, existing.id);
+        }
+      }
+    }
+  }
+
+  let updatedCount = 0;
+  let insertedCount = 0;
+  const toInsert: typeof entryPayloads = [];
+
+  for (const payload of entryPayloads) {
+    const key = buildDedupeKey(payload, DEFAULT_DEDUPE_COLUMNS);
+    const existingId = existingMap.get(key);
+    if (existingId) {
+      const { created_by: _ignoredCreatedBy, ...updateFields } = payload;
+      const { error: updErr } = await db
+        .from(targetEntries)
+        .update(updateFields)
+        .eq('id', existingId);
+      if (updErr) {
+        throw new Error(formatFbiseError(updErr, 'Failed to update duplicate schedule row.'));
+      }
+      updatedCount += 1;
+    } else {
+      toInsert.push(payload);
+    }
+  }
+
+  if (toInsert.length > 0) {
+    const { data: inserted, error: entriesErr } = await db
+      .from(targetEntries)
+      .insert(toInsert)
+      .select('id');
+
+    if (!entriesErr) {
+      insertedCount += (inserted || []).length;
+    } else if (
+      String(entriesErr?.code || '') === '23505' ||
+      /violates unique constraint|duplicate key value/i.test(String(entriesErr?.message || ''))
+    ) {
+      // Discover exact conflict columns from Postgres error details (e.g. ux_tse_dedupe)
+      const detectedCols = parseUniqueConstraintColumns(entriesErr);
+      const conflictCols = detectedCols.length > 0 ? detectedCols : [...DEFAULT_DEDUPE_COLUMNS];
+      const retryDedupe = dedupeSchedulePayloads(toInsert, conflictCols);
+      skippedDuplicates += retryDedupe.skippedCount;
+
+      const upsertRes = await db
+        .from(targetEntries)
+        .upsert(retryDedupe.unique, {
+          onConflict: conflictCols.join(','),
+          ignoreDuplicates: false,
+        })
+        .select('id');
+
+      if (!upsertRes.error) {
+        insertedCount += (upsertRes.data || []).length;
+      } else {
+        // Fallback for expression/partial unique indexes where ON CONFLICT (cols) returns 42P10
+        const selectCols = Array.from(new Set(['id', ...conflictCols])).join(', ');
+        const { data: existingByConflict, error: lookupErr } = await db
+          .from(targetEntries)
+          .select(selectCols)
+          .in('test_date', uniqueDates);
+        if (lookupErr) {
+          throw new Error(formatFbiseError(upsertRes.error, 'Failed to upsert duplicate schedule rows.'));
+        }
+        const conflictMap = new Map<string, string>();
+        for (const existing of existingByConflict || []) {
+          const key = buildDedupeKey(existing, conflictCols);
+          if (existing?.id && !conflictMap.has(key)) {
+            conflictMap.set(key, existing.id);
+          }
+        }
+        for (const payload of retryDedupe.unique) {
+          const key = buildDedupeKey(payload, conflictCols);
+          const matchId = conflictMap.get(key);
+          if (matchId) {
+            const { created_by: _ignoredCreatedBy, ...updateFields } = payload;
+            const { error: rowUpdErr } = await db
+              .from(targetEntries)
+              .update(updateFields)
+              .eq('id', matchId);
+            if (rowUpdErr) {
+              throw new Error(formatFbiseError(rowUpdErr, 'Failed to update existing schedule row.'));
+            }
+            updatedCount += 1;
+          } else {
+            const { error: rowInsErr } = await db
+              .from(targetEntries)
+              .insert(payload);
+            if (rowInsErr) {
+              if (String(rowInsErr?.code || '') === '23505') {
+                skippedDuplicates += 1;
+              } else {
+                throw new Error(formatFbiseError(rowInsErr, 'Failed to save schedule row.'));
+              }
+            } else {
+              insertedCount += 1;
+            }
+          }
+        }
+      }
+    } else {
+      throw new Error(formatFbiseError(entriesErr, 'Failed to save parsed schedule rows.'));
+    }
   }
 
   return {
     batch: batchRes.data as FbiseScheduleBatch,
-    insertedCount: (inserted || []).length,
+    insertedCount,
+    updatedCount,
+    skippedDuplicates,
   };
 }
 
@@ -1012,7 +1443,22 @@ export async function deleteFbiseEntry(id: string): Promise<void> {
   }
 }
 
-export async function deleteFbiseBatch(id: string): Promise<void> {
+export async function deleteFbiseBatch(id: string): Promise<{ deletedRowsCount: number }> {
+  let deletedRowsCount = 0;
+
+  // Delete only rows belonging to this batch first (avoid orphaned schedule entries)
+  let entryDel = await db.from(LIVE_ENTRIES_TABLE).delete().eq('batch_id', id).select('id');
+  if (entryDel.error && isMissingSchemaElement(entryDel.error)) {
+    const fallbackEntryDel = await db.from(LEGACY_ENTRIES_TABLE).delete().eq('batch_id', id).select('id');
+    if (!fallbackEntryDel.error || !isMissingSchemaElement(fallbackEntryDel.error)) {
+      entryDel = fallbackEntryDel;
+    }
+  }
+  if (entryDel.error) {
+    throw new Error(formatFbiseError(entryDel.error, 'Could not remove rows for this batch.'));
+  }
+  deletedRowsCount = Array.isArray(entryDel.data) ? entryDel.data.length : 0;
+
   let res = await db.from(LIVE_IMPORTS_TABLE).delete().eq('id', id).select('id');
   if (res.error && isMissingSchemaElement(res.error)) {
     const fallbackRes = await db.from(LEGACY_BATCHES_TABLE).delete().eq('id', id).select('id');
@@ -1020,8 +1466,9 @@ export async function deleteFbiseBatch(id: string): Promise<void> {
       res = fallbackRes;
     }
   }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to delete import batch.'));
+  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not delete import batch.'));
   if (!res.data || res.data.length === 0) {
-    throw new Error('Batch could not be deleted (not found or blocked by security policy).');
+    throw new Error('Batch could not be deleted (not found or blocked by permissions).');
   }
+  return { deletedRowsCount };
 }
