@@ -5,19 +5,13 @@ import {
   X,
   Megaphone,
   ArrowRight,
-  Award,
   Layers,
   PhoneCall,
   ExternalLink,
-  CheckCircle2,
-  Calculator,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
 import { getEnrollmentsForStudent, getFeeStatus } from '../../lib/db';
-import {
-  getAcademicConfig,
-  calculateConfigScholarship,
-} from '../../lib/academicConfig';
+import { getAcademicConfig } from '../../lib/academicConfig';
 
 import RevisionTestSession, { REVISION_TEST_SESSION_VERSION } from '../home/RevisionTestSession';
 
@@ -35,9 +29,6 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
   const [mounted, setMounted] = useState(false);
   const [config] = useState(getAcademicConfig());
   const announcementVersion = config.announcementVersion + '-' + REVISION_TEST_SESSION_VERSION;
-  const [showCalculator, setShowCalculator] = useState(false);
-  const [calcMarks, setCalcMarks] = useState('');
-  const [calcIsImprovement, setCalcIsImprovement] = useState(false);
   const modalContainerRef = useRef<HTMLDivElement>(null);
 
   // Set mounted client-side for React portal
@@ -53,8 +44,7 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
       p.includes('/register') ||
       p.includes('/checkout') ||
       p.includes('/unregistered') ||
-      p.includes('/onboarding') ||
-      p.includes('/scholarship')
+      p.includes('/onboarding')
     );
   }, []);
 
@@ -212,19 +202,6 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
     window.open(config.whatsappDirectLink, '_blank', 'noopener,noreferrer');
   };
 
-  // Scholarship calculator evaluation
-  const calcResult = calculateConfigScholarship(
-    parseFloat(calcMarks) || 0,
-    calcIsImprovement,
-    config
-  );
-
-  // Maximum discount percentage across all scholarship tiers
-  const maxDiscountPercentage = Math.max(
-    ...config.scholarshipTiers.map((t) => t.discountPercentage),
-    config.improvementTier.discountPercentage
-  );
-
   const modalElement = (
     <div
       className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-xs overscroll-contain animate-in fade-in duration-200"
@@ -301,9 +278,6 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
                   SHS Virtual Academy
                 </span>
               </div>
-              <span className="text-[10px] font-bold text-[#6D28D9] bg-white px-2 py-0.5 rounded-md border border-[#C4B5FD]">
-                Up to {maxDiscountPercentage}% Merit Off
-              </span>
             </div>
 
             {/* Hook Line */}
@@ -348,102 +322,6 @@ export const AdmissionsAnnouncementModal: React.FC = () => {
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* ─── 4. Scholarship Strip & Mini-Calculator ─── */}
-          <div className="rounded-2xl border border-amber-200/60 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-200">
-                <Award size={15} className="text-[#E6A900]" />
-                <span>Scholarship Tiers:</span>
-              </div>
-              <div className="flex items-center gap-3 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleClose();
-                    navigate('/scholarship');
-                  }}
-                  className="text-[11px] font-extrabold text-[#6D28D9] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Apply Directly</span>
-                  <ArrowRight size={11} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCalculator(!showCalculator)}
-                  className="text-[11px] font-bold text-[#6D28D9] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <Calculator size={12} />
-                  <span>{showCalculator ? 'Hide calculator' : 'Check my eligibility'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Chips from config */}
-            <div className="flex flex-wrap gap-1.5">
-              {config.scholarshipTiers.map((tier) => (
-                <span
-                  key={tier.id}
-                  className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-bold text-amber-900 dark:text-amber-200 shadow-2xs"
-                >
-                  {tier.label} = <span className="text-emerald-700 dark:text-emerald-400">{tier.discountPercentage}% off</span>
-                </span>
-              ))}
-              <span className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-800 text-[11px] font-bold text-amber-900 dark:text-amber-200 shadow-2xs">
-                Improvement candidates: <span className="text-emerald-700 dark:text-emerald-400">up to 50% off</span>
-              </span>
-            </div>
-
-            {/* Inline Mini-Calculator */}
-            {showCalculator && (
-              <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-amber-200 dark:border-amber-800 space-y-2 mt-2 animate-in fade-in duration-150">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                  Calculate Your Tuition Discount
-                </span>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <div className="flex-1">
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      placeholder="Enter previous marks % (e.g. 88)"
-                      value={calcMarks}
-                      onChange={(e) => setCalcMarks(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                    />
-                  </div>
-                  <label className="flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={calcIsImprovement}
-                      onChange={(e) => setCalcIsImprovement(e.target.checked)}
-                      className="rounded text-[#E6A900] focus:ring-[#E6A900]"
-                    />
-                    <span>Improvement exam</span>
-                  </label>
-                </div>
-
-                {/* Instant Calculation Output */}
-                {calcResult.discountPercentage > 0 ? (
-                  <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                      <span className="font-bold">
-                        Eligible for {calcResult.discountPercentage}% Discount!
-                      </span>
-                    </div>
-                    <span className="font-extrabold text-emerald-800 dark:text-emerald-300">
-                      Matric: PKR {Math.round(3000 * (1 - calcResult.discountPercentage / 100)).toLocaleString()} /mo
-                    </span>
-                  </div>
-                ) : calcMarks ? (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Merit scholarships start at 70%+ marks. Standard tuition applies below 70%.
-                  </p>
-                ) : null}
-              </div>
-            )}
           </div>
 
           {/* ─── 5. How to Enroll: ONE compact 4-step stepper ─── */}

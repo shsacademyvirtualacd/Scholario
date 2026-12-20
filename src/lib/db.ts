@@ -31,7 +31,6 @@ import {
   getSubjectPricingSettings,
   calculateSubjectEnrollmentFee
 } from './subjectEnrollmentService';
-import { computePayableFee } from './feeCalculation';
 
 // ── tiny helper ───────────────────────────────────────────────────────────────
 function throwOnError<T>(data: T | null, error: unknown, ctx: string): T {
@@ -2325,10 +2324,9 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
 
     const rows = (data as TestPaper[]) || [];
     
-    // Strict scoping: visibility is intersection of board, grade AND stream (excluding legacy MCQ rows and scheduled scholarship tests)
+    // Strict scoping: visibility is intersection of board, grade AND stream (excluding legacy MCQ rows)
     const filtered = rows.filter((t) => {
       if ((t as any).file_type === 'mcq_proctored') return false;
-      if (t.is_scholarship_test === true) return false;
       const testBoard = (t.board || t.board_id || 'fbise').toLowerCase();
       if (isIelts) {
         if (testBoard !== 'ielts') return false;
@@ -2630,8 +2628,6 @@ export async function uploadTestPaperToR2(
     uploaded_by?: string | null;
     uploaded_by_name?: string | null;
     file_type?: 'pdf' | 'image' | 'doc';
-    is_scholarship_test?: boolean;
-    scheduled_at?: string | null;
   },
   onProgress?: (pct: number) => void
 ): Promise<any> {
@@ -2654,12 +2650,6 @@ export async function uploadTestPaperToR2(
     if (payload.uploaded_by) formData.append('uploaded_by', payload.uploaded_by);
     if (payload.uploaded_by_name) formData.append('uploaded_by_name', payload.uploaded_by_name);
     formData.append('file_type', payload.file_type || 'pdf');
-    if (payload.is_scholarship_test) {
-      formData.append('is_scholarship_test', 'true');
-      if (payload.scheduled_at) {
-        formData.append('scheduled_at', payload.scheduled_at);
-      }
-    }
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/tests/upload');
@@ -3559,9 +3549,6 @@ export async function resolveGradeFeeConfig(
 ): Promise<{
   amount: number;
   original_amount?: number;
-  scholarship_discount_percentage?: number;
-  scholarship_status?: string;
-  is_provisional?: boolean;
   explanation_label?: string;
   payment_instructions: string;
   whatsapp_number: string;
@@ -3671,75 +3658,10 @@ export async function resolveGradeFeeConfig(
     }
   }
 
-  let scholarshipDiscountPct = 0;
-  let scholarshipStatus: string = 'none';
-
-  if (studentId) {
-    try {
-      // Check student fee status including single source of truth columns
-      const { data: feeStat } = await (supabase as any)
-        .from('fee_statuses')
-        .select('scholarship_status, scholarship_discount_percentage, base_fee, discount_percent, discount_status, payable_amount')
-        .eq('student_id', studentId)
-        .maybeSingle();
-
-      if (feeStat) {
-        scholarshipStatus = feeStat.scholarship_status || 'none';
-        scholarshipDiscountPct = Number(feeStat.discount_percent ?? feeStat.scholarship_discount_percentage) || 0;
-      }
-
-      // If not marked verified or discount is 0, check scholarship_applications table
-      if (scholarshipStatus === 'none' || scholarshipStatus === 'pending' || scholarshipDiscountPct === 0) {
-        const { data: appData } = await (supabase as any)
-          .from('scholarship_applications')
-          .select('status, applied_discount_percentage, claimed_marks_percentage, claimed_marks')
-          .eq('student_id', studentId)
-          .in('status', ['pending', 'verified'])
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (appData) {
-          scholarshipStatus = appData.status;
-          if (appData.status === 'verified') {
-            scholarshipDiscountPct = Number(appData.applied_discount_percentage) || 0;
-          } else if (appData.status === 'pending') {
-            const marks = Number(appData.claimed_marks_percentage ?? appData.claimed_marks) || 0;
-            const recDiscount = marks >= 90 ? 60 : marks >= 80 ? 40 : 0;
-            if (recDiscount > 0) {
-              scholarshipDiscountPct = recDiscount;
-            }
-          }
-        }
-      }
-    } catch (schErr) {
-      console.warn('[db:resolveGradeFeeConfig] Scholarship status lookup note:', schErr);
-    }
-  }
-
-  const baseBeforeScholarship = finalAmount;
-  let finalPayable = baseBeforeScholarship;
-  let isProvisional = false;
-  let explanationLabel = '';
-
-  if (scholarshipDiscountPct > 0 && (scholarshipStatus === 'verified' || scholarshipStatus === 'pending')) {
-    const feeCalc = computePayableFee({
-      base_fee: baseBeforeScholarship,
-      discount_percent: scholarshipDiscountPct,
-      discount_status: (scholarshipStatus === 'verified' ? 'verified' : 'pending') as any
-    });
-    finalPayable = feeCalc.payable_amount;
-    isProvisional = feeCalc.is_provisional;
-    explanationLabel = feeCalc.explanation_label;
-  }
-
   return {
-    amount: finalPayable,
-    original_amount: baseBeforeScholarship,
-    scholarship_discount_percentage: scholarshipDiscountPct,
-    scholarship_status: scholarshipStatus,
-    is_provisional: isProvisional,
-    explanation_label: explanationLabel,
+    amount: finalAmount,
+    original_amount: finalAmount,
+    explanation_label: `Standard tuition fee: PKR ${finalAmount.toLocaleString()}`,
     payment_instructions: rawInstructions,
     whatsapp_number: classConfig?.whatsapp_number || config?.whatsapp_number || '03222314436',
     plan_type: planType,
@@ -3918,9 +3840,6 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
       .select(`
         student_id,
         status,
-        scholarship_status,
-        scholarship_discount_percentage,
-        scholarship_application_id,
         base_fee,
         discount_percent,
         discount_status,
@@ -4008,20 +3927,13 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
   }
 
   // Concurrent lookups for single source of truth resolution:
-  const [allFeeConfigsRes, allClassesRes, allPlans, pricingSettings, rosterRes, auditRes, schAppsRes] = await Promise.all([
+  const [allFeeConfigsRes, allClassesRes, allPlans, pricingSettings, rosterRes, auditRes] = await Promise.all([
     (supabase as any).from('fee_configs').select('class_id, amount'),
     (supabase as any).from('classes').select('id, grade, board_id'),
     getAllStudentSubjectPlans().catch(() => ({})),
     getSubjectPricingSettings().catch(() => ({ per_subject_fee: 1000, auto_upgrade_threshold: 3 })),
     (supabase as any).from('roster').select('profile_id, email, full_name'),
     (supabase as any).from('fee_audit_trail').select('student_id, notes, changed_at').order('changed_at', { ascending: false }).limit(200),
-    (supabase as any)
-      .from('scholarship_applications')
-      .select('id, student_id, status, applied_discount_percentage, claimed_marks_percentage, verified_marks_percentage, proof_document_url')
-      .then(
-        (res: any) => (res?.data ? res : { data: [] }),
-        () => ({ data: [] })
-      )
   ]);
 
   const feeMap = new Map<string, number>();
@@ -4049,13 +3961,6 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
   (auditRes.data || []).forEach((a: any) => {
     if (a.student_id && a.notes && !latestAuditNotes.has(a.student_id)) {
       latestAuditNotes.set(a.student_id, a.notes);
-    }
-  });
-
-  const schAppMap = new Map<string, any>();
-  ((schAppsRes as any)?.data || []).forEach((app: any) => {
-    if (app.student_id && (!schAppMap.has(app.student_id) || app.status === 'verified')) {
-      schAppMap.set(app.student_id, app);
     }
   });
 
@@ -4125,20 +4030,7 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
       planType = calc.plan_type;
     }
 
-    // Scholarship & fee math using single source of truth
-    const schApp = schAppMap.get(studentId);
-    const schStatus = schApp?.status || row.scholarship_status || 'none';
-    const schDiscount = Number(schApp?.applied_discount_percentage || row.scholarship_discount_percentage || row.discount_percent || 0);
-    const claimedMarks = Number(schApp?.claimed_marks_percentage ?? schApp?.claimed_marks ?? 0);
-    const claimedDiscount = claimedMarks >= 90 ? 60 : claimedMarks >= 80 ? 40 : 0;
-    const effectiveDiscount = schDiscount > 0 ? schDiscount : (schStatus === 'pending' ? claimedDiscount : 0);
-
     const baseToUse = Number(row.base_fee) || calculatedClassFee;
-    const feeCalc = computePayableFee({
-      base_fee: baseToUse,
-      discount_percent: effectiveDiscount,
-      discount_status: (schStatus === 'verified' ? 'verified' : schStatus === 'pending' ? 'pending' : 'none') as any,
-    });
 
     // Human-readable class name display (Clean: "Grade 9" not "Gr. Grade 9")
     const formattedGrade = formatGradeDisplay(grade, rawBoard);
@@ -4176,12 +4068,6 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
       email: emailMap.get(studentId) || '',
       phone: prof?.phone || '',
       status: row.status,
-      scholarship_status: schStatus,
-      scholarship_discount_percentage: effectiveDiscount,
-      scholarship_application_id: schApp?.id || row.scholarship_application_id || null,
-      claimed_marks: claimedMarks || null,
-      verified_marks: schApp?.verified_marks_percentage || null,
-      proof_document_url: schApp?.proof_document_url || null,
       proof_url: proofUrl,
       proof_filename: proofFilename,
       proof_file_type: proofFileType,
@@ -4195,10 +4081,9 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
       board_id: rawBoard,
       board_name: boardDef.name,
       submission_note: latestAuditNotes.get(studentId) || null,
-      amount: feeCalc.payable_amount,
-      original_amount: feeCalc.base_fee,
-      is_provisional: feeCalc.is_provisional,
-      explanation_label: feeCalc.explanation_label,
+      amount: baseToUse,
+      original_amount: baseToUse,
+      explanation_label: `Standard tuition fee: PKR ${baseToUse.toLocaleString()}`,
     };
   });
 }

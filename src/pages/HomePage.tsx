@@ -10,7 +10,6 @@ import PricingSection from '../components/home/PricingSection';
 import FAQSection from '../components/home/FAQSection';
 import ShsCommentsSection from '../components/home/ShsCommentsSection';
 import PublicTangoGuide from '../components/home/PublicTangoGuide';
-import ScholarshipIntake from '../components/home/ScholarshipIntake';
 
 interface HomePageProps {
   onNavigate: (page: string) => void;
@@ -23,7 +22,6 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <LandingAndroidPromoCard />
       <RevisionTestSession />
       <StorePreview />
-      <ScholarshipIntake />
       <FeaturesSection />
       <HowItWorksSection onNavigate={onNavigate} />
       <ComparisonSection />

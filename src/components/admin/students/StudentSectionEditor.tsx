@@ -6,7 +6,7 @@ export default function StudentSectionEditor({ id }: { id: string }) {
   const { session } = useAuth();
   const token = session?.access_token;
   const [sections, setSections] = useState<StudentSection[]>([]);
-  const [status, setStatus] = useState<{ paid: boolean; winner: boolean }>();
+  const [status, setStatus] = useState<{ paid: boolean }>();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const base = '/api/admin/student-sections?student=' + encodeURIComponent(id);
@@ -79,7 +79,6 @@ export default function StudentSectionEditor({ id }: { id: string }) {
                   type="checkbox"
                   className="size-4 accent-[#F4C430]"
                   checked={sections.includes(section)}
-                  disabled={section === 'tests' && !status.winner && !sections.includes('tests')}
                   onChange={(event) =>
                     setSections((previous) =>
                       event.target.checked
@@ -93,7 +92,7 @@ export default function StudentSectionEditor({ id }: { id: string }) {
             ))}
           </fieldset>
           <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-            Free Testing Center access is for the top 10 scholarship students, starting Dec 20 (Pakistan time). Class notes are separate from Store booklets.
+            Class notes are separate from Store booklets.
           </p>
           <button
             type="button"

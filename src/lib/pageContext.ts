@@ -149,7 +149,7 @@ export function resolvePageContext(pathname: string, _search = ''): PageContextI
     return {
       path: cleanPath,
       title: 'Tuition Fees & Pricing Configuration',
-      summary: 'Configuring tuition tiers, payment plans, scholarships, and reviewing student payment transactions.',
+      summary: 'Configuring tuition tiers, payment plans, and reviewing student payment transactions.',
     };
   }
   if (cleanPath.startsWith('/admin/notes')) {

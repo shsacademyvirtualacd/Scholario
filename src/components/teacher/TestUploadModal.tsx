@@ -16,7 +16,6 @@ import { getGradesForBoard, getStreamsForGrade, BOARDS, formatGradeDisplay, getB
 import { uploadTestPaperToR2, getAllTeachers, getSubjectsForStream } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
-import { getPKTDateString, pktLocalToUtcIso } from '../../utils/pktUtils';
 import type { TestPaper, Teacher } from '../../types';
 
 interface TestUploadModalProps {
@@ -59,9 +58,6 @@ export const TestUploadModal: React.FC<TestUploadModalProps> = ({
     return d.toISOString().split('T')[0];
   });
   const [file, setFile] = useState<File | null>(null);
-  const [isScholarshipTest, setIsScholarshipTest] = useState<boolean>(false);
-  const [scheduleDate, setScheduleDate] = useState<string>(() => getPKTDateString());
-  const [scheduleTime, setScheduleTime] = useState<string>('14:00');
   const [dragActive, setDragActive] = useState<boolean>(false);
   const [uploading, setUploading] = useState<boolean>(false);
   const isSubmittingRef = useRef<boolean>(false);
@@ -237,15 +233,6 @@ export const TestUploadModal: React.FC<TestUploadModalProps> = ({
       return;
     }
 
-    let scheduledAtUtc: string | null = null;
-    if (isScholarshipTest) {
-      scheduledAtUtc = pktLocalToUtcIso(scheduleDate, scheduleTime);
-      if (!scheduledAtUtc) {
-        setError('Please set a valid unlock date and time in Pakistan Time (PKT) for the scholarship test.');
-        return;
-      }
-    }
-
     const parsedMarks = totalMarks.trim() ? parseInt(totalMarks.trim(), 10) : 100;
     if (totalMarks.trim() && (isNaN(parsedMarks) || parsedMarks <= 0)) {
       setError('Please enter a valid positive number for total marks (e.g. 50 or 100).');
@@ -279,8 +266,6 @@ export const TestUploadModal: React.FC<TestUploadModalProps> = ({
           uploaded_by: profile?.id || null,
           uploaded_by_name: profile?.full_name || null,
           file_type: fileType,
-          is_scholarship_test: isScholarshipTest,
-          scheduled_at: scheduledAtUtc,
         },
         (pct) => setProgress(pct)
       );
@@ -303,8 +288,6 @@ export const TestUploadModal: React.FC<TestUploadModalProps> = ({
         file_size_bytes: file.size,
         total_marks: parsedMarks,
         due_date: dueDate,
-        is_scholarship_test: isScholarshipTest,
-        scheduled_at: scheduledAtUtc,
         published_at: new Date().toISOString(),
         created_at: new Date().toISOString(),
         submissions_count: 0,
@@ -612,58 +595,6 @@ export const TestUploadModal: React.FC<TestUploadModalProps> = ({
               disabled={uploading}
               className="w-full p-3 rounded-xl border border-[#E5E5E5] dark:border-[#27272A] bg-white dark:bg-[#141416] text-xs font-normal text-[#111111] dark:text-[#F4F4F5] placeholder:text-[#A3A3A3] dark:placeholder:text-[#71717A] focus:outline-hidden focus:ring-2 focus:ring-[#111111] dark:focus:ring-[#F4C430] resize-none"
             />
-          </div>
-
-          {/* Scholarship Test Schedule (Pakistan Time) */}
-          <div className="p-3.5 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/60 dark:bg-amber-950/20 space-y-3">
-            <label className="flex items-center gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={isScholarshipTest}
-                onChange={(e) => setIsScholarshipTest(e.target.checked)}
-                disabled={uploading}
-                className="rounded text-[#F4C430] focus:ring-[#F4C430]"
-              />
-              <div>
-                <span className="text-xs font-extrabold text-[#111111] dark:text-[#F4F4F5] block">
-                  Mark as Scholarship Test
-                </span>
-                <span className="text-[11px] text-[#737373] dark:text-[#A1A1AA] block">
-                  Visible only to approved scholarship students starting at the scheduled Pakistan Time (PKT).
-                </span>
-              </div>
-            </label>
-
-            {isScholarshipTest && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111111] dark:text-[#F4F4F5] mb-1">
-                    Unlock Date (PKT) <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    required={isScholarshipTest}
-                    value={scheduleDate}
-                    onChange={(e) => setScheduleDate(e.target.value)}
-                    disabled={uploading}
-                    className="w-full h-9 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-[#141416] text-xs font-semibold text-[#111111] dark:text-[#F4F4F5]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#111111] dark:text-[#F4F4F5] mb-1">
-                    Unlock Time (Pakistan Time / PKT) <span className="text-[#DC2626]">*</span>
-                  </label>
-                  <input
-                    type="time"
-                    required={isScholarshipTest}
-                    value={scheduleTime}
-                    onChange={(e) => setScheduleTime(e.target.value)}
-                    disabled={uploading}
-                    className="w-full h-9 px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-[#141416] text-xs font-semibold text-[#111111] dark:text-[#F4F4F5]"
-                  />
-                </div>
-              </div>
-            )}
           </div>
 
           {/* File Upload Zone */}

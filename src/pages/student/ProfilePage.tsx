@@ -3,7 +3,6 @@ import {
   User,
   Phone,
   Mail,
-  Award,
   Book,
   Edit3,
   Check,
@@ -43,12 +42,6 @@ import { StudentDataRightsCard } from '../../components/student/StudentDataRight
 import { PushNotificationSettings } from '../../components/common/PushNotificationSettings';
 import AccountSecurityCard from '../../components/common/AccountSecurityCard';
 import { validatePakistaniPhoneNumber } from '../../lib/phoneValidation';
-import {
-  getStudentScholarshipApplication,
-  submitScholarshipApplication,
-  uploadScholarshipProofFile,
-} from '../../lib/scholarshipService';
-import { ScholarshipApplication } from '../../types/scholarship';
 import { getAcademicConfig } from '../../lib/academicConfig';
 
 export const ProfilePage: React.FC = () => {
@@ -70,19 +63,12 @@ export const ProfilePage: React.FC = () => {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [feeStatus, setFeeStatus] = useState<any | null>(null);
   const [feeConfig, setFeeConfig] = useState<any | null>(null);
-  const [scholarshipApp, setScholarshipApp] = useState<ScholarshipApplication | null>(null);
   const [loadingData, setLoadingData] = useState(true);
 
   // Validation / Feedback states
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [phoneTouched, setPhoneTouched] = useState<boolean>(false);
-
-  // Scholarship Review Modal
-  const [showScholarshipModal, setShowScholarshipModal] = useState(false);
-  const [reviewMarks, setReviewMarks] = useState('');
-  const [reviewProofFile, setReviewProofFile] = useState<File | null>(null);
-  const [submittingReview, setSubmittingReview] = useState(false);
 
   // Handle phone changes with validation
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -114,17 +100,15 @@ export const ProfilePage: React.FC = () => {
       const isPlaceholder = !rawEmail || rawEmail.includes('example.com');
       setEmail(isPlaceholder ? '' : rawEmail);
 
-      const [enrolls, status, sId, schApp] = await Promise.all([
+      const [enrolls, status, sId] = await Promise.all([
         getEnrollmentsForStudent(profile.id).catch(() => []),
         getFeeStatus(profile.id).catch(() => ({ status: 'unpaid' })),
         getStudentIdForProfile(profile.id, rawEmail).catch(() => ''),
-        getStudentScholarshipApplication(profile.id).catch(() => null),
       ]);
 
       setEnrollments(enrolls || []);
       setFeeStatus(status || { status: 'unpaid' });
       setStudentId(sId || '');
-      setScholarshipApp(schApp);
 
       // Resolve fee config for student
       const primaryGrade =
@@ -196,51 +180,6 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  // Submit Scholarship Review Request
-  const handleSubmitScholarshipReview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!profile?.id) return;
-
-    const marksVal = parseFloat(reviewMarks);
-    if (isNaN(marksVal) || marksVal < 60 || marksVal > 100) {
-      toast.error('Please enter a valid marks percentage between 60 and 100.');
-      return;
-    }
-
-    setSubmittingReview(true);
-    try {
-      let docUrl = '';
-      if (reviewProofFile) {
-        const uploadRes = await uploadScholarshipProofFile(reviewProofFile);
-        docUrl = uploadRes.url;
-      }
-
-      const primaryClass = enrollments[0]?.offering?.class;
-      const gradeStr = primaryClass?.grade ? String(primaryClass.grade) : '10';
-
-      await submitScholarshipApplication({
-        student_id: profile.id,
-        applicant_name: fullName.trim(),
-        applicant_email: user?.email || '',
-        board: profile.board_id || 'fbise',
-        class_grade: gradeStr,
-        stream: profile.stream || undefined,
-        phone: phone.trim() || profile.phone || undefined,
-        claimed_marks_percentage: marksVal,
-        proof_document_url: docUrl,
-        admin_notes: 'Submitted via My Profile scholarship review request',
-      });
-
-      toast.success('Scholarship review submitted for administrative evaluation.');
-      setShowScholarshipModal(false);
-      await loadProfileDetails();
-    } catch (err: any) {
-      toast.error(err?.message || 'Could not submit scholarship review.');
-    } finally {
-      setSubmittingReview(false);
-    }
-  };
-
   // ─── Format Labels & Fix "Grade Grade 10" Glitch ───
   const rawGrade =
     profile?.class?.display_name ||
@@ -282,9 +221,6 @@ export const ProfilePage: React.FC = () => {
   // Next Due Date (estimated for monthly billing)
   const nextDueDate = new Date();
   nextDueDate.setDate(nextDueDate.getDate() + 30);
-
-  // Scholarship status chip
-  const scholarshipStatus = scholarshipApp?.status || (feeConfig?.scholarship_status === 'verified' ? 'approved' : 'none');
 
   return (
     <StudentShell>
@@ -596,38 +532,6 @@ export const ProfilePage: React.FC = () => {
                     </div>
                   </div>
                 </div>
-
-                {/* ─── Scholarship Row ─── */}
-                <div className="pt-4 border-t border-slate-100 dark:border-slate-800 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <Award size={15} className="text-[#7C3AED]" />
-                      <span className="text-xs font-black text-slate-900 dark:text-white">
-                        Scholarship Status:
-                      </span>
-                      <span className="text-xs font-bold capitalize text-violet-700 dark:text-amber-300">
-                        {scholarshipStatus === 'approved' || scholarshipApp?.status === 'verified'
-                          ? `Approved (${scholarshipApp?.discount_percentage || feeConfig?.scholarship_discount_percentage || 40}% off)`
-                          : scholarshipStatus === 'pending'
-                          ? 'Under Review'
-                          : scholarshipStatus === 'rejected'
-                          ? 'Not Eligible'
-                          : 'Not Applied'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      Merit discounts of up to 60% are granted for 70%+ board marks or improvement candidates.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowScholarshipModal(true)}
-                    className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 text-xs font-bold text-slate-900 dark:text-white transition-colors cursor-pointer shrink-0"
-                  >
-                    Request Review
-                  </button>
-                </div>
               </div>
 
               {/* ════ 4. NOTIFICATIONS & PRIVACY ════ */}
@@ -725,89 +629,6 @@ export const ProfilePage: React.FC = () => {
                   >
                     {saving && <Loader2 size={13} className="animate-spin" />}
                     <span>Save Changes</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* ─── Scholarship Review Request Modal ─── */}
-        {showScholarshipModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-                <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <Award size={18} className="text-[#7C3AED]" />
-                  <span>Request Scholarship Review</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowScholarshipModal(false)}
-                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Submit your previous examination marks or roll number slip for merit fee waiver review:
-              </p>
-
-              <form onSubmit={handleSubmitScholarshipReview} className="space-y-3.5">
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
-                    Previous Board Marks Percentage (%)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.1"
-                    required
-                    placeholder="e.g. 88.5"
-                    value={reviewMarks}
-                    onChange={(e) => setReviewMarks(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
-                    Upload Marksheet / Roll Number Slip (Image or PDF)
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/*,application/pdf"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) setReviewProofFile(file);
-                    }}
-                    className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-200 hover:file:bg-slate-300 cursor-pointer"
-                  />
-                  {reviewProofFile && (
-                    <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                      Attached: {reviewProofFile.name}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    disabled={submittingReview}
-                    onClick={() => setShowScholarshipModal(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingReview}
-                    className="px-5 py-2 rounded-xl bg-[#6D28D9] text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs"
-                  >
-                    {submittingReview && <Loader2 size={13} className="animate-spin" />}
-                    <span>Submit for Review</span>
                   </button>
                 </div>
               </form>

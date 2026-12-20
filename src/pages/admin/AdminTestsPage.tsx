@@ -41,7 +41,6 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { getWrittenTests, publishWrittenTest, deleteWrittenTest } from '../../lib/writtenTestService';
-import { formatPKTDateTime } from '../../utils/pktUtils';
 import type { TestPaper, TestSubmission } from '../../types';
 import type { WrittenTest } from '../../types/writtenTest';
 
@@ -774,11 +773,6 @@ export const AdminTestsPage: React.FC = () => {
                                     <span className="text-[11px] text-neutral-400">
                                       {isUnified ? 'Online' : isShort ? 'Short Qs' : 'Long Qs'} • Camera Proctored
                                     </span>
-                                    {test.is_scholarship_test && (
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-900 dark:bg-amber-950/60 dark:text-amber-300 border border-violet-300 dark:border-amber-800">
-                                        Scholarship Test{test.scheduled_at ? ` • Opens: ${formatPKTDateTime(test.scheduled_at)}` : ''}
-                                      </span>
-                                    )}
                                   </div>
 
                                   {!isPublished && (

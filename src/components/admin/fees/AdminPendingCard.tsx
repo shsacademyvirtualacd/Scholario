@@ -9,7 +9,6 @@ import {
   FileText,
   AlertCircle,
   XCircle,
-  Award,
   Phone,
   Mail,
   Loader2,
@@ -31,9 +30,6 @@ export interface PendingFeeItem {
   plan_type?: 'custom' | 'all';
   amount: number;
   original_amount?: number;
-  scholarship_status?: string;
-  scholarship_discount_percentage?: number;
-  claimed_marks?: number | null;
   submission_note?: string | null;
   updated_at: string;
   proof_url?: string | null;
@@ -165,19 +161,6 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
                 PKR {(item.original_amount || item.amount).toLocaleString()}
               </span>
             </div>
-
-            {/* Scholarship Discount Row */}
-            {item.scholarship_discount_percentage && item.scholarship_discount_percentage > 0 ? (
-              <div className="flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-400 font-bold border-t border-[#E5E5E5] dark:border-[#2E2E2E] pt-2">
-                <span className="flex items-center gap-1">
-                  <Award size={13} />
-                  <span>{item.scholarship_status === 'verified' ? 'Verified' : 'Claimed'} {item.scholarship_discount_percentage}% Merit Scholarship:</span>
-                </span>
-                <span>
-                  -PKR {Math.round(((item.original_amount || item.amount) * (item.scholarship_discount_percentage / 100))).toLocaleString()}
-                </span>
-              </div>
-            ) : null}
 
             {/* Final Payable Amount Row */}
             <div className="flex items-center justify-between pt-2 border-t border-[#E5E5E5] dark:border-[#2E2E2E]">

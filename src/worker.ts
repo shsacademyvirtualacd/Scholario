@@ -35,24 +35,8 @@ import {
   onRequestPost as syncNotesPostHandler,
   onRequestOptions as syncNotesOptionsHandler,
 } from '../functions/api/knowledge-base/sync-notes';
-import {
-  handleApproveScholarship,
-  handlePublicScholarshipApply,
-  handlePublicScholarshipConfirm,
-  handleRejectScholarship,
-  handleRevokeScholarship,
-  handleScholarshipDocumentGet,
-  handleScholarshipProofUpload,
-  handleScholarshipTestsGet,
-  handleStudentScholarshipApply,
-  handleWrittenTestsRequest,
-} from '../functions/_lib/scholarshipHandlers';
+import { handleWrittenTestsRequest } from '../functions/_lib/writtenTestsHandler';
 import { handleStudentSections } from '../functions/api/admin/student-sections';
-import { handleTeacherScholarshipExam } from '../functions/api/teacher/scholarship-exam';
-import {
-  handleDashboardScholarshipApplication,
-  handleScholarshipIntake,
-} from '../functions/api/scholarship-intake';
 import { handleStudentClassMeeting } from '../functions/api/student-class-meeting';
 
 export interface Env {
@@ -85,7 +69,6 @@ export interface Env {
   SCHOLARIO_PROVISIONING_SERVICE_KEY?: string;
   SCHOLARIO_PROVISIONING_OWNER_IDS?: string;
   SCHOLARIO_PROVISIONING_PASSWORD_KEY?: string;
-  SCHOLARSHIP_ADMIN_EMAIL?: string;
 }
 
 export default {
@@ -128,61 +111,14 @@ export default {
       }
     }
 
-    // ── Scholarship Applications, Approval Provisioning & Scheduled Tests ──
-    if (normalizedPath === '/api/scholarships/upload') {
-      return await handleScholarshipProofUpload(request, env);
-    }
-    if (url.pathname.startsWith('/api/scholarships/document/')) {
-      const rawKey = url.pathname.slice('/api/scholarships/document/'.length);
-      return await handleScholarshipDocumentGet(request, env, rawKey);
-    }
-    if (normalizedPath === '/api/scholarships/public-apply') {
-      return await handlePublicScholarshipApply(request, env);
-    }
-    if (normalizedPath === '/api/scholarships/confirm') {
-      return await handlePublicScholarshipConfirm(request, env);
-    }
-    if (normalizedPath === '/api/scholarships/apply') {
-      return await handleStudentScholarshipApply(request, env);
-    }
-    if (normalizedPath === '/api/scholarships/tests') {
-      return await handleScholarshipTestsGet(request, env);
-    }
-    {
-      const approveMatch = /^\/api\/scholarships\/applications\/([^/]+)\/approve$/.exec(normalizedPath);
-      if (approveMatch?.[1]) {
-        return await handleApproveScholarship(request, env, approveMatch[1]);
-      }
-      const rejectMatch = /^\/api\/scholarships\/applications\/([^/]+)\/reject$/.exec(normalizedPath);
-      if (rejectMatch?.[1]) {
-        return await handleRejectScholarship(request, env, rejectMatch[1]);
-      }
-      const revokeMatch = /^\/api\/scholarships\/applications\/([^/]+)\/revoke$/.exec(normalizedPath);
-      if (revokeMatch?.[1]) {
-        return await handleRevokeScholarship(request, env, revokeMatch[1]);
-      }
-    }
-
     // ── Written Proctored Tests (/api/written-tests*) ──
     if (normalizedPath === '/api/written-tests' || normalizedPath.startsWith('/api/written-tests/')) {
       return await handleWrittenTestsRequest(request, env, normalizedPath);
     }
 
-    // ── Live Timed Scholarship Exam, Teacher Checking, Intake & Section Access ──
-    if (normalizedPath === '/api/admin/student-sections' || normalizedPath === '/api/admin/scholarship-exam') {
+    // ── Student Section Access ──
+    if (normalizedPath === '/api/admin/student-sections') {
       return await handleStudentSections(request, env);
-    }
-    if (normalizedPath === '/api/teacher/scholarship-exam') {
-      return await handleTeacherScholarshipExam(request, env);
-    }
-    if (normalizedPath === '/api/scholarship/dashboard-application') {
-      return await handleDashboardScholarshipApplication(request, env);
-    }
-    if (normalizedPath === '/api/scholarship/apply') {
-      return await handleScholarshipIntake(request, env, false);
-    }
-    if (normalizedPath === '/api/admin/scholarship-intake') {
-      return await handleScholarshipIntake(request, env, true);
     }
 
     // ── Android APK Upload & Distribution Endpoints ──

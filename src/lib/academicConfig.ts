@@ -1,7 +1,7 @@
 /**
  * Academic Configuration — Single Source of Truth
  *
- * Centralizes fees, billing labels, scholarship tiers, payment accounts,
+ * Centralizes fees, billing labels, payment accounts,
  * and academic session metadata for SHS Virtual Academy across the entire app.
  */
 
@@ -24,14 +24,6 @@ export interface PaymentAccount {
   instructions: string;
 }
 
-export interface ScholarshipTierConfig {
-  id: string;
-  minMarks: number;
-  discountPercentage: number;
-  label: string;
-  description: string;
-}
-
 export interface AcademicConfig {
   sessionLabel: string;
   admissionsOpen: boolean;
@@ -47,12 +39,6 @@ export interface AcademicConfig {
     olevel: FeeGradeGroup;
     alevel: FeeGradeGroup;
     ielts: FeeGradeGroup;
-  };
-  scholarshipTiers: ScholarshipTierConfig[];
-  improvementTier: {
-    discountPercentage: number;
-    label: string;
-    description: string;
   };
   paymentAccounts: PaymentAccount[];
 }
@@ -116,34 +102,6 @@ export const DEFAULT_ACADEMIC_CONFIG: AcademicConfig = {
       gradeKeys: ['ielts', 'academic', 'general_training'],
       description: 'Reading, Writing, Listening & Speaking masterclasses with certified teacher evaluations.',
     },
-  },
-  scholarshipTiers: [
-    {
-      id: 'tier-90-60',
-      minMarks: 90,
-      discountPercentage: 60,
-      label: '90%+ Marks',
-      description: 'High Distinction Merit Scholarship — 60% tuition waiver',
-    },
-    {
-      id: 'tier-80-40',
-      minMarks: 80,
-      discountPercentage: 40,
-      label: '80–89% Marks',
-      description: 'Distinction Merit Scholarship — 40% tuition waiver',
-    },
-    {
-      id: 'tier-70-20',
-      minMarks: 70,
-      discountPercentage: 20,
-      label: '70–79% Marks',
-      description: 'Merit Scholar Allowance — 20% tuition waiver',
-    },
-  ],
-  improvementTier: {
-    discountPercentage: 50,
-    label: 'Improvement Candidates',
-    description: 'Reviewed manually when the student sends a roll number slip or previous marksheet (up to 50% scholarship).',
   },
   paymentAccounts: [
     {
@@ -216,47 +174,4 @@ export function isFeatureV2Enabled(flagName: string = 'ui_v2_registration'): boo
 
   // Default enabled for UI v2 experience
   return true;
-}
-
-/**
- * Calculate applicable discount from marks percentage or improvement candidate status.
- */
-export function calculateConfigScholarship(
-  marksPercentage: number,
-  isImprovement: boolean = false,
-  config: AcademicConfig = getAcademicConfig()
-): {
-  discountPercentage: number;
-  label: string;
-  tier: ScholarshipTierConfig | null;
-  isImprovement: boolean;
-} {
-  if (isImprovement) {
-    return {
-      discountPercentage: config.improvementTier.discountPercentage,
-      label: config.improvementTier.label,
-      tier: null,
-      isImprovement: true,
-    };
-  }
-
-  const marks = Number(marksPercentage) || 0;
-  if (marks <= 0) {
-    return { discountPercentage: 0, label: 'Standard Tuition', tier: null, isImprovement: false };
-  }
-
-  // Check tiers from highest minMarks descending
-  const sorted = [...config.scholarshipTiers].sort((a, b) => b.minMarks - a.minMarks);
-  for (const tier of sorted) {
-    if (marks >= tier.minMarks) {
-      return {
-        discountPercentage: tier.discountPercentage,
-        label: tier.label,
-        tier,
-        isImprovement: false,
-      };
-    }
-  }
-
-  return { discountPercentage: 0, label: 'Standard Tuition', tier: null, isImprovement: false };
 }

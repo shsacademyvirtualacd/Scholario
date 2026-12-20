@@ -13,7 +13,6 @@ Admissions are officially open for **FBISE Grades 9, 10, 11 (FSc Pre-Medical, Pr
 - **Daily Live HD Classes**: Interactive lectures with subject-specialist faculty.
 - **Subject Note Vault**: Solved numericals, chapter notes, and past paper mark schemes.
 - **Testing Center**: Bi-weekly scheduled class tests, written assessments, and detailed teacher grading.
-- **Merit Scholarships**: Up to 100% fee waiver based on previous board results.
 
 Seats are limited per subject stream to guarantee small-batch teacher interaction.`,
   announcement_type: 'public',

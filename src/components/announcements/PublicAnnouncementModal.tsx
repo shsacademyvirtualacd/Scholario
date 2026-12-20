@@ -6,7 +6,6 @@ import {
   ArrowRight,
   GraduationCap,
   CheckCircle2,
-  Award,
   Video,
   ExternalLink,
   Megaphone,
@@ -160,13 +159,6 @@ export const PublicAnnouncementModal: React.FC = () => {
                   </div>
                   <p className="text-[10px] text-[#A3A3A3] uppercase font-bold tracking-wider">Format</p>
                   <p className="text-xs font-bold text-white mt-0.5">Live HD Classes</p>
-                </div>
-                <div className="bg-white/5 border border-white/10 rounded-xl p-2.5 text-center">
-                  <div className="flex items-center justify-center text-[#F4C430] mb-1">
-                    <Award size={16} />
-                  </div>
-                  <p className="text-[10px] text-[#A3A3A3] uppercase font-bold tracking-wider">Aid</p>
-                  <p className="text-xs font-bold text-white mt-0.5">Merit Grants</p>
                 </div>
               </div>
             </div>

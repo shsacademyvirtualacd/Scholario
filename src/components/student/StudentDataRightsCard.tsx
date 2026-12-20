@@ -334,7 +334,7 @@ export const StudentDataRightsCard: React.FC = () => {
                   <span className="font-bold text-[#111111] block">What gets deleted?</span>
                   <ul className="list-disc pl-4 space-y-0.5">
                     <li>Chat attachments & voice note audio recordings</li>
-                    <li>Uploaded test answer sheets and scholarship marksheets</li>
+                    <li>Uploaded test answer sheets</li>
                     <li>Active live class timetable enrollments & attendance history</li>
                   </ul>
                 </div>

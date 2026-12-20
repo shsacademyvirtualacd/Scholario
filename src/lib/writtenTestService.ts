@@ -245,8 +245,6 @@ export async function saveWrittenTest(
         pass_marks: test.pass_marks || 10,
         file_type: test.type === 'short_question' ? 'short_question_proctored' : 'long_question_proctored',
         status: test.status,
-        is_scholarship_test: Boolean(test.is_scholarship_test),
-        scheduled_at: test.is_scholarship_test ? (test.scheduled_at || null) : null,
         instructions: JSON.stringify({
           test_type: test.type,
           is_proctored: true,
@@ -333,8 +331,6 @@ export async function getWrittenTests(filter?: {
             created_by_name: 'Admin',
             is_proctored: true,
             file_type: row.file_type,
-            is_scholarship_test: Boolean(row.is_scholarship_test),
-            scheduled_at: row.scheduled_at || null,
           };
           map.set(t.id, t);
         } catch {}
@@ -346,11 +342,9 @@ export async function getWrittenTests(filter?: {
   } catch {}
 
   const callerRoleNorm = (filter?.role || '').toLowerCase();
-  const isStaff = callerRoleNorm === 'admin' || callerRoleNorm === 'teacher';
 
   // Apply filters
   return tests.filter((t) => {
-    if (!isStaff && t.is_scholarship_test) return false;
     if (filter?.status && t.status !== filter.status) return false;
     if (filter?.type && t.type !== filter.type) return false;
     if (filter?.grade && String(t.grade) !== String(filter.grade)) return false;

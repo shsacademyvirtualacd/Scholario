@@ -167,7 +167,7 @@ export const CORE_INSTITUTIONAL_KNOWLEDGE: KnowledgeBaseChunk[] = [
     source_id: 'finance-fees',
     metadata: { scope: 'operations', grace_days: 14 },
     content_chunk:
-      'Tuition fee assessments are generated per academic semester or monthly billing plan. Installment plans allow split payments across 2 or 3 scheduled dates. Receipts and bank deposit proofs uploaded through the checkout portal are verified by the finance office within 24 business hours. Overdue accounts past 14 grace days incur standard late charges unless a scholarship or hardship discount is formally approved.',
+      'Tuition fee assessments are generated per academic semester or monthly billing plan. Installment plans allow split payments across 2 or 3 scheduled dates. Receipts and bank deposit proofs uploaded through the checkout portal are verified by the finance office within 24 business hours. Overdue accounts past 14 grace days may incur standard late charges.',
   },
   {
     title: 'FBISE Physics Syllabus & Key Chapters (Grades 9-12)',

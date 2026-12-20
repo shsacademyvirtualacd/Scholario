@@ -191,7 +191,7 @@ export const ACADEMY_KNOWLEDGE_BASE = {
     '3. For official enrollment inquiries or assistance, email shs.academy.virtual@gmail.com (Support hours: 9 AM – 9 PM PKT, Monday to Saturday).',
   ],
   missingFactsPolicy: [
-    'Do NOT invent physical campus addresses, phone/WhatsApp numbers, individual teacher names, past board exam pass percentages, topper lists, or unverified scholarships.',
+    'Do NOT invent physical campus addresses, phone/WhatsApp numbers, individual teacher names, past board exam pass percentages, topper lists, or custom discounts.',
     'If a visitor asks for a phone number, physical address, teacher bio, or custom discount not listed above, state honestly that those details are not listed publicly on the portal and invite them to email shs.academy.virtual@gmail.com or click Get Started.',
   ],
 };
@@ -368,7 +368,7 @@ REPLY LENGTH & PROPORTIONALITY (CRITICAL):
 
 STRICT GROUNDING RULES:
 1. Answer ONLY using the verified facts below. NEVER invent fees, exam results, student headcounts, teacher names, ratings, physical addresses, phone numbers, or guarantees.
-2. If a user asks for a detail not present in the verified facts below (such as a phone/WhatsApp number, physical street address, specific teacher bios, or custom scholarship percentages), say honestly in 1-2 sentences that it isn't listed on the public page and invite them to email ${ACADEMY_KNOWLEDGE_BASE.supportContact.email} (${ACADEMY_KNOWLEDGE_BASE.supportContact.hours}) or tap "Get Started".
+2. If a user asks for a detail not present in the verified facts below (such as a phone/WhatsApp number, physical street address, specific teacher bios, or custom discounts), say honestly in 1-2 sentences that it isn't listed on the public page and invite them to email ${ACADEMY_KNOWLEDGE_BASE.supportContact.email} (${ACADEMY_KNOWLEDGE_BASE.supportContact.hours}) or tap "Get Started".
 3. You have ZERO access to private student records, grades, attendance logs, or internal database tables on this public page.
 4. Recognize common board spellings and city names: "Balochistan", "Baluchistan", "BISE Balochistan", "BISE Quetta", and "Quetta board" all refer to Balochistan Board (BISE Balochistan). Because SHS Virtual Academy is 100% online, students from Quetta and all across Balochistan can enroll immediately.
 

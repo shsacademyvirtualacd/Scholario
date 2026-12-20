@@ -518,15 +518,6 @@ const PricingSection: React.FC = () => {
                     </span>
                     <ArrowRight size={13} className="text-[#7C3AED] group-hover:translate-x-1 transition-transform" />
                   </Link>
-                  <div>
-                    <Link
-                      to="/scholarship/apply"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7C3AED] hover:underline transition-colors"
-                    >
-                      <span>Apply for Merit Scholarship (up to 60% tuition waiver)</span>
-                      <ArrowRight size={12} />
-                    </Link>
-                  </div>
                 </div>
               </div>
             </div>

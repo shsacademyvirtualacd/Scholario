@@ -8,14 +8,10 @@ import {
   ArrowRight,
   ArrowLeft,
   Loader2,
-  Award,
   Phone,
   Mail,
-  ShieldAlert,
   LogOut,
   Edit2,
-  UploadCloud,
-  FileText,
   Check,
   ChevronDown,
   ChevronUp,
@@ -35,12 +31,7 @@ import { BOARDS, getGradesForBoard, getBoardDef, BoardId, formatGradeDisplay } f
 import { validatePakistaniPhoneNumber } from '../../../lib/phoneValidation';
 import { generateUniqueNumericStudentId } from '../../../lib/studentId';
 import {
-  uploadScholarshipProofFile,
-  submitScholarshipApplication,
-} from '../../../lib/scholarshipService';
-import {
   getAcademicConfig,
-  calculateConfigScholarship,
 } from '../../../lib/academicConfig';
 import { toast } from 'sonner';
 import Logo from '../../ui/Logo';
@@ -117,14 +108,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [expandedStreams, setExpandedStreams] = useState<Record<string, boolean>>({});
 
-  // ─── Scholarship State ───
-  const [applyScholarship, setApplyScholarship] = useState<boolean>(false);
-  const [claimedMarks, setClaimedMarks] = useState<string>('');
-  const [isImprovement, setIsImprovement] = useState<boolean>(false);
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [proofUrl, setProofUrl] = useState<string>('');
-  const [uploadingProof, setUploadingProof] = useState<boolean>(false);
-
   // ─── Form State: Step 4 (Consent) ───
   const [policyConsent, setPolicyConsent] = useState<boolean>(false);
 
@@ -185,9 +168,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
           if (draft.selectedStreamId) setSelectedStreamId(draft.selectedStreamId);
           if (draft.planMode) setPlanMode(draft.planMode);
           if (Array.isArray(draft.selectedSubjects)) setSelectedSubjects(draft.selectedSubjects);
-          if (draft.applyScholarship !== undefined) setApplyScholarship(draft.applyScholarship);
-          if (draft.claimedMarks) setClaimedMarks(draft.claimedMarks);
-          if (draft.isImprovement !== undefined) setIsImprovement(draft.isImprovement);
         }
       } catch (err) {
         console.warn('[RegistrationV2] Draft parse fallback:', err);
@@ -215,9 +195,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
         selectedStreamId,
         planMode,
         selectedSubjects,
-        applyScholarship,
-        claimedMarks,
-        isImprovement,
         updatedAt: Date.now(),
       };
       localStorage.setItem(draftKey, JSON.stringify(draftData));
@@ -239,9 +216,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     selectedStreamId,
     planMode,
     selectedSubjects,
-    applyScholarship,
-    claimedMarks,
-    isImprovement,
   ]);
 
   // ─── Available Grades for Selected Board ───
@@ -361,26 +335,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
       : selectedSubjects.length * config.feeGroups.matric.perSubjectFee;
   }, [selectedBoardId, planMode, selectedSubjects.length, currentGradeString, config]);
 
-  // ─── Scholarship Math ───
-  const scholarshipResult = useMemo(() => {
-    if (!applyScholarship) {
-      return { discountPercentage: 0, label: 'Standard Tuition', tier: null, isImprovement: false };
-    }
-    return calculateConfigScholarship(
-      parseFloat(claimedMarks) || 0,
-      isImprovement,
-      config
-    );
-  }, [applyScholarship, claimedMarks, isImprovement, config]);
-
-  const discountAmount = useMemo(() => {
-    if (scholarshipResult.discountPercentage <= 0) return 0;
-    return Math.round(baseTuitionFee * (scholarshipResult.discountPercentage / 100));
-  }, [baseTuitionFee, scholarshipResult.discountPercentage]);
-
-  const payableFee = useMemo(() => {
-    return Math.max(0, baseTuitionFee - discountAmount);
-  }, [baseTuitionFee, discountAmount]);
+  const payableFee = baseTuitionFee;
 
   // ─── Step Validation ───
   const referralSourceValid = useMemo(() => {
@@ -653,42 +608,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
         planMode
       );
 
-      // 6. Submit scholarship application if requested
-      if (applyScholarship && (claimedMarks || isImprovement)) {
-        try {
-          let finalDocUrl = proofUrl;
-          if (!finalDocUrl && proofFile) {
-            const uploadRes = await uploadScholarshipProofFile(proofFile);
-            finalDocUrl = uploadRes.url;
-            setProofUrl(uploadRes.url);
-          }
-
-          const clsObj = taxonomy?.classes?.find((c: any) => c.id === selectedClassId);
-          const gradeName = clsObj?.grade ? String(clsObj.grade) : '10';
-          const marksVal = parseFloat(claimedMarks);
-
-          await submitScholarshipApplication({
-            student_id: user.id,
-            applicant_name: fullName.trim(),
-            applicant_email: user.email || '',
-            board: selectedBoardId,
-            class_grade: gradeName,
-            stream: selectedStreamName || undefined,
-            phone: phoneValidation?.normalized || phone.trim() || undefined,
-            is_improvement: Boolean(isImprovement),
-            claimed_marks_percentage: isNaN(marksVal) ? (isImprovement ? 75 : 0) : marksVal,
-            proof_document_url: finalDocUrl || '',
-            admin_notes: isImprovement
-              ? 'Applicant registered as Improvement Candidate (Manual Review / 50% discount)'
-              : undefined,
-          });
-          toast.info('Scholarship application recorded. Verification will occur upon proof review.');
-        } catch (schErr: any) {
-          console.warn('[RegisterV2] Scholarship note:', schErr);
-        }
-      }
-
-      // 7. Clear saved draft on success
+      // 6. Clear saved draft on success
       if (draftKey) {
         try {
           localStorage.removeItem(draftKey);
@@ -1363,97 +1283,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   </div>
                 )}
               </div>
-
-              {/* Optional Scholarship Section */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
-                <label className="flex items-center justify-between p-3.5 rounded-2xl bg-violet-50/70 dark:bg-amber-950/30 border border-violet-200/80 dark:border-amber-900/50 cursor-pointer">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-violet-100 dark:bg-amber-900/60 text-violet-900 dark:text-amber-200 flex items-center justify-center shrink-0">
-                      <Award size={16} />
-                    </div>
-                    <div>
-                      <span className="text-xs font-black text-amber-950 dark:text-amber-100 block">
-                        Apply for Merit Scholarship / Improvement Waiver
-                      </span>
-                      <span className="text-[11px] text-violet-900/80 dark:text-amber-300/80 block">
-                        Get 20% to 60% fee waiver based on past marks or improvement exams.
-                      </span>
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={applyScholarship}
-                    onChange={(e) => setApplyScholarship(e.target.checked)}
-                    className="w-5 h-5 rounded text-[#7C3AED] focus:ring-[#7C3AED] cursor-pointer shrink-0"
-                  />
-                </label>
-
-                {applyScholarship && (
-                  <div className="p-4 bg-white dark:bg-slate-900 rounded-2xl border border-violet-200 dark:border-amber-900/60 space-y-3.5 animate-in fade-in duration-150">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
-                          Previous Board Marks Percentage (%)
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          placeholder="e.g. 88.5"
-                          value={claimedMarks}
-                          onChange={(e) => setClaimedMarks(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                        />
-                      </div>
-
-                      <div className="flex items-center pt-5">
-                        <label className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={isImprovement}
-                            onChange={(e) => setIsImprovement(e.target.checked)}
-                            className="w-4 h-4 rounded text-[#7C3AED] focus:ring-[#7C3AED]"
-                          />
-                          <span>Improvement Exam Candidate</span>
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* Instant Feedback Chip */}
-                    {scholarshipResult.discountPercentage > 0 && (
-                      <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs">
-                        <span className="font-bold text-emerald-900 dark:text-emerald-200">
-                          {scholarshipResult.label} ({scholarshipResult.discountPercentage}% Waiver)
-                        </span>
-                        <span className="font-extrabold text-emerald-800 dark:text-emerald-300">
-                          Saves PKR {discountAmount.toLocaleString()} /{config.billingLabel}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Document Upload for Proof */}
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase block mb-1">
-                        Upload Marksheet / Result Card Proof (Optional now, verified before unlock)
-                      </label>
-                      <input
-                        type="file"
-                        accept="image/*,application/pdf"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) setProofFile(file);
-                        }}
-                        className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-200 hover:file:bg-slate-300 cursor-pointer"
-                      />
-                      {proofFile && (
-                        <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                          Attached: {proofFile.name}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
             </section>
           )}
 
@@ -1554,12 +1383,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   <span>Base Tuition Fee</span>
                   <span className="font-bold">PKR {baseTuitionFee.toLocaleString()} /{config.billingLabel}</span>
                 </div>
-                {scholarshipResult.discountPercentage > 0 && (
-                  <div className="flex justify-between text-xs text-emerald-700 dark:text-emerald-400 font-bold">
-                    <span>Scholarship Waiver ({scholarshipResult.discountPercentage}%)</span>
-                    <span>- PKR {discountAmount.toLocaleString()}</span>
-                  </div>
-                )}
                 <div className="pt-2 border-t border-violet-200/80 dark:border-amber-800/80 flex justify-between items-baseline">
                   <span className="text-sm font-black text-slate-900 dark:text-white">Payable Tuition Total</span>
                   <div className="text-right">
@@ -1726,12 +1549,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                 <span>Standard Fee</span>
                 <span>PKR {baseTuitionFee.toLocaleString()}</span>
               </div>
-              {scholarshipResult.discountPercentage > 0 && (
-                <div className="flex justify-between text-xs text-emerald-600 font-bold">
-                  <span>{scholarshipResult.label}</span>
-                  <span>- PKR {discountAmount.toLocaleString()}</span>
-                </div>
-              )}
               <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-between items-baseline">
                 <span className="text-xs font-black text-slate-900 dark:text-white">Payable</span>
                 <span className="text-base font-black text-slate-950 dark:text-white">

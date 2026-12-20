@@ -10,7 +10,6 @@ import {
   Check,
   ShieldAlert,
   GraduationCap,
-  Award,
   UploadCloud,
   FileText,
   X,
@@ -38,14 +37,6 @@ import {
 import { getBoardDef, formatGradeDisplay, BoardId } from '../../lib/taxonomy';
 import { useMobile } from '../../hooks/useMobile';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
-import {
-  getStudentScholarshipApplication,
-  submitScholarshipApplication,
-  uploadScholarshipProofFile,
-  getScholarshipTiers,
-  DEFAULT_SCHOLARSHIP_TIERS,
-} from '../../lib/scholarshipService';
-import { ScholarshipApplication, ScholarshipTier } from '../../types/scholarship';
 import { getAcademicConfig } from '../../lib/academicConfig';
 import { toast } from 'sonner';
 
@@ -79,15 +70,6 @@ export const StudentCheckoutPage: React.FC = () => {
 
   // Activity accordion toggle
   const [activityOpen, setActivityOpen] = useState(false);
-
-  // Scholarship States
-  const [scholarshipApp, setScholarshipApp] = useState<ScholarshipApplication | null>(null);
-  const [scholarshipTiers, setScholarshipTiers] = useState<ScholarshipTier[]>(DEFAULT_SCHOLARSHIP_TIERS);
-  const [showApplyModal, setShowApplyModal] = useState(false);
-  const [applyMarks, setApplyMarks] = useState('');
-  const [isImprovement, setIsImprovement] = useState(false);
-  const [applyProofFile, setApplyProofFile] = useState<File | null>(null);
-  const [submittingScholarship, setSubmittingScholarship] = useState(false);
 
   // Fetch full tuition and authorization details
   const fetchFeeDetails = useCallback(async () => {
@@ -133,15 +115,6 @@ export const StudentCheckoutPage: React.FC = () => {
       setFeeConfig(resolvedCfg);
       setFeeStatus(status || { status: 'unpaid' });
       setAuditLogs(logs || []);
-
-      try {
-        const schApp = await getStudentScholarshipApplication(profile.id);
-        setScholarshipApp(schApp);
-        const tiers = await getScholarshipTiers();
-        setScholarshipTiers(tiers);
-      } catch (schErr) {
-        console.warn('Could not load scholarship details:', schErr);
-      }
     } catch (err: any) {
       console.error('fetchFeeDetails error:', err);
       setError(`Could not retrieve fee information: ${err?.message || 'Please try again.'}`);
@@ -157,12 +130,6 @@ export const StudentCheckoutPage: React.FC = () => {
   // Realtime updates
   useRealtimeTable({
     table: 'fee_statuses',
-    onInsert: fetchFeeDetails,
-    onUpdate: fetchFeeDetails,
-    onDelete: fetchFeeDetails,
-  });
-  useRealtimeTable({
-    table: 'scholarship_applications',
     onInsert: fetchFeeDetails,
     onUpdate: fetchFeeDetails,
     onDelete: fetchFeeDetails,
@@ -408,13 +375,7 @@ export const StudentCheckoutPage: React.FC = () => {
       ? 'IELTS Complete Preparation Program'
       : `${boardDef.name} (Grade ${formatGradeDisplay(studentGrade, studentBoardId)})${subSummary}`;
 
-    const schNote = feeConfig?.scholarship_status === 'verified' && feeConfig?.scholarship_discount_percentage
-      ? ` (Scholarship Applied: ${feeConfig.scholarship_discount_percentage}% waiver)`
-      : feeConfig?.scholarship_status === 'pending'
-      ? ' (Scholarship: Pending Admin Verification)'
-      : '';
-
-    const message = `Hello, I am ${profile?.full_name || 'Student'}. I have sent the payment proof for my tuition fee (PKR ${(feeConfig?.amount || 0).toLocaleString()} /${config.billingLabel}${schNote}) for ${className}. Please verify and authorize my account.`;
+    const message = `Hello, I am ${profile?.full_name || 'Student'}. I have sent the payment proof for my tuition fee (PKR ${(feeConfig?.amount || 0).toLocaleString()} /${config.billingLabel}) for ${className}. Please verify and authorize my account.`;
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
   };
 
@@ -630,7 +591,7 @@ export const StudentCheckoutPage: React.FC = () => {
                     </span>
                   </div>
 
-                  {/* Fee Numbers & Scholarship Line */}
+                  {/* Fee Numbers */}
                   <div className="space-y-3">
                     <div className="flex items-baseline justify-between py-1">
                       <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -645,31 +606,6 @@ export const StudentCheckoutPage: React.FC = () => {
                         </span>
                       </div>
                     </div>
-
-                    {/* Scholarship Line if verified or pending */}
-                    {feeConfig?.scholarship_status === 'verified' && feeConfig?.scholarship_discount_percentage > 0 ? (
-                      <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-2">
-                          <Award size={16} className="text-emerald-600 shrink-0" />
-                          <span className="font-bold text-emerald-900 dark:text-emerald-200">
-                            Verified {feeConfig.scholarship_discount_percentage}% Merit Scholarship Applied
-                          </span>
-                        </div>
-                        <span className="font-black text-emerald-800 dark:text-emerald-300">
-                          Original: PKR {(feeConfig.original_amount || feeConfig.amount).toLocaleString()}
-                        </span>
-                      </div>
-                    ) : feeConfig?.scholarship_status === 'pending' || scholarshipApp?.status === 'pending' ? (
-                      <div className="p-3 rounded-2xl bg-violet-50 dark:bg-amber-950/40 border border-violet-200 dark:border-amber-800 flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-2">
-                          <Clock size={16} className="text-amber-600 shrink-0" />
-                          <span className="font-bold text-violet-900 dark:text-amber-200">
-                            Scholarship Review Pending ({scholarshipApp?.claimed_marks_percentage || '80+'}% Marks)
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-violet-700">Waiver applies upon verification</span>
-                      </div>
-                    ) : null}
 
                     {/* Included Subjects */}
                     {feeConfig?.subjects && feeConfig.subjects.length > 0 && (

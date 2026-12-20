@@ -12,8 +12,6 @@ export function isStudentSection(value: unknown): value is StudentSection {
 const accountPaths = [
   '/student/checkout',
   '/student/store',
-  '/student/scholarship-test',
-  '/student/scholarship',
   '/dashboard/policies',
   '/policies',
   '/comments',

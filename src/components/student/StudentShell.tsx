@@ -16,7 +16,6 @@ import {
   HelpCircle,
   LogOut,
   ShieldCheck,
-  Award,
   MessageSquareQuote,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
@@ -52,7 +51,7 @@ interface NavGroup {
 
 export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
   const { profile, signOut, feeStatus } = useAuth();
-  const { sections, application } = useStudentSections();
+  const { sections } = useStudentSections();
   const { unreadCount } = useUnreadChatCount();
   const navigate = useNavigate();
   const location = useLocation();
@@ -112,9 +111,6 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
     if (path === '/student') {
       return activeNav === '/student';
     }
-    if (path === '/student/scholarship-test') {
-      return activeNav.startsWith('/student/scholarship');
-    }
     if (path === '/dashboard/policies') {
       return isPolicyPath(activeNav);
     }
@@ -149,11 +145,6 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
         { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
-        {
-          icon: Award,
-          label: application?.status === 'approved' ? 'Scholarship Test' : 'Scholarship Application',
-          path: '/student/scholarship-test',
-        },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
     },
@@ -178,7 +169,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
       ],
     },
-  ], [unreadCount, application?.status]);
+  ], [unreadCount]);
 
   const drawerNavGroups = React.useMemo(() => {
     return NAV_GROUPS.map((group) => ({

@@ -28,25 +28,8 @@ import {
 } from './src/data/academyKnowledge';
 import { handleAuthEmail } from './functions/api/auth-email';
 import { handleManualStudent } from './functions/api/admin/manual-student';
-import {
-  checkScholarshipTestAccess,
-  handleApproveScholarship,
-  handlePublicScholarshipApply,
-  handlePublicScholarshipConfirm,
-  handleRejectScholarship,
-  handleRevokeScholarship,
-  handleScholarshipDocumentGet,
-  handleScholarshipProofUpload,
-  handleScholarshipTestsGet,
-  handleStudentScholarshipApply,
-  handleWrittenTestsRequest,
-} from './functions/_lib/scholarshipHandlers';
+import { handleWrittenTestsRequest } from './functions/_lib/writtenTestsHandler';
 import { handleStudentSections } from './functions/api/admin/student-sections';
-import { handleTeacherScholarshipExam } from './functions/api/teacher/scholarship-exam';
-import {
-  handleDashboardScholarshipApplication,
-  handleScholarshipIntake,
-} from './functions/api/scholarship-intake';
 import { handleStudentClassMeeting } from './functions/api/student-class-meeting';
 const { Pool } = pg;
 
@@ -341,21 +324,6 @@ async function startServer() {
     }
   });
 
-  // Multipart scholarship proof upload also reads raw multipart stream cleanly before JSON parser
-  app.post('/api/scholarships/upload', express.raw({ type: '*/*', limit: '15mb' }), async (req, res) => {
-    try {
-      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
-      const webRes = await handleScholarshipProofUpload(
-        toWebRequest(req, rawBody),
-        getNodeHandlerEnv(),
-        fileStorage as any
-      );
-      await sendWebResponse(webRes, res);
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message || 'Proof upload failed.' });
-    }
-  });
-
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
@@ -369,81 +337,9 @@ async function startServer() {
     await sendWebResponse(webRes, res);
   });
 
-  app.get('/api/scholarships/document/*key', async (req, res) => {
-    const prefix = '/api/scholarships/document/';
-    const rawKey = req.path.startsWith(prefix) ? req.path.slice(prefix.length) : '';
-    const webRes = await handleScholarshipDocumentGet(
-      toWebRequest(req),
-      getNodeHandlerEnv(),
-      rawKey,
-      fileStorage as any
-    );
-    await sendWebResponse(webRes, res);
-  });
-
-  app.post('/api/scholarships/public-apply', async (req, res) => {
-    const webRes = await handlePublicScholarshipApply(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.post('/api/scholarships/confirm', async (req, res) => {
-    const webRes = await handlePublicScholarshipConfirm(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.post('/api/scholarships/apply', async (req, res) => {
-    const webRes = await handleStudentScholarshipApply(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.get('/api/scholarships/tests', async (req, res) => {
-    const webRes = await handleScholarshipTestsGet(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.post('/api/scholarships/applications/:id/approve', async (req, res) => {
-    const webRes = await handleApproveScholarship(toWebRequest(req), getNodeHandlerEnv(), req.params.id);
-    await sendWebResponse(webRes, res);
-  });
-
-  app.post('/api/scholarships/applications/:id/reject', async (req, res) => {
-    const webRes = await handleRejectScholarship(toWebRequest(req), getNodeHandlerEnv(), req.params.id);
-    await sendWebResponse(webRes, res);
-  });
-
-  app.post('/api/scholarships/applications/:id/revoke', async (req, res) => {
-    const webRes = await handleRevokeScholarship(toWebRequest(req), getNodeHandlerEnv(), req.params.id);
-    await sendWebResponse(webRes, res);
-  });
-
-  // ── Live Timed Scholarship Exam, Teacher Checking, Intake & Section Access ──
+  // ── Student Section Access ──
   app.all('/api/admin/student-sections', async (req, res) => {
     const webRes = await handleStudentSections(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.all('/api/admin/scholarship-exam', async (req, res) => {
-    const webRes = await handleStudentSections(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.all('/api/teacher/scholarship-exam', async (req, res) => {
-    const webRes = await handleTeacherScholarshipExam(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.all('/api/scholarship/dashboard-application', async (req, res) => {
-    const webRes = await handleDashboardScholarshipApplication(toWebRequest(req), getNodeHandlerEnv());
-    await sendWebResponse(webRes, res);
-  });
-
-  app.all('/api/scholarship/apply', async (req, res) => {
-    const webRes = await handleScholarshipIntake(toWebRequest(req), getNodeHandlerEnv(), false);
-    await sendWebResponse(webRes, res);
-  });
-
-  app.all('/api/admin/scholarship-intake', async (req, res) => {
-    const webRes = await handleScholarshipIntake(toWebRequest(req), getNodeHandlerEnv(), true);
     await sendWebResponse(webRes, res);
   });
 
@@ -1939,22 +1835,7 @@ Transcribe what the person said verbatim.
         teacher_name,
         uploaded_by,
         uploaded_by_name,
-        is_scholarship_test: rawIsSch,
-        scheduled_at: rawScheduledAt,
       } = req.body;
-
-      const is_scholarship_test = String(rawIsSch || '').toLowerCase() === 'true';
-      let scheduled_at: string | null = null;
-      if (is_scholarship_test) {
-        if (!rawScheduledAt || !String(rawScheduledAt).trim()) {
-          return res.status(400).json({ error: 'Scheduled date and time (PKT) are required for scholarship tests.' });
-        }
-        const parsedMs = Date.parse(String(rawScheduledAt).trim());
-        if (Number.isNaN(parsedMs)) {
-          return res.status(400).json({ error: 'Invalid scheduled_at timestamp.' });
-        }
-        scheduled_at = new Date(parsedMs).toISOString();
-      }
 
       if (!file || !title || !subject || !grade || !due_date || !teacher_name || !teacher_name.trim()) {
         return res.status(400).json({ error: 'Missing required parameters (file, title, subject, grade, due_date, teacher_name)' });
@@ -1992,8 +1873,6 @@ Transcribe what the person said verbatim.
         due_date,
         published_at: nowIso,
         created_at: nowIso,
-        is_scholarship_test,
-        scheduled_at,
       };
 
       try {
@@ -2025,31 +1904,6 @@ Transcribe what the person said verbatim.
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition, Content-Type, Accept-Ranges');
     const { testId } = req.params;
 
-    if (isSupabaseConfigured) {
-      const { data: testMeta } = await (supabaseServer as any)
-        .from('tests')
-        .select('id, is_scholarship_test, scheduled_at')
-        .eq('id', testId)
-        .maybeSingle();
-
-      if (testMeta?.is_scholarship_test) {
-        const authHdr = String(req.headers.authorization || '');
-        const bearerMatch = /^Bearer\s+([^\s]+)$/i.exec(authHdr);
-        const token = bearerMatch?.[1] || String(req.query.token || '').trim();
-        if (!token) {
-          return res.status(401).json({ error: 'Sign in required to view scholarship tests.' });
-        }
-        const { data: { user }, error: userErr } = await supabaseServer.auth.getUser(token);
-        if (userErr || !user) {
-          return res.status(401).json({ error: 'Invalid or expired session.' });
-        }
-        const access = await checkScholarshipTestAccess(getNodeHandlerEnv(), user.id, testId, supabaseServer as any);
-        if (!access.allowed) {
-          return res.status(access.status || 403).json({ error: access.error || 'Access denied.' });
-        }
-      }
-    }
-
     const stored = fileStorage.get(testId);
     if (stored) {
       res.setHeader('Content-Type', stored.mimeType || 'application/pdf');
@@ -2076,31 +1930,6 @@ Transcribe what the person said verbatim.
   // ── Tests Download ──────────────────────────────────
   app.get('/api/tests/dl/:testId', async (req, res) => {
     const { testId } = req.params;
-
-    if (isSupabaseConfigured) {
-      const { data: testMeta } = await (supabaseServer as any)
-        .from('tests')
-        .select('id, is_scholarship_test, scheduled_at')
-        .eq('id', testId)
-        .maybeSingle();
-
-      if (testMeta?.is_scholarship_test) {
-        const authHdr = String(req.headers.authorization || '');
-        const bearerMatch = /^Bearer\s+([^\s]+)$/i.exec(authHdr);
-        const token = bearerMatch?.[1] || String(req.query.token || '').trim();
-        if (!token) {
-          return res.status(401).json({ error: 'Sign in required to download scholarship tests.' });
-        }
-        const { data: { user }, error: userErr } = await supabaseServer.auth.getUser(token);
-        if (userErr || !user) {
-          return res.status(401).json({ error: 'Invalid or expired session.' });
-        }
-        const access = await checkScholarshipTestAccess(getNodeHandlerEnv(), user.id, testId, supabaseServer as any);
-        if (!access.allowed) {
-          return res.status(access.status || 403).json({ error: access.error || 'Access denied.' });
-        }
-      }
-    }
 
     const stored = fileStorage.get(testId);
     if (stored) {
@@ -3352,89 +3181,6 @@ Transcribe what the person said verbatim.
     }
   });
 
-  // ── Scholarship Documents & Verification System ────────────────
-  app.post('/api/scholarships/upload', upload.single('file'), async (req, res) => {
-    try {
-      const file = req.file;
-      if (!file) {
-        return res.status(400).json({ error: 'No document file uploaded' });
-      }
-
-      const docId = `sch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-      const mimeType = file.mimetype || 'application/pdf';
-
-      fileStorage.set(docId, {
-        buffer: file.buffer,
-        mimeType,
-        filename: file.originalname || 'scholarship_proof.pdf',
-      });
-
-      // Upload to Cloudflare R2 bucket if configured
-      const s3Client = getR2Client();
-      if (s3Client) {
-        try {
-          // Store under direct docId for unambiguous retrieval
-          await s3Client.send(
-            new PutObjectCommand({
-              Bucket: R2_EXAM_BUCKET,
-              Key: `scholarships/${docId}`,
-              Body: file.buffer,
-              ContentType: mimeType,
-              Metadata: {
-                originalname: encodeURIComponent(file.originalname || 'proof.pdf')
-              }
-            })
-          );
-        } catch (r2Err: any) {
-          console.warn('[server.ts] R2 scholarship proof upload note:', r2Err?.message);
-        }
-      }
-
-      return res.json({
-        success: true,
-        url: `/api/scholarships/document/${docId}`,
-        file_url: `/api/scholarships/document/${docId}`,
-        key: docId,
-        filename: file.originalname || 'scholarship_proof.pdf',
-        size: file.size,
-      });
-    } catch (err: any) {
-      console.error('[server.ts Scholarship Upload Error]:', err);
-      return res.status(500).json({ error: err.message || 'Failed to upload scholarship proof' });
-    }
-  });
-
-  app.get('/api/scholarships/document/:docId', async (req, res) => {
-    const { docId } = req.params;
-    const stored = fileStorage.get(docId);
-    if (stored) {
-      res.setHeader('Content-Type', stored.mimeType || 'application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="${stored.filename}"`);
-      return res.send(stored.buffer);
-    }
-
-    // Try R2 bucket fallback
-    const s3Client = getR2Client();
-    if (s3Client) {
-      try {
-        const getRes = await s3Client.send(
-          new GetObjectCommand({
-            Bucket: R2_EXAM_BUCKET,
-            Key: `scholarships/${docId}`,
-          })
-        );
-        if (getRes.Body) {
-          const stream = getRes.Body as any;
-          if (getRes.ContentType) res.setHeader('Content-Type', getRes.ContentType);
-          res.setHeader('Content-Disposition', 'inline');
-          return stream.pipe(res);
-        }
-      } catch {}
-    }
-
-    return res.status(404).send('Document not found');
-  });
-
   // ── Student Fee Payment Proof Upload & Secure Viewing ──────────
   const cryptoModule = await import('crypto');
   const RECEIPT_SIGN_SECRET = process.env.SUPABASE_ANON_KEY || 'scholario-receipt-secret-salt-2026';
@@ -3732,388 +3478,21 @@ Transcribe what the person said verbatim.
     }
   });
 
-  // ── Fee and Scholarship Calculation & Management ───────────
+  // ── Standard Tuition Fee Calculation ───────────
   app.post('/api/fees/calculate', express.json(), async (req, res) => {
     try {
-      const { base_fee, discount_percent, discount_status } = req.body;
+      const { base_fee } = req.body;
       const base = Math.max(0, Math.round(Number(base_fee) || 0));
-      const pct = Math.max(0, Math.min(100, Math.round(Number(discount_percent) || 0)));
-      const status = (discount_status || 'none').toLowerCase();
-
-      let payable_amount = base;
-      let discount_amount = 0;
-      let is_provisional = false;
-      let explanation_label = '';
-
-      if (status === 'verified' && pct > 0) {
-        discount_amount = Math.round(base * (pct / 100));
-        payable_amount = Math.max(0, base - discount_amount);
-        explanation_label = `Verified ${pct}% merit scholarship applied (original: PKR ${base.toLocaleString()})`;
-      } else if (status === 'pending' && pct > 0) {
-        discount_amount = Math.round(base * (pct / 100));
-        payable_amount = Math.max(0, base - discount_amount);
-        is_provisional = true;
-        explanation_label = `Pending verification of ${pct}% scholarship (original: PKR ${base.toLocaleString()})`;
-      } else if (status === 'rejected') {
-        payable_amount = base;
-        explanation_label = `Scholarship application rejected. Standard tuition fee payable: PKR ${base.toLocaleString()}`;
-      } else {
-        payable_amount = base;
-        explanation_label = `Standard tuition fee: PKR ${base.toLocaleString()}`;
-      }
 
       return res.json({
         base_fee: base,
-        discount_percent: pct,
-        discount_status: status,
-        discount_amount,
-        payable_amount,
-        is_provisional,
+        payable_amount: base,
         formatted_base_fee: `PKR ${base.toLocaleString()}`,
-        formatted_payable_amount: `PKR ${payable_amount.toLocaleString()}`,
-        explanation_label,
+        formatted_payable_amount: `PKR ${base.toLocaleString()}`,
+        explanation_label: `Standard tuition fee: PKR ${base.toLocaleString()}`,
       });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Fee calculation error' });
-    }
-  });
-
-  app.post('/api/scholarships/apply', express.json(), async (req, res) => {
-    try {
-      const {
-        student_id,
-        applicant_name,
-        applicant_email,
-        board,
-        class_grade,
-        claimed_marks_percentage,
-        proof_document_url,
-        matched_tier_id,
-        academic_term,
-        admin_notes,
-        base_fee
-      } = req.body;
-
-      if (!student_id) {
-        return res.status(400).json({ error: 'student_id is required' });
-      }
-
-      const marks = Number(claimed_marks_percentage) || 0;
-      const recommendedDiscount = marks >= 90 ? 60 : marks >= 80 ? 40 : 0;
-      const term = academic_term || 'Current Term';
-      const now = new Date().toISOString();
-      const baseFee = Math.max(0, Math.round(Number(base_fee) || 3000));
-      const payableAmount = Math.max(0, Math.round(baseFee * (1 - recommendedDiscount / 100)));
-
-      // Insert or update scholarship_applications using supabaseServer
-      const insertPayload: Record<string, any> = {
-        student_id,
-        applicant_name: applicant_name || 'Student',
-        applicant_email: applicant_email || '',
-        board: board || 'Federal Board',
-        class_grade: class_grade || '',
-        class: class_grade || '',
-        claimed_marks_percentage: marks,
-        claimed_marks: marks,
-        matched_tier_id: matched_tier_id || null,
-        proof_document_url: proof_document_url || '',
-        proof_url: proof_document_url || '',
-        status: 'pending',
-        applied_discount_percentage: 0,
-        academic_term: term,
-        admin_notes: admin_notes || null,
-        created_at: now,
-        updated_at: now
-      };
-
-      const { data: appData, error: appErr } = await (supabaseServer as any)
-        .from('scholarship_applications')
-        .insert(insertPayload)
-        .select('*')
-        .single();
-
-      if (appErr) {
-        console.warn('[server /api/scholarships/apply insert warning]:', appErr.message);
-      }
-
-      // Upsert fee_statuses row with provisional calculation
-      const appId = appData?.id || null;
-      await (supabaseServer as any)
-        .from('fee_statuses')
-        .upsert({
-          student_id,
-          status: 'unpaid',
-          scholarship_status: 'pending',
-          scholarship_discount_percentage: recommendedDiscount,
-          scholarship_application_id: appId,
-          base_fee: baseFee,
-          discount_percent: recommendedDiscount,
-          discount_status: 'pending',
-          payable_amount: payableAmount,
-          updated_at: now
-        }, { onConflict: 'student_id' });
-
-      return res.json({
-        success: true,
-        application: appData || insertPayload,
-        calculation: {
-          base_fee: baseFee,
-          discount_percent: recommendedDiscount,
-          discount_status: 'pending',
-          payable_amount: payableAmount,
-          is_provisional: true,
-          explanation_label: `Pending verification of ${recommendedDiscount}% scholarship (original: PKR ${baseFee.toLocaleString()})`
-        }
-      });
-    } catch (err: any) {
-      console.error('[server /api/scholarships/apply error]:', err);
-      return res.status(500).json({ error: err.message || 'Internal server error' });
-    }
-  });
-
-  app.post('/api/scholarships/applications/:id/approve', express.json(), async (req, res) => {
-    try {
-      const { id } = req.params;
-      const { verified_marks_percentage, discount_percentage, reviewer_id, notes } = req.body;
-      const now = new Date().toISOString();
-
-      const { data: appData, error: fetchErr } = await (supabaseServer as any)
-        .from('scholarship_applications')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (fetchErr || !appData) {
-        return res.status(404).json({ error: 'Application not found' });
-      }
-
-      const verifiedMarks = Number(verified_marks_percentage) || Number(appData.claimed_marks_percentage || appData.claimed_marks);
-      const discountPct = Number(discount_percentage) || (verifiedMarks >= 90 ? 60 : 40);
-      const studentId = appData.student_id;
-
-      await (supabaseServer as any)
-        .from('scholarship_applications')
-        .update({
-          status: 'verified',
-          verified_marks_percentage: verifiedMarks,
-          applied_discount_percentage: discountPct,
-          reviewed_by: reviewer_id || null,
-          reviewed_at: now,
-          admin_notes: notes || null,
-          updated_at: now,
-        })
-        .eq('id', id);
-
-      if (studentId) {
-        // Retrieve existing fee status to get base_fee
-        const { data: existingFee } = await (supabaseServer as any)
-          .from('fee_statuses')
-          .select('*')
-          .eq('student_id', studentId)
-          .maybeSingle();
-
-        const baseFee = Number(existingFee?.base_fee) || 3000;
-        const discountAmt = Math.round(baseFee * (discountPct / 100));
-        const payableAmount = Math.max(0, baseFee - discountAmt);
-
-        await (supabaseServer as any)
-          .from('fee_statuses')
-          .update({
-            scholarship_status: 'verified',
-            scholarship_discount_percentage: discountPct,
-            scholarship_application_id: id,
-            base_fee: baseFee,
-            discount_percent: discountPct,
-            discount_status: 'verified',
-            payable_amount: payableAmount,
-            updated_at: now,
-          })
-          .eq('student_id', studentId);
-
-        try {
-          await (supabaseServer as any).from('fee_audit_trail').insert({
-            student_id: studentId,
-            status_from: 'scholarship_review',
-            status_to: 'scholarship_verified',
-            changed_by: reviewer_id || null,
-            notes: `Merit Scholarship Approved: ${discountPct}% tuition discount applied based on verified marks (${verifiedMarks}%). Payable: PKR ${payableAmount.toLocaleString()} (was PKR ${baseFee.toLocaleString()}). ${notes ? 'Note: ' + notes : ''}`,
-            changed_at: now,
-          });
-        } catch {}
-
-        try {
-          await (supabaseServer as any).from('notifications').insert({
-            recipient_id: studentId,
-            type: 'announcement',
-            title: '🎉 Merit Scholarship Approved!',
-            message: `Congratulations! Your scholarship application has been verified. A ${discountPct}% tuition discount has been applied to your account. Your payable tuition fee is PKR ${payableAmount.toLocaleString()}.`,
-            severity: 'crucial',
-            is_read: false,
-            created_at: now,
-          });
-        } catch {}
-      }
-
-      return res.json({ success: true, discount_percentage: discountPct });
-    } catch (err: any) {
-      console.error('[server /api/scholarships/applications/:id/approve error]:', err);
-      return res.status(500).json({ error: err.message || 'Internal server error' });
-    }
-  });
-
-  app.post('/api/scholarships/applications/:id/reject', express.json(), async (req, res) => {
-    try {
-      const { id } = req.params;
-      const { rejection_reason, reviewer_id } = req.body;
-      const now = new Date().toISOString();
-
-      const { data: appData } = await (supabaseServer as any)
-        .from('scholarship_applications')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (!appData) {
-        return res.status(404).json({ error: 'Application not found' });
-      }
-
-      const studentId = appData.student_id;
-      const reason = rejection_reason || 'Marksheet document could not be verified or does not meet scholarship criteria.';
-
-      await (supabaseServer as any)
-        .from('scholarship_applications')
-        .update({
-          status: 'rejected',
-          rejection_reason: reason,
-          applied_discount_percentage: 0,
-          reviewed_by: reviewer_id || null,
-          reviewed_at: now,
-          updated_at: now,
-        })
-        .eq('id', id);
-
-      if (studentId) {
-        const { data: existingFee } = await (supabaseServer as any)
-          .from('fee_statuses')
-          .select('*')
-          .eq('student_id', studentId)
-          .maybeSingle();
-
-        const baseFee = Number(existingFee?.base_fee) || 3000;
-
-        await (supabaseServer as any)
-          .from('fee_statuses')
-          .update({
-            scholarship_status: 'rejected',
-            scholarship_discount_percentage: 0,
-            base_fee: baseFee,
-            discount_percent: 0,
-            discount_status: 'rejected',
-            payable_amount: baseFee,
-            updated_at: now,
-          })
-          .eq('student_id', studentId);
-
-        try {
-          await (supabaseServer as any).from('fee_audit_trail').insert({
-            student_id: studentId,
-            status_from: 'scholarship_review',
-            status_to: 'scholarship_rejected',
-            changed_by: reviewer_id || null,
-            notes: `Merit Scholarship Rejected: ${reason}. Full tuition of PKR ${baseFee.toLocaleString()} is payable.`,
-            changed_at: now,
-          });
-        } catch {}
-
-        try {
-          await (supabaseServer as any).from('notifications').insert({
-            recipient_id: studentId,
-            type: 'announcement',
-            title: 'Scholarship Application Update',
-            message: `Your scholarship application was reviewed and could not be approved at this time. Reason: ${reason}. Your standard tuition fee (PKR ${baseFee.toLocaleString()}) remains payable.`,
-            severity: 'normal',
-            is_read: false,
-            created_at: now,
-          });
-        } catch {}
-      }
-
-      return res.json({ success: true });
-    } catch (err: any) {
-      console.error('[server /api/scholarships/applications/:id/reject error]:', err);
-      return res.status(500).json({ error: err.message || 'Internal server error' });
-    }
-  });
-
-  app.post('/api/scholarships/applications/:id/revoke', express.json(), async (req, res) => {
-    try {
-      const { id } = req.params;
-      const { revocation_reason, reviewer_id } = req.body;
-      const now = new Date().toISOString();
-
-      const { data: appData } = await (supabaseServer as any)
-        .from('scholarship_applications')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (!appData) {
-        return res.status(404).json({ error: 'Application not found' });
-      }
-
-      const studentId = appData.student_id;
-      const reason = revocation_reason || 'Revoked by administrator';
-
-      await (supabaseServer as any)
-        .from('scholarship_applications')
-        .update({
-          status: 'revoked',
-          revocation_reason: reason,
-          applied_discount_percentage: 0,
-          reviewed_by: reviewer_id || null,
-          reviewed_at: now,
-          updated_at: now,
-        })
-        .eq('id', id);
-
-      if (studentId) {
-        const { data: existingFee } = await (supabaseServer as any)
-          .from('fee_statuses')
-          .select('*')
-          .eq('student_id', studentId)
-          .maybeSingle();
-
-        const baseFee = Number(existingFee?.base_fee) || 3000;
-
-        await (supabaseServer as any)
-          .from('fee_statuses')
-          .update({
-            scholarship_status: 'revoked',
-            scholarship_discount_percentage: 0,
-            base_fee: baseFee,
-            discount_percent: 0,
-            discount_status: 'revoked',
-            payable_amount: baseFee,
-            updated_at: now,
-          })
-          .eq('student_id', studentId);
-
-        try {
-          await (supabaseServer as any).from('fee_audit_trail').insert({
-            student_id: studentId,
-            status_from: 'scholarship_verified',
-            status_to: 'scholarship_revoked',
-            changed_by: reviewer_id || null,
-            notes: `Merit Scholarship Revoked: ${reason}. Full fee of PKR ${baseFee.toLocaleString()} restored.`,
-            changed_at: now,
-          });
-        } catch {}
-      }
-
-      return res.json({ success: true });
-    } catch (err: any) {
-      console.error('[server /api/scholarships/applications/:id/revoke error]:', err);
-      return res.status(500).json({ error: err.message || 'Internal server error' });
     }
   });
 

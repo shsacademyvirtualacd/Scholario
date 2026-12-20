@@ -45,10 +45,10 @@ test('test deletion endpoint enforces JWT auth, profiles.role RBAC, 409 submissi
     'R2 delete must happen AFTER database delete succeeds'
   );
 
-  const scholarshipHandlers = read('functions/_lib/scholarshipHandlers.ts');
-  assert.match(scholarshipHandlers, /super_admin/);
-  assert.match(scholarshipHandlers, /HAS_SUBMISSIONS/);
-  assert.match(scholarshipHandlers, /\.select\('id'\)/);
+  const writtenTestsHandler = read('functions/_lib/writtenTestsHandler.ts');
+  assert.match(writtenTestsHandler, /super_admin/);
+  assert.match(writtenTestsHandler, /HAS_SUBMISSIONS/);
+  assert.match(writtenTestsHandler, /\.select\('id'\)/);
 
   const server = read('server.ts');
   assert.match(server, /app\.delete\(['"]\/api\/tests\/del\/:testId['"]/);

@@ -47,7 +47,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole 
     return <Navigate to={destination} replace />;
   }
 
-  // Student authorization gating (fee-based + extra section grants like Top-10 Testing Center access)
+  // Student authorization gating (fee-based + extra section grants)
   if (
     profile?.role === 'student' &&
     !canOpenStudentPath(location.pathname, feeStatus === 'paid', sections)

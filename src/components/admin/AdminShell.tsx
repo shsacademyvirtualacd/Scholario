@@ -22,7 +22,6 @@ import {
   ChevronRight,
   Smartphone,
   ShieldCheck,
-  Award,
   MessageSquareQuote,
 } from 'lucide-react';
 import Logo from '../ui/Logo';
@@ -77,7 +76,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { icon: BookMarked, label: 'Notes', path: '/admin/notes' },
       { icon: FileCheck2, label: 'Testing Center', path: '/admin/tests' },
-      { icon: Award, label: 'Scholarship Test', path: '/admin/scholarship-test' },
       { icon: ShoppingBag, label: 'Store', path: '/admin/store' },
     ],
   },
