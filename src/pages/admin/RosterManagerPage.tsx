@@ -404,12 +404,18 @@ export const RosterManagerPage: React.FC = () => {
         const role = 'teacher';
         const classesToSave = selectedClasses;
 
-        if (roster.some(r => r.email.toLowerCase() === emailTrim)) {
-          setFormError('Email is already registered in the roster.');
+        const existingRosterMatch = roster.find(r => r.email.toLowerCase() === emailTrim);
+        if (existingRosterMatch && existingRosterMatch.role !== 'student') {
+          setFormError(
+            existingRosterMatch.role === 'teacher'
+              ? 'Email is already registered as a teacher.'
+              : 'Email is already registered in the roster.'
+          );
           setFormSaving(false);
           return;
         }
 
+        const isPromotion = existingRosterMatch?.role === 'student';
         const newEntry = await addRosterEntry(emailTrim, nameTrim, role, classesToSave, normalizedPhone);
         
         const [freshRoster, freshOfferings] = await Promise.all([
@@ -419,11 +425,18 @@ export const RosterManagerPage: React.FC = () => {
         if (freshRoster && freshRoster.length > 0) {
           setRoster(freshRoster);
         } else {
-          setRoster(prev => [newEntry, ...prev]);
+          setRoster(prev => isPromotion
+            ? prev.map(r => r.id === existingRosterMatch!.id ? newEntry : r)
+            : [newEntry, ...prev]
+          );
         }
         if (freshOfferings && freshOfferings.length > 0) setOfferings(freshOfferings);
 
-        toast.success('Teacher added to roster successfully.');
+        toast.success(
+          isPromotion
+            ? 'Existing account updated to teacher successfully.'
+            : 'Teacher added to roster successfully.'
+        );
         setDrawerOpen(false);
         await fetchEnrichmentData();
       }

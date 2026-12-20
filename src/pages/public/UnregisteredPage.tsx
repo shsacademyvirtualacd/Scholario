@@ -666,7 +666,7 @@ export const UnregisteredPage: React.FC = () => {
 
         {/* Card */}
         <div className="bg-white rounded-3xl border border-[#E5E5E5] p-6 sm:p-8 shadow-sm space-y-6">
-          {isBillingSuspended ? (
+          {isBillingSuspended && (!profile || String(profile.role || '').trim().toLowerCase() === 'student') ? (
             <div className="space-y-6 text-center">
               {terminationStep === 'idle' && (
                 <>

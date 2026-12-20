@@ -92,13 +92,17 @@ const LoginPage: React.FC = () => {
         return;
       }
 
-      // Determine destination
-      let dest = from && from !== '/login' ? from : '/';
-      if (!from || from === '/login') {
-        if (profile.role === 'admin')        dest = '/admin';
-        else if (profile.role === 'teacher') dest = '/teacher';
-        else if (needsOnboarding)            dest = '/student/onboarding';
-        else                                 dest = '/student';
+      // Determine destination strictly by database role
+      const role = String(profile.role || '').trim().toLowerCase();
+      let dest = '/student';
+      if (role === 'admin') {
+        dest = from && from.startsWith('/admin') ? from : '/admin';
+      } else if (role === 'teacher') {
+        dest = from && from.startsWith('/teacher') ? from : '/teacher';
+      } else if (needsOnboarding) {
+        dest = '/student/onboarding';
+      } else {
+        dest = from && from.startsWith('/student') ? from : '/student';
       }
       navigate(dest, { replace: true });
     }

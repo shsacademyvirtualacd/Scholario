@@ -36,20 +36,22 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole 
     return <Navigate to="/unregistered" replace />;
   }
 
-  if (requiredRole && profile?.role !== requiredRole) {
+  const userRole = String(profile?.role || '').trim().toLowerCase() as Role;
+
+  if (requiredRole && userRole !== requiredRole) {
     // Redirect to their correct dashboard
-    const destination = 
-      profile?.role === 'admin' 
-        ? '/admin' 
-        : profile?.role === 'teacher'
+    const destination =
+      userRole === 'admin'
+        ? '/admin'
+        : userRole === 'teacher'
           ? '/teacher'
           : '/student';
     return <Navigate to={destination} replace />;
   }
 
-  // Student authorization gating (fee-based + extra section grants)
+  // Student authorization gating (fee-based + extra section grants) — students only
   if (
-    profile?.role === 'student' &&
+    userRole === 'student' &&
     !canOpenStudentPath(location.pathname, feeStatus === 'paid', sections)
   ) {
     if (checking) {

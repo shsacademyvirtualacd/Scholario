@@ -3169,31 +3169,182 @@ export async function addRosterEntry(
   if (role === 'student') {
     throw new Error('Pre-provisioning of students is not allowed.');
   }
-  const { data, error } = await (supabase as any).rpc('add_to_roster', {
-    p_email: email,
-    p_full_name: fullName,
-    p_role: role,
-    p_class_ids: classIds,
-    p_phone: phone || null
-  });
 
-  if (error) throw error;
-  
-  // Return the created entry by fetching it
-  const { data: entry, error: fetchErr } = await (supabase as any)
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedName = fullName.trim();
+  const normalizedPhone = phone?.trim() || null;
+
+  // 1. Check if a roster entry already exists for this email (case-insensitive)
+  const { data: existingRoster } = await (supabase as any)
     .from('roster')
     .select('*')
-    .eq('id', data)
-    .single();
-    
-  if (fetchErr) throw fetchErr;
+    .ilike('email', normalizedEmail)
+    .maybeSingle();
 
-  // Also sync class_offerings directly if classIds were assigned
+  let entry: any = null;
+
+  if (existingRoster) {
+    // Promote existing roster row (e.g. student -> teacher) and clear student fee lock
+    const { data: updatedRoster, error: updateErr } = await (supabase as any)
+      .from('roster')
+      .update({
+        role: 'teacher',
+        full_name: normalizedName || existingRoster.full_name,
+        class_ids: classIds && classIds.length > 0 ? classIds : existingRoster.class_ids || [],
+        phone: normalizedPhone ?? existingRoster.phone ?? null,
+        fee_suspended: false,
+        suspended: false,
+        awaiting_termination: false,
+      })
+      .eq('id', existingRoster.id)
+      .select()
+      .single();
+
+    if (updateErr) throw updateErr;
+    entry = updatedRoster;
+  } else {
+    const { data, error } = await (supabase as any).rpc('add_to_roster', {
+      p_email: normalizedEmail,
+      p_full_name: normalizedName,
+      p_role: 'teacher',
+      p_class_ids: classIds,
+      p_phone: normalizedPhone
+    });
+
+    if (error) throw error;
+
+    const { data: fetchedEntry, error: fetchErr } = await (supabase as any)
+      .from('roster')
+      .select('*')
+      .eq('id', data)
+      .single();
+
+    if (fetchErr) throw fetchErr;
+    entry = fetchedEntry;
+  }
+
+  // 2. If a profiles account already exists for this email (or linked profile_id),
+  //    promote its role to 'teacher' instead of leaving it as 'student'.
+  let linkedProfileId: string | null = entry?.profile_id || null;
+  try {
+    let existingProfile: any = null;
+    if (linkedProfileId) {
+      const { data: byId } = await (supabase as any)
+        .from('profiles')
+        .select('id, role, full_name, phone')
+        .eq('id', linkedProfileId)
+        .maybeSingle();
+      existingProfile = byId;
+    }
+    if (!existingProfile) {
+      const { data: byEmail } = await (supabase as any)
+        .from('profiles')
+        .select('id, role, full_name, phone')
+        .ilike('email', normalizedEmail)
+        .maybeSingle();
+      existingProfile = byEmail;
+    }
+
+    if (existingProfile) {
+      linkedProfileId = existingProfile.id;
+      const existingRole = String(existingProfile.role || '').trim().toLowerCase();
+      if (existingRole !== 'admin') {
+        const { error: profUpdateErr } = await (supabase as any)
+          .from('profiles')
+          .update({
+            role: 'teacher',
+            full_name: normalizedName || existingProfile.full_name,
+            onboarding_complete: true,
+            ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+          })
+          .eq('id', existingProfile.id);
+
+        if (profUpdateErr) {
+          console.warn('[db:addRosterEntry] profile role promotion warning:', profUpdateErr);
+        }
+      }
+
+      if (entry.profile_id !== existingProfile.id) {
+        const { data: relinked } = await (supabase as any)
+          .from('roster')
+          .update({ profile_id: existingProfile.id, fee_suspended: false })
+          .eq('id', entry.id)
+          .select()
+          .maybeSingle();
+        if (relinked) entry = relinked;
+      }
+    }
+  } catch (profErr) {
+    console.warn('[db:addRosterEntry] profile lookup/update warning:', profErr);
+  }
+
+  // 3. Ensure a row exists in the teachers table (and is active)
+  const targetTeacherId = linkedProfileId || entry.id;
+  let teacherRowId = targetTeacherId;
+  try {
+    const { data: existingTeacher } = await (supabase as any)
+      .from('teachers')
+      .select('id, phone')
+      .or(`id.eq.${targetTeacherId},email.ilike.${normalizedEmail}`)
+      .maybeSingle();
+
+    if (existingTeacher) {
+      teacherRowId = existingTeacher.id;
+      await (supabase as any)
+        .from('teachers')
+        .update({
+          full_name: normalizedName,
+          email: normalizedEmail,
+          phone: normalizedPhone ?? existingTeacher.phone ?? null,
+          is_active: true,
+        })
+        .eq('id', existingTeacher.id);
+    } else {
+      const { data: insertedTeacher, error: tInsertErr } = await (supabase as any)
+        .from('teachers')
+        .insert({
+          id: targetTeacherId,
+          full_name: normalizedName,
+          email: normalizedEmail,
+          phone: normalizedPhone,
+          avatar_url: null,
+          is_active: true,
+        })
+        .select('id')
+        .maybeSingle();
+
+      if (tInsertErr) {
+        // Fallback insert letting DB generate id if explicit id conflicts
+        const { data: fallbackTeacher, error: fbErr } = await (supabase as any)
+          .from('teachers')
+          .insert({
+            full_name: normalizedName,
+            email: normalizedEmail,
+            phone: normalizedPhone,
+            avatar_url: null,
+            is_active: true,
+          })
+          .select('id')
+          .maybeSingle();
+        if (fbErr) {
+          console.warn('[db:addRosterEntry] teachers insert warning:', fbErr);
+        } else if (fallbackTeacher?.id) {
+          teacherRowId = fallbackTeacher.id;
+        }
+      } else if (insertedTeacher?.id) {
+        teacherRowId = insertedTeacher.id;
+      }
+    }
+  } catch (tErr) {
+    console.warn('[db:addRosterEntry] teachers sync warning:', tErr);
+  }
+
+  // 4. Also sync class_offerings directly if classIds were assigned
   if (classIds && classIds.length > 0) {
     try {
       await (supabase as any)
         .from('class_offerings')
-        .update({ teacher_id: entry.id })
+        .update({ teacher_id: teacherRowId })
         .in('id', classIds);
     } catch (offErr) {
       console.warn('[db:addRosterEntry] class_offerings assignment warning:', offErr);

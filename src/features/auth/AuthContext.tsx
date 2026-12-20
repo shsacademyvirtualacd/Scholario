@@ -5,6 +5,39 @@ import type { Profile } from '../../types';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { toast } from 'sonner';
 import { studentNeedsOnboarding } from './studentOnboarding';
+import { pageCache } from '../../lib/pageCache';
+
+type NormalizedRole = 'admin' | 'teacher' | 'student';
+
+function normalizeRole(value: unknown): NormalizedRole | null {
+  const r = String(value ?? '').trim().toLowerCase();
+  if (r === 'admin' || r === 'teacher' || r === 'student') return r;
+  return null;
+}
+
+function clearClientAuthCaches(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    pageCache.clear();
+  } catch { /* ignore */ }
+  try {
+    ['sage_chat_student', 'sage_chat_teacher', 'sage_chat_admin'].forEach((k) => {
+      sessionStorage.removeItem(k);
+    });
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k && (k.startsWith('sb-') || k.includes('supabase.auth'))) {
+        sessionStorage.removeItem(k);
+      }
+    }
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('sb-') || k.includes('supabase.auth'))) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch { /* ignore */ }
+}
 
 // ─── Context shape ────────────────────────────────────────────────────────────
 interface AuthContextValue {
@@ -64,9 +97,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const cachedProfileRef = useRef<Profile | null>(null);
 
   const proceedToPaymentCheckout = () => {
-    if (cachedProfileRef.current) {
-      setProfile(cachedProfileRef.current);
-      setFeeStatus('unpaid'); // Trap them at checkout
+    const cached = cachedProfileRef.current;
+    if (cached && normalizeRole(cached.role) === 'student') {
+      setProfile(cached);
+      setFeeStatus('unpaid'); // Trap students at checkout only
       setIsBillingSuspended(false);
     }
   };
@@ -146,19 +180,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const existing = await fetchProfile(userId);
 
       if (existing) {
-        // Admin users bypass the roster existence check
-        if (existing.role === 'admin') {
+        let resolvedProfile: Profile = {
+          ...existing,
+          role: normalizeRole(existing.role) ?? existing.role,
+        };
+
+        // Admin users bypass the roster existence check and fee gate
+        if (normalizeRole(resolvedProfile.role) === 'admin') {
           console.log('[Auth] ✅ Admin user bypassing roster check:', email);
-          setProfile(existing);
+          setSuspended(false);
+          setIsBillingSuspended(false);
+          setRosterRejected(false);
+          setProfile(resolvedProfile);
           setFeeStatus('paid');
           return;
         }
 
-        // Check roster verification + ensure profile_id is linked to real auth.uid
+        // Check roster verification + authoritative role + ensure profile_id is linked
         const { data: rosterEntry } = await (supabase as any)
           .from('roster')
-          .select('id, suspended, fee_suspended, profile_id')
-          .eq('email', email)
+          .select('id, role, suspended, fee_suspended, profile_id')
+          .ilike('email', email)
           .maybeSingle();
 
         if (!rosterEntry) {
@@ -170,10 +212,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        if (rosterEntry.fee_suspended) {
-          console.warn('[Auth] ❌ Billing access suspended for:', email);
+        const rosterRole = normalizeRole(rosterEntry.role);
+        let effectiveRole = normalizeRole(resolvedProfile.role) || rosterRole || 'student';
+
+        // If admin promoted this account to teacher/admin in roster, keep profiles.role in sync
+        if ((rosterRole === 'teacher' || rosterRole === 'admin') && effectiveRole === 'student') {
+          effectiveRole = rosterRole;
+          resolvedProfile = {
+            ...resolvedProfile,
+            role: rosterRole,
+            onboarding_complete: true,
+          };
+          const { error: promoteErr } = await (supabase as any)
+            .from('profiles')
+            .update({ role: rosterRole, onboarding_complete: true })
+            .eq('id', userId);
+          if (promoteErr) {
+            console.warn('[Auth] ⚠️ Could not sync promoted role to profiles (non-fatal):', promoteErr.message);
+          }
+        }
+
+        // Fee suspension applies strictly to students — never teachers or admins
+        if (effectiveRole === 'student' && rosterEntry.fee_suspended) {
+          console.warn('[Auth] ❌ Billing access suspended for student:', email);
           setIsBillingSuspended(true);
-          cachedProfileRef.current = existing;
+          cachedProfileRef.current = resolvedProfile;
           setRosterRejected(true);
           setProfile(null);
           setFeeStatus(null);
@@ -192,10 +255,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         // ── Defense-in-depth: Re-link roster.profile_id if it is stale ───
-        // Handles the case where a placeholder profile was created during
-        // pre-provisioning (via add_to_roster) but the teacher/student has
-        // now logged in with their real auth.uid(). We must update roster so
-        // handle_roster_profile_link() (or equivalent queries) resolve correctly.
         if (rosterEntry.profile_id !== userId) {
           console.warn('[Auth] ⚠️ roster.profile_id mismatch — relinking to real uid:', userId);
           const { error: relinkError } = await (supabase as any)
@@ -209,12 +268,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         }
 
-        console.log('[Auth] ✅ Existing profile found — role:', existing.role);
+        console.log('[Auth] ✅ Existing profile found — role:', effectiveRole);
         setSuspended(false);
         setIsBillingSuspended(false);
         setRosterRejected(false);
-        setProfile(existing);
-        if (existing.role === 'student') {
+        setProfile(resolvedProfile);
+        if (effectiveRole === 'student') {
           const { data: feeData } = await (supabase as any)
             .from('fee_statuses')
             .select('status')
@@ -259,7 +318,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      if (rosterEntry.fee_suspended) {
+      const firstLoginRole = normalizeRole(rosterEntry.role) || 'student';
+      if (firstLoginRole === 'student' && rosterEntry.fee_suspended) {
         console.warn('[Auth] ❌ Billing access suspended (first login) for:', email);
         setAuthError('Your access is temporarily restricted due to pending fees.');
         setIsBillingSuspended(true);
@@ -287,7 +347,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRosterRejected(false);
 
       // ── Step 4: First login — create/claim profile ───────────────────────
-      const role: 'admin' | 'teacher' | 'student' = rosterEntry.role;
+      const role: 'admin' | 'teacher' | 'student' = firstLoginRole;
       const fullName: string =
         rosterEntry.full_name ||
         newSession.user.user_metadata?.full_name ||
@@ -378,10 +438,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // ── Step 6: Fetch the final profile ─────────────────────────────────
       console.log('[Auth] Step 6: Fetching final profile...');
-      const finalProfile = await fetchProfile(userId);
-      setProfile(finalProfile);
+      let finalProfile = await fetchProfile(userId);
       if (finalProfile) {
-        if (finalProfile.role === 'student') {
+        const finalRole = normalizeRole(finalProfile.role) || role;
+        if ((role === 'teacher' || role === 'admin') && finalRole === 'student') {
+          finalProfile = { ...finalProfile, role, onboarding_complete: true };
+          await (supabase as any)
+            .from('profiles')
+            .update({ role, onboarding_complete: true })
+            .eq('id', userId);
+        } else {
+          finalProfile = { ...finalProfile, role: finalRole };
+        }
+        setProfile(finalProfile);
+        if (normalizeRole(finalProfile.role) === 'student') {
           const { data: feeData } = await (supabase as any)
             .from('fee_statuses')
             .select('status')
@@ -391,6 +461,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } else {
           setFeeStatus('paid');
         }
+      } else {
+        setProfile(null);
       }
       console.log('[Auth] ✅ provisionProfile complete — profile:', JSON.stringify(finalProfile));
 
@@ -443,6 +515,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       } else if (event === 'SIGNED_OUT') {
         setProfile(null);
+        setFeeStatus(null);
+        setSuspended(false);
+        setIsBillingSuspended(false);
+        profileRef.current = null;
+        cachedProfileRef.current = null;
+        processingRef.current.clear();
+        clearClientAuthCaches();
         // NOTE: do NOT reset rosterRejected here.
         // provisionProfile sets rosterRejected=true THEN calls auth.signOut(),
         // which fires this SIGNED_OUT event. Clearing it here would wipe the
@@ -468,30 +547,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const updated = await fetchProfile(currentUserId);
     if (updated) {
-      // Admins bypass the roster check
-      if (updated.role === 'admin') {
-        setProfile(updated);
+      let resolved: Profile = {
+        ...updated,
+        role: normalizeRole(updated.role) ?? updated.role,
+      };
+
+      // Admins bypass the roster check and fee gate
+      if (normalizeRole(resolved.role) === 'admin') {
+        setProfile(resolved);
         setFeeStatus('paid');
         setSuspended(false);
+        setIsBillingSuspended(false);
         setRosterRejected(false);
         return;
       }
 
-      // Check roster status
+      // Check roster status + authoritative role
       const { data: rosterEntry } = await (supabase as any)
         .from('roster')
-        .select('suspended, fee_suspended')
-        .eq('email', emailAddress)
+        .select('role, suspended, fee_suspended')
+        .ilike('email', emailAddress)
         .maybeSingle();
 
-      if (!rosterEntry || rosterEntry.suspended || rosterEntry.fee_suspended) {
+      const rosterRole = normalizeRole(rosterEntry?.role);
+      let effectiveRole = normalizeRole(resolved.role) || rosterRole || 'student';
+
+      if ((rosterRole === 'teacher' || rosterRole === 'admin') && effectiveRole === 'student') {
+        effectiveRole = rosterRole;
+        resolved = { ...resolved, role: rosterRole, onboarding_complete: true };
+        await (supabase as any)
+          .from('profiles')
+          .update({ role: rosterRole, onboarding_complete: true })
+          .eq('id', currentUserId);
+      }
+
+      const isFeeBlocked = effectiveRole === 'student' && Boolean(rosterEntry?.fee_suspended);
+      if (!rosterEntry || rosterEntry.suspended || isFeeBlocked) {
         console.warn('[Auth] refreshProfile — User not in roster or suspended.');
         if (rosterEntry?.suspended) {
           setSuspended(true);
         }
-        if (rosterEntry?.fee_suspended) {
+        if (isFeeBlocked) {
           setIsBillingSuspended(true);
-          cachedProfileRef.current = updated;
+          cachedProfileRef.current = resolved;
         }
         setProfile(null);
         setFeeStatus(null);
@@ -502,8 +600,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSuspended(false);
       setIsBillingSuspended(false);
       setRosterRejected(false);
-      setProfile(updated);
-      if (updated.role === 'student') {
+      setProfile(resolved);
+      if (effectiveRole === 'student') {
         const { data: feeData } = await (supabase as any)
           .from('fee_statuses')
           .select('status')
@@ -520,6 +618,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithGoogle = async (): Promise<void> => {
     setRosterRejected(false);
     setSuspended(false);
+    setIsBillingSuspended(false);
+    setFeeStatus(null);
+    setProfile(null);
+    profileRef.current = null;
+    cachedProfileRef.current = null;
+    clearClientAuthCaches();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -541,7 +645,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signInWithEmail = async (email: string, password: string) => {
     setRosterRejected(false);
     setSuspended(false);
+    setIsBillingSuspended(false);
+    setFeeStatus(null);
+    setProfile(null);
     setAuthError(null);
+    profileRef.current = null;
+    cachedProfileRef.current = null;
+    clearClientAuthCaches();
     const normalizedEmail = email.trim().toLowerCase();
     return await supabase.auth.signInWithPassword({
       email: normalizedEmail,
@@ -583,12 +693,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .maybeSingle();
 
         if (!existingProf) {
+          const { data: rosterRow } = await (supabase as any)
+            .from('roster')
+            .select('role')
+            .ilike('email', normalizedEmail)
+            .maybeSingle();
+          const initialRole = normalizeRole(rosterRow?.role) || 'student';
           await (supabase as any).from('profiles').insert({
             id: data.user.id,
-            role: 'student',
+            role: initialRole,
             full_name: fullName.trim(),
             phone: null,
-            onboarding_complete: false,
+            onboarding_complete: initialRole !== 'student',
           });
         }
       } catch (profErr) {
@@ -623,7 +739,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = async () => {
     setRosterRejected(false);
     setSuspended(false);
-    await supabase.auth.signOut();
+    setIsBillingSuspended(false);
+    setAuthError(null);
+    setFeeStatus(null);
+    setProfile(null);
+    setUser(null);
+    setSession(null);
+    profileRef.current = null;
+    cachedProfileRef.current = null;
+    processingRef.current.clear();
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      clearClientAuthCaches();
+    }
   };
 
   // ── Realtime global roster watch for suspensions AND deletions ──────────────
@@ -632,21 +761,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     filter: user?.email ? `email=eq.${user.email}` : undefined,
     onUpdate: (payload) => {
       const newRoster = payload.new as any;
+      const newRole = normalizeRole(newRoster?.role);
+      const currentRole = normalizeRole(profileRef.current?.role);
       if (newRoster.suspended) {
         console.warn('[Auth] Realtime: user suspended by admin.');
         setSuspended(true);
         setRosterRejected(true);
         setProfile(null);
         setFeeStatus(null);
-      } else if (newRoster.fee_suspended) {
-        console.warn('[Auth] Realtime: user fee suspended by admin.');
+      } else if (newRoster.fee_suspended && (newRole === 'student' || (!newRole && currentRole === 'student'))) {
+        console.warn('[Auth] Realtime: student fee suspended by admin.');
         setIsBillingSuspended(true);
         setRosterRejected(true);
         cachedProfileRef.current = profileRef.current;
         setProfile(null);
         setFeeStatus(null);
       } else {
-        console.log('[Auth] Realtime: user restored by admin.');
+        console.log('[Auth] Realtime: roster updated by admin.');
         setSuspended(false);
         setIsBillingSuspended(false);
         setRosterRejected(false);
@@ -661,6 +792,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setRosterRejected(true);
       setProfile(null);
       setFeeStatus(null);
+      clearClientAuthCaches();
       supabase.auth.signOut();
     }
   });
@@ -670,6 +802,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     table: 'fee_statuses',
     filter: user?.id ? `student_id=eq.${user.id}` : undefined,
     onUpdate: (payload) => {
+      if (normalizeRole(profileRef.current?.role) !== 'student') return;
       const newStatus = (payload.new as any)?.status as 'unpaid' | 'pending' | 'paid' | undefined;
       if (!newStatus) return;
       console.log('[Auth] Realtime: fee_statuses updated →', newStatus);

@@ -22,7 +22,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import StudentShell from '../../components/student/StudentShell';
 import SectionHeader from '../../components/ui/SectionHeader';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -73,7 +73,7 @@ export const StudentCheckoutPage: React.FC = () => {
 
   // Fetch full tuition and authorization details
   const fetchFeeDetails = useCallback(async () => {
-    if (!profile) return;
+    if (!profile || String(profile.role || '').trim().toLowerCase() !== 'student') return;
     try {
       setLoading(true);
       setError(null);
@@ -411,6 +411,11 @@ export const StudentCheckoutPage: React.FC = () => {
     }
     return result;
   }, [auditLogs]);
+
+  const currentRole = String(profile?.role || '').trim().toLowerCase();
+  if (profile && currentRole !== 'student') {
+    return <Navigate to={currentRole === 'admin' ? '/admin' : '/teacher'} replace />;
+  }
 
   const currentStatus = feeStatus?.status || 'unpaid';
 
