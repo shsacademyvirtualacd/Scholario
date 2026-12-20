@@ -8,7 +8,8 @@
 import { supabase } from './supabase';
 import { pageCache } from './pageCache';
 import { getPKTNow } from './scheduleUtils';
-import { BOARDS, getGradesForBoard, getBoardDef, formatGradeDisplay, BoardId } from './taxonomy';
+import { BOARDS, getGradesForBoard, getBoardDef, formatGradeDisplay, normalizeBoardKey, normalizeGradeKey, BoardId } from './taxonomy';
+import { normalizeStream } from './streamUtils';
 // getSubjectsForStream is defined below, reading from cachedTaxonomy — no longer imported from taxonomy.ts.
 import type {
   Profile, Teacher, ClassOffering, ClassSlot, ClassSessionLink,
@@ -2299,9 +2300,11 @@ async function enrichSubmissionsUrls(subs: any[]): Promise<TestSubmission[]> {
 export async function getTestsForStudent(grade: string, stream?: string, boardId?: string): Promise<TestPaper[]> {
   if (!grade) return [];
   try {
+    const normBoard = normalizeBoardKey(boardId);
+    const normGrade = normalizeGradeKey(grade);
     const isIelts =
-      (boardId || '').toLowerCase() === 'ielts' ||
-      String(grade).toLowerCase() === 'ielts' ||
+      normBoard === 'ielts' ||
+      normGrade === 'ielts' ||
       (stream || '').toLowerCase().includes('ielts') ||
       (stream || '').toLowerCase() === 'general training' ||
       (stream || '').toLowerCase() === 'academic';
@@ -2311,8 +2314,17 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
       .select('*')
       .order('due_date', { ascending: true });
 
-    if (!isIelts) {
-      query = query.eq('grade', String(grade));
+    if (!isIelts && normGrade) {
+      const romanMap: Record<string, string> = { '9': 'IX', '10': 'X', '11': 'XI', '12': 'XII' };
+      const gradeVariants = new Set<string>([
+        String(grade).trim(),
+        normGrade,
+        `Grade ${normGrade}`,
+        `${normGrade}th`,
+        `Class ${normGrade}`,
+      ]);
+      if (romanMap[normGrade]) gradeVariants.add(romanMap[normGrade]);
+      query = query.in('grade', Array.from(gradeVariants).filter(Boolean));
     }
 
     const { data, error } = await query;
@@ -2323,32 +2335,28 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
     }
 
     const rows = (data as TestPaper[]) || [];
-    
-    // Strict scoping: visibility is intersection of board, grade AND stream (excluding legacy MCQ rows)
+
+    // Strict scoping: visibility is intersection of normalized board, grade AND stream (excluding legacy MCQ rows)
     const filtered = rows.filter((t) => {
       if ((t as any).file_type === 'mcq_proctored') return false;
-      const testBoard = (t.board || t.board_id || 'fbise').toLowerCase();
+      const testBoard = normalizeBoardKey(t.board || t.board_id || 'fbise');
       if (isIelts) {
         if (testBoard !== 'ielts') return false;
-        // Academic students only see tests for Academic stream or common/all
-        // General Training students see both GT and Academic tests
         const isGtStudent = (stream || '').toLowerCase().includes('general') || (stream || '').toLowerCase().includes('gt');
         const testStream = (t.stream || '').toLowerCase();
-        if (!testStream || testStream === 'all' || testStream === 'all streams') return true;
-        if (isGtStudent) return true; // GT is superset
+        if (!testStream || testStream === 'all' || testStream === 'all streams' || testStream === 'general') return true;
+        if (isGtStudent) return true;
         return testStream === 'academic' || testStream.includes('academic');
       }
 
-      if (boardId) {
-        if (testBoard !== boardId.toLowerCase()) return false;
-      }
-      if (t.grade !== String(grade)) return false;
-      if (!t.stream || t.stream === 'all' || t.stream === 'All Streams') return true;
+      if (normBoard && testBoard !== normBoard) return false;
+      if (normalizeGradeKey(t.grade) !== normGrade) return false;
+
+      const testStreamNorm = normalizeStream(t.stream);
+      if (testStreamNorm === 'general') return true;
       if (!stream) return true;
-      
-      const normStream = stream.trim().toLowerCase();
-      const testStream = t.stream.trim().toLowerCase();
-      return testStream === normStream || testStream.includes(normStream) || normStream.includes(testStream);
+      const studentStreamNorm = normalizeStream(stream);
+      return testStreamNorm === studentStreamNorm;
     });
 
     return enrichTestsUrls(filtered);

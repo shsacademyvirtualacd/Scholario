@@ -525,10 +525,14 @@ export const TestsPage: React.FC = () => {
               <div className="p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-800 text-center space-y-2">
                 <FileCheck2 size={32} className="mx-auto text-neutral-400" />
                 <h4 className="text-sm font-bold text-neutral-900 dark:text-white">
-                  No tests in "{activeTab}"
+                  {tests.length === 0
+                    ? `No tests for Grade ${String(studentGrade).replace(/^(?:grade|class)\s*/i, '').trim() || studentGrade} yet`
+                    : `No tests in "${activeTab}"`}
                 </h4>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {activeTab === 'overdue'
+                  {tests.length === 0
+                    ? 'Tests uploaded for your board and grade will appear here.'
+                    : activeTab === 'overdue'
                     ? 'Great job! You have no overdue assessments.'
                     : activeTab === 'todo'
                     ? 'You have completed all scheduled assessments.'

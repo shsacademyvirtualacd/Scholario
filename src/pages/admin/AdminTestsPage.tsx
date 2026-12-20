@@ -36,7 +36,12 @@ import AdminCreateUnifiedTestModal from '../../components/admin/tests/AdminCreat
 import { WrittenTestSubmissionsList } from '../../components/teacher/WrittenTestSubmissionsList';
 import ConfirmModal from '../../components/admin/ConfirmModal';
 import { getAllTests, deleteTestPaper } from '../../lib/db';
-import { getGradesForBoard, BOARDS } from '../../lib/taxonomy';
+import {
+  BOARDS,
+  FIXED_TEST_GRADE_CHIPS,
+  normalizeBoardKey,
+  normalizeGradeKey,
+} from '../../lib/taxonomy';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
@@ -251,13 +256,14 @@ export const AdminTestsPage: React.FC = () => {
     onAny: () => fetchData(),
   });
 
-  const availableGrades = getGradesForBoard(selectedBoard);
+  const normSelectedBoard = normalizeBoardKey(selectedBoard);
+  const normGradeFilter = gradeFilter === 'all' ? 'all' : normalizeGradeKey(gradeFilter);
 
   const filteredTests = useMemo(() => {
     return tests.filter((t) => {
-      const testBoard = t.board || t.board_id || 'fbise';
-      const matchesBoard = !selectedBoard || selectedBoard === 'all' || testBoard === selectedBoard;
-      const matchesGrade = gradeFilter === 'all' || t.grade === gradeFilter;
+      const testBoard = normalizeBoardKey(t.board || t.board_id || 'fbise');
+      const matchesBoard = !selectedBoard || selectedBoard === 'all' || testBoard === normSelectedBoard;
+      const matchesGrade = normGradeFilter === 'all' || normalizeGradeKey(t.grade) === normGradeFilter;
       const matchesSubject = subjectFilter === 'all' || t.subject === subjectFilter;
       const q = searchTerm.toLowerCase();
       const matchesSearch =
@@ -269,12 +275,13 @@ export const AdminTestsPage: React.FC = () => {
 
       return matchesBoard && matchesGrade && matchesSubject && matchesSearch;
     });
-  }, [tests, selectedBoard, gradeFilter, subjectFilter, searchTerm]);
+  }, [tests, selectedBoard, normSelectedBoard, normGradeFilter, subjectFilter, searchTerm]);
 
   const filteredWrittenTests = useMemo(() => {
     return writtenTests.filter((t) => {
-      const matchesBoard = !selectedBoard || selectedBoard === 'all' || (t.board || 'fbise') === selectedBoard;
-      const matchesGrade = gradeFilter === 'all' || String(t.grade) === gradeFilter;
+      const testBoard = normalizeBoardKey(t.board || 'fbise');
+      const matchesBoard = !selectedBoard || selectedBoard === 'all' || testBoard === normSelectedBoard;
+      const matchesGrade = normGradeFilter === 'all' || normalizeGradeKey(t.grade) === normGradeFilter;
       const matchesSubject = subjectFilter === 'all' || t.subject.toLowerCase() === subjectFilter.toLowerCase();
       const q = searchTerm.toLowerCase();
       const matchesSearch =
@@ -285,7 +292,24 @@ export const AdminTestsPage: React.FC = () => {
 
       return matchesBoard && matchesGrade && matchesSubject && matchesSearch;
     });
-  }, [writtenTests, selectedBoard, gradeFilter, subjectFilter, searchTerm]);
+  }, [writtenTests, selectedBoard, normSelectedBoard, normGradeFilter, subjectFilter, searchTerm]);
+
+  const visibleWrittenTests = useMemo(() => {
+    if (testTypeFilter === 'standard') return [];
+    return filteredWrittenTests.filter(
+      (w) =>
+        testTypeFilter === 'all' ||
+        (testTypeFilter === 'unified'
+          ? w.test_type === 'unified' ||
+            w.test_type === 'short_question' ||
+            w.test_type === 'long_question'
+          : w.test_type === testTypeFilter)
+    );
+  }, [filteredWrittenTests, testTypeFilter]);
+
+  const visibleStandardTests = useMemo(() => {
+    return testTypeFilter === 'all' || testTypeFilter === 'standard' ? filteredTests : [];
+  }, [filteredTests, testTypeFilter]);
 
   const selectedTest = tests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
   const selectedWrittenTest = writtenTests.find((w) => w.id === selectedWrittenTestId) || null;
@@ -545,7 +569,7 @@ export const AdminTestsPage: React.FC = () => {
                     <span className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 px-2 whitespace-nowrap shrink-0">
                       Grade:
                     </span>
-                    {['all', ...availableGrades.map((g) => g.grade)].map((g) => (
+                    {FIXED_TEST_GRADE_CHIPS.map((g) => (
                       <button
                         key={g}
                         onClick={() => setGradeFilter(g)}
@@ -555,9 +579,7 @@ export const AdminTestsPage: React.FC = () => {
                             : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
                         }`}
                       >
-                        {g === 'all'
-                          ? `All ${SHORT_BOARD_NAMES[selectedBoard] || selectedBoard}`
-                          : `${g}th`}
+                        {g === 'all' ? 'All' : `${g}th`}
                       </button>
                     ))}
                   </div>
@@ -835,15 +857,19 @@ export const AdminTestsPage: React.FC = () => {
                       ))}
 
                     {/* Friendly Empty State */}
-                    {filteredTests.length === 0 &&
-                      filteredWrittenTests.length === 0 && (
+                    {visibleStandardTests.length === 0 &&
+                      visibleWrittenTests.length === 0 && (
                         <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 p-8 text-center space-y-3">
                           <BookOpen className="w-8 h-8 mx-auto text-neutral-400 animate-pulse" />
                           <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
-                            No assessments found
+                            {gradeFilter !== 'all'
+                              ? `No tests for Grade ${gradeFilter} yet`
+                              : 'No assessments found'}
                           </p>
                           <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                            No tests match the current board, grade, or search criteria.
+                            {gradeFilter !== 'all'
+                              ? `No tests match ${SHORT_BOARD_NAMES[selectedBoard] || selectedBoard} Grade ${gradeFilter} yet.`
+                              : 'No tests match the current board, grade, or search criteria.'}
                           </p>
                           <button
                             type="button"

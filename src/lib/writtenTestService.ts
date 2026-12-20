@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { isSubjectAuthorizedForTeacher, type TeacherAssignedScope } from './db';
+import { normalizeGradeKey } from './taxonomy';
 import type {
   WrittenTest,
   WrittenSubmission,
@@ -347,7 +348,7 @@ export async function getWrittenTests(filter?: {
   return tests.filter((t) => {
     if (filter?.status && t.status !== filter.status) return false;
     if (filter?.type && t.type !== filter.type) return false;
-    if (filter?.grade && String(t.grade) !== String(filter.grade)) return false;
+    if (filter?.grade && normalizeGradeKey(t.grade) !== normalizeGradeKey(filter.grade)) return false;
     if (filter?.subject && t.subject.toLowerCase() !== filter.subject.toLowerCase()) return false;
 
     // Teacher subject-level filtering

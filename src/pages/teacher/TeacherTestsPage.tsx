@@ -18,6 +18,7 @@ import {
 } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
+import { FIXED_TEST_GRADE_CHIPS, normalizeGradeKey } from '../../lib/taxonomy';
 import type { TestPaper, TestSubmission, ClassOffering } from '../../types';
 
 export const TeacherTestsPage: React.FC = () => {
@@ -120,7 +121,8 @@ export const TeacherTestsPage: React.FC = () => {
 
   // Filter tests based on grade, subject, and search
   const filteredTests = tests.filter((t) => {
-    const matchesGrade = gradeFilter === 'all' || t.grade === gradeFilter;
+    const matchesGrade =
+      gradeFilter === 'all' || normalizeGradeKey(t.grade) === normalizeGradeKey(gradeFilter);
     const matchesSubject = subjectFilter === 'all' || t.subject === subjectFilter;
     const q = searchTerm.toLowerCase();
     const matchesSearch =
@@ -301,7 +303,7 @@ export const TeacherTestsPage: React.FC = () => {
               {/* Grade Selector */}
               <div className="flex items-center gap-1 bg-[#FAFAFA] dark:bg-neutral-800 p-1 rounded-xl border border-[#E5E5E5] dark:border-neutral-700 overflow-x-auto no-scrollbar hide-scrollbar snap-x snap-mandatory scroll-smooth w-full sm:w-auto max-w-full pr-4 sm:pr-1 min-w-0">
                 <span className="text-[11px] font-bold text-[#737373] dark:text-neutral-400 px-2 shrink-0">Grade:</span>
-                {['all', '9', '10', '11', '12'].map((g) => (
+                {FIXED_TEST_GRADE_CHIPS.map((g) => (
                   <button
                     key={g}
                     onClick={() => setGradeFilter(g)}
@@ -311,7 +313,7 @@ export const TeacherTestsPage: React.FC = () => {
                         : 'text-[#525252] dark:text-neutral-400 hover:text-[#111111] dark:hover:text-neutral-100'
                     }`}
                   >
-                    {g === 'all' ? 'All' : g}
+                    {g === 'all' ? 'All' : `${g}th`}
                   </button>
                 ))}
               </div>
@@ -354,7 +356,9 @@ export const TeacherTestsPage: React.FC = () => {
               ) : filteredTests.length === 0 ? (
                 <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-[#E5E5E5] dark:border-neutral-800 p-8 text-center shadow-xs">
                   <BookOpen size={36} className="mx-auto mb-2 text-[#A3A3A3]" />
-                  <p className="text-sm font-bold text-[#111111] dark:text-neutral-100">No class tests found</p>
+                  <p className="text-sm font-bold text-[#111111] dark:text-neutral-100">
+                    {gradeFilter !== 'all' ? `No tests for Grade ${gradeFilter} yet` : 'No class tests found'}
+                  </p>
                   <p className="text-xs text-[#737373] dark:text-neutral-400 mt-1">
                     {searchTerm || gradeFilter !== 'all' || subjectFilter !== 'all'
                       ? 'Try clearing active filters to see more tests.'

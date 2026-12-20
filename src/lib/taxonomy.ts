@@ -478,6 +478,66 @@ export const PUNJAB_GRADES: GradeDef[] = [
       },
     ],
   },
+  {
+    grade: '10',
+    displayName: '10th',
+    boardId: 'punjab',
+    commonSubjects: ['English', 'Urdu', 'Mathematics', 'Chemistry', 'Physics', 'Pakistan Studies'],
+    streams: [
+      {
+        name: 'Medical',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Chemistry', 'Physics', 'Biology', 'Pakistan Studies'],
+      },
+      {
+        name: 'Computer Science',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Chemistry', 'Physics', 'Computer Science', 'Pakistan Studies'],
+      },
+      {
+        name: 'General Science',
+        subjects: ['English', 'Urdu', 'Mathematics', 'Chemistry', 'Physics', 'Pakistan Studies'],
+      },
+    ],
+  },
+  {
+    grade: '11',
+    displayName: '11th',
+    boardId: 'punjab',
+    commonSubjects: ['English', 'Urdu', 'Islamiat'],
+    streams: [
+      {
+        name: 'Pre-Medical',
+        subjects: ['English', 'Urdu', 'Islamiat', 'Physics', 'Chemistry', 'Biology'],
+      },
+      {
+        name: 'Pre-Engineering',
+        subjects: ['English', 'Urdu', 'Islamiat', 'Physics', 'Chemistry', 'Mathematics'],
+      },
+      {
+        name: 'ICS',
+        subjects: ['English', 'Urdu', 'Islamiat', 'Computer Science', 'Mathematics', 'Physics'],
+      },
+    ],
+  },
+  {
+    grade: '12',
+    displayName: '12th',
+    boardId: 'punjab',
+    commonSubjects: ['English', 'Urdu', 'Pakistan Studies'],
+    streams: [
+      {
+        name: 'Pre-Medical',
+        subjects: ['English', 'Urdu', 'Pakistan Studies', 'Physics', 'Chemistry', 'Biology'],
+      },
+      {
+        name: 'Pre-Engineering',
+        subjects: ['English', 'Urdu', 'Pakistan Studies', 'Physics', 'Chemistry', 'Mathematics'],
+      },
+      {
+        name: 'ICS',
+        subjects: ['English', 'Urdu', 'Pakistan Studies', 'Computer Science', 'Mathematics', 'Physics'],
+      },
+    ],
+  },
 ];
 
 export const BALOCHISTAN_GRADES: GradeDef[] = [
@@ -582,9 +642,44 @@ export const BALOCHISTAN_GRADES: GradeDef[] = [
 // GRADES default alias (FBISE for backward compatibility)
 export const GRADES: GradeDef[] = FBISE_GRADES;
 
+/** Fixed grade filter chips for assessment/test pages across all boards */
+export const FIXED_TEST_GRADE_CHIPS = ['all', '9', '10', '11', '12'] as const;
+
+/** Normalize board values like "Punjab Board", "BISE Lahore", or "punjab" to canonical BoardId key */
+export function normalizeBoardKey(raw?: unknown): string {
+  const low = String(raw ?? '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  if (!low) return '';
+  if (low.includes('fbise') || low.includes('federal')) return 'fbise';
+  if (low.includes('punjab') || low.includes('lahore') || low.includes('rawalpindi') || low.includes('faisalabad') || low.includes('multan') || low.includes('gujranwala')) return 'punjab';
+  if (low.includes('sindh') || low.includes('karachi')) return 'sindh';
+  if (low.includes('kpk') || low.includes('khyber') || low.includes('peshawar')) return 'kpk';
+  if (low.includes('balochistan') || low.includes('quetta')) return 'balochistan';
+  if (low.includes('olevel') || low.includes('o level')) return 'olevel';
+  if (low.includes('alevel') || low.includes('a level')) return 'alevel';
+  if (low.includes('ielts')) return 'ielts';
+  return low.replace(/\s+board$/, '').trim();
+}
+
+/** Normalize grade values like "Grade 10", "10th", "Class 10", "X", or "10" to canonical key ("9", "10", "11", "12") */
+export function normalizeGradeKey(raw?: unknown): string {
+  const low = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:grade|class|std|standard)\s*/i, '')
+    .replace(/\s*\([^)]*\)\s*/g, '')
+    .replace(/(st|nd|rd|th)$/i, '')
+    .trim();
+  if (!low) return '';
+  if (low === 'ix' || low === 'ssc-i' || low === 'ssc i' || low === 'ssc-1' || low === 'ssc 1') return '9';
+  if (low === 'x' || low === 'ssc-ii' || low === 'ssc ii' || low === 'ssc-2' || low === 'ssc 2') return '10';
+  if (low === 'xi' || low === 'hssc-i' || low === 'hssc i' || low === 'hssc-1' || low === 'hssc 1') return '11';
+  if (low === 'xii' || low === 'hssc-ii' || low === 'hssc ii' || low === 'hssc-2' || low === 'hssc 2') return '12';
+  return low;
+}
+
 /** Get grades for a specific board */
 export function getGradesForBoard(boardId: string): GradeDef[] {
-  const norm = (boardId || '').toLowerCase();
+  const norm = normalizeBoardKey(boardId);
   if (norm === 'punjab') return PUNJAB_GRADES;
   if (norm === 'sindh') return SINDH_GRADES;
   if (norm === 'ielts') return IELTS_GRADES;
@@ -597,7 +692,8 @@ export function getGradesForBoard(boardId: string): GradeDef[] {
 
 /** Get board definition by id */
 export function getBoardDef(boardId?: string | null): BoardDef {
-  return BOARDS.find((b) => b.id === boardId) || BOARDS[0];
+  const norm = normalizeBoardKey(boardId);
+  return BOARDS.find((b) => b.id === norm) || BOARDS[0];
 }
 
 /** Default monthly/term tuition price by grade and stream (aligned with database fee_configs) */
