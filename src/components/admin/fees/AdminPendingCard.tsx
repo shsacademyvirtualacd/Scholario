@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import PortalModal from '../../common/PortalModal';
 import {
   CheckCircle2,
   Clock,
@@ -355,13 +356,16 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
       </div>
 
       {/* ── Confirm Approve Modal ── */}
-      {showApproveConfirm && (
+      <PortalModal
+        open={showApproveConfirm}
+        onClose={() => setShowApproveConfirm(false)}
+        raw
+        ariaLabel="Approve Payment"
+      >
         <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={(e) => e.stopPropagation()}
+          className="bg-white dark:bg-[#1A1A1A] rounded-t-2xl sm:rounded-2xl border border-[#E5E5E5] dark:border-[#333] max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl space-y-4"
         >
-          <div className="bg-white dark:bg-[#1A1A1A] rounded-2xl border border-[#E5E5E5] dark:border-[#333] max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center">
               <CheckCircle2 size={24} />
             </div>
@@ -389,18 +393,28 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
                 Confirm Approval
               </button>
             </div>
-          </div>
         </div>
-      )}
+      </PortalModal>
 
       {/* ── Reject Modal with Required Reason ── */}
-      {showRejectModal && (
+      <PortalModal
+        open={showRejectModal}
+        onClose={() => {
+          if (!isRejecting) {
+            setShowRejectModal(false);
+            setRejectReason('');
+            setRejectError(null);
+          }
+        }}
+        disableBackdropClose={isRejecting}
+        disableEscapeClose={isRejecting}
+        raw
+        ariaLabel="Reject Payment Proof"
+      >
         <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={(e) => e.stopPropagation()}
+          className="bg-white dark:bg-[#1A1A1A] rounded-t-2xl sm:rounded-2xl border border-[#E5E5E5] dark:border-[#333] max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl space-y-4"
         >
-          <div className="bg-white dark:bg-[#1A1A1A] rounded-2xl border border-[#E5E5E5] dark:border-[#333] max-w-md w-full p-6 shadow-2xl space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950 text-rose-600 flex items-center justify-center">
               <AlertCircle size={24} />
             </div>
@@ -455,9 +469,8 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
                 <span>Confirm Rejection</span>
               </button>
             </div>
-          </div>
         </div>
-      )}
+      </PortalModal>
     </div>
   );
 };

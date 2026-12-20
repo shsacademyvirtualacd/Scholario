@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
+import { useEscapeToClose } from './PortalModal';
 import {
   Search,
   X,
@@ -580,11 +583,14 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     );
   };
 
-  if (!isOpen) return null;
+  useModalScrollLock(isOpen);
+  useEscapeToClose(isOpen, onClose);
 
-  return (
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 overflow-hidden flex items-end sm:items-center justify-center"
+      className="fixed inset-0 z-[1000] overflow-hidden flex items-end sm:items-center justify-center"
       role="dialog"
       aria-modal="true"
       aria-label="Global search"
@@ -857,7 +863,8 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

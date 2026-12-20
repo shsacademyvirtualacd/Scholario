@@ -13,9 +13,14 @@ import {
   isTeacherWindowOpenPKT,
   normalizeFbisePhase,
   normalizeFbiseStream,
+  MAX_TEST_PAPER_BYTES,
+  buildTestPaperStoragePath,
+  extractPdfFilenameFromPath,
+  normalizeTestPaperObjectPath,
   parseSpreadsheetDateToISO,
   parseSpreadsheetTime,
   parseWorkbookBuffer,
+  validateTestPaperPdf,
 } from '../src/lib/fbiseScheduleImportService';
 
 const read = (relPath: string) => readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');
@@ -681,3 +686,92 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
     assert.doesNotMatch(body, /\bFROM\s+public\./i);
   }
 });
+
+test('validateTestPaperPdf and buildTestPaperStoragePath enforce PDF-only 10 MB limit and safe keys', () => {
+  assert.deepEqual(
+    validateTestPaperPdf({ name: 'Physics Paper.pdf', type: 'application/pdf', size: 1024 }),
+    { ok: true }
+  );
+  assert.deepEqual(
+    validateTestPaperPdf({ name: 'notes.docx', type: 'application/msword', size: 1024 }),
+    { ok: false, error: 'PDF only' }
+  );
+  assert.deepEqual(
+    validateTestPaperPdf({
+      name: 'huge.pdf',
+      type: 'application/pdf',
+      size: MAX_TEST_PAPER_BYTES + 1,
+    }),
+    { ok: false, error: 'File too large' }
+  );
+
+  const path = buildTestPaperStoragePath('entry_123', 'Grade 9 Physics (Final).PDF', 1700000000000);
+  assert.equal(path, 'entry_123/1700000000000-grade-9-physics-final.pdf');
+  assert.equal(normalizeTestPaperObjectPath(`test-papers/${path}`), path);
+  assert.equal(extractPdfFilenameFromPath(path), 'grade-9-physics-final.pdf');
+});
+
+test('PortalModal and TestSetupModal enforce portal, mobile sheet, tabs, helper copy, and live-replace confirm', () => {
+  const portalSrc = read('src/components/common/PortalModal.tsx');
+  assert.match(portalSrc, /createPortal\(/);
+  assert.match(portalSrc, /document\.body/);
+  assert.match(portalSrc, /fixed inset-0/);
+  assert.match(portalSrc, /items-end sm:items-center/);
+  assert.match(portalSrc, /max-h-\[90dvh\]/);
+  assert.match(portalSrc, /useModalScrollLock/);
+  assert.match(portalSrc, /useEscapeToClose/);
+  assert.doesNotMatch(portalSrc, /dark:/);
+  assert.doesNotMatch(portalSrc, /#F4C430/i);
+
+  const setupSrc = read('src/components/tests/TestSetupModal.tsx');
+  assert.match(setupSrc, /PortalModal/);
+  assert.match(setupSrc, /ConfirmModal/);
+  assert.match(setupSrc, /Existing paper/);
+  assert.match(setupSrc, /Upload PDF/);
+  assert.match(setupSrc, /Paste link/);
+  assert.match(setupSrc, /Choose a paper you already uploaded/);
+  assert.match(setupSrc, /Upload a PDF, max 10 MB/);
+  assert.match(setupSrc, /Students will see this link at test time/);
+  assert.match(setupSrc, /Save Ready = hidden from students, Publish Live = visible now/);
+  assert.match(setupSrc, /Add a paper, PDF or link/);
+  assert.match(setupSrc, /Enter a valid https:\/\/ link/);
+  assert.doesNotMatch(setupSrc, /dark:/);
+  assert.doesNotMatch(setupSrc, /#F4C430/i);
+  assert.doesNotMatch(setupSrc, /window\.confirm/);
+
+  const teacherSrc = read('src/components/tests/FbiseScheduleTeacherPanel.tsx');
+  const adminSrc = read('src/components/tests/FbiseScheduleAdminPanel.tsx');
+  assert.match(teacherSrc, /TestSetupModal/);
+  assert.match(adminSrc, /TestSetupModal/);
+  assert.match(adminSrc, /PortalModal/);
+
+  const studentSrc = read('src/components/tests/FbiseScheduleStudentPanel.tsx');
+  assert.match(studentSrc, /getTestPaperSignedUrl/);
+  assert.match(studentSrc, /expiresIn:\s*3600/);
+  assert.match(studentSrc, /isPublishedLive && entry\.paper_file_path/);
+  assert.match(studentSrc, /View/);
+  assert.match(studentSrc, /Download/);
+});
+
+test('test-papers storage SQL migration is additive, idempotent, private, and policy-safe', () => {
+  const sql = read('supabase/migrations/20261219232000_test_papers_storage_and_columns.sql');
+  assert.doesNotMatch(sql, /\bDROP\s+TABLE\b/i);
+  assert.doesNotMatch(sql, /\bTRUNCATE\b/i);
+  assert.doesNotMatch(sql, /\bDELETE\s+FROM\b/i);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS paper_file_path text/i);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS paper_file_url text/i);
+  assert.match(sql, /'test-papers'/);
+  assert.match(sql, /public\s*=\s*false/i);
+  assert.match(sql, /10485760/);
+  assert.match(sql, /application\/pdf/);
+  assert.match(sql, /can_student_read_test_paper/);
+  assert.match(sql, /NOTIFY pgrst,\s*'reload schema';/i);
+
+  const policies = sql.match(/CREATE POLICY[\s\S]*?;/gi) || [];
+  assert.ok(policies.length >= 5, 'Expected teacher/admin CRUD + student select policies');
+  for (const body of policies) {
+    assert.doesNotMatch(body, /\bJOIN\b/i);
+    assert.doesNotMatch(body, /\bFROM\s+public\./i);
+  }
+});
+

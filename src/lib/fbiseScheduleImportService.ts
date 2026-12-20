@@ -66,6 +66,8 @@ export interface FbiseScheduleEntry {
   setup_status: FbiseSetupStatus;
   linked_test_id: string | null;
   test_url: string | null;
+  paper_file_path?: string | null;
+  paper_file_url?: string | null;
   material_url: string | null;
   result_summary: string | null;
   status: FbiseEntryStatus;
@@ -124,6 +126,8 @@ export interface FbiseEntryInput {
   setup_status?: FbiseSetupStatus;
   linked_test_id?: string | null;
   test_url?: string | null;
+  paper_file_path?: string | null;
+  paper_file_url?: string | null;
   material_url?: string | null;
   result_summary?: string | null;
   status: FbiseEntryStatus;
@@ -1849,3 +1853,213 @@ export async function deleteFbiseBatch(id: string): Promise<{ deletedRowsCount: 
   }
   return { deletedRowsCount };
 }
+
+export const TEST_PAPERS_BUCKET = 'test-papers';
+export const MAX_TEST_PAPER_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function validateTestPaperPdf(file: {
+  name?: string;
+  type?: string;
+  size?: number;
+}): { ok: true } | { ok: false; error: 'PDF only' | 'File too large' } {
+  const name = String(file?.name || '').trim().toLowerCase();
+  const type = String(file?.type || '').trim().toLowerCase();
+  const isPdf = name.endsWith('.pdf') || type === 'application/pdf';
+  if (!isPdf) {
+    return { ok: false, error: 'PDF only' };
+  }
+  const size = Number(file?.size ?? 0);
+  if (size > MAX_TEST_PAPER_BYTES) {
+    return { ok: false, error: 'File too large' };
+  }
+  return { ok: true };
+}
+
+export function sanitizePdfFilename(fileName: string): string {
+  const raw = String(fileName || 'paper.pdf').trim();
+  const withoutExt = raw.replace(/\.pdf$/i, '');
+  const cleaned = withoutExt
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-_.]+|[-_.]+$/g, '')
+    .slice(0, 80);
+  return `${cleaned || 'paper'}.pdf`;
+}
+
+export function buildTestPaperStoragePath(
+  scheduleEntryId: string,
+  fileName: string,
+  timestamp: number = Date.now()
+): string {
+  const safeId = String(scheduleEntryId || 'entry')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '-');
+  return `${safeId}/${timestamp}-${sanitizePdfFilename(fileName)}`;
+}
+
+export function normalizeTestPaperObjectPath(path: string | null | undefined): string {
+  const raw = String(path || '').trim().replace(/^\/+/, '');
+  if (!raw) return '';
+  if (raw.startsWith(`${TEST_PAPERS_BUCKET}/`)) {
+    return raw.slice(TEST_PAPERS_BUCKET.length + 1);
+  }
+  return raw;
+}
+
+export function extractPdfFilenameFromPath(path: string | null | undefined): string {
+  const objectPath = normalizeTestPaperObjectPath(path);
+  if (!objectPath) return 'Test Paper.pdf';
+  const last = objectPath.split('/').pop() || 'Test Paper.pdf';
+  return last.replace(/^\d{10,}-/, '') || last;
+}
+
+function formatStorageError(err: any, fallback: string): string {
+  const msg = String(err?.message || '').toLowerCase();
+  if (msg.includes('mime') || msg.includes('content type') || msg.includes('invalid file')) {
+    return 'PDF only';
+  }
+  if (msg.includes('exceeded the maximum') || msg.includes('too large') || msg.includes('413')) {
+    return 'File too large';
+  }
+  if (msg.includes('bucket') && msg.includes('not found')) {
+    return 'Storage bucket is not set up yet. Run the SQL migration.';
+  }
+  if (msg.includes('permission') || msg.includes('policy') || msg.includes('unauthorized') || msg.includes('403')) {
+    return 'You do not have permission to access this PDF.';
+  }
+  return fallback;
+}
+
+export async function uploadTestPaperPdf(
+  scheduleEntryId: string,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<{ path: string; url: string | null; fileName: string; size: number }> {
+  const check = validateTestPaperPdf(file);
+  if (!check.ok) {
+    throw new Error(check.error);
+  }
+  if (!isSupabaseConfigured) {
+    throw new Error('Could not upload PDF. Please check your connection.');
+  }
+
+  const objectPath = buildTestPaperStoragePath(scheduleEntryId, file.name);
+  onProgress?.(5);
+
+  const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL as string | undefined;
+  const supabaseAnonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+  let uploadedViaXhr = false;
+  if (typeof XMLHttpRequest !== 'undefined' && supabaseUrl && supabaseAnonKey) {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      if (accessToken) {
+        const cleanBase = supabaseUrl.replace(/\/+$/, '');
+        const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
+        const endpoint = `${cleanBase}/storage/v1/object/${TEST_PAPERS_BUCKET}/${encodedPath}`;
+
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', endpoint, true);
+          xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+          xhr.setRequestHeader('apikey', supabaseAnonKey);
+          xhr.setRequestHeader('x-upsert', 'true');
+          xhr.setRequestHeader('Content-Type', 'application/pdf');
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              const pct = Math.min(95, Math.max(5, Math.round((ev.loaded / ev.total) * 95)));
+              onProgress?.(pct);
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              let parsedMessage = '';
+              try {
+                const body = JSON.parse(xhr.responseText || '{}');
+                parsedMessage = String(body?.message || body?.error || '');
+              } catch {
+                parsedMessage = String(xhr.status);
+              }
+              reject(new Error(formatStorageError({ message: parsedMessage }, 'Upload failed. Please try again.')));
+            }
+          };
+          xhr.onerror = () => reject(new Error('Upload failed. Please try again.'));
+          xhr.send(file);
+        });
+        uploadedViaXhr = true;
+      }
+    } catch (err: any) {
+      if (err?.message && ['PDF only', 'File too large', 'Storage bucket is not set up yet. Run the SQL migration.', 'You do not have permission to access this PDF.'].includes(err.message)) {
+        throw err;
+      }
+    }
+  }
+
+  if (!uploadedViaXhr) {
+    onProgress?.(35);
+    const { error } = await supabase.storage
+      .from(TEST_PAPERS_BUCKET)
+      .upload(objectPath, file, {
+        upsert: true,
+        contentType: 'application/pdf',
+        cacheControl: '3600',
+      });
+    if (error) {
+      throw new Error(formatStorageError(error, 'Upload failed. Please try again.'));
+    }
+  }
+
+  onProgress?.(100);
+  return {
+    path: objectPath,
+    url: null,
+    fileName: file.name,
+    size: file.size,
+  };
+}
+
+export async function deleteTestPaperPdf(path: string | null | undefined): Promise<void> {
+  const objectPath = normalizeTestPaperObjectPath(path);
+  if (!objectPath || !isSupabaseConfigured) return;
+  const { error } = await supabase.storage.from(TEST_PAPERS_BUCKET).remove([objectPath]);
+  if (error) {
+    throw new Error(formatStorageError(error, 'Could not remove PDF file.'));
+  }
+}
+
+export async function getTestPaperSignedUrl(
+  path: string,
+  options?: { download?: boolean | string; expiresIn?: number }
+): Promise<string> {
+  const objectPath = normalizeTestPaperObjectPath(path);
+  if (!objectPath) {
+    throw new Error('PDF file not found.');
+  }
+  if (!isSupabaseConfigured) {
+    throw new Error('Could not open PDF right now.');
+  }
+  const expiresIn = options?.expiresIn ?? 3600;
+  const { data, error } = await supabase.storage
+    .from(TEST_PAPERS_BUCKET)
+    .createSignedUrl(
+      objectPath,
+      expiresIn,
+      options?.download ? { download: options.download } : undefined
+    );
+  if (error || !data?.signedUrl) {
+    throw new Error(formatStorageError(error, 'Could not open PDF right now.'));
+  }
+  return data.signedUrl;
+}
+

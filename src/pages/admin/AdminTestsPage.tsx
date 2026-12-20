@@ -477,7 +477,7 @@ export const AdminTestsPage: React.FC = () => {
         {activeTab === 'test-sessions' ? (
           <TestSessionsSection role="admin" currentUserId={profile?.id} />
         ) : activeTab === 'fbise-schedule' ? (
-          <FbiseScheduleAdminPanel currentUserId={profile?.id || ''} />
+          <FbiseScheduleAdminPanel currentUserId={profile?.id || ''} availableTests={tests} />
         ) : activeTab === 'student-results' ? (
           <StudentResultsView isTeacher={false} />
         ) : (

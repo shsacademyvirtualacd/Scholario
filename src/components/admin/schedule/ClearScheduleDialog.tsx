@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
+import PortalModal from '../../common/PortalModal';
 
 interface ClearScheduleDialogProps {
   open: boolean;
@@ -42,12 +43,20 @@ export const ClearScheduleDialog: React.FC<ClearScheduleDialogProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+    <PortalModal
+      open={open}
+      onClose={() => {
+        if (!isDeleting) onClose();
+      }}
+      disableBackdropClose={isDeleting}
+      disableEscapeClose={isDeleting}
+      raw
+      ariaLabel="Clear Cohort Timetable"
     >
-      <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 shadow-2xl space-y-4"
+      >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -124,7 +133,7 @@ export const ClearScheduleDialog: React.FC<ClearScheduleDialogProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </PortalModal>
   );
 };
 

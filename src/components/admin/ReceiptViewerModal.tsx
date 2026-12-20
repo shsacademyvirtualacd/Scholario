@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ZoomIn, ZoomOut, RotateCcw, Download, FileText, ExternalLink, Maximize2 } from 'lucide-react';
 import PdfViewer from '../ui/PdfViewer';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
+import { useEscapeToClose } from '../common/PortalModal';
 
 export interface ReceiptViewerData {
   url: string;
@@ -22,13 +25,8 @@ export const ReceiptViewerModal: React.FC<ReceiptViewerModalProps> = ({ data, on
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useModalScrollLock(Boolean(data));
+  useEscapeToClose(Boolean(data), onClose);
 
   if (!data) return null;
 
@@ -64,12 +62,14 @@ export const ReceiptViewerModal: React.FC<ReceiptViewerModalProps> = ({ data, on
     ? data.url.replace('/view/', '/dl/')
     : data.url;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="receipt-viewer-title"
-      className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white animate-in fade-in duration-200"
+      className="fixed inset-0 z-[1000] flex flex-col bg-black/95 text-white animate-in fade-in duration-200"
     >
       {/* Top Header Bar */}
       <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-white/10 bg-black/80 backdrop-blur-md shrink-0">
@@ -189,6 +189,7 @@ export const ReceiptViewerModal: React.FC<ReceiptViewerModalProps> = ({ data, on
         <span>Press <kbd className="px-1.5 py-0.5 rounded bg-white/20 text-white font-mono text-[10px]">Esc</kbd> to exit full screen</span>
         <span>Verified private storage • Only authorized admins &amp; student have access</span>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

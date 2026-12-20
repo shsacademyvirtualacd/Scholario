@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { useModalScrollLock } from '../../../hooks/useModalScrollLock';
+import { useEscapeToClose } from '../../common/PortalModal';
 import {
   X,
   Video,
@@ -63,6 +66,9 @@ export const SlotDetailDrawer: React.FC<SlotDetailDrawerProps> = ({
     }
   }, [slot, sessionLink]);
 
+  useModalScrollLock(Boolean(open && slot));
+  useEscapeToClose(Boolean(open && slot), onClose);
+
   if (!open || !slot) return null;
 
   const subject = slot.custom_title || slot.offering?.subject_name || slot.offering?.subject || 'Class';
@@ -92,13 +98,21 @@ export const SlotDetailDrawer: React.FC<SlotDetailDrawerProps> = ({
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 overflow-hidden bg-black/30 backdrop-blur-xs flex justify-end animate-in fade-in duration-200"
+      className="fixed inset-0 z-[1000] overflow-hidden bg-black/30 backdrop-blur-xs flex justify-end animate-in fade-in duration-200"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md bg-white border-l border-violet-200 h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-250">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-white border-l border-violet-200 h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-250"
+      >
         {/* Drawer Header */}
         <div className="p-4 sm:p-5 border-b border-violet-100 bg-violet-50/40 flex items-center justify-between">
           <div>
@@ -296,7 +310,8 @@ export const SlotDetailDrawer: React.FC<SlotDetailDrawerProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShieldCheck, Download, Trash2, Mail, ExternalLink, Loader2, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import PortalModal from '../common/PortalModal';
 import { useAuth } from '../../features/auth/AuthContext';
 
 export const StudentDataRightsCard: React.FC = () => {
@@ -245,9 +246,20 @@ export const StudentDataRightsCard: React.FC = () => {
       </div>
 
       {/* ── Deletion Modal ────────────────────────────────────────────── */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#E5E5E5] space-y-4">
+      <PortalModal
+        open={showDeleteModal}
+        onClose={() => {
+          if (!isDeleting) setShowDeleteModal(false);
+        }}
+        disableBackdropClose={isDeleting}
+        disableEscapeClose={isDeleting}
+        raw
+        ariaLabel="Student Account Deletion Request"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="bg-white rounded-t-2xl sm:rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-[#E5E5E5] space-y-4"
+        >
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
                 <AlertTriangle size={20} />
@@ -383,9 +395,8 @@ export const StudentDataRightsCard: React.FC = () => {
                 </div>
               </form>
             )}
-          </div>
         </div>
-      )}
+      </PortalModal>
     </div>
   );
 };

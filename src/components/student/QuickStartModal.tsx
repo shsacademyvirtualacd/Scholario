@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   CheckCircle2,
 } from 'lucide-react';
+import PortalModal from '../common/PortalModal';
 
 interface QuickStartModalProps {
   isOpen: boolean;
@@ -78,13 +79,11 @@ export const QuickStartModal: React.FC<QuickStartModalProps> = ({ isOpen, onClos
   const isLast = currentStep === STEPS.length - 1;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="quickstart-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-    >
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#141416] rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-2xl overflow-hidden flex flex-col">
+    <PortalModal open={isOpen} onClose={handleFinish} raw ariaLabel="Quick Start Guide">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full sm:max-w-lg max-h-[90dvh] bg-white dark:bg-[#141416] rounded-t-3xl sm:rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-2xl overflow-hidden flex flex-col"
+      >
         {/* Header */}
         <div className="px-6 pt-5 pb-4 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -107,7 +106,7 @@ export const QuickStartModal: React.FC<QuickStartModalProps> = ({ isOpen, onClos
         </div>
 
         {/* Body Content */}
-        <div className="p-6 space-y-4">
+        <div className="p-6 space-y-4 overflow-y-auto flex-1 min-h-0">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center shrink-0 border border-neutral-200 dark:border-neutral-700">
               {step.icon}
@@ -194,7 +193,7 @@ export const QuickStartModal: React.FC<QuickStartModalProps> = ({ isOpen, onClos
           </div>
         </div>
       </div>
-    </div>
+    </PortalModal>
   );
 };
 

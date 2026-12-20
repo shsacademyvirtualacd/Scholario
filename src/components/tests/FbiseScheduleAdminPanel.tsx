@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ConfirmModal from '../admin/ConfirmModal';
+import PortalModal from '../common/PortalModal';
+import TestSetupModal from './TestSetupModal';
 import { getAllTeachers } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
 import { isValidOptionalUrl } from '../../lib/testSessionService';
@@ -62,10 +64,11 @@ import {
   type FbiseScheduleSettings,
   type ParsedScheduleDraftRow,
 } from '../../lib/fbiseScheduleImportService';
-import type { Teacher } from '../../types';
+import type { Teacher, TestPaper } from '../../types';
 
 interface FbiseScheduleAdminPanelProps {
   currentUserId: string;
+  availableTests?: TestPaper[];
 }
 
 function getDraftRowIssue(row: ParsedScheduleDraftRow): string | null {
@@ -96,6 +99,7 @@ function formatBatchTimestampPKT(iso?: string | null): string {
 
 export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = ({
   currentUserId,
+  availableTests = [],
 }) => {
   const { profile } = useAuth();
   const userRole = String(profile?.role || '').trim().toLowerCase();
@@ -104,6 +108,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
   const [entries, setEntries] = useState<FbiseScheduleEntry[]>([]);
   const [batches, setBatches] = useState<FbiseScheduleBatch[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [setupEntry, setSetupEntry] = useState<FbiseScheduleEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -1518,7 +1523,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                             </span>
                           )}
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {!hasTeacher && (
                               <button
                                 type="button"
@@ -1529,6 +1534,16 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                                 Assign teacher
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => setSetupEntry(entry)}
+                              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold hover:bg-violet-100 cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              {entry.linked_test_id || entry.test_url || entry.paper_file_path
+                                ? 'Update Test'
+                                : 'Add Test'}
+                            </button>
                             <button
                               type="button"
                               onClick={() => setEditingEntry(entry)}
@@ -1626,27 +1641,45 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         </div>
       )}
 
-      {/* Edit / Create Modal */}
-      {editingEntry && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+      {/* Edit / Create Modal (Portal) */}
+      <PortalModal
+        open={Boolean(editingEntry)}
+        onClose={() => {
+          if (!savingEntry) setEditingEntry(null);
+        }}
+        title={editingEntry?.id ? 'Edit Scheduled Test' : 'Add Scheduled Test'}
+        maxWidthClass="sm:max-w-2xl"
+        disableBackdropClose={savingEntry}
+        disableEscapeClose={savingEntry}
+        bodyClassName="p-4 sm:p-5"
+        footer={
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => setEditingEntry(null)}
+              disabled={savingEntry}
+              className="min-h-[44px] flex-1 rounded-xl border border-violet-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="fbise-admin-entry-form"
+              disabled={savingEntry}
+              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 text-white text-sm font-bold hover:bg-violet-700 disabled:opacity-60 cursor-pointer"
+            >
+              {savingEntry && <Loader2 className="w-4 h-4 animate-spin" />}
+              Save Entry
+            </button>
+          </div>
+        }
+      >
+        {editingEntry && (
           <form
+            id="fbise-admin-entry-form"
             onSubmit={handleSaveEntryModal}
-            className="bg-white rounded-2xl border border-violet-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4"
+            className="space-y-4"
           >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-slate-900">
-                {editingEntry.id ? 'Edit Scheduled Test' : 'Add Scheduled Test'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingEntry(null)}
-                aria-label="Close"
-                className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-violet-50 text-slate-500 inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Grade *</label>
@@ -1836,27 +1869,18 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                 />
               </div>
             </div>
-
-            <div className="flex gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingEntry(null)}
-                className="min-h-[44px] flex-1 rounded-xl border border-violet-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={savingEntry}
-                className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 text-white text-sm font-bold hover:bg-violet-700 disabled:opacity-60 cursor-pointer"
-              >
-                {savingEntry && <Loader2 className="w-4 h-4 animate-spin" />}
-                Save Entry
-              </button>
-            </div>
           </form>
-        </div>
-      )}
+        )}
+      </PortalModal>
+
+      <TestSetupModal
+        open={Boolean(setupEntry)}
+        entry={setupEntry}
+        actorUserId={currentUserId}
+        availableTests={availableTests}
+        onClose={() => setSetupEntry(null)}
+        onSaved={loadData}
+      />
 
       <ConfirmModal
         open={Boolean(deleteTarget)}

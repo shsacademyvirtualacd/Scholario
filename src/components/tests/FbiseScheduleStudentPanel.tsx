@@ -2,12 +2,16 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Calendar,
   Clock,
+  Download,
   ExternalLink,
+  Eye,
   FileText,
   Loader2,
   Play,
   RefreshCw,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import PortalModal from '../common/PortalModal';
 import { getPKTTodayString, isValidOptionalUrl } from '../../lib/testSessionService';
 import {
   FBISE_GRADE_CHIP_STYLE,
@@ -15,12 +19,14 @@ import {
   FBISE_PHASE_LABELS,
   FBISE_SESSION_CHIP_STYLE,
   FBISE_STREAM_CHIP_STYLE,
+  extractPdfFilenameFromPath,
   formatRelativeCountdownPKT,
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
   formatStreamLabel,
   getFbiseEntryCountdownPKT,
   getNormalizedEntryPhase,
+  getTestPaperSignedUrl,
   listFbiseEntriesForStudent,
   normalizeFbiseGrade,
   resolveStudentNormalizedStream,
@@ -58,6 +64,8 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   const [error, setError] = useState<string | null>(null);
   const [phaseFilter, setPhaseFilter] = useState<'all' | FbisePhase>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [pdfActionId, setPdfActionId] = useState<string | null>(null);
+  const [previewPdf, setPreviewPdf] = useState<{ title: string; url: string; fileName: string } | null>(null);
 
   const normalizedGrade = normalizeFbiseGrade(studentGrade);
   const gradeLabel = normalizedGrade ? `Grade ${normalizedGrade}` : 'your grade';
@@ -92,6 +100,41 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
     const id = window.setInterval(() => setNowMs(Date.now()), 60000);
     return () => window.clearInterval(id);
   }, []);
+
+  const handleOpenPdf = async (entry: FbiseScheduleEntry, mode: 'view' | 'download') => {
+    if (!entry.paper_file_path) return;
+    const isTestLive = entry.status === 'live' || entry.setup_status === 'live';
+    if (!isTestLive) return;
+
+    const actionKey = `${entry.id}:${mode}`;
+    setPdfActionId(actionKey);
+    try {
+      const fileName = extractPdfFilenameFromPath(entry.paper_file_path);
+      const signedUrl = await getTestPaperSignedUrl(entry.paper_file_path, {
+        expiresIn: 3600,
+        download: mode === 'download' ? fileName : false,
+      });
+      if (mode === 'view') {
+        setPreviewPdf({
+          title: `${entry.subject} — Test Paper`,
+          url: signedUrl,
+          fileName,
+        });
+      } else {
+        const a = document.createElement('a');
+        a.href = signedUrl;
+        a.download = fileName;
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not open PDF right now.');
+    } finally {
+      setPdfActionId(null);
+    }
+  };
 
   const filtered = useMemo(() => {
     const sorted = sortScheduleEntriesAscending(entries);
@@ -210,22 +253,40 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                   {dayEntries.map((entry) => {
                     const cd = getFbiseEntryCountdownPKT(entry, nowMs);
                     const relativeCountdown = formatRelativeCountdownPKT(entry, nowMs);
-                    const isLive = entry.status === 'live' || cd.isLive;
+                    // Only expose test papers, PDFs, and links after Publish Live
+                    const isPublishedLive =
+                      entry.status === 'live' || entry.setup_status === 'live';
                     const isToday = entry.test_date === todayPKT;
-                    const isPast = entry.status === 'closed' || (cd.isPast && !isLive) || isPastGroup;
-                    const isUpcoming = !isPast && !isToday && !isLive;
+                    const isPast =
+                      entry.status === 'closed' || (cd.isPast && !isPublishedLive) || isPastGroup;
                     const normalizedPhase = getNormalizedEntryPhase(entry);
-                    const phaseStyle = FBISE_PHASE_CHIP_STYLE[normalizedPhase] || FBISE_PHASE_CHIP_STYLE.custom;
+                    const phaseStyle =
+                      FBISE_PHASE_CHIP_STYLE[normalizedPhase] || FBISE_PHASE_CHIP_STYLE.custom;
+
+                    const hasMaterial = Boolean(
+                      isPublishedLive && entry.material_url && isValidOptionalUrl(entry.material_url)
+                    );
+                    const hasLivePdf = Boolean(isPublishedLive && entry.paper_file_path);
+                    const hasLiveLinkedTest = Boolean(
+                      isPublishedLive && entry.linked_test_id && onOpenLinkedTest
+                    );
+                    const hasLiveLink = Boolean(
+                      isPublishedLive &&
+                        !entry.linked_test_id &&
+                        !entry.paper_file_path &&
+                        entry.test_url &&
+                        isValidOptionalUrl(entry.test_url)
+                    );
 
                     return (
                       <article
                         key={entry.id}
                         className={`rounded-2xl bg-white border p-4 space-y-3 transition ${
-                          isLive
+                          isPublishedLive
                             ? 'border-emerald-400 ring-2 ring-emerald-100 shadow-sm'
                             : isToday
                             ? 'border-violet-400 ring-2 ring-violet-100 shadow-sm'
-                            : isUpcoming
+                            : !isPast
                             ? 'border-indigo-200 shadow-xs'
                             : 'border-slate-200 bg-slate-50/60 opacity-80'
                         }`}
@@ -237,7 +298,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                           </h4>
                           <span
                             className={`text-xs font-bold shrink-0 px-2.5 py-1 rounded-lg border ${
-                              isLive
+                              isPublishedLive
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : isToday
                                 ? 'bg-violet-50 text-violet-700 border-violet-200'
@@ -246,7 +307,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                                 : 'bg-indigo-50 text-indigo-700 border-indigo-200'
                             }`}
                           >
-                            {relativeCountdown}
+                            {isPublishedLive ? 'Live' : relativeCountdown}
                           </span>
                         </div>
 
@@ -292,6 +353,13 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                           </p>
                         )}
 
+                        {isPublishedLive && entry.instructions && (
+                          <p className="text-xs text-slate-700 bg-emerald-50/70 rounded-xl px-3 py-2 border border-emerald-200 leading-relaxed">
+                            <span className="font-semibold text-slate-900">Instructions: </span>
+                            {entry.instructions}
+                          </p>
+                        )}
+
                         {isPast && entry.result_summary && (
                           <p className="text-xs text-emerald-800 bg-emerald-50 rounded-xl px-3 py-2 border border-emerald-200">
                             <span className="font-semibold">Result: </span>
@@ -299,22 +367,52 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                           </p>
                         )}
 
-                        {/* Actions (44px tap targets) */}
-                        {(isLive || (entry.material_url && isValidOptionalUrl(entry.material_url))) && (
+                        {/* Actions (44px tap targets) — test paper & PDF only visible after Publish Live */}
+                        {(hasLiveLinkedTest || hasLiveLink || hasLivePdf || hasMaterial) && (
                           <div className="flex flex-wrap gap-2 pt-1">
-                            {isLive && entry.linked_test_id && onOpenLinkedTest && (
+                            {hasLiveLinkedTest && (
                               <button
                                 type="button"
-                                onClick={() => onOpenLinkedTest(entry.linked_test_id!)}
+                                onClick={() => onOpenLinkedTest!(entry.linked_test_id!)}
                                 className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
                               >
                                 <Play className="w-4 h-4" />
                                 Start Test
                               </button>
                             )}
-                            {isLive && !entry.linked_test_id && entry.test_url && isValidOptionalUrl(entry.test_url) && (
+                            {hasLivePdf && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={pdfActionId === `${entry.id}:view`}
+                                  onClick={() => void handleOpenPdf(entry, 'view')}
+                                  className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                                >
+                                  {pdfActionId === `${entry.id}:view` ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Eye className="w-4 h-4" />
+                                  )}
+                                  View
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={pdfActionId === `${entry.id}:download`}
+                                  onClick={() => void handleOpenPdf(entry, 'download')}
+                                  className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-white text-emerald-700 border border-emerald-200 text-xs font-bold hover:bg-emerald-50 disabled:opacity-60 cursor-pointer"
+                                >
+                                  {pdfActionId === `${entry.id}:download` ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <Download className="w-4 h-4" />
+                                  )}
+                                  Download
+                                </button>
+                              </>
+                            )}
+                            {hasLiveLink && (
                               <a
-                                href={entry.test_url}
+                                href={entry.test_url!}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
@@ -323,9 +421,9 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                                 Start Test
                               </a>
                             )}
-                            {entry.material_url && isValidOptionalUrl(entry.material_url) && (
+                            {hasMaterial && (
                               <a
-                                href={entry.material_url}
+                                href={entry.material_url!}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold hover:bg-violet-100"
@@ -345,6 +443,48 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
           })}
         </div>
       )}
+
+      {/* Signed PDF Preview Modal */}
+      <PortalModal
+        open={Boolean(previewPdf)}
+        onClose={() => setPreviewPdf(null)}
+        title={previewPdf?.title || 'Test Paper'}
+        subtitle="Link expires in 1 hour"
+        maxWidthClass="sm:max-w-4xl"
+        bodyClassName="p-0 flex-1 min-h-[60vh] bg-slate-100"
+        footer={
+          previewPdf ? (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <a
+                href={previewPdf.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl border border-violet-200 bg-white text-violet-700 text-xs font-bold hover:bg-violet-50"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Open in tab
+              </a>
+              <a
+                href={previewPdf.url}
+                download={previewPdf.fileName}
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700"
+              >
+                <Download className="w-4 h-4" />
+                Download
+              </a>
+            </div>
+          ) : undefined
+        }
+      >
+        {previewPdf && (
+          <iframe
+            src={previewPdf.url}
+            title={previewPdf.title}
+            className="w-full h-[70vh] border-0 bg-white"
+          />
+        )}
+      </PortalModal>
     </div>
   );
 };

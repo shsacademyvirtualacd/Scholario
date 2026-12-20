@@ -14,6 +14,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import PortalModal from '../../common/PortalModal';
 import { useAuth } from '../../../features/auth/AuthContext';
 import { adminOverrideClassLink, getSessionLink, deleteSessionLink } from '../../../lib/db';
 import { formatTime12h, getPKTNow, getClosestDateForDayOfWeek } from '../../../lib/scheduleUtils';
@@ -224,9 +225,18 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <PortalModal
+      open={open}
+      onClose={() => {
+        if (!isSaving && !isRemoving) onClose();
+      }}
+      disableBackdropClose={isSaving || isRemoving}
+      disableEscapeClose={isSaving || isRemoving}
+      raw
+      ariaLabel="Class Link and Teacher Substitution"
+    >
       <div
-        className="bg-white rounded-2xl shadow-2xl max-w-xl w-full border border-gray-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+        className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl sm:max-w-xl w-full border border-gray-200 overflow-hidden flex flex-col max-h-[90dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -541,7 +551,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </PortalModal>
   );
 };
 

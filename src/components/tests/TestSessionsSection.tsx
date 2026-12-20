@@ -29,6 +29,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import PortalModal from '../common/PortalModal';
 import {
   getAllTestSessions,
   getTestSessionsForTeacher,
@@ -1339,13 +1340,20 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       )}
 
       {/* ─── Session Detail Modal (Role-Based) ─── */}
-      {detailSession && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#1E1B2E]/45 backdrop-blur-xs">
-          <div className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4DDF8] shadow-2xl max-h-[88dvh] flex flex-col overflow-hidden">
+      <PortalModal
+        open={Boolean(detailSession)}
+        onClose={() => setDetailSession(null)}
+        raw
+      >
+        {detailSession && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4DDF8] shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+          >
             <div className="px-5 py-4 bg-gradient-to-r from-[#F7F5FF] to-[#EDE9FE] border-b border-[#DDD6FE] flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${STATUS_BADGE[detailSession.status]}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${STATUS_BADGE[detailSession!.status]}`}>
                     {detailSession.status}
                   </span>
                   <span className="text-[11px] font-bold text-[#6D28D9]">
@@ -1590,16 +1598,24 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               </div>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </PortalModal>
 
       {/* ─── Create / Edit Modal ─── */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#1E1B2E]/45 backdrop-blur-xs">
-          <form
-            onSubmit={handleSave}
-            className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4DDF8] shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden"
-          >
+      <PortalModal
+        open={modalOpen}
+        onClose={() => {
+          if (!saving) setModalOpen(false);
+        }}
+        disableBackdropClose={saving}
+        disableEscapeClose={saving}
+        raw
+      >
+        <form
+          onSubmit={handleSave}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4DDF8] shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden"
+        >
             <div className="px-5 py-4 bg-gradient-to-r from-[#F7F5FF] to-[#EDE9FE] border-b border-[#DDD6FE] flex items-center justify-between">
               <div>
                 <h3 className="text-base font-black text-[#1E1B2E]">
@@ -1852,13 +1868,24 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </PortalModal>
 
       {/* ─── Confirm Delete / Close Dialog ─── */}
-      {confirmAction && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1E1B2E]/45 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-[#E4DDF8] shadow-2xl p-6 space-y-4">
+      <PortalModal
+        open={Boolean(confirmAction)}
+        onClose={() => {
+          if (!confirmBusy) setConfirmAction(null);
+        }}
+        zIndexClass="z-[1100]"
+        disableBackdropClose={confirmBusy}
+        disableEscapeClose={confirmBusy}
+        raw
+      >
+        {confirmAction && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl border border-[#E4DDF8] shadow-2xl p-6 space-y-4"
+          >
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
                 {confirmAction.type === 'delete' ? <Trash2 size={18} /> : <Lock size={18} />}
@@ -1895,8 +1922,8 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </PortalModal>
     </div>
   );
 };

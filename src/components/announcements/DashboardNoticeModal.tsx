@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import PortalModal from '../common/PortalModal';
 import {
   X,
   Bot,
@@ -173,11 +174,15 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <PortalModal
+      open={true}
+      onClose={() => void handleDismissAndAdvance(dontShowAgain)}
+      raw
+      ariaLabel="Notice"
+    >
       <div
-        className="relative w-full max-w-xl bg-white dark:bg-neutral-900 rounded-3xl shadow-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
-        role="dialog"
-        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full sm:max-w-xl bg-white dark:bg-neutral-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden flex flex-col max-h-[90dvh] animate-in zoom-in-95 duration-200"
       >
         {/* Header Banner */}
         <div className="relative bg-[#111111] p-5 sm:p-6 text-white shrink-0 overflow-hidden border-b border-neutral-800">
@@ -380,7 +385,7 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
           </div>
         </div>
       </div>
-    </div>
+    </PortalModal>
   );
 };
 

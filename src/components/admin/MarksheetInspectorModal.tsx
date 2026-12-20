@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import PortalModal from '../common/PortalModal';
 import {
   X,
   Download,
@@ -233,13 +234,11 @@ export const MarksheetInspectorModal: React.FC<MarksheetInspectorModalProps> = (
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm animate-fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="bg-[#18181B] text-white border border-[#27272A] rounded-2xl w-full max-w-5xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
+    <PortalModal open={true} onClose={onClose} raw ariaLabel="Marksheet Inspector">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-[#18181B] text-white border border-[#27272A] rounded-t-2xl sm:rounded-2xl w-full sm:max-w-5xl max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden"
+      >
         {/* Header Bar */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#27272A] bg-[#121215]">
           <div className="flex items-center gap-3">
@@ -449,6 +448,6 @@ export const MarksheetInspectorModal: React.FC<MarksheetInspectorModalProps> = (
           </div>
         </div>
       </div>
-    </div>
+    </PortalModal>
   );
 };

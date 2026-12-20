@@ -1,0 +1,639 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FileText,
+  Link2,
+  Loader2,
+  Send,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import PortalModal from '../common/PortalModal';
+import ConfirmModal from '../common/ConfirmModal';
+import {
+  FBISE_PHASE_LABELS,
+  deleteTestPaperPdf,
+  extractPdfFilenameFromPath,
+  formatFileSize,
+  formatScheduleDateChip,
+  formatScheduleTimeRangePKT,
+  getTestPaperSignedUrl,
+  normalizeFbiseGrade,
+  updateFbiseEntry,
+  uploadTestPaperPdf,
+  validateTestPaperPdf,
+  type FbiseEntryStatus,
+  type FbiseScheduleEntry,
+  type FbiseSetupStatus,
+} from '../../lib/fbiseScheduleImportService';
+import type { TestPaper } from '../../types';
+
+type SourceTab = 'existing' | 'pdf' | 'link';
+
+export interface TestSetupModalProps {
+  open: boolean;
+  entry: FbiseScheduleEntry | null;
+  actorUserId: string;
+  availableTests: TestPaper[];
+  onClose: () => void;
+  onSaved: () => void | Promise<void>;
+}
+
+function isValidHttpsUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export const TestSetupModal: React.FC<TestSetupModalProps> = ({
+  open,
+  entry,
+  actorUserId,
+  availableTests,
+  onClose,
+  onSaved,
+}) => {
+  const [activeTab, setActiveTab] = useState<SourceTab>('existing');
+  const [linkedTestId, setLinkedTestId] = useState('');
+  const [testUrl, setTestUrl] = useState('');
+  const [existingPdfPath, setExistingPdfPath] = useState<string | null>(null);
+  const [selectedPdfFile, setSelectedPdfFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const [materialUrl, setMaterialUrl] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savingMode, setSavingMode] = useState<'ready' | 'live' | null>(null);
+
+  const [confirmReplaceAction, setConfirmReplaceAction] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    action: () => void;
+  } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isAlreadyLive = useMemo(
+    () =>
+      Boolean(
+        entry &&
+          (entry.status === 'live' || entry.setup_status === 'live')
+      ),
+    [entry]
+  );
+
+  useEffect(() => {
+    if (!open || !entry) return;
+    setFormError(null);
+    setUploadProgress(0);
+    setSelectedPdfFile(null);
+    setConfirmReplaceAction(null);
+    setMaterialUrl(entry.material_url || '');
+    setInstructions(entry.instructions || '');
+
+    if (entry.paper_file_path) {
+      setActiveTab('pdf');
+      setExistingPdfPath(entry.paper_file_path);
+      setLinkedTestId('');
+      setTestUrl('');
+    } else if (entry.test_url) {
+      setActiveTab('link');
+      setTestUrl(entry.test_url);
+      setLinkedTestId('');
+      setExistingPdfPath(null);
+    } else {
+      setActiveTab('existing');
+      setLinkedTestId(entry.linked_test_id || '');
+      setTestUrl('');
+      setExistingPdfPath(null);
+    }
+  }, [open, entry]);
+
+  const clearAllSources = () => {
+    setLinkedTestId('');
+    setTestUrl('');
+    setSelectedPdfFile(null);
+    setExistingPdfPath(null);
+    setUploadProgress(0);
+    setFormError(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const performTabSwitch = (nextTab: SourceTab) => {
+    if (nextTab === activeTab) return;
+    clearAllSources();
+    setActiveTab(nextTab);
+  };
+
+  const handleTabSwitch = (nextTab: SourceTab) => {
+    if (nextTab === activeTab) return;
+    if (isAlreadyLive && activeTab === 'pdf' && (existingPdfPath || entry?.paper_file_path)) {
+      setConfirmReplaceAction({
+        title: 'Replace live PDF?',
+        description:
+          'This test is already live for students. Switching source will remove the current PDF once you save.',
+        confirmLabel: 'Replace PDF',
+        action: () => performTabSwitch(nextTab),
+      });
+      return;
+    }
+    performTabSwitch(nextTab);
+  };
+
+  const applyPdfFile = (file: File) => {
+    const check = validateTestPaperPdf(file);
+    if (!check.ok) {
+      setFormError(check.error);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    setFormError(null);
+    setSelectedPdfFile(file);
+    setUploadProgress(0);
+  };
+
+  const handleFilePicked = (file: File | undefined | null) => {
+    if (!file) return;
+    const check = validateTestPaperPdf(file);
+    if (!check.ok) {
+      setFormError(check.error);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (isAlreadyLive && existingPdfPath) {
+      setConfirmReplaceAction({
+        title: 'Replace live PDF?',
+        description:
+          'Students can currently view this PDF. Are you sure you want to replace it?',
+        confirmLabel: 'Replace PDF',
+        action: () => applyPdfFile(file),
+      });
+      return;
+    }
+    applyPdfFile(file);
+  };
+
+  const handleRemovePdf = () => {
+    const doRemove = () => {
+      setSelectedPdfFile(null);
+      setExistingPdfPath(null);
+      setUploadProgress(0);
+      setFormError(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    if (isAlreadyLive && existingPdfPath && !selectedPdfFile) {
+      setConfirmReplaceAction({
+        title: 'Remove live PDF?',
+        description:
+          'Students can currently view this PDF. Removing it will clear the PDF once you save.',
+        confirmLabel: 'Remove PDF',
+        action: doRemove,
+      });
+      return;
+    }
+    doRemove();
+  };
+
+  const handlePreviewExistingPdf = async () => {
+    if (!existingPdfPath) return;
+    try {
+      const signed = await getTestPaperSignedUrl(existingPdfPath, { expiresIn: 3600 });
+      const link = document.createElement('a');
+      link.href = signed;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not open PDF right now.');
+    }
+  };
+
+  const handleSave = async (mode: 'ready' | 'live') => {
+    if (!entry) return;
+    setFormError(null);
+
+    const hasExistingPaper = activeTab === 'existing' && Boolean(linkedTestId);
+    const hasPdf = activeTab === 'pdf' && Boolean(selectedPdfFile || existingPdfPath);
+    const hasLink = activeTab === 'link' && Boolean(testUrl.trim());
+
+    if (!hasExistingPaper && !hasPdf && !hasLink) {
+      setFormError('Add a paper, PDF or link');
+      return;
+    }
+
+    if (activeTab === 'pdf' && selectedPdfFile) {
+      const check = validateTestPaperPdf(selectedPdfFile);
+      if (!check.ok) {
+        setFormError(check.error);
+        return;
+      }
+    }
+
+    if (activeTab === 'link' && !isValidHttpsUrl(testUrl)) {
+      setFormError('Enter a valid https:// link');
+      return;
+    }
+
+    if (materialUrl.trim() && !isValidHttpsUrl(materialUrl)) {
+      setFormError('Enter a valid https:// link');
+      return;
+    }
+
+    setSaving(true);
+    setSavingMode(mode);
+    try {
+      const originalPdfPath = entry.paper_file_path || null;
+      let nextPdfPath: string | null = null;
+      let nextPdfUrl: string | null = null;
+
+      if (activeTab === 'pdf') {
+        if (selectedPdfFile) {
+          const uploaded = await uploadTestPaperPdf(entry.id, selectedPdfFile, (pct) => {
+            setUploadProgress(pct);
+          });
+          nextPdfPath = uploaded.path;
+          nextPdfUrl = uploaded.url;
+        } else if (existingPdfPath) {
+          nextPdfPath = existingPdfPath;
+          nextPdfUrl = entry.paper_file_url || null;
+        }
+      }
+
+      const setup_status: FbiseSetupStatus = mode === 'live' ? 'live' : 'ready';
+      const status: FbiseEntryStatus = mode === 'live' ? 'live' : 'published';
+
+      await updateFbiseEntry(
+        entry.id,
+        {
+          linked_test_id: activeTab === 'existing' ? linkedTestId : null,
+          test_url: activeTab === 'link' ? testUrl.trim() : null,
+          paper_file_path: nextPdfPath,
+          paper_file_url: nextPdfUrl,
+          material_url: materialUrl.trim() || null,
+          instructions: instructions.trim() || null,
+          setup_status,
+          status,
+        },
+        actorUserId
+      );
+
+      // Remove old PDF object only after the database row update succeeds
+      if (originalPdfPath && originalPdfPath !== nextPdfPath) {
+        try {
+          await deleteTestPaperPdf(originalPdfPath);
+        } catch {
+          // Non-blocking cleanup failure
+        }
+      }
+
+      toast.success(
+        mode === 'live' ? 'Test is now live for students.' : 'Test setup saved as Ready.'
+      );
+      onClose();
+      await onSaved();
+    } catch (err: any) {
+      setFormError(err?.message || 'Could not save test setup.');
+    } finally {
+      setSaving(false);
+      setSavingMode(null);
+    }
+  };
+
+  if (!entry) return null;
+
+  const tabs: Array<{ id: SourceTab; label: string; icon: React.ReactNode }> = [
+    { id: 'existing', label: 'Existing paper', icon: <FileText className="w-4 h-4" /> },
+    { id: 'pdf', label: 'Upload PDF', icon: <Upload className="w-4 h-4" /> },
+    { id: 'link', label: 'Paste link', icon: <Link2 className="w-4 h-4" /> },
+  ];
+
+  const displayPdfName = selectedPdfFile
+    ? selectedPdfFile.name
+    : existingPdfPath
+    ? extractPdfFilenameFromPath(existingPdfPath)
+    : '';
+
+  return (
+    <>
+      <PortalModal
+        open={open}
+        onClose={() => {
+          if (!saving) onClose();
+        }}
+        title={
+          entry.linked_test_id || entry.test_url || entry.paper_file_path
+            ? 'Update Test Setup'
+            : 'Add Test Setup'
+        }
+        subtitle={`${entry.subject} · Grade ${normalizeFbiseGrade(entry.grade) || entry.grade}${
+          entry.stream ? ` (${entry.stream})` : ''
+        }`}
+        maxWidthClass="sm:max-w-lg"
+        disableBackdropClose={saving}
+        disableEscapeClose={saving}
+        bodyClassName="p-4 sm:p-5 space-y-4"
+        footer={
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave('ready')}
+                className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-4 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs sm:text-sm font-bold hover:bg-violet-100 disabled:opacity-60 cursor-pointer"
+              >
+                {saving && savingMode === 'ready' && <Loader2 className="w-4 h-4 animate-spin" />}
+                Save Ready
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave('live')}
+                className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-violet-600 text-white text-xs sm:text-sm font-bold hover:bg-violet-700 disabled:opacity-60 cursor-pointer"
+              >
+                {saving && savingMode === 'live' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                Publish Live
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 text-center">
+              Save Ready = hidden from students, Publish Live = visible now
+            </p>
+          </div>
+        }
+      >
+        {/* Entry summary */}
+        <div className="rounded-xl bg-[#F7F5FF] border border-violet-100 p-3.5 text-xs space-y-1">
+          <div className="text-slate-700 font-medium">
+            {entry.phase_label || FBISE_PHASE_LABELS[entry.phase]} ·{' '}
+            {formatScheduleDateChip(entry.test_date)} ·{' '}
+            {formatScheduleTimeRangePKT(entry.start_time, entry.end_time)}
+          </div>
+          {entry.syllabus && (
+            <div className="text-slate-700 pt-0.5">
+              <span className="font-semibold text-slate-900">Syllabus:</span> {entry.syllabus}
+            </div>
+          )}
+        </div>
+
+        {/* Source tabs */}
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#F7F5FF] border border-violet-100">
+            {tabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleTabSwitch(tab.id)}
+                  className={`min-h-[44px] px-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    active
+                      ? 'bg-violet-600 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-white/80'
+                  }`}
+                >
+                  {tab.icon}
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === 'existing' && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-800">
+                Existing paper
+              </label>
+              <select
+                value={linkedTestId}
+                disabled={saving}
+                onChange={(e) => {
+                  setLinkedTestId(e.target.value);
+                  setFormError(null);
+                }}
+                className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 py-2 text-sm bg-white text-slate-900"
+              >
+                <option value="">Select a paper…</option>
+                {availableTests.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title} — {t.subject} (Grade {t.grade})
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-500">
+                Choose a paper you already uploaded
+              </p>
+            </div>
+          )}
+
+          {activeTab === 'pdf' && (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-800">
+                Upload PDF
+              </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                className="hidden"
+                onChange={(e) => handleFilePicked(e.target.files?.[0])}
+              />
+
+              {!selectedPdfFile && !existingPdfPath ? (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    handleFilePicked(e.dataTransfer.files?.[0]);
+                  }}
+                  className={`w-full rounded-2xl border-2 border-dashed px-4 py-7 flex flex-col items-center justify-center gap-2 text-center transition cursor-pointer ${
+                    isDragging
+                      ? 'border-violet-500 bg-violet-50'
+                      : 'border-violet-200 bg-[#F7F5FF] hover:bg-violet-50/70'
+                  }`}
+                >
+                  <Upload className="w-6 h-6 text-violet-600" />
+                  <span className="text-sm font-bold text-slate-900">
+                    Tap to choose a PDF or drop it here
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Upload a PDF, max 10 MB
+                  </span>
+                </button>
+              ) : (
+                <div className="rounded-2xl border border-violet-200 bg-[#F7F5FF] p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex items-start gap-2.5">
+                      <FileText className="w-5 h-5 text-violet-600 shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-slate-900 break-all">
+                          {displayPdfName}
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          {selectedPdfFile
+                            ? formatFileSize(selectedPdfFile.size)
+                            : 'Uploaded PDF'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleRemovePdf}
+                      className="min-h-[44px] px-3 rounded-xl border border-rose-200 bg-white text-rose-700 text-xs font-bold hover:bg-rose-50 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Remove
+                    </button>
+                  </div>
+
+                  {uploadProgress > 0 && uploadProgress < 100 && (
+                    <div className="space-y-1">
+                      <div className="h-2 w-full rounded-full bg-violet-100 overflow-hidden">
+                        <div
+                          className="h-full bg-violet-600 transition-all duration-150"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
+                      <p className="text-[11px] font-semibold text-violet-700 text-right">
+                        Uploading {uploadProgress}%
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="min-h-[44px] px-3 rounded-xl border border-violet-200 bg-white text-violet-700 text-xs font-semibold hover:bg-violet-50 cursor-pointer"
+                    >
+                      Replace PDF
+                    </button>
+                    {!selectedPdfFile && existingPdfPath && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handlePreviewExistingPdf()}
+                        className="min-h-[44px] px-3 rounded-xl border border-violet-200 bg-white text-slate-700 text-xs font-semibold hover:bg-violet-50 cursor-pointer"
+                      >
+                        View current PDF
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <p className="text-[11px] text-slate-500">Upload a PDF, max 10 MB</p>
+            </div>
+          )}
+
+          {activeTab === 'link' && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-800">
+                Paste link
+              </label>
+              <input
+                type="url"
+                disabled={saving}
+                value={testUrl}
+                onChange={(e) => {
+                  setTestUrl(e.target.value);
+                  setFormError(null);
+                }}
+                placeholder="https://..."
+                className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 py-2 text-sm text-slate-900 bg-white"
+              />
+              <p className="text-[11px] text-slate-500">
+                Students will see this link at test time
+              </p>
+            </div>
+          )}
+
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-700"
+            >
+              {formError}
+            </div>
+          )}
+        </div>
+
+        {/* Optional fields */}
+        <div className="space-y-3 pt-2 border-t border-violet-100">
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-slate-700">
+              Preparation / Material Link (optional)
+            </label>
+            <input
+              type="url"
+              disabled={saving}
+              value={materialUrl}
+              onChange={(e) => {
+                setMaterialUrl(e.target.value);
+                setFormError(null);
+              }}
+              placeholder="https://..."
+              className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 py-2 text-sm text-slate-900 bg-white"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-xs font-semibold text-slate-700">
+              Instructions for Students (optional)
+            </label>
+            <textarea
+              rows={3}
+              disabled={saving}
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+              placeholder="Time limit, submission instructions, permitted tools…"
+              className="w-full rounded-xl border border-violet-200 px-3 py-2 text-sm text-slate-900 bg-white"
+            />
+          </div>
+        </div>
+      </PortalModal>
+
+      <ConfirmModal
+        open={Boolean(confirmReplaceAction)}
+        title={confirmReplaceAction?.title || 'Replace live PDF?'}
+        description={
+          confirmReplaceAction?.description ||
+          'This test is live for students. Continue?'
+        }
+        confirmLabel={confirmReplaceAction?.confirmLabel || 'Confirm'}
+        danger
+        onConfirm={() => {
+          confirmReplaceAction?.action();
+        }}
+        onClose={() => setConfirmReplaceAction(null)}
+      />
+    </>
+  );
+};
+
+export default TestSetupModal;

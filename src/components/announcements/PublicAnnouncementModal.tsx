@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import PortalModal from '../common/PortalModal';
 import {
   X,
   ArrowRight,
@@ -103,13 +104,16 @@ export const PublicAnnouncementModal: React.FC = () => {
       )}
 
       {/* ─── Modal Backdrop & Dialog ─── */}
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-[#E5E5E5] overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
-            role="dialog"
-            aria-modal="true"
-          >
+      <PortalModal
+        open={isOpen}
+        onClose={() => setIsOpen(false)}
+        raw
+        ariaLabel="Official Announcement"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="relative w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E5E5E5] overflow-hidden flex flex-col max-h-[90dvh] animate-in zoom-in-95 duration-200"
+        >
             {/* Top Admissions Banner / Header with Scholario Gold theme */}
             <div className="relative bg-gradient-to-r from-[#111111] via-[#1a1a1a] to-[#262626] p-6 text-white overflow-hidden shrink-0">
               {/* Subtle ambient gold accent glow */}
@@ -211,9 +215,8 @@ export const PublicAnnouncementModal: React.FC = () => {
                 </button>
               )}
             </div>
-          </div>
         </div>
-      )}
+      </PortalModal>
     </>
   );
 };
