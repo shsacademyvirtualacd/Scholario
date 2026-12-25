@@ -99,13 +99,12 @@ export const NotificationsPage: React.FC = () => {
       if (!currentReadStatus) {
         await markNotificationRead(id);
       } else {
-        await (supabase as any)
-          .from('notifications')
-          .update({ is_read: false })
-          .eq('id', id);
+        const {data, error} = await (supabase as any).from('notifications')
+          .update({is_read: false}).eq('id', id).select('id').single();
+        if (error || data?.id !== id) throw new Error('Unread state was not saved.');
       }
     } catch (err) {
-      console.error('[NotificationsPage] Failed to toggle read status:', err);
+      toast.error('Could not save notification status. Please retry.');
       // Revert optimistic update
       setNotifications((prev) =>
         prev.map((n) => (n.id === id ? { ...n, is_read: currentReadStatus } : n))
@@ -161,7 +160,7 @@ export const NotificationsPage: React.FC = () => {
 
     // Default fallback routes by type & role
     if (notif.type === 'class_started') {
-      navigate(role === 'student' ? '/student/schedule' : '/admin/schedule');
+      navigate(role === 'teacher' ? '/teacher/schedule' : role === 'admin' ? '/admin/schedule' : '/student/schedule');
     } else if (notif.type === 'teacher_reminder') {
       navigate('/teacher/schedule');
     } else if (notif.type === 'admin_live_alert') {
