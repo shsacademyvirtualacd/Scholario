@@ -19,6 +19,7 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import {
   gradeWrittenSubmission,
+  readAnswerPhoto,
   getRemainingGradingTime,
 } from '../../lib/writtenTestService';
 import { isSubjectAuthorizedForTeacher, type TeacherAssignedScope } from '../../lib/db';
@@ -42,6 +43,27 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
   onGraded,
 }) => {
   const { profile } = useAuth();
+  const [images, setImages] = useState<Record<string,string>>({});
+  const [reloadPhotos, setReloadPhotos] = useState(0);
+  useEffect(() => {
+    setImages({});
+    if (!submission || !isOpen || submission.status === 'graded') return;
+    const abort = new AbortController();
+    const urls:string[] = [];
+    for (const ans of submission.answers) {
+      const path = ans.photo_url;
+      if (!path?.startsWith('/api/exam-submissions/photo/')) continue;
+      void readAnswerPhoto(path, submission.id, abort.signal).then(blob => {
+        if (abort.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        setImages(prev => ({...prev,[path]:url}));
+      }).catch(() => {
+        if (!abort.signal.aborted) setImages(prev => ({...prev,[path]:'failed'}));
+      });
+    }
+    return () => { abort.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
+  },[submission,isOpen,reloadPhotos]);
   const normRole = (profile?.role || '').toLowerCase();
 
   const isAuthorized = React.useMemo(() => {
@@ -357,6 +379,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                     {writtenAnswers.map((ans, idx) => {
                       const currentGrade = gradesMap[ans.question_id] || { marks: 0, remarks: '' };
                       const hasPhoto = Boolean(ans.photo_url && !isArchived);
+                    const displayPhoto = ans.photo_url?.startsWith('/api/exam-submissions/photo/') ? images[ans.photo_url] : ans.photo_url;
                       const isExpanded = Boolean(expandedRemarks[ans.question_id] || currentGrade.remarks);
 
                       return (
@@ -427,7 +450,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                                   <span>Handwritten Answer Sheet</span>
                                   <button
                                     type="button"
-                                    onClick={() => setZoomedPhotoUrl(ans.photo_url || null)}
+                                    disabled={!displayPhoto || displayPhoto === 'failed'} onClick={() => setZoomedPhotoUrl(displayPhoto || null)}
                                     className="flex items-center gap-1 text-[10px] font-bold text-amber-800 hover:underline cursor-pointer"
                                   >
                                     <Maximize2 className="w-3 h-3" />
@@ -436,22 +459,9 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                                 </div>
 
                                 <div className="relative rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] overflow-hidden h-44 sm:h-52 flex items-center justify-center">
-                                  <img
-                                    src={ans.photo_url}
-                                    alt={`Answer for Question ${idx + 1}`}
-                                    className="w-full h-full object-contain cursor-pointer hover:opacity-95 transition-opacity"
-                                    onClick={() => setZoomedPhotoUrl(ans.photo_url || null)}
-                                    onError={(e) => {
-                                      (e.currentTarget as HTMLElement).style.display = 'none';
-                                      const parent = e.currentTarget.parentElement;
-                                      if (parent) {
-                                        const msg = document.createElement('div');
-                                        msg.className = 'text-center p-3 text-xs text-[#737373]';
-                                        msg.innerText = 'Photo expired under retention policy.';
-                                        parent.appendChild(msg);
-                                      }
-                                    }}
-                                  />
+                          {displayPhoto === 'failed' ? <button type="button" onClick={() => setReloadPhotos(n => n+1)}>Photo unavailable. Retry</button> : displayPhoto ? (
+                            <img src={displayPhoto} alt={'Answer for question ' + (idx + 1)} className="w-full h-full object-contain cursor-pointer" onClick={() => setZoomedPhotoUrl(displayPhoto)} />
+                          ) : <span>Loading photo…</span>}
                                 </div>
                               </div>
 
