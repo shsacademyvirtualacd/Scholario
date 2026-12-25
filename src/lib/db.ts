@@ -3175,12 +3175,14 @@ export async function addRosterEntry(
   const normalizedPhone = phone?.trim() || null;
 
   // 1. Check if a roster entry already exists for this email (case-insensitive)
-  const { data: existingRoster } = await (supabase as any)
+  const { data: existingRoster, error: rosterReadError } = await (supabase as any)
     .from('roster')
     .select('*')
-    .ilike('email', normalizedEmail)
+    .ilike('email', normalizedEmail.replace(/_/g, '\\_'))
     .maybeSingle();
 
+  if (rosterReadError) throw rosterReadError;
+  if (existingRoster?.role === 'admin') throw new Error('This account is an administrator.');
   let entry: any = null;
 
   if (existingRoster) {
@@ -3229,19 +3231,24 @@ export async function addRosterEntry(
   try {
     let existingProfile: any = null;
     if (linkedProfileId) {
-      const { data: byId } = await (supabase as any)
+      const { data: byId, error: idError } = await (supabase as any)
         .from('profiles')
-        .select('id, role, full_name, phone')
+        .select('id, role, full_name, phone, email')
         .eq('id', linkedProfileId)
         .maybeSingle();
+      if (idError) throw idError;
+      if (byId && String(byId.email || '').trim().toLowerCase() !== normalizedEmail) {
+        throw new Error('Roster and profile emails differ. Check the account link before granting teacher access.');
+      }
       existingProfile = byId;
     }
     if (!existingProfile) {
-      const { data: byEmail } = await (supabase as any)
+      const { data: byEmail, error: emailError } = await (supabase as any)
         .from('profiles')
-        .select('id, role, full_name, phone')
-        .ilike('email', normalizedEmail)
+        .select('id, role, full_name, phone, email')
+        .ilike('email', normalizedEmail.replace(/_/g, '\\_'))
         .maybeSingle();
+      if (emailError) throw emailError;
       existingProfile = byEmail;
     }
 
@@ -3249,7 +3256,7 @@ export async function addRosterEntry(
       linkedProfileId = existingProfile.id;
       const existingRole = String(existingProfile.role || '').trim().toLowerCase();
       if (existingRole !== 'admin') {
-        const { error: profUpdateErr } = await (supabase as any)
+        const { data: promoted, error: profUpdateErr } = await (supabase as any)
           .from('profiles')
           .update({
             role: 'teacher',
@@ -3257,10 +3264,10 @@ export async function addRosterEntry(
             onboarding_complete: true,
             ...(normalizedPhone ? { phone: normalizedPhone } : {}),
           })
-          .eq('id', existingProfile.id);
-
-        if (profUpdateErr) {
-          console.warn('[db:addRosterEntry] profile role promotion warning:', profUpdateErr);
+          .eq('id', existingProfile.id)
+          .select('id, role, onboarding_complete').single();
+        if (profUpdateErr || promoted?.role !== 'teacher' || !promoted.onboarding_complete) {
+          throw new Error('Roster saved, but the login profile was not promoted. Check the profile before asking the teacher to sign in.');
         }
       }
 
@@ -3271,26 +3278,28 @@ export async function addRosterEntry(
           .eq('id', entry.id)
           .select()
           .maybeSingle();
-        if (relinked) entry = relinked;
+        if (relinked?.profile_id !== existingProfile.id) throw new Error('Teacher profile link was not saved.');
+        entry = relinked;
       }
     }
   } catch (profErr) {
-    console.warn('[db:addRosterEntry] profile lookup/update warning:', profErr);
+    throw profErr;
   }
 
   // 3. Ensure a row exists in the teachers table (and is active)
   const targetTeacherId = linkedProfileId || entry.id;
   let teacherRowId = targetTeacherId;
   try {
-    const { data: existingTeacher } = await (supabase as any)
+    const { data: existingTeacher, error: teacherReadError } = await (supabase as any)
       .from('teachers')
       .select('id, phone')
       .or(`id.eq.${targetTeacherId},email.ilike.${normalizedEmail}`)
       .maybeSingle();
 
+    if (teacherReadError) throw teacherReadError;
     if (existingTeacher) {
       teacherRowId = existingTeacher.id;
-      await (supabase as any)
+      const {error: teacherUpdateError} = await (supabase as any)
         .from('teachers')
         .update({
           full_name: normalizedName,
@@ -3298,7 +3307,8 @@ export async function addRosterEntry(
           phone: normalizedPhone ?? existingTeacher.phone ?? null,
           is_active: true,
         })
-        .eq('id', existingTeacher.id);
+        .eq('id', existingTeacher.id).select('id').single();
+      if (teacherUpdateError) throw teacherUpdateError;
     } else {
       const { data: insertedTeacher, error: tInsertErr } = await (supabase as any)
         .from('teachers')
@@ -3327,7 +3337,7 @@ export async function addRosterEntry(
           .select('id')
           .maybeSingle();
         if (fbErr) {
-          console.warn('[db:addRosterEntry] teachers insert warning:', fbErr);
+          throw fbErr;
         } else if (fallbackTeacher?.id) {
           teacherRowId = fallbackTeacher.id;
         }
@@ -3336,18 +3346,16 @@ export async function addRosterEntry(
       }
     }
   } catch (tErr) {
-    console.warn('[db:addRosterEntry] teachers sync warning:', tErr);
+    throw tErr;
   }
 
   // 4. Also sync class_offerings directly if classIds were assigned
   if (classIds && classIds.length > 0) {
-    try {
-      await (supabase as any)
-        .from('class_offerings')
-        .update({ teacher_id: teacherRowId })
-        .in('id', classIds);
-    } catch (offErr) {
-      console.warn('[db:addRosterEntry] class_offerings assignment warning:', offErr);
+    const { data: assigned, error: assignError } = await (supabase as any)
+      .from('class_offerings').update({ teacher_id: teacherRowId })
+      .in('id', classIds).select('id');
+    if (assignError || assigned?.length !== new Set(classIds).size) {
+      throw new Error('Teacher roster saved, but class assignment is incomplete. Review assigned classes.');
     }
   }
 
