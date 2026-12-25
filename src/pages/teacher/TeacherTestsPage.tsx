@@ -135,7 +135,7 @@ export const TeacherTestsPage: React.FC = () => {
     return matchesGrade && matchesSubject && matchesSearch;
   });
 
-  const selectedTest = tests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
+  const selectedTest = filteredTests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
 
   // Strict subject authorization check: IELTS tools must only be shown to authorized IELTS instructors
   const isIeltsAuthorized = React.useMemo(() => {
@@ -383,7 +383,7 @@ export const TeacherTestsPage: React.FC = () => {
 
             {/* Right Column: Submissions & Grading (7 Cols) */}
             <div className="lg:col-span-6 xl:col-span-7 sticky top-4">
-              <TeacherSubmissionsPanel
+              <TeacherSubmissionsPanel key={selectedTest?.id || 'empty'}
                 selectedTest={selectedTest}
                 onOpenTestViewer={(t) => setViewingTest(t)}
                 onOpenSubmissionViewer={(s) => setViewingSubmission(s)}
