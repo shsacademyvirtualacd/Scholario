@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -69,19 +69,8 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
   const [quickStartOpen, setQuickStartOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
-  // Check if first-time user should see quick start guide
-  useEffect(() => {
-    try {
-      const dismissed = localStorage.getItem('scholario_quickstart_dismissed');
-      if (!dismissed) {
-        const shownSession = sessionStorage.getItem('scholario_quickstart_session_shown');
-        if (!shownSession && profile?.role === 'student') {
-          sessionStorage.setItem('scholario_quickstart_session_shown', 'true');
-          setQuickStartOpen(true);
-        }
-      }
-    } catch {}
-  }, [profile?.role]);
+  // DashboardNoticeModal owns the automatic onboarding walkthrough.
+  // Keep the shell guide available only through its explicit Quick Start button.
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
