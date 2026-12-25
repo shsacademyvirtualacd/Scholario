@@ -254,9 +254,21 @@ export const TestsPage: React.FC = () => {
     }
   }, [categorizedTests, activeTab]);
 
-  const selectedTest = useMemo(() => {
-    return tests.find((t) => t.id === selectedTestId) || activeTestsList[0] || null;
-  }, [tests, selectedTestId, activeTestsList]);
+  const selectedTest = activeTestsList.find(t => t.id === selectedTestId) ?? activeTestsList[0] ?? null;
+  const openLinkedPaper = (id: string) => {
+    const paper = tests.find(t => t.id === id);
+    if (!paper) { window.alert('This test is unavailable. Refresh or ask your teacher to check the paper link.'); return; }
+    const sub = submissionByTestId.get(id);
+    const due = new Date(paper.due_date);
+    due.setHours(23,59,59,999);
+    setActiveTab(sub ? (sub.status === 'graded' ? 'graded' : 'submitted') : Date.now() > due.getTime() ? 'overdue' : 'todo');
+    setActiveSubject('All');
+    setTestTypeFilter('all');
+    setSearchTerm('');
+    setSelectedTestId(id);
+    setSectionTab('tests');
+    setMobileDetailOpen(true);
+  };
 
   const currentSubmission = selectedTest
     ? submissionByTestId.get(selectedTest.id)
@@ -335,11 +347,7 @@ export const TestsPage: React.FC = () => {
             studentStreamId={studentStreamId}
             studentStream={effectiveStudentStream}
             studentSubjects={enrolledSubjects}
-            onOpenLinkedTest={(testId) => {
-              setSectionTab('tests');
-              setSelectedTestId(testId);
-              setMobileDetailOpen(true);
-            }}
+            onOpenLinkedTest={openLinkedPaper}
           />
         ) : sectionTab === 'fbise-schedule' ? (
           <FbiseScheduleStudentPanel
@@ -347,11 +355,7 @@ export const TestsPage: React.FC = () => {
             studentGrade={studentGrade}
             studentStream={effectiveStudentStream}
             studentSubjects={enrolledSubjects}
-            onOpenLinkedTest={(testId) => {
-              setSectionTab('tests');
-              setSelectedTestId(testId);
-              setMobileDetailOpen(true);
-            }}
+            onOpenLinkedTest={openLinkedPaper}
           />
         ) : (
         <>
