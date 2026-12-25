@@ -425,6 +425,15 @@ export async function publishWrittenTest(testId: string, callerRole: string = 'a
 // STUDENT SUBMISSION & CAMERA PHOTO UPLOAD (CLOUD STORAGE)
 // -----------------------------------------------------------------------------
 
+export async function readAnswerPhoto(path:string, submission:string, signal:AbortSignal) {
+  if (!/^\/api\/exam-submissions\/photo\/[a-f0-9-]{36}$/.test(path)) throw new Error('Invalid photo');
+  const token = await getSessionAccessToken();
+  if (!token) throw new Error('Please sign in again.');
+  const res = await fetch(path+'?submission='+encodeURIComponent(submission),{signal,headers:{Authorization:'Bearer '+token}});
+  if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error('Unable to load answer photo.');
+  return res.blob();
+}
+
 export async function uploadExamQuestionPhoto(
   testId: string,
   studentId: string,
@@ -432,34 +441,24 @@ export async function uploadExamQuestionPhoto(
   photoBlobOrBase64: Blob | string
 ): Promise<{ success: boolean; photo_url: string; r2_key: string }> {
   try {
-    const formData = new FormData();
-    formData.append('test_id', testId);
-    formData.append('student_id', studentId);
-    formData.append('question_id', questionId);
-    formData.append('submitted_at', new Date().toISOString());
-
-    if (typeof photoBlobOrBase64 === 'string') {
-      formData.append('photo_base64', photoBlobOrBase64);
-    } else {
-      formData.append('photo', photoBlobOrBase64, `${questionId}.jpg`);
-    }
-
-    const res = await fetch('/api/exam-submissions/upload-photo', {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Failed to upload photo answer: ${errText}`);
-    }
-
-    const data = (await res.json()) as any;
-    return {
-      success: true,
-      photo_url: data.photo_url || `/api/exam-submissions/photo/${testId}/${studentId}/${questionId}`,
-      r2_key: data.key || `submissions/${testId}/${studentId}/${questionId}.jpg`,
-    };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const token = await getSessionAccessToken();
+      if (!token) throw new Error('Sign in required');
+      const form = new FormData();
+      form.append('test_id',testId);
+      form.append('question_id',questionId);
+      form.append('student_id',studentId);
+      if (typeof photoBlobOrBase64 === 'string' && !photoBlobOrBase64.startsWith('data:image/')) throw new Error('Select the photo again');
+      const blob = typeof photoBlobOrBase64 === 'string' ? await (await fetch(photoBlobOrBase64,{signal:controller.signal})).blob() : photoBlobOrBase64;
+      form.append('photo',blob,'answer.jpg');
+      const response = await fetch('/api/exam-submissions/upload-photo',{method:'POST',body:form,signal:controller.signal,headers:{Authorization:'Bearer '+token}});
+      if (!response.ok) throw new Error('Upload refused');
+      const data = await response.json() as any;
+      if (!data.key || !data.photo_url) throw new Error('Missing receipt');
+      return { success:true, photo_url:data.photo_url, r2_key:data.key };
+    } finally { clearTimeout(timer); }
   } catch (err: any) {
     throw new Error('Photo upload failed. Keep the photo and retry before proceeding.');
   }
