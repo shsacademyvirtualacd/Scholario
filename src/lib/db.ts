@@ -1054,17 +1054,7 @@ export async function upsertSessionLink(
 
   const savedLink = throwOnError(data, error, 'upsertSessionLink') as ClassSessionLink;
 
-  // Trigger live session status update in background/async
-  triggerLiveSession({
-    slotId,
-    sessionDate,
-    linkUrl: trimmed,
-    offeringId: validOfferingId,
-    teacherId: validSubTeacherId || validCreatedBy,
-  }).catch((err) => {
-    console.warn('[db:upsertSessionLink] live session trigger warning:', err);
-  });
-
+  await triggerLiveSession({slotId, sessionDate, linkUrl: trimmed, offeringId: validOfferingId, teacherId: validSubTeacherId || validCreatedBy});
   return savedLink;
 }
 
@@ -1134,39 +1124,18 @@ export async function upsertSessionLinkBatch(
 
   const savedLinks = throwOnError(data, error, 'upsertSessionLinkBatch') as ClassSessionLink[];
 
-  // Trigger live session status update for all slots in the batch
-  slotIds.forEach(slotId => {
-    const offeringId = metaMap.get(slotId);
-    triggerLiveSession({
-      slotId,
-      sessionDate,
-      linkUrl: trimmed,
-      offeringId,
-      teacherId: options?.substituteTeacherId || createdBy,
-    }).catch((err) => {
-      console.warn('[db:upsertSessionLinkBatch] live session trigger warning:', err);
-    });
-  });
-
+  await Promise.all(slotIds.map(slotId => triggerLiveSession({slotId, sessionDate, linkUrl: trimmed,
+    offeringId: metaMap.get(slotId), teacherId: options?.substituteTeacherId || createdBy})));
   return savedLinks;
 }
 
 /** Delete / clear session links for multiple slots and session date */
 export async function deleteSessionLinkBatch(slotIds: string[], sessionDate: string): Promise<void> {
   if (slotIds.length === 0) return;
-  const { error } = await (supabase as any)
-    .from('class_session_links')
-    .delete()
-    .in('slot_id', slotIds)
-    .eq('session_date', sessionDate);
-
-  slotIds.forEach(slotId => {
-    endLiveSession(slotId, sessionDate).catch((err) => {
-      console.warn('[db:deleteSessionLinkBatch] end live session warning:', err);
-    });
-  });
-
+  const { data, error } = await (supabase as any).from('class_session_links').delete()
+    .in('slot_id', slotIds).eq('session_date', sessionDate).select('slot_id');
   if (error) throw error;
+  await Promise.all((data || []).map((row: {slot_id:string}) => endLiveSession(row.slot_id, sessionDate)));
 }
 
 /** Admin: Override or add a class link on behalf of a teacher with audit logging and student alerts */
@@ -1259,18 +1228,9 @@ export async function adminOverrideClassLink(params: {
 
 /** Delete / clear a session link for a specific slot and session date */
 export async function deleteSessionLink(slotId: string, sessionDate: string): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('class_session_links')
-    .delete()
-    .eq('slot_id', slotId)
-    .eq('session_date', sessionDate);
-
-  endLiveSession(slotId, sessionDate).catch((err) => {
-    console.warn('[db:deleteSessionLink] end live session warning:', err);
-  });
-
-  if (error) throw error;
+  await deleteSessionLinkBatch([slotId], sessionDate);
 }
+
 
 // =============================================================================
 // ENROLLMENTS
@@ -3898,10 +3858,7 @@ export async function getFeeStatus(studentId: string): Promise<any | null> {
     .select('*')
     .eq('student_id', studentId)
     .limit(1);
-  if (error && error.code !== 'PGRST116') {
-    console.warn('[db:getFeeStatus] error:', error);
-    return null;
-  }
+  if (error) throw error;
   return data?.[0] || (Array.isArray(data) ? data[0] : data) || null;
 }
 
@@ -3918,12 +3875,9 @@ export async function updateFeeStatus(
   }
 ): Promise<void> {
   // Backend flow: updates fee_statuses.
-  const { data: existing } = await (supabase as any)
-    .from('fee_statuses')
-    .select('*')
-    .eq('student_id', studentId)
-    .maybeSingle();
-
+  const {data: existing, error: readError} = await (supabase as any).from('fee_statuses').select('*').eq('student_id', studentId).maybeSingle();
+  if (readError) throw readError;
+  if (status === 'pending' && ['pending','paid'].includes(existing?.status)) throw new Error('Payment already submitted. Refresh to see the current status.');
   const updatePayload: Record<string, any> = {
     status,
     updated_at: new Date().toISOString(),
@@ -3935,28 +3889,13 @@ export async function updateFeeStatus(
   if (proofData?.proof_uploaded_at !== undefined) updatePayload.proof_uploaded_at = proofData.proof_uploaded_at;
   if (proofData?.rejection_reason !== undefined) updatePayload.rejection_reason = proofData.rejection_reason;
 
-  if (!existing) {
-    const { error: insErr } = await (supabase as any)
-      .from('fee_statuses')
-      .insert({ student_id: studentId, ...updatePayload });
-    if (insErr) {
-      console.warn('[db:updateFeeStatus] Insert warning with proof columns, trying basic:', insErr.message);
-      await (supabase as any).from('fee_statuses').insert({ student_id: studentId, status });
-    }
-  } else {
-    const { error: updErr } = await (supabase as any)
-      .from('fee_statuses')
-      .update(updatePayload)
-      .eq('student_id', studentId);
-    if (updErr) {
-      console.warn('[db:updateFeeStatus] Update warning with proof columns, trying basic:', updErr.message);
-      await (supabase as any)
-        .from('fee_statuses')
-        .update({ status, updated_at: updatePayload.updated_at })
-        .eq('student_id', studentId);
-    }
+  const table = (supabase as any).from('fee_statuses');
+  const write = existing ? table.update(updatePayload).eq('student_id', studentId).eq('status', existing.status)
+    : table.insert({student_id:studentId,...updatePayload});
+  const {data:saved,error:writeError} = await write.select('*').single();
+  if (writeError || saved?.status !== status || (proofData?.proof_url && saved?.proof_url !== proofData.proof_url)) {
+    throw new Error('Payment change was not confirmed. Refresh and check the receipt before retrying.');
   }
-
   // Also record in fee_audit_trail if notes are provided
   if (notes) {
     try {
