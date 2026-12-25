@@ -71,12 +71,63 @@ export interface Env {
   SCHOLARIO_PROVISIONING_PASSWORD_KEY?: string;
 }
 
+async function writtenPhoto(request: Request, env: Env, url: URL) {
+  const fail = (status:number) => Response.json({error:'Answer photo unavailable'}, {status});
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) return fail(401);
+  const base = env.SUPABASE_URL || env.VITE_SUPABASE_URL || env.VITE_DATABASE_URL;
+  const anon = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || env.VITE_DATABASE_ANON_KEY;
+  if (!base || !anon || !env.NOTES_BUCKET) return fail(503);
+  const db = createClient(base, anon, {global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:{user}} = await db.auth.getUser(auth.slice(7));
+  if (!user) return fail(401);
+  const {data:profile} = await db.from('profiles').select('role').eq('id',user.id).single();
+  if (!profile) return fail(403);
+  if (url.pathname.endsWith('/upload-photo') && request.method === 'POST') {
+    if (profile.role !== 'student') return fail(403);
+    if (Number(request.headers.get('content-length')) > 11000000) return fail(413);
+    const form = await request.formData();
+    const photo = form.get('photo');
+    const testId = String(form.get('test_id') || '');
+    const question = String(form.get('question_id') || '');
+    if (!testId || !question || !(photo instanceof File) || !photo.size || photo.size > 10485760) return fail(400);
+    if (!['image/jpeg','image/png','image/webp'].includes(photo.type)) return fail(415);
+    const {data:test} = await db.from('tests').select('id').eq('id',testId).maybeSingle();
+    if (!test) return fail(403);
+    const id = crypto.randomUUID();
+    const key = 'written-answers/' + id;
+    const stored = await env.NOTES_BUCKET.put(key, await photo.arrayBuffer(), {
+      httpMetadata:{contentType:photo.type}, customMetadata:{owner:user.id,testId,question}
+    });
+    if (!stored) return fail(503);
+    return Response.json({success:true,key,photo_url:'/api/exam-submissions/photo/' + id});
+  }
+  const id = url.pathname.split('/').pop() || '';
+  if (request.method !== 'GET' || !/^[a-f0-9-]{36}$/.test(id)) return fail(400);
+  const key = 'written-answers/' + id;
+  const item = await env.NOTES_BUCKET.get(key);
+  if (!item || Date.now() - item.uploaded.getTime() > 86400000) return fail(404);
+  const meta = item.customMetadata;
+  if (meta?.owner !== user.id) {
+    if (!['teacher','admin'].includes(profile.role)) return fail(403);
+    const {data:row} = await db.from('test_submissions').select('feedback,status')
+      .eq('id',url.searchParams.get('submission') || '').eq('student_id',meta.owner).eq('test_id',meta.testId).maybeSingle();
+    if (!row || row.status === 'graded') return fail(403);
+    const payload = typeof row.feedback === 'string' ? JSON.parse(row.feedback) : row.feedback;
+    if (!payload?.answers?.some((a:any) => a.r2_key === key && String(a.question_id) === meta.question)) return fail(403);
+  }
+  return new Response(item.body,{headers:{'Content-Type':item.httpMetadata.contentType,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: any): Promise<Response> {
     const url = new URL(request.url);
 
     // Normalize path by stripping trailing slashes for routing checks
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
+    if (normalizedPath === '/api/exam-submissions/upload-photo' || normalizedPath.startsWith('/api/exam-submissions/photo/')) {
+      try { return await writtenPhoto(request,env,url); } catch { return Response.json({error:'Photo request failed'}, {status:500}); }
+    }
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request, env);
     if (normalizedPath === '/api/student-class-meeting') return handleStudentClassMeeting(request, env);
 
