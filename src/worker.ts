@@ -106,13 +106,19 @@ async function writtenPhoto(request: Request, env: Env, url: URL) {
   if (request.method !== 'GET' || !/^[a-f0-9-]{36}$/.test(id)) return fail(400);
   const key = 'written-answers/' + id;
   const item = await env.NOTES_BUCKET.get(key);
-  if (!item || Date.now() - item.uploaded.getTime() > 86400000) return fail(404);
+  if (!item || !item.customMetadata?.owner) return fail(404);
   const meta = item.customMetadata;
-  if (meta?.owner !== user.id) {
-    if (!['teacher','admin'].includes(profile.role)) return fail(403);
-    const {data:row} = await db.from('test_submissions').select('feedback,status')
-      .eq('id',url.searchParams.get('submission') || '').eq('student_id',meta.owner).eq('test_id',meta.testId).maybeSingle();
+  const submissionId = url.searchParams.get('submission');
+  if (!submissionId && meta.owner === user.id) {
+    if (Date.now() - item.uploaded.getTime() > 86400000) return fail(404);
+  } else {
+    if (!submissionId || (meta.owner !== user.id && !['teacher','admin'].includes(profile.role))) return fail(403);
+    const {data:row} = await db.from('test_submissions').select('*')
+      .eq('id',submissionId).eq('student_id',meta.owner).eq('test_id',meta.testId).maybeSingle();
     if (!row || row.status === 'graded') return fail(403);
+    const submitted = Date.parse(row.submitted_at);
+    const windowMs = row.auto_extended === true ? 172800000 : 86400000;
+    if (!Number.isFinite(submitted) || Date.now() - submitted > windowMs) return fail(404);
     const payload = typeof row.feedback === 'string' ? JSON.parse(row.feedback) : row.feedback;
     if (!payload?.answers?.some((a:any) => a.r2_key === key && String(a.question_id) === meta.question)) return fail(403);
   }
