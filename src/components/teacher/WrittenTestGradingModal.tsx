@@ -51,15 +51,24 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
     const abort = new AbortController();
     const urls:string[] = [];
     for (const ans of submission.answers) {
-      const path = ans.photo_url;
-      if (!path?.startsWith('/api/exam-submissions/photo/')) continue;
-      void readAnswerPhoto(path, submission.id, abort.signal).then(blob => {
-        if (abort.signal.aborted) return;
-        const url = URL.createObjectURL(blob);
-        urls.push(url);
-        setImages(prev => ({...prev,[path]:url}));
-      }).catch(() => {
-        if (!abort.signal.aborted) setImages(prev => ({...prev,[path]:'failed'}));
+      const path = ans.photo_url || ans.photo_data_url;
+      if (!path) continue;
+      const key = submission.id + ':' + path;
+      const prepare = async () => {
+        let url = path;
+        if (path.startsWith('/api/exam-submissions/photo/')) {
+          const blob = await readAnswerPhoto(path, submission.id, abort.signal);
+          if (abort.signal.aborted) return;
+          url = URL.createObjectURL(blob);
+          urls.push(url);
+        }
+        const preview = new Image();
+        preview.src = url;
+        await preview.decode();
+        if (!abort.signal.aborted) setImages(prev => ({...prev,[key]:url}));
+      };
+      void prepare().catch(() => {
+        if (!abort.signal.aborted) setImages(prev => ({...prev,[key]:'failed'}));
       });
     }
     return () => { abort.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
@@ -120,7 +129,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
 
   if (!isOpen || !submission) return null;
 
-  const isArchived = Boolean(submission.photos_purged || submission.retention_status === 'archived');
+  const isArchived = Boolean(submission.status === 'graded' || submission.photos_purged || submission.retention_status === 'archived');
   const isAutoExtended = Boolean(submission.auto_extended || submission.admin_flagged);
 
   // Auto-calculated total score
@@ -172,7 +181,14 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
     }));
   };
 
+  const photosPending = submission.answers.some(ans => {
+    const path = ans.photo_url || ans.photo_data_url;
+    if (!path) return Boolean(ans.r2_key);
+    const image = images[submission.id + ':' + path];
+    return !image || image === 'failed';
+  });
   const handleSaveGrade = async () => {
+    if (photosPending || submission.status === 'graded') return;
     if (normRole !== 'teacher' && normRole !== 'admin') {
       toast.error('Only teachers and administrators are authorized to grade written submissions.');
       return;
@@ -378,8 +394,9 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                   <div className="space-y-3">
                     {writtenAnswers.map((ans, idx) => {
                       const currentGrade = gradesMap[ans.question_id] || { marks: 0, remarks: '' };
-                      const hasPhoto = Boolean(ans.photo_url && !isArchived);
-                    const displayPhoto = ans.photo_url?.startsWith('/api/exam-submissions/photo/') ? images[ans.photo_url] : ans.photo_url;
+                      const path = ans.photo_url || ans.photo_data_url;
+                      const hasPhoto = Boolean((path || ans.r2_key) && !isArchived);
+                      const displayPhoto = path ? images[submission.id + ':' + path] : 'failed';
                       const isExpanded = Boolean(expandedRemarks[ans.question_id] || currentGrade.remarks);
 
                       return (
@@ -575,7 +592,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
             {!isArchived && (
               <button
                 type="button"
-                disabled={saving || !isAuthorized}
+                disabled={saving || !isAuthorized || photosPending || submission.status === 'graded'}
                 onClick={handleSaveGrade}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 h-8.5 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap ${
                   !isAuthorized
@@ -584,7 +601,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 }`}
               >
                 <Save className="w-3.5 h-3.5 shrink-0" />
-                <span>{!isAuthorized ? 'Grading Restricted' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
+                <span>{!isAuthorized ? 'Grading Restricted' : photosPending ? 'Waiting for photos' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
               </button>
             )}
           </div>
