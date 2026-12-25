@@ -227,6 +227,8 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const isScheduleRow = (session: TestSession) => session.id.startsWith('schedule:');
 
   const mapScheduleEntryToSession = (entry: FbiseScheduleEntry): TestSession => {
+    const showResources = role !== 'student' || (entry.status !== 'closed' &&
+      (entry.status === 'live' || entry.setup_status === 'live'));
     const rawStatus = String(entry.status || 'published').trim().toLowerCase();
     const status: TestSessionStatus =
       rawStatus === 'live'
@@ -255,10 +257,10 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       duration_minutes: entry.duration_minutes ?? computeDurationMinutes(startTime, endTime),
       teacher_id: entry.teacher_id || null,
       teacher_name: entry.teacher_name || null,
-      test_id: entry.linked_test_id || null,
-      test_link: entry.test_url || null,
-      material_link: entry.material_url || null,
-      instructions: entry.syllabus || entry.instructions || null,
+      test_id: showResources ? entry.linked_test_id || null : null,
+      test_link: showResources ? entry.test_url || null : null,
+      material_link: showResources ? entry.material_url || null : null,
+      instructions: [...new Set([entry.syllabus, entry.instructions].filter(Boolean))].join('\n') || null,
       visibility: 'board_grade',
       status,
       created_by: entry.created_by || null,
@@ -1376,7 +1378,10 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               </button>
             </div>
 
-            {role !== 'student' && (
+            {role !== 'student' && isScheduleRow(detailSession) && (
+              <p className="px-5 py-3 text-sm">Imported session. Use the FBISE schedule for setup and the linked class test for submissions.</p>
+            )}
+            {role !== 'student' && !isScheduleRow(detailSession) && (
               <div className="px-5 pt-3 bg-[#FAF9FF] border-b border-[#EFEAFB] flex items-center gap-1.5 overflow-x-auto">
                 {[
                   { id: 'overview' as const, label: 'Overview', icon: Calendar },
@@ -1542,7 +1547,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               )}
             </div>
 
-            {role !== 'student' && (
+            {role !== 'student' && !isScheduleRow(detailSession) && (
               <div className="px-5 py-3.5 bg-[#F7F5FF] border-t border-[#E4DDF8] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {detailSession.status !== 'published' && (

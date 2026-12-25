@@ -72,9 +72,9 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
   const isSubmitted = Boolean(submission) && !showReupload;
 
   // Due date checks
-  const dueDate = new Date(selectedTest.due_date);
-  dueDate.setHours(23, 59, 59, 999);
-  const isPastDue = new Date().getTime() > dueDate.getTime();
+  const deadline = (raw: string) => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T23:59:59.999+05:00' : raw);
+  const dueDate = new Date(deadline(selectedTest.due_date));
+  const isPastDue = !Number.isFinite(dueDate.getTime()) || Date.now() > dueDate.getTime();
   const isSubmittedLate =
     Boolean(submission?.submitted_at) &&
     new Date(submission!.submitted_at).getTime() > dueDate.getTime();
@@ -95,7 +95,8 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
 
   const handleUploadSubmission = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !selectedTest) return;
+    if (!file || !selectedTest || uploading || isGraded) return;
+    if (isPastDue || Date.now() > dueDate.getTime()) { setError('Submission window closed.'); return; }
 
     setUploading(true);
     setProgress(0);
@@ -113,7 +114,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
         {
           test_id: selectedTest.id,
           student_name: profile?.full_name || 'Student',
-          student_email: profile?.phone || undefined,
+          student_email: (profile as any)?.email || undefined,
           grade: selectedTest.grade,
           stream: selectedTest.stream,
           subject: selectedTest.subject,
@@ -122,21 +123,8 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
         (pct) => setProgress(pct)
       );
 
-      const createdSub: TestSubmission = result.submission || {
-        id: `sub_${Date.now()}`,
-        test_id: selectedTest.id,
-        student_id: profile?.id || 'student',
-        student_name: profile?.full_name || 'Student',
-        student_email: profile?.phone || undefined,
-        file_url: `/api/submissions/view/sub_${Date.now()}`,
-        file_type: fileType,
-        file_size_bytes: file.size,
-        submitted_at: new Date().toISOString(),
-        status: 'submitted',
-        marks_obtained: null,
-        max_marks: selectedTest.total_marks,
-        teacher_feedback: null,
-      };
+      const createdSub = result.submission;
+      if (!createdSub?.id || createdSub.test_id !== selectedTest.id) throw new Error('Upload not confirmed. Refresh and verify the submission.');
 
       setFile(null);
       setShowReupload(false);
@@ -155,13 +143,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
     try {
       await downloadSubmissionBlob(submission);
     } catch {
-      if (submission.file_url) {
-        const link = document.createElement('a');
-        link.href = submission.file_url;
-        link.download = `${submission.student_name || 'answer_sheet'}.pdf`;
-        link.target = '_blank';
-        link.click();
-      }
+      window.alert('Could not download the answer sheet. Please retry.');
     } finally {
       setDownloadingSub(false);
     }
@@ -336,7 +318,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
             </div>
 
             {/* Re-upload button (Respecting existing rule: allowed if !isGraded) */}
-            {!isGraded && (
+            {!isGraded && !isPastDue && (
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
@@ -378,7 +360,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 type="file"
                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
                 onChange={handleFileChange}
-                disabled={uploading}
+                disabled={uploading || isPastDue || isGraded}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
               />
 
@@ -429,7 +411,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 )}
                 <button
                   type="submit"
-                  disabled={uploading}
+                  disabled={uploading || isPastDue || isGraded}
                   className="min-h-[44px] min-w-[44px] w-full py-2.5 px-5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs disabled:opacity-50"
                 >
                   {uploading ? (

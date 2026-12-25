@@ -19,6 +19,7 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import {
   gradeWrittenSubmission,
+  readAnswerPhoto,
   getRemainingGradingTime,
 } from '../../lib/writtenTestService';
 import { isSubjectAuthorizedForTeacher, type TeacherAssignedScope } from '../../lib/db';
@@ -42,6 +43,36 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
   onGraded,
 }) => {
   const { profile } = useAuth();
+  const [images, setImages] = useState<Record<string,string>>({});
+  const [reloadPhotos, setReloadPhotos] = useState(0);
+  useEffect(() => {
+    setImages({});
+    if (!submission || !isOpen || submission.status === 'graded') return;
+    const abort = new AbortController();
+    const urls:string[] = [];
+    for (const ans of submission.answers) {
+      const path = ans.photo_url || ans.photo_data_url;
+      if (!path) continue;
+      const key = submission.id + ':' + path;
+      const prepare = async () => {
+        let url = path;
+        if (path.startsWith('/api/exam-submissions/photo/')) {
+          const blob = await readAnswerPhoto(path, submission.id, abort.signal);
+          if (abort.signal.aborted) return;
+          url = URL.createObjectURL(blob);
+          urls.push(url);
+        }
+        const preview = new Image();
+        preview.src = url;
+        await preview.decode();
+        if (!abort.signal.aborted) setImages(prev => ({...prev,[key]:url}));
+      };
+      void prepare().catch(() => {
+        if (!abort.signal.aborted) setImages(prev => ({...prev,[key]:'failed'}));
+      });
+    }
+    return () => { abort.abort(); urls.forEach(url => URL.revokeObjectURL(url)); };
+  },[submission,isOpen,reloadPhotos]);
   const normRole = (profile?.role || '').toLowerCase();
 
   const isAuthorized = React.useMemo(() => {
@@ -98,7 +129,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
 
   if (!isOpen || !submission) return null;
 
-  const isArchived = Boolean(submission.photos_purged || submission.retention_status === 'archived');
+  const isArchived = Boolean(submission.status === 'graded' || submission.photos_purged || submission.retention_status === 'archived');
   const isAutoExtended = Boolean(submission.auto_extended || submission.admin_flagged);
 
   // Auto-calculated total score
@@ -150,7 +181,14 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
     }));
   };
 
+  const photosPending = submission.answers.some(ans => {
+    const path = ans.photo_url || ans.photo_data_url;
+    if (!path) return Boolean(ans.r2_key);
+    const image = images[submission.id + ':' + path];
+    return !image || image === 'failed';
+  });
   const handleSaveGrade = async () => {
+    if (photosPending || submission.status === 'graded') return;
     if (normRole !== 'teacher' && normRole !== 'admin') {
       toast.error('Only teachers and administrators are authorized to grade written submissions.');
       return;
@@ -356,7 +394,9 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                   <div className="space-y-3">
                     {writtenAnswers.map((ans, idx) => {
                       const currentGrade = gradesMap[ans.question_id] || { marks: 0, remarks: '' };
-                      const hasPhoto = Boolean(ans.photo_url && !isArchived);
+                      const path = ans.photo_url || ans.photo_data_url;
+                      const hasPhoto = Boolean((path || ans.r2_key) && !isArchived);
+                      const displayPhoto = path ? images[submission.id + ':' + path] : 'failed';
                       const isExpanded = Boolean(expandedRemarks[ans.question_id] || currentGrade.remarks);
 
                       return (
@@ -427,7 +467,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                                   <span>Handwritten Answer Sheet</span>
                                   <button
                                     type="button"
-                                    onClick={() => setZoomedPhotoUrl(ans.photo_url || null)}
+                                    disabled={!displayPhoto || displayPhoto === 'failed'} onClick={() => setZoomedPhotoUrl(displayPhoto || null)}
                                     className="flex items-center gap-1 text-[10px] font-bold text-amber-800 hover:underline cursor-pointer"
                                   >
                                     <Maximize2 className="w-3 h-3" />
@@ -436,22 +476,9 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                                 </div>
 
                                 <div className="relative rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] overflow-hidden h-44 sm:h-52 flex items-center justify-center">
-                                  <img
-                                    src={ans.photo_url}
-                                    alt={`Answer for Question ${idx + 1}`}
-                                    className="w-full h-full object-contain cursor-pointer hover:opacity-95 transition-opacity"
-                                    onClick={() => setZoomedPhotoUrl(ans.photo_url || null)}
-                                    onError={(e) => {
-                                      (e.currentTarget as HTMLElement).style.display = 'none';
-                                      const parent = e.currentTarget.parentElement;
-                                      if (parent) {
-                                        const msg = document.createElement('div');
-                                        msg.className = 'text-center p-3 text-xs text-[#737373]';
-                                        msg.innerText = 'Photo expired under retention policy.';
-                                        parent.appendChild(msg);
-                                      }
-                                    }}
-                                  />
+                          {displayPhoto === 'failed' ? <button type="button" onClick={() => setReloadPhotos(n => n+1)}>Photo unavailable. Retry</button> : displayPhoto ? (
+                            <img src={displayPhoto} alt={'Answer for question ' + (idx + 1)} className="w-full h-full object-contain cursor-pointer" onClick={() => setZoomedPhotoUrl(displayPhoto)} />
+                          ) : <span>Loading photo…</span>}
                                 </div>
                               </div>
 
@@ -565,7 +592,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
             {!isArchived && (
               <button
                 type="button"
-                disabled={saving || !isAuthorized}
+                disabled={saving || !isAuthorized || photosPending || submission.status === 'graded'}
                 onClick={handleSaveGrade}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 h-8.5 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap ${
                   !isAuthorized
@@ -574,7 +601,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 }`}
               >
                 <Save className="w-3.5 h-3.5 shrink-0" />
-                <span>{!isAuthorized ? 'Grading Restricted' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
+                <span>{!isAuthorized ? 'Grading Restricted' : photosPending ? 'Waiting for photos' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
               </button>
             )}
           </div>

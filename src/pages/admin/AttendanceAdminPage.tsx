@@ -65,7 +65,7 @@ export const AttendanceAdminPage: React.FC = () => {
   });
 
   // Filters State
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState<string>(new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10));
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');

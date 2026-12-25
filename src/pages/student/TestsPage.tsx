@@ -109,7 +109,9 @@ export const TestsPage: React.FC = () => {
 
   // Written tests
   const [writtenTests, setWrittenTests] = useState<WrittenTest[]>([]);
-  const [, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
+  const [writtenSubmissions, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
+  const deadline = (raw: string) => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T23:59:59.999+05:00' : raw);
+  const isWritten = (t: TestPaper) => ['short_question_proctored','long_question_proctored'].includes(String((t as any).file_type));
   const [activeWrittenExamTest, setActiveWrittenExamTest] = useState<WrittenTest | null>(null);
 
   const fetchData = async () => {
@@ -130,7 +132,7 @@ export const TestsPage: React.FC = () => {
         getWrittenSubmissions({ studentId }).catch(() => []),
       ]);
 
-      setTests(fetchedTests || []);
+      setTests((fetchedTests || []).filter(t => !isWritten(t) || ((t as any).status === 'published' && fetchedWrittenTests.some(w => w.id === t.id))));
       setSubmissions(fetchedSubs || []);
       setOfferings(fetchedOffs || []);
       setWrittenTests(fetchedWrittenTests || []);
@@ -179,7 +181,7 @@ export const TestsPage: React.FC = () => {
   const subjectOptions = useMemo(() => {
     const set = new Set<string>(['All', ...enrolledSubjects]);
     tests.forEach((t) => t.subject && set.add(t.subject));
-    writtenTests.forEach((t) => t.subject && set.add(t.subject));
+
     return Array.from(set);
   }, [enrolledSubjects, tests, writtenTests]);
 
@@ -201,9 +203,7 @@ export const TestsPage: React.FC = () => {
         return;
       }
       // Filter by test type
-      if (testTypeFilter !== 'all' && testTypeFilter !== 'standard') {
-        return;
-      }
+      if (testTypeFilter !== 'all' && (testTypeFilter === 'written') !== isWritten(t)) return;
       // Filter by search term
       const q = searchTerm.toLowerCase().trim();
       if (
@@ -215,10 +215,8 @@ export const TestsPage: React.FC = () => {
         return;
       }
 
+      const isPastDue = !(now.getTime() <= deadline(t.due_date));
       const sub = submissionByTestId.get(t.id);
-      const dueDate = new Date(t.due_date);
-      dueDate.setHours(23, 59, 59, 999);
-      const isPastDue = now.getTime() > dueDate.getTime();
 
       if (sub) {
         if (sub.status === 'graded') {
@@ -254,9 +252,19 @@ export const TestsPage: React.FC = () => {
     }
   }, [categorizedTests, activeTab]);
 
-  const selectedTest = useMemo(() => {
-    return tests.find((t) => t.id === selectedTestId) || activeTestsList[0] || null;
-  }, [tests, selectedTestId, activeTestsList]);
+  const selectedTest = activeTestsList.find(t => t.id === selectedTestId) ?? activeTestsList[0] ?? null;
+  const openLinkedPaper = (id: string) => {
+    const paper = tests.find(t => t.id === id);
+    if (!paper) { window.alert('This test is unavailable. Refresh or ask your teacher to check the paper link.'); return; }
+    const sub = submissionByTestId.get(id);
+    setActiveTab(sub ? (sub.status === 'graded' ? 'graded' : 'submitted') : Date.now() <= deadline(paper.due_date) ? 'todo' : 'overdue');
+    setActiveSubject('All');
+    setTestTypeFilter('all');
+    setSearchTerm('');
+    setSelectedTestId(id);
+    setSectionTab('tests');
+    setMobileDetailOpen(true);
+  };
 
   const currentSubmission = selectedTest
     ? submissionByTestId.get(selectedTest.id)
@@ -335,11 +343,7 @@ export const TestsPage: React.FC = () => {
             studentStreamId={studentStreamId}
             studentStream={effectiveStudentStream}
             studentSubjects={enrolledSubjects}
-            onOpenLinkedTest={(testId) => {
-              setSectionTab('tests');
-              setSelectedTestId(testId);
-              setMobileDetailOpen(true);
-            }}
+            onOpenLinkedTest={openLinkedPaper}
           />
         ) : sectionTab === 'fbise-schedule' ? (
           <FbiseScheduleStudentPanel
@@ -347,11 +351,7 @@ export const TestsPage: React.FC = () => {
             studentGrade={studentGrade}
             studentStream={effectiveStudentStream}
             studentSubjects={enrolledSubjects}
-            onOpenLinkedTest={(testId) => {
-              setSectionTab('tests');
-              setSelectedTestId(testId);
-              setMobileDetailOpen(true);
-            }}
+            onOpenLinkedTest={openLinkedPaper}
           />
         ) : (
         <>
@@ -548,7 +548,7 @@ export const TestsPage: React.FC = () => {
                     submission={submissionByTestId.get(test.id)}
                     isSelected={selectedTest?.id === test.id}
                     onSelect={handleSelectTest}
-                    onView={(t) => setViewingTest(t)}
+                    onView={(t) => isWritten(t) ? handleSelectTest(t) : setViewingTest(t)}
                   />
                 ))}
               </div>
@@ -561,7 +561,24 @@ export const TestsPage: React.FC = () => {
               !mobileDetailOpen ? 'hidden lg:block' : 'block'
             }`}
           >
-            <StudentSubmissionPanel
+            {selectedTest && isWritten(selectedTest) ? (
+              <section className="rounded-2xl p-5 border space-y-4">
+                <button type="button" onClick={() => setMobileDetailOpen(false)} className="lg:hidden">Back to tests</button>
+                <h3 className="font-semibold">{selectedTest.title}</h3>
+                {currentSubmission || writtenSubmissions.some(s => s.test_id === selectedTest.id && s.student_id === studentId) ? (
+                  <p>{currentSubmission?.status === 'graded' ? 'Graded' : 'Submitted'}</p>
+                ) : !(Date.now() <= deadline(selectedTest.due_date)) ? <p>Submission window closed.</p> : (
+                  <button type="button" className="bg-black text-white p-3 rounded-xl" onClick={() => {
+                    const paper = writtenTests.find(t => t.id === selectedTest.id && t.status === 'published');
+                    if (!paper?.questions?.some(q => String(q.type) !== 'mcq') || !(Date.now() <= deadline(selectedTest.due_date))) {
+                      window.alert('This paper is unavailable. Please check with your teacher.'); return;
+                    }
+                    setActiveWrittenExamTest(paper);
+                  }}>Start written exam</button>
+                )}
+              </section>
+            ) : (
+            <StudentSubmissionPanel key={selectedTest?.id || 'empty'}
               selectedTest={selectedTest}
               submission={currentSubmission}
               onOpenTestViewer={(test) => setViewingTest(test)}
@@ -569,6 +586,7 @@ export const TestsPage: React.FC = () => {
               onSubmissionSuccess={handleSubmissionSuccess}
               onBackToList={() => setMobileDetailOpen(false)}
             />
+            )}
           </div>
         </div>
         </>

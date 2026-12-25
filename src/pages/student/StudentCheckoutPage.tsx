@@ -116,6 +116,7 @@ export const StudentCheckoutPage: React.FC = () => {
       setFeeStatus(status || { status: 'unpaid' });
       setAuditLogs(logs || []);
     } catch (err: any) {
+      setFeeStatus(null);
       console.error('fetchFeeDetails error:', err);
       setError(`Could not retrieve fee information: ${err?.message || 'Please try again.'}`);
     } finally {
@@ -292,6 +293,7 @@ export const StudentCheckoutPage: React.FC = () => {
 
   // Submit Proof Action
   const handleMarkAsSent = async () => {
+    if (!feeStatus || updating || uploadingReceipt || ['pending','paid'].includes(feeStatus.status)) return;
     if (!profile) return;
     try {
       setUpdating(true);
@@ -444,7 +446,12 @@ export const StudentCheckoutPage: React.FC = () => {
             <Loader2 size={32} className="animate-spin text-[#7C3AED]" />
             <span className="text-xs text-slate-500 font-medium">Loading checkout and tuition details...</span>
           </div>
-        ) : (
+      ) : !feeStatus ? (
+        <div role="alert" className="p-6 text-center">
+          <p>Payment status unavailable. Please check again before sending a payment.</p>
+          <button type="button" onClick={() => void fetchFeeDetails()}>Retry</button>
+        </div>
+      ) : (
           <div className="space-y-6">
             {/* ════════════ 1. STATE-DRIVEN STATUS CARD ════════════ */}
             {/* UNPAID STATE */}
@@ -840,7 +847,7 @@ export const StudentCheckoutPage: React.FC = () => {
                         </span>
                         <button
                           type="button"
-                          disabled={currentStatus === 'paid' || updating || uploadingReceipt}
+                          disabled={currentStatus === 'paid' || currentStatus === 'pending' || updating || uploadingReceipt}
                           onClick={handleMarkAsSent}
                           className={`w-full py-3 px-4 rounded-2xl text-xs font-black shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
                             currentStatus === 'paid'

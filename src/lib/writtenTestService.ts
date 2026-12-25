@@ -425,6 +425,15 @@ export async function publishWrittenTest(testId: string, callerRole: string = 'a
 // STUDENT SUBMISSION & CAMERA PHOTO UPLOAD (CLOUD STORAGE)
 // -----------------------------------------------------------------------------
 
+export async function readAnswerPhoto(path:string, submission:string, signal:AbortSignal) {
+  if (!/^\/api\/exam-submissions\/photo\/[a-f0-9-]{36}$/.test(path)) throw new Error('Invalid photo');
+  const token = await getSessionAccessToken();
+  if (!token) throw new Error('Please sign in again.');
+  const res = await fetch(path+'?submission='+encodeURIComponent(submission),{signal,headers:{Authorization:'Bearer '+token}});
+  if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error('Unable to load answer photo.');
+  return res.blob();
+}
+
 export async function uploadExamQuestionPhoto(
   testId: string,
   studentId: string,
@@ -432,46 +441,26 @@ export async function uploadExamQuestionPhoto(
   photoBlobOrBase64: Blob | string
 ): Promise<{ success: boolean; photo_url: string; r2_key: string }> {
   try {
-    const formData = new FormData();
-    formData.append('test_id', testId);
-    formData.append('student_id', studentId);
-    formData.append('question_id', questionId);
-    formData.append('submitted_at', new Date().toISOString());
-
-    if (typeof photoBlobOrBase64 === 'string') {
-      formData.append('photo_base64', photoBlobOrBase64);
-    } else {
-      formData.append('photo', photoBlobOrBase64, `${questionId}.jpg`);
-    }
-
-    const res = await fetch('/api/exam-submissions/upload-photo', {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Failed to upload photo answer: ${errText}`);
-    }
-
-    const data = (await res.json()) as any;
-    return {
-      success: true,
-      photo_url: data.photo_url || `/api/exam-submissions/photo/${testId}/${studentId}/${questionId}`,
-      r2_key: data.key || `submissions/${testId}/${studentId}/${questionId}.jpg`,
-    };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const token = await getSessionAccessToken();
+      if (!token) throw new Error('Sign in required');
+      const form = new FormData();
+      form.append('test_id',testId);
+      form.append('question_id',questionId);
+      form.append('student_id',studentId);
+      if (typeof photoBlobOrBase64 === 'string' && !photoBlobOrBase64.startsWith('data:image/')) throw new Error('Select the photo again');
+      const blob = typeof photoBlobOrBase64 === 'string' ? await (await fetch(photoBlobOrBase64,{signal:controller.signal})).blob() : photoBlobOrBase64;
+      form.append('photo',blob,'answer.jpg');
+      const response = await fetch('/api/exam-submissions/upload-photo',{method:'POST',body:form,signal:controller.signal,headers:{Authorization:'Bearer '+token}});
+      if (!response.ok) throw new Error('Upload refused');
+      const data = await response.json() as any;
+      if (!data.key || !data.photo_url) throw new Error('Missing receipt');
+      return { success:true, photo_url:data.photo_url, r2_key:data.key };
+    } finally { clearTimeout(timer); }
   } catch (err: any) {
-    console.warn('[writtenTestService] uploadExamQuestionPhoto warning:', err);
-    // Fallback: if server upload fails (e.g. offline preview), generate local data/object URL
-    const fallbackUrl =
-      typeof photoBlobOrBase64 === 'string'
-        ? photoBlobOrBase64
-        : URL.createObjectURL(photoBlobOrBase64);
-    return {
-      success: true,
-      photo_url: fallbackUrl,
-      r2_key: `submissions/${testId}/${studentId}/${questionId}.jpg`,
-    };
+    throw new Error('Photo upload failed. Keep the photo and retry before proceeding.');
   }
 }
 
@@ -485,26 +474,8 @@ export async function submitWrittenTest(
     status: 'submitted',
   };
 
-  // 1. Local Cache
-  const existing = getStoredWrittenSubmissions();
-  const filtered = existing.filter((s) => s.id !== subWithTime.id);
-  const updated = [subWithTime, ...filtered];
-  saveStoredWrittenSubmissions(updated);
-
-  // 2. Sync to Express server /api/written-submissions
-  try {
-    await fetch('/api/written-submissions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(subWithTime),
-    });
-  } catch (err) {
-    console.warn('[writtenTestService] submitWrittenTest backend sync error:', err);
-  }
-
-  // 3. Sync to Supabase test_submissions table
-  try {
-    await (supabase as any).from('test_submissions').upsert(
+  // The preview server uses memory only. Require a durable database receipt.
+  const { data: receipt, error: saveError } = await (supabase as any).from('test_submissions').upsert(
       {
         id: subWithTime.id,
         test_id: subWithTime.test_id,
@@ -526,11 +497,12 @@ export async function submitWrittenTest(
         }),
       },
       { onConflict: 'id' }
-    );
-  } catch (dbErr) {
-    console.warn('[writtenTestService] Database submission note:', dbErr);
+    ).select('id').single();
+  if (saveError || receipt?.id !== subWithTime.id) {
+    throw new Error('Submission not confirmed. Please retry.');
   }
-
+  const previous = getStoredWrittenSubmissions().filter(s => s.id !== subWithTime.id);
+  saveStoredWrittenSubmissions([subWithTime, ...previous]);
   return subWithTime;
 }
 
@@ -596,6 +568,8 @@ export async function getWrittenSubmissions(filter?: {
             stream: row.stream,
             subject: row.subject,
             submitted_at: row.submitted_at || row.created_at || new Date().toISOString(),
+            auto_extended: row.auto_extended === true,
+            admin_flagged: row.admin_flagged === true,
             time_spent_seconds: row.time_spent_seconds || 0,
             answers: parsed.answers || [],
             final_score: row.score ?? null,

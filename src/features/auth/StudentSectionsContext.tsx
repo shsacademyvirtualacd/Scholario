@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useRef, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase } from '../../lib/supabase';
 import { isStudentSection, type StudentSection } from '../../lib/studentSections';
@@ -25,8 +25,11 @@ export function StudentSectionsProvider({ children }: { children: ReactNode }) {
     sections: StudentSection[];
   }>();
 
+  const [failureId, setFailureId] = useState<string | null>(null);
+  const request = useRef(0);
   const refresh = useCallback(async () => {
     if (!id) return;
+    const sequence = ++request.current;
     let sections: unknown = null;
     try {
       const { data, error } = await (supabase as any)
@@ -36,6 +39,12 @@ export function StudentSectionsProvider({ children }: { children: ReactNode }) {
     } catch {
       sections = null;
     }
+    if (sequence !== request.current) return;
+    if (!Array.isArray(sections)) {
+      setFailureId(id);
+      return;
+    }
+    setFailureId(null);
     setSnapshot({
       id,
       sections: Array.isArray(sections) ? sections.filter(isStudentSection) : [],
@@ -44,6 +53,8 @@ export function StudentSectionsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!id) {
+      ++request.current;
+      setFailureId(null);
       setSnapshot(undefined);
       return;
     }
@@ -59,6 +70,14 @@ export function StudentSectionsProvider({ children }: { children: ReactNode }) {
     };
   }, [id, refresh]);
 
+  if (id && failureId === id && snapshot?.id !== id && feeStatus !== 'paid' &&
+      /^\/student\/(tests|notes)\/?$/.test(window.location.pathname)) {
+    return <main role="alert" className="p-6 text-center">
+      <p>Could not verify class access. Your payment status has not changed.</p>
+      <button type="button" onClick={() => void refresh()}>Retry access check</button>
+      <a className="block" href="/student/checkout">Back to account</a>
+    </main>;
+  }
   return (
     <Context.Provider
       value={{

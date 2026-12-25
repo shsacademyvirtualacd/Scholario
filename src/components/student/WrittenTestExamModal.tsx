@@ -98,6 +98,10 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Proctoring safety refs
+  const photoPreviews = useRef<Record<string,string>>({});
+  const [lockedRetry, setLockedRetry] = useState(false);
+  const latestAnswers = useRef<Record<string, WrittenQuestionAnswer>>({});
+  const [retrySubmission, setRetrySubmission] = useState<WrittenSubmission | null>(null);
   const hasAutoSubmittedRef = useRef<boolean>(false);
   const startTimeRef = useRef<number>(Date.now());
   const isCameraOperatingRef = useRef<boolean>(false);
@@ -123,6 +127,10 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
             }
           : null
       );
+      photoPreviews.current = {};
+      setLockedRetry(false);
+      latestAnswers.current = {};
+      setRetrySubmission(null);
       setAnswersMap({});
       setCurrentQuestionIndex(0);
       setTimeRemainingSeconds((test.duration_minutes || 45) * 60);
@@ -366,7 +374,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
       stopCameraStream();
 
       const timeSpent = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
-      const sId = verifiedStudent?.id || profile?.id || inputId || 'student_guest';
+      const sId = profile?.id || verifiedStudent?.id || inputId || 'student_guest';
       const sName = verifiedStudent?.name || profile?.full_name || 'Student';
 
       try {
@@ -374,7 +382,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
         let totalWrittenMarks = 0;
 
         const answersList: WrittenQuestionAnswer[] = writtenQuestions.map((q, idx) => {
-          const existing = answersMap[q.id];
+          const existing = latestAnswers.current[q.id];
           totalWrittenMarks += q.marks;
           return {
             question_id: q.id,
@@ -391,7 +399,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
         });
 
         const sub: WrittenSubmission = {
-          id: `wsub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          id: crypto.randomUUID(),
           test_id: test.id,
           test_title: test.title,
           test_type: test.type,
@@ -411,7 +419,13 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
           violation_reason: violationReason || null,
         };
 
-        const savedSub = await submitWrittenTest(sub);
+        const pending = retrySubmission ?? sub;
+        const savedSub = await submitWrittenTest(pending).catch(error => {
+          setRetrySubmission(pending);
+          throw error;
+        });
+        setRetrySubmission(null);
+        violationReason = pending.violation_reason || undefined;
 
         setSubmissionResult(savedSub);
         setViolationTriggered(violationReason || null);
@@ -432,12 +446,12 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
         setSubmitting(false);
       }
     },
-    [submitting, test, verifiedStudent, profile, inputId, answersMap, onSubmitted, onSubmitSuccess, stopCameraStream]
+    [retrySubmission, submitting, test, verifiedStudent, profile, inputId, answersMap, onSubmitted, onSubmitSuccess, stopCameraStream]
   );
 
   // Active Anti-Cheating & Exam Integrity Detection
   useExamIntegrity({
-    active: phase === 'in_exam' && !hasAutoSubmittedRef.current,
+    active: phase === 'in_exam' && !lockedRetry && !hasAutoSubmittedRef.current,
     onViolation: (reason) => {
       executeSubmission(reason);
     },
@@ -450,21 +464,19 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
   useEffect(() => {
     if (phase !== 'in_exam') return;
 
-    const interval = setInterval(() => {
-      setTimeRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (!hasAutoSubmittedRef.current) {
-            executeSubmission('Auto-submitted: Allocated time elapsed');
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [phase, executeSubmission]);
+    if (!test || lockedRetry || retrySubmission || submitting) return;
+    const deadline = startTimeRef.current + (test.duration_minutes || 45) * 60000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTimeRemainingSeconds(left);
+      if (!left && !hasAutoSubmittedRef.current && !uploadingPhoto) {
+        void executeSubmission('Auto-submitted: Allocated time elapsed');
+      }
+    };
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [phase, test, lockedRetry, retrySubmission, submitting, uploadingPhoto, executeSubmission]);
 
   // Verify Student ID
   const handleVerifyStudentId = async () => {
@@ -498,7 +510,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
 
   // Navigate to Question
   const handleGoToQuestion = (targetIndex: number) => {
-    if (!test) return;
+    if (!test || uploadingPhoto || lockedRetry) return;
     const activeQuestions = test.questions.filter((q) => (q.type as string) !== 'mcq');
     if (targetIndex < 0 || targetIndex >= activeQuestions.length) return;
 
@@ -511,7 +523,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
     const targetQ = activeQuestions[targetIndex];
     const existing = answersMap[targetQ.id];
     if (existing && (existing.photo_url || existing.photo_data_url)) {
-      setCapturedPhotoUrl(existing.photo_url || existing.photo_data_url || null);
+      setCapturedPhotoUrl(photoPreviews.current[targetQ.id] || existing.photo_data_url || null);
     } else {
       setTimeout(() => startCamera(), 200);
     }
@@ -540,19 +552,23 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
       return;
     }
 
+    if (uploadingPhoto || hasAutoSubmittedRef.current) return;
+    const deadline = startTimeRef.current + (test.duration_minutes || 45) * 60000;
+    if (!lockedRetry && Date.now() >= deadline) { void executeSubmission('Auto-submitted: Allocated time elapsed'); return; }
     setUploadingPhoto(true);
     isCameraOperatingRef.current = true;
 
     try {
-      const sId = verifiedStudent?.id || profile?.id || inputId || 'student_guest';
+      const sId = profile?.id || verifiedStudent?.id || inputId || 'student_guest';
       const uploadPayload = capturedBlob || capturedPhotoUrl!;
-
-      const uploadRes = await uploadExamQuestionPhoto(
-        test.id,
-        sId,
-        currentQuestion.id,
-        uploadPayload
-      );
+      const previous = latestAnswers.current[currentQuestion.id];
+      const unchanged = previous && !capturedBlob && capturedPhotoUrl === photoPreviews.current[currentQuestion.id];
+      let watchdog: ReturnType<typeof setTimeout> | undefined;
+      const uploadRes = unchanged ? { photo_url: previous.photo_url || '', r2_key: previous.r2_key || '' } : await Promise.race([
+        uploadExamQuestionPhoto(test.id, sId, currentQuestion.id, uploadPayload),
+        new Promise<never>((_, reject) => { watchdog = setTimeout(() => reject(new Error('Upload timed out. Retry the same photo.')), 22000); }),
+      ]).finally(() => clearTimeout(watchdog));
+      if (capturedPhotoUrl) photoPreviews.current[currentQuestion.id] = capturedPhotoUrl;
 
       const newAnswer: WrittenQuestionAnswer = {
         question_id: currentQuestion.id,
@@ -564,22 +580,24 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
         captured_at: new Date().toISOString(),
       };
 
-      setAnswersMap((prev) => ({
-        ...prev,
-        [currentQuestion.id]: newAnswer,
-      }));
+      latestAnswers.current = { ...latestAnswers.current, [currentQuestion.id]: newAnswer };
+      setAnswersMap(latestAnswers.current);
 
       toast.success(`Answer for Question #${currentQuestionIndex + 1} attached!`);
 
       setCapturedPhotoUrl(null);
       setCapturedBlob(null);
 
-      if (isLastQuestion) {
+      if (lockedRetry || Date.now() >= deadline) {
+        setLockedRetry(false);
+        void executeSubmission('Auto-submitted: Allocated time elapsed');
+      } else if (isLastQuestion) {
         executeSubmission();
       } else {
         handleGoToQuestion(currentQuestionIndex + 1);
       }
     } catch (err: any) {
+      if (Date.now() >= deadline) { setLockedRetry(true); stopCameraStream(); }
       toast.error(err.message || 'Failed to upload photo answer.');
     } finally {
       setUploadingPhoto(false);
@@ -596,6 +614,23 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
       aria-modal="true"
     >
       <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E5E5] w-full max-w-5xl h-[95dvh] max-h-[95dvh] flex flex-col shadow-2xl overflow-hidden relative">
+        {lockedRetry && (
+          <div role="alert" className="absolute inset-0 z-[101] bg-white flex flex-col items-center justify-center p-6 gap-4">
+            <p>Time is up. Your last photo did not upload. Keep this window open.</p>
+            <button type="button" disabled={uploadingPhoto} onClick={handleAttachAndProceed} className="bg-black text-white rounded-xl p-3">
+              {uploadingPhoto ? 'Uploading…' : 'Retry last photo and submit'}
+            </button>
+          </div>
+        )}
+        {retrySubmission && (
+          <div role="alert" className="absolute inset-0 z-[100] bg-white flex flex-col items-center justify-center p-6 gap-4">
+            <p>Submission not confirmed. Keep this window open and retry when connected.</p>
+            <button type="button" className="bg-black text-white rounded-xl px-4 py-3" disabled={submitting}
+              onClick={() => { hasAutoSubmittedRef.current = false; void executeSubmission(); }}>
+              {submitting ? 'Submitting…' : 'Retry submission'}
+            </button>
+          </div>
+        )}
         {/* Dynamic Watermark Overlay during active exam */}
         {phase === 'in_exam' && (
           <ExamWatermarkOverlay

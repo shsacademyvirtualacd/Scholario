@@ -90,9 +90,13 @@ export const PriceManagerPage: React.FC = () => {
 
   // Handle single price input changes
   const handlePriceChange = (classId: string, rawVal: string) => {
-    // Only accept positive digits
-    const cleanDigits = rawVal.replace(/\D/g, '');
-    const num = cleanDigits === '' ? 0 : parseInt(cleanDigits, 10);
+    const value = rawVal.trim();
+    if (value && !/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0{1,2})?$/.test(value)) {
+      toast.error('Enter whole rupees, for example 3000 or 3,000.00.');
+      return;
+    }
+    const num = Number(value.replace(/,/g, ''));
+    if (!Number.isSafeInteger(num)) { toast.error('Price is too large.'); return; }
     setEditedPrices((prev) => ({
       ...prev,
       [classId]: Math.max(0, num),

@@ -11,7 +11,7 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole }) => {
-  const { session, profile, loading, feeStatus } = useAuth();
+  const { session, profile, loading, feeStatus, refreshProfile } = useAuth();
   const { sections, checking } = useStudentSections();
   const location = useLocation();
 
@@ -63,6 +63,12 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole 
           </div>
         </div>
       );
+    }
+    if (feeStatus === null) {
+      return <main role="alert" className="text-center p-6">
+        <p>Could not confirm your account status. Please retry.</p>
+        <button type="button" className="rounded-xl p-3 border" onClick={() => void refreshProfile()}>Retry</button>
+      </main>;
     }
     return <Navigate to="/student/checkout" replace />;
   }
