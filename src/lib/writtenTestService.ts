@@ -461,17 +461,7 @@ export async function uploadExamQuestionPhoto(
       r2_key: data.key || `submissions/${testId}/${studentId}/${questionId}.jpg`,
     };
   } catch (err: any) {
-    console.warn('[writtenTestService] uploadExamQuestionPhoto warning:', err);
-    // Fallback: if server upload fails (e.g. offline preview), generate local data/object URL
-    const fallbackUrl =
-      typeof photoBlobOrBase64 === 'string'
-        ? photoBlobOrBase64
-        : URL.createObjectURL(photoBlobOrBase64);
-    return {
-      success: true,
-      photo_url: fallbackUrl,
-      r2_key: `submissions/${testId}/${studentId}/${questionId}.jpg`,
-    };
+    throw new Error('Photo upload failed. Keep the photo and retry before proceeding.');
   }
 }
 
@@ -485,26 +475,8 @@ export async function submitWrittenTest(
     status: 'submitted',
   };
 
-  // 1. Local Cache
-  const existing = getStoredWrittenSubmissions();
-  const filtered = existing.filter((s) => s.id !== subWithTime.id);
-  const updated = [subWithTime, ...filtered];
-  saveStoredWrittenSubmissions(updated);
-
-  // 2. Sync to Express server /api/written-submissions
-  try {
-    await fetch('/api/written-submissions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(subWithTime),
-    });
-  } catch (err) {
-    console.warn('[writtenTestService] submitWrittenTest backend sync error:', err);
-  }
-
-  // 3. Sync to Supabase test_submissions table
-  try {
-    await (supabase as any).from('test_submissions').upsert(
+  // The preview server uses memory only. Require a durable database receipt.
+  const { data: receipt, error: saveError } = await (supabase as any).from('test_submissions').upsert(
       {
         id: subWithTime.id,
         test_id: subWithTime.test_id,
@@ -526,11 +498,12 @@ export async function submitWrittenTest(
         }),
       },
       { onConflict: 'id' }
-    );
-  } catch (dbErr) {
-    console.warn('[writtenTestService] Database submission note:', dbErr);
+    ).select('id').single();
+  if (saveError || receipt?.id !== subWithTime.id) {
+    throw new Error('Submission not confirmed. Please retry.');
   }
-
+  const previous = getStoredWrittenSubmissions().filter(s => s.id !== subWithTime.id);
+  saveStoredWrittenSubmissions([subWithTime, ...previous]);
   return subWithTime;
 }
 
