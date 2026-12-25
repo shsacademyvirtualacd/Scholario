@@ -46,7 +46,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
     if (!selectedTest?.id) return;
     setLoading(true);
     try {
-      const subs = await getSubmissionsForTest(selectedTest.id);
+      const subs = await getSubmissionsForTest(selectedTest.id, undefined, true);
       if (version !== request.current) return;
       setSubmissions(subs.filter(s => s.test_id === selectedTest.id));
 
@@ -147,13 +147,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
     try {
       await downloadSubmissionBlob(sub);
     } catch {
-      if (sub.file_url) {
-        const link = document.createElement('a');
-        link.href = sub.file_url;
-        link.download = `${sub.student_name || 'submission'}.pdf`;
-        link.target = '_blank';
-        link.click();
-      }
+      window.alert('Could not download the answer sheet. Please retry.');
     } finally {
       setDownloadingId(null);
     }
