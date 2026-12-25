@@ -36,12 +36,19 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
   const [savingGradeId, setSavingGradeId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
+  const request = React.useRef(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const fetchSubmissions = async () => {
+    const version = ++request.current;
+    setSubmissions([]);
+    setGradingSubId(null);
+    setLoadFailed(false);
     if (!selectedTest?.id) return;
     setLoading(true);
     try {
       const subs = await getSubmissionsForTest(selectedTest.id);
-      setSubmissions(subs);
+      if (version !== request.current) return;
+      setSubmissions(subs.filter(s => s.test_id === selectedTest.id));
 
       // Pre-fill existing marks and feedback
       const mObj: { [id: string]: string } = {};
@@ -57,9 +64,9 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
       setMarksInput(mObj);
       setFeedbackInput(fObj);
     } catch (err) {
-      console.error('Error fetching submissions for test:', err);
+      if (version === request.current) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (version === request.current) setLoading(false);
     }
   };
 
@@ -69,6 +76,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
     } else {
       setSubmissions([]);
     }
+    return () => { request.current++; };
   }, [selectedTest?.id]);
 
   if (!selectedTest) {
@@ -89,6 +97,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
   }
 
   const handleGradeSubmit = async (sub: TestSubmission) => {
+    if (sub.test_id !== selectedTest.id) return;
     const rawMarks = marksInput[sub.id];
     if (rawMarks === undefined || rawMarks === '') {
       alert('Please enter marks before saving.');
@@ -269,7 +278,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
         </div>
 
         {/* List of Student Submissions */}
-        {loading ? (
+        {loadFailed ? <div role="alert">Could not load submissions. <button type="button" onClick={fetchSubmissions}>Retry</button></div> : loading ? (
           <div className="py-12 text-center text-xs text-[#737373] flex flex-col items-center justify-center gap-2">
             <Loader2 size={20} className="animate-spin text-[#111111]" />
             <span>Loading student answer sheets...</span>
