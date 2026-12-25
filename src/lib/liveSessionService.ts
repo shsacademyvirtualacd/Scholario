@@ -370,13 +370,13 @@ export async function triggerLiveSession(params: {
     });
     if (response.ok) {
       const resData = (await response.json()) as { session?: LiveSession };
-      return (resData.session || rowPayload) as LiveSession;
+      if (resData.session?.session_key === sessionId && resData.session.status === 'live') return resData.session;
     }
   } catch (apiErr) {
     console.warn('[LiveSessionService] API bridge error:', apiErr);
   }
 
-  return rowPayload as LiveSession;
+  throw new Error('Class link saved, but live status was not confirmed. Refresh before retrying.');
 }
 
 /**
@@ -390,27 +390,16 @@ export async function endLiveSession(slotId: string, sessionDate: string): Promi
     updated_at: new Date().toISOString(),
   };
 
-  try {
-    await (supabase as any)
-      .from('live_sessions')
-      .update(endPayload)
-      .or(`session_key.eq.${sessionId},slot_id.eq.${slotId}`);
-  } catch (err) {
-    console.warn('[LiveSessionService] Error ending session directly:', err);
-  }
-
-  try {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    await fetch('/api/live-sessions/end', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ id: sessionId }),
-    });
-  } catch (err) {
-    console.warn('[LiveSessionService] API end session bridge warning:', err);
-  }
+  const { error } = await (supabase as any)
+    .from('live_sessions').update(endPayload)
+    .eq('slot_id', slotId).eq('session_date', sessionDate);
+  if (!error) return;
+  const { data: { session } } = await supabase.auth.getSession();
+  const response = await fetch('/api/live-sessions/end', {
+    method: 'POST', headers: { 'Content-Type': 'application/json',
+      ...(session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {}) },
+    body: JSON.stringify({ id: sessionId }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success !== true) throw new Error('Live session closure was not confirmed.');
 }
