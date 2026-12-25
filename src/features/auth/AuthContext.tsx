@@ -274,12 +274,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (effectiveRole !== 'student') clearStaffBilling();
         setProfile(resolvedProfile);
         if (effectiveRole === 'student') {
-          const { data: feeData } = await (supabase as any)
+          const { data: feeData, error: feeReadError } = await (supabase as any)
             .from('fee_statuses')
             .select('status')
             .eq('student_id', userId)
             .maybeSingle();
-          setFeeStatus((feeData?.status as any) ?? 'unpaid');
+          setFeeStatus(feeReadError ? null : (feeData?.status ?? 'unpaid'));
         } else {
           setFeeStatus('paid');
         }
@@ -450,12 +450,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setProfile(finalProfile);
         if (normalizeRole(finalProfile.role) === 'student') {
-          const { data: feeData } = await (supabase as any)
+          const { data: feeData, error: feeReadError } = await (supabase as any)
             .from('fee_statuses')
             .select('status')
             .eq('student_id', userId)
             .maybeSingle();
-          setFeeStatus((feeData?.status as any) ?? 'unpaid');
+          setFeeStatus(feeReadError ? null : (feeData?.status ?? 'unpaid'));
         } else {
           setFeeStatus('paid');
         }
@@ -623,12 +623,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (effectiveRole !== 'student') clearStaffBilling();
       setProfile(resolved);
       if (effectiveRole === 'student') {
-        const { data: feeData } = await (supabase as any)
+        const { data: feeData, error: feeReadError } = await (supabase as any)
           .from('fee_statuses')
           .select('status')
           .eq('student_id', currentUserId)
           .maybeSingle();
-        setFeeStatus((feeData?.status as any) ?? 'unpaid');
+        setFeeStatus(feeReadError ? null : (feeData?.status ?? 'unpaid'));
       } else {
         setFeeStatus('paid');
       }
