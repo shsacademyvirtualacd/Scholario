@@ -108,7 +108,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [isSageActive, setIsSageActive] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [inputContent, setInputContent] = useState('');
+  const [threadDrafts, setThreadDrafts] = useState<Record<string,string>>({});
+  const draftKey = activeThreadId || '';
+  const inputContent = threadDrafts[draftKey] || '';
+  const setInputContent = React.useCallback((value: React.SetStateAction<string>) => {
+    setThreadDrafts(current => ({...current, [draftKey]: typeof value === 'function' ? value(current[draftKey] || '') : value}));
+  }, [draftKey]);
+  const visibleThread = useRef(activeThreadId);
+  visibleThread.current = activeThreadId;
   const [isVoiceRecording, setIsVoiceRecording] = useState(false);
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -1067,7 +1074,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       );
 
       // Optimistically append message if not already added by realtime
-      setMessages(prev => {
+      if (visibleThread.current === activeThreadId) setMessages(prev => {
         if (prev.some(m => m.id === createdMsg.id)) return prev;
         return [...prev, createdMsg];
       });
@@ -1089,7 +1096,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
       }
     } catch (err: any) {
       console.error('[Chat] Failed to send message:', err);
-      setInputContent(contentToSend); // restore on error
+      setInputContent(draft => draft ? contentToSend + '\n' + draft : contentToSend);
+      if (visibleThread.current !== activeThreadId) return;
       const msg = err?.message || 'Database permission error. Please run the chat migration script.';
       setSendError(msg);
     } finally {
