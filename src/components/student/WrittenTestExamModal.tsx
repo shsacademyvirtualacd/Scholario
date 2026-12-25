@@ -98,6 +98,8 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Proctoring safety refs
+  const latestAnswers = useRef<Record<string, WrittenQuestionAnswer>>({});
+  const [retrySubmission, setRetrySubmission] = useState<WrittenSubmission | null>(null);
   const hasAutoSubmittedRef = useRef<boolean>(false);
   const startTimeRef = useRef<number>(Date.now());
   const isCameraOperatingRef = useRef<boolean>(false);
@@ -123,6 +125,8 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
             }
           : null
       );
+      latestAnswers.current = {};
+      setRetrySubmission(null);
       setAnswersMap({});
       setCurrentQuestionIndex(0);
       setTimeRemainingSeconds((test.duration_minutes || 45) * 60);
@@ -374,7 +378,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
         let totalWrittenMarks = 0;
 
         const answersList: WrittenQuestionAnswer[] = writtenQuestions.map((q, idx) => {
-          const existing = answersMap[q.id];
+          const existing = latestAnswers.current[q.id];
           totalWrittenMarks += q.marks;
           return {
             question_id: q.id,
@@ -411,7 +415,13 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
           violation_reason: violationReason || null,
         };
 
-        const savedSub = await submitWrittenTest(sub);
+        const pending = retrySubmission ?? sub;
+        const savedSub = await submitWrittenTest(pending).catch(error => {
+          setRetrySubmission(pending);
+          throw error;
+        });
+        setRetrySubmission(null);
+        violationReason = pending.violation_reason || undefined;
 
         setSubmissionResult(savedSub);
         setViolationTriggered(violationReason || null);
@@ -432,7 +442,7 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
         setSubmitting(false);
       }
     },
-    [submitting, test, verifiedStudent, profile, inputId, answersMap, onSubmitted, onSubmitSuccess, stopCameraStream]
+    [retrySubmission, submitting, test, verifiedStudent, profile, inputId, answersMap, onSubmitted, onSubmitSuccess, stopCameraStream]
   );
 
   // Active Anti-Cheating & Exam Integrity Detection
@@ -450,21 +460,19 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
   useEffect(() => {
     if (phase !== 'in_exam') return;
 
-    const interval = setInterval(() => {
-      setTimeRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (!hasAutoSubmittedRef.current) {
-            executeSubmission('Auto-submitted: Allocated time elapsed');
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [phase, executeSubmission]);
+    if (!test || retrySubmission || submitting) return;
+    const deadline = startTimeRef.current + (test.duration_minutes || 45) * 60000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTimeRemainingSeconds(left);
+      if (!left && !hasAutoSubmittedRef.current && !uploadingPhoto) {
+        void executeSubmission('Auto-submitted: Allocated time elapsed');
+      }
+    };
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [phase, test, retrySubmission, submitting, uploadingPhoto, executeSubmission]);
 
   // Verify Student ID
   const handleVerifyStudentId = async () => {
@@ -564,10 +572,8 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
         captured_at: new Date().toISOString(),
       };
 
-      setAnswersMap((prev) => ({
-        ...prev,
-        [currentQuestion.id]: newAnswer,
-      }));
+      latestAnswers.current = { ...latestAnswers.current, [currentQuestion.id]: newAnswer };
+      setAnswersMap(latestAnswers.current);
 
       toast.success(`Answer for Question #${currentQuestionIndex + 1} attached!`);
 
@@ -596,6 +602,15 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
       aria-modal="true"
     >
       <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E5E5E5] w-full max-w-5xl h-[95dvh] max-h-[95dvh] flex flex-col shadow-2xl overflow-hidden relative">
+        {retrySubmission && (
+          <div role="alert" className="absolute inset-0 z-[100] bg-white flex flex-col items-center justify-center p-6 gap-4">
+            <p>Submission not confirmed. Keep this window open and retry when connected.</p>
+            <button type="button" className="bg-black text-white rounded-xl px-4 py-3" disabled={submitting}
+              onClick={() => { hasAutoSubmittedRef.current = false; void executeSubmission(); }}>
+              {submitting ? 'Submitting…' : 'Retry submission'}
+            </button>
+          </div>
+        )}
         {/* Dynamic Watermark Overlay during active exam */}
         {phase === 'in_exam' && (
           <ExamWatermarkOverlay
