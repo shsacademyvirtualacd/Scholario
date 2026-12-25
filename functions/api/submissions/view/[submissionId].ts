@@ -37,9 +37,11 @@ export async function onRequestGet(context: EventContext<Env, any, any>): Promis
   const headers = new Headers();
   object.writeHttpMetadata(headers as any);
   headers.set('Accept-Ranges', 'bytes');
-  if (!headers.has('Content-Type')) {
-    headers.set('Content-Type', submission.file_type === 'pdf' ? 'application/pdf' : 'image/jpeg');
-  }
+  const formats: Record<string,string> = {pdf:'application/pdf', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', doc:'application/msword', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+  const suffix = String(submission.file_path).split('.').pop()?.toLowerCase() || '';
+  const ext = Object.prototype.hasOwnProperty.call(formats,suffix) ? suffix : submission.file_type === 'pdf' ? 'pdf' : submission.file_type === 'doc' ? 'doc' : 'jpg';
+  headers.set('Content-Type',formats[ext]);
+  headers.set('X-Content-Type-Options','nosniff');
   headers.set('Content-Length', `${object.size}`);
 
   return new Response(object.body as any, {
