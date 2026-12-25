@@ -2777,7 +2777,8 @@ export async function uploadTestSubmissionToR2(
 /** Get all submissions for a specific test paper */
 export async function getSubmissionsForTest(
   testId: string,
-  teacherScope?: TeacherAssignedScope | null
+  teacherScope?: TeacherAssignedScope | null,
+  reportLoadFailure = false
 ): Promise<TestSubmission[]> {
   try {
     if (teacherScope && teacherScope.isAssigned) {
@@ -2798,6 +2799,7 @@ export async function getSubmissionsForTest(
       supabase.from('profiles').select('id, full_name, email:phone, phone, avatar_url')
     ]);
 
+    if (subsRes.error) throw subsRes.error;
     const subs = subsRes.data || [];
     const profiles = profilesRes.data || [];
     const profileMap = new Map(profiles.map((p: any) => [p.id, p]));
@@ -2814,6 +2816,7 @@ export async function getSubmissionsForTest(
 
     return enrichSubmissionsUrls(merged);
   } catch (err) {
+    if (reportLoadFailure) throw err;
     console.warn('[getSubmissionsForTest] error:', err);
     return [];
   }
