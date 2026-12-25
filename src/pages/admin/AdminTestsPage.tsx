@@ -311,7 +311,7 @@ export const AdminTestsPage: React.FC = () => {
     return testTypeFilter === 'all' || testTypeFilter === 'standard' ? filteredTests : [];
   }, [filteredTests, testTypeFilter]);
 
-  const selectedTest = tests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
+  const selectedTest = filteredTests.find((t) => t.id === selectedTestId) || filteredTests[0] || null;
   const selectedWrittenTest = writtenTests.find((w) => w.id === selectedWrittenTestId) || null;
 
   const handleBoardChange = (bId: string) => {
