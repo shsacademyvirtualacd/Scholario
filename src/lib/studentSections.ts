@@ -10,6 +10,7 @@ export function isStudentSection(value: unknown): value is StudentSection {
 }
 
 const accountPaths = [
+  '/student/onboarding',
   '/student/checkout',
   '/student/store',
   '/dashboard/policies',
@@ -19,6 +20,7 @@ const accountPaths = [
 ];
 
 export function canOpenStudentPath(path: string, paid: boolean, grants: readonly StudentSection[]) {
+  path = path.replace(/\/+$/, '');
   return paid || accountPaths.includes(path) || grants.some((section) => studentSections[section].path === path);
 }
 
