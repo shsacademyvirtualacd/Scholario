@@ -349,7 +349,7 @@ export async function triggerLiveSession(params: {
       .select()
       .maybeSingle();
 
-    if (!error && data) {
+    if (!error && data?.session_key === sessionId && data?.status === 'live') {
       return data as LiveSession;
     }
   } catch (dbErr) {
@@ -369,7 +369,7 @@ export async function triggerLiveSession(params: {
       body: JSON.stringify(rowPayload),
     });
     if (response.ok) {
-      const resData = (await response.json()) as { session?: LiveSession };
+      const resData = (await response.json()) as { session?: LiveSession & { session_key?: string } };
       if (resData.session?.session_key === sessionId && resData.session.status === 'live') return resData.session;
     }
   } catch (apiErr) {
