@@ -2954,7 +2954,9 @@ export async function downloadSubmissionBlob(sub: TestSubmission, onProgress?: (
   const link = document.createElement('a');
   link.href = objectUrl;
   const cleanName = (sub.student_name || 'student').replace(/[^a-zA-Z0-9_\-\.]/g, '_');
-  link.download = `${cleanName}_answer_sheet.${sub.file_type === 'pdf' ? 'pdf' : 'jpg'}`;
+  const ext = response.headers.get('content-disposition')?.match(/\.(pdf|docx?|png|jpe?g)"?$/i)?.[1]
+    || ({'application/pdf':'pdf','image/png':'png','application/msword':'doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx'} as Record<string,string>)[blob.type] || 'jpg';
+  link.download = cleanName + '_answer_sheet.' + ext;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
