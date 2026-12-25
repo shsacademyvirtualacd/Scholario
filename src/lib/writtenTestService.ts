@@ -568,6 +568,8 @@ export async function getWrittenSubmissions(filter?: {
             stream: row.stream,
             subject: row.subject,
             submitted_at: row.submitted_at || row.created_at || new Date().toISOString(),
+            auto_extended: row.auto_extended === true,
+            admin_flagged: row.admin_flagged === true,
             time_spent_seconds: row.time_spent_seconds || 0,
             answers: parsed.answers || [],
             final_score: row.score ?? null,
