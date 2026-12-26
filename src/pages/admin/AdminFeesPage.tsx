@@ -49,7 +49,7 @@ export const AdminFeesPage: React.FC = () => {
   const [pendingList, setPendingList] = useState<any[]>([]);
   const [classesList, setClassesList] = useState<ClassWithFeeConfig[]>([]);
   const [selectedBoardFilter, setSelectedBoardFilter] = useState<string>('all');
-  const [classPrices, setClassPrices] = useState<Record<string, number>>({});
+  const [classPrices, setClassPrices] = useState<Record<string, number | string>>({});
 
   // Config Form States
   const [instructions, setInstructions] = useState<string>('');
@@ -225,18 +225,22 @@ export const AdminFeesPage: React.FC = () => {
   });
 
   const handlePriceChange = (classId: string, value: string) => {
-    const parsed = parseInt(value, 10);
-    setClassPrices((prev) => ({
-      ...prev,
-      [classId]: isNaN(parsed) ? 0 : parsed
-    }));
+    setClassPrices(prev => ({ ...prev, [classId]: value }));
+  };
+
+  const classAmount = (classId: string) => {
+    const raw = String(classPrices[classId] ?? '');
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+      throw new Error('Enter a whole rupee amount for each class. Use 0 to unset a fee.');
+    }
+    return Number(raw);
   };
 
   const handleSaveSingleClassFee = async (classId: string) => {
     setSavingClassId(classId);
     try {
       setError(null);
-      const amount = classPrices[classId] || 0;
+      const amount = classAmount(classId);
       await syncPricingToFeeConfigs(classId, amount);
       showNotification('Class fee rate updated successfully in database!');
       const updatedClasses = await getClassesWithFeeConfigs();
@@ -257,8 +261,8 @@ export const AdminFeesPage: React.FC = () => {
         ? classesList
         : classesList.filter((c) => c.board_id === selectedBoardFilter);
 
-      for (const cls of targetClasses) {
-        const amount = classPrices[cls.id] || 0;
+      const rates = targetClasses.map(cls => ({ cls, amount: classAmount(cls.id) }));
+      for (const { cls, amount } of rates) {
         await syncPricingToFeeConfigs(cls.id, amount);
       }
 
@@ -717,9 +721,10 @@ export const AdminFeesPage: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <span className="text-xs font-black text-[#A3A3A3] uppercase">PKR</span>
                               <input
-                                type="number"
-                                min="0"
-                                value={priceVal === 0 ? '' : priceVal}
+                                type="text"
+                                inputMode="numeric"
+                                aria-invalid={!/^\d+$/.test(String(priceVal)) || !Number.isSafeInteger(Number(priceVal))}
+                                value={priceVal}
                                 onChange={(e) => handlePriceChange(cls.id, e.target.value)}
                                 placeholder="0 (Unset)"
                                 className="input py-1.5 text-xs bg-white border-[#E5E5E5] rounded-lg font-bold font-mono w-28 text-right"
