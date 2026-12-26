@@ -1,3 +1,4 @@
+import {parseTestDeadline} from '../../lib/testDeadline';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -132,7 +133,7 @@ const StudentTestsContent: React.FC = () => {
 
   // Keep standard papers and their history, and written papers and their
   // history, in atomic verified snapshots. A failed half cannot change status.
-  const deadline = (raw: string) => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T23:59:59.999+05:00' : raw);
+  const deadline = parseTestDeadline;
   const isWritten = (t: TestPaper) => ['short_question_proctored','long_question_proctored'].includes(String(t.file_type));
   const [activeWrittenExamTest, setActiveWrittenExamTest] = useState<WrittenTest | null>(null);
   const [startingWritten, setStartingWritten] = useState(false);
@@ -167,7 +168,7 @@ const StudentTestsContent: React.FC = () => {
       writtenTests: () => getWrittenTests({ status: 'published' }),
       writtenSubmissions: () => getWrittenSubmissions({ studentId }),
     });
-    if (!mounted.current || !gate.current.isCurrent(version)) return;
+    if (!mounted.current || !gate.current.isCurrent(version)) return null;
     const recentStandard = confirmedStandard.current;
     const recentWritten = confirmedWritten.current;
     if (result.standard.ok) {
@@ -180,6 +181,7 @@ const StudentTestsContent: React.FC = () => {
     }
     setAssessment(previous => commitStudentAssessmentState(previous, result, recentStandard, recentWritten));
     setLoading(false);
+    return result;
   };
 
   useEffect(() => {
@@ -200,6 +202,9 @@ const StudentTestsContent: React.FC = () => {
     debounceMs: 1500,
     onAny: fetchData,
   });
+
+  useRealtimeTable({ table:'test_schedule_entries', debounceMs:1500, onAny:fetchData });
+  useRealtimeTable({ table:'test_sessions', debounceMs:1500, onAny:fetchData });
 
   const submissionByTestId = useMemo(() => {
     const map = new Map<string, TestSubmission>();
@@ -229,6 +234,11 @@ const StudentTestsContent: React.FC = () => {
   // Standard Test categorized lists
   const [currentTime,setCurrentTime]=useState(Date.now);
   useEffect(()=>{const timer=window.setInterval(()=>setCurrentTime(Date.now()),1000);return ()=>window.clearInterval(timer);},[]);
+  useEffect(()=>{
+    if(!viewingTest||!viewingTest.scheduled)return;
+    const fresh=tests.find(t=>t.id===viewingTest.id);
+    if(!fresh||fresh.paper_access!=='open'||!(currentTime<=deadline(fresh.due_date))||unavailable)setViewingTest(null);
+  },[currentTime,tests,viewingTest,unavailable]);
   const categorizedTests = useMemo(() => {
     const now = new Date(currentTime);
 
@@ -302,12 +312,22 @@ const StudentTestsContent: React.FC = () => {
   const selectedTest = selectedTestId
     ? activeTestsList.find(t => t.id === selectedTestId) ?? null
     : activeTestsList[0] ?? null;
-  const openLinkedPaper = (id: string) => {
-    const paper = tests.find(t => t.id === id);
-    if (!paper) { window.alert('This test is unavailable. Refresh or ask your teacher to check the paper link.'); return; }
-    const sub = submissionByTestId.get(id);
-    if ((isWritten(paper) ? writtenUnavailable : unavailable) && !sub) {
-      window.alert('Submission history is temporarily unavailable. Refresh before opening this paper.');
+  const openLinkedPaper = async (id: string) => {
+    // A newly published or newly linked paper may not have existed when this
+    // page mounted. Request current server authorization and submission state.
+    const fresh = await fetchData();
+    if (!mounted.current) return;
+    if (!fresh) { window.alert('Assessment refresh in progress. Please retry.'); return; }
+    const standard = fresh.standard.ok ? fresh.standard.data : null;
+    const written = fresh.written.ok ? fresh.written.data : null;
+    const paper = standard?.tests.find(t => t.id === id) ?? written?.tests.find(t => t.id === id);
+    if (!paper) {
+      window.alert('This test is not open or could not be verified. Refresh or ask your teacher to check the paper link.');
+      return;
+    }
+    const sub = standard?.submissions.find(s => s.test_id === id) ?? written?.submissions.find(s => s.test_id === id);
+    if ('paper_access' in paper && paper.paper_access !== 'open' && !sub) {
+      window.alert('This assessment is not currently open.');
       return;
     }
     setActiveTab(sub ? (sub.status === 'graded' ? 'graded' : 'submitted') : Date.now() <= deadline(paper.due_date) ? 'todo' : 'overdue');
@@ -684,7 +704,7 @@ const StudentTestsContent: React.FC = () => {
                     submission={submissionByTestId.get(test.id)}
                     isSelected={selectedTest?.id === test.id}
                     onSelect={handleSelectTest}
-                    onView={(t) => isWritten(t) ? handleSelectTest(t) : setViewingTest(t)}
+                    onView={(t) => isWritten(t) ? handleSelectTest(t) : t.paper_access === 'open' && (!t.scheduled || Date.now() <= deadline(t.due_date)) ? setViewingTest(t) : window.alert('This assessment paper is not open.')}
                   />
                 ))}
               </div>
@@ -712,7 +732,7 @@ const StudentTestsContent: React.FC = () => {
               selectedTest={selectedTest}
               submission={currentSubmission}
               submissionHistoryVerified={!!assessment.standard && !loading && !unavailable}
-              onOpenTestViewer={(test) => setViewingTest(test)}
+              onOpenTestViewer={(test) => { if (test.paper_access === 'open' && (!test.scheduled || Date.now() <= deadline(test.due_date))) setViewingTest(test); else window.alert('This assessment paper is not open.'); }}
               onOpenSubmissionViewer={(sub) => setViewingSubmission(sub)}
               onSubmissionSuccess={handleSubmissionSuccess}
               onBackToList={() => setMobileDetailOpen(false)}
