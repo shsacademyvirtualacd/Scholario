@@ -1,205 +1,59 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../env';
-import { getAuthenticatedSupabaseClient } from '../../_lib/supabaseAuth';
+import { resolveStandardActor, standardPaperScopeMatches, standardAccessError } from '../../_lib/standardTestAccess';
+const fail = (status: number, error: string) => Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function onRequestPost(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env } = context;
-  const auth = getAuthenticatedSupabaseClient(request, env);
-  if (!auth) {
-    return new Response(JSON.stringify({ error: 'Unauthorized: Missing or invalid token' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-  const { supabase, token } = auth;
-
-  let userId: string;
   try {
-    const payloadBase64 = token.split('.')[1];
-    const payload = JSON.parse(atob(payloadBase64));
-    userId = payload.sub;
-    if (!userId) throw new Error('No sub claim');
-  } catch {
-    return new Response(JSON.stringify({ error: 'Unauthorized: Invalid token payload' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  let formData: any;
-  try {
-    formData = await request.formData();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid form data payload' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  const file = formData.get('file') as File | null;
-  const answerKeyFile = (formData.get('answer_key_file') || formData.get('answerKeyFile')) as File | null;
-  const title = formData.get('title') as string | null;
-  const instructions = formData.get('instructions') as string | null;
-  const board = (formData.get('board') as string | null) || 'fbise';
-  const subject = formData.get('subject') as string | null;
-  const grade = formData.get('grade') as string | null;
-  const stream = (formData.get('stream') as string | null) || 'all';
-  const total_marks = parseInt(formData.get('total_marks') as string || '100', 10);
-  const due_date = formData.get('due_date') as string | null;
-  const teacher_id = formData.get('teacher_id') as string | null;
-  const teacher_name = formData.get('teacher_name') as string | null;
-  const uploaded_by = (formData.get('uploaded_by') as string | null) || userId;
-  const uploaded_by_name = formData.get('uploaded_by_name') as string | null;
-  const file_type = (formData.get('file_type') as 'pdf' | 'image' | 'doc' | null) || 'pdf';
-
-  if (!file || !title || !subject || !grade || !due_date || !teacher_name || !teacher_name.trim()) {
-    return new Response(JSON.stringify({ error: 'Missing required test upload parameters (file, title, subject, grade, due_date, teacher_name)' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB max
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return new Response(
-      JSON.stringify({ error: `File too large. Maximum allowed size is 25 MB. Your file is ${(file.size / (1024 * 1024)).toFixed(1)} MB.` }),
-      { status: 413, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-
-  const ext = file.name ? file.name.split('.').pop() || 'pdf' : 'pdf';
-  const testId = crypto.randomUUID();
-  const safeFilename = file.name ? file.name.replace(/[^a-zA-Z0-9_\-\.]/g, '_') : `test.${ext}`;
-  const safeStream = stream.replace(/[^a-zA-Z0-9_\-]/g, '_');
-  const safeSubject = subject.replace(/[^a-zA-Z0-9_\-]/g, '_');
-  const storageKey = `tests/${grade}/${safeStream}/${safeSubject}/${testId}_${safeFilename}`;
-  const viewUrl = `/api/tests/view/${testId}`;
-
-  const arrayBuffer = await file.arrayBuffer();
-
-  // Put question paper in NOTES_BUCKET
-  if (env.NOTES_BUCKET) {
+    const actor = await resolveStandardActor(request, env);
+    if (!actor.isAdmin && actor.role !== 'teacher') return fail(403,'Only authorized staff can create tests.');
+    if (!env.NOTES_BUCKET) return fail(503, 'Paper storage unavailable.');
+    let form: FormData;
+    try { form = await request.formData(); } catch { return fail(400,'Invalid form data payload'); }
+    const file = form.get('file'), answer = form.get('answer_key_file') || form.get('answerKeyFile');
+    const read = (name:string) => String(form.get(name) ?? '').trim();
+    const title=read('title'), subject=read('subject'), grade=read('grade'), stream=read('stream')||'all', board=read('board')||'fbise';
+    const due_date=read('due_date'), teacher_name=read('teacher_name'), marks=Number(read('total_marks')||'100'), teacher_id=read('teacher_id')||null;
+    if (!(file instanceof File) || file.size === 0 || !title || !subject || !grade || !due_date || !teacher_name ||
+        !Number.isInteger(marks) || marks <= 0 ||
+        !Number.isFinite(Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(due_date) ? due_date+'T23:59:59.999+05:00' : due_date))) return fail(400,'Incomplete or invalid test details.');
+    if (file.size > 25*1024*1024) return fail(413,'Maximum file size is 25 MB.');
+    const formats: Record<string,string>={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'};
+    const ext=file.name.split('.').pop()?.toLowerCase()||'';
+    if (!Object.hasOwn(formats,ext)) return fail(415,'Unsupported paper format.');
+    const type = ext==='pdf'?'pdf':ext.startsWith('doc')?'doc':'image';
+    if (type==='pdf' && new TextDecoder().decode(await file.slice(0,5).arrayBuffer())!=='%PDF-') return fail(415,'Invalid PDF file.');
+    if (answer != null && (!(answer instanceof File)||answer.size<5||answer.size>25*1024*1024||
+        new TextDecoder().decode(await answer.slice(0,5).arrayBuffer())!=='%PDF-')) return fail(415,'Select a valid answer key PDF.');
+    if (!actor.isAdmin && (!standardPaperScopeMatches(actor,{board,board_id:board,grade,subject,stream}) ||
+        (teacher_id && !actor.teacherIds.includes(teacher_id)))) return fail(403,'Test subject, class or teacher assignment is outside your scope.');
+    const testId=crypto.randomUUID();
+    const sanitize=(s:string)=>s.replace(/[^a-zA-Z0-9_.-]/g,'_').slice(0,160);
+    const storageKey=`tests/${sanitize(grade)}/${sanitize(stream)}/${sanitize(subject)}/${testId}_${sanitize(file.name)}`;
+    const answerKey=answer instanceof File?`tests/${testId}/answer-key-${crypto.randomUUID()}.pdf`:null;
+    const bucket=env.NOTES_BUCKET;
+    const discard=async()=>{await Promise.all([storageKey,answerKey].filter((p):p is string=>!!p).map(p=>bucket.delete(p).catch(()=>{})));};
     try {
-      await env.NOTES_BUCKET.put(storageKey, arrayBuffer, {
-        httpMetadata: {
-          contentType: file_type === 'pdf' ? 'application/pdf' : file_type === 'image' ? 'image/jpeg' : 'application/octet-stream',
-          contentDisposition: `inline; filename="${safeFilename}"`,
-        },
-        customMetadata: {
-          uploadedBy: userId,
-          testId,
-          grade,
-          stream,
-          subject,
-        }
-      });
-    } catch (err: any) {
-      console.error('[Tests R2 Upload Error]', err);
-      return new Response(
-        JSON.stringify({ error: `Storage upload failed: ${err.message || 'R2 storage unavailable'}` }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-  }
-
-  let answerKeyPath: string | null = null;
-  let answerKeyUrl: string | null = null;
-  let answerKeyName: string | null = null;
-
-  // If answer key file provided at initial creation
-  if (answerKeyFile && env.NOTES_BUCKET) {
+      if (!await bucket.put(storageKey,await file.arrayBuffer(),{httpMetadata:{contentType:formats[ext],contentDisposition:`inline; filename="${sanitize(file.name)}"`},customMetadata:{uploadedBy:actor.userId,testId,grade,stream,subject}})) throw new Error('Missing storage receipt');
+      if (answer instanceof File && answerKey && !await bucket.put(answerKey,await answer.arrayBuffer(),{httpMetadata:{contentType:'application/pdf'},customMetadata:{uploadedBy:actor.userId,testId,type:'answer_key'}})) throw new Error('Missing answer-key receipt');
+    } catch { await discard(); return fail(503,'Paper or answer-key upload failed. Please retry.'); }
+    const now=new Date().toISOString();
+    const record={
+      id:testId,title,instructions:read('instructions')||null,board,board_id:board,subject,grade,stream,teacher_id,teacher_name,
+      uploaded_by:actor.userId,uploaded_by_name:actor.profile.full_name||null,
+      file_url:`/api/tests/view/${testId}`,file_path:storageKey,file_type:type,file_size_bytes:file.size,total_marks:marks,due_date,
+      published_at:now,created_at:now,status:'published',
+      answer_key_url:answerKey?`/api/tests/answer-key/view/${testId}`:null,answer_key_path:answerKey,
+      answer_key_name:answer instanceof File?answer.name.slice(0,180):null,has_answer_key:!!answerKey,
+    };
     try {
-      const akBuffer = await answerKeyFile.arrayBuffer();
-      const akSafeName = answerKeyFile.name ? answerKeyFile.name.replace(/[^a-zA-Z0-9_\-\.]/g, '_') : 'answer-key.pdf';
-      answerKeyPath = `tests/${testId}/answer-key.pdf`;
-      answerKeyUrl = `/api/tests/answer-key/view/${testId}`;
-      answerKeyName = akSafeName;
-
-      await env.NOTES_BUCKET.put(answerKeyPath, akBuffer, {
-        httpMetadata: {
-          contentType: 'application/pdf',
-          contentDisposition: `inline; filename="${akSafeName}"`,
-        },
-        customMetadata: {
-          uploadedBy: userId,
-          testId,
-          type: 'answer_key',
-        },
-      });
-    } catch (akErr) {
-      console.error('[AnswerKey R2 Upload Error during test creation]', akErr);
-    }
-  }
-
-  const nowIso = new Date().toISOString();
-
-  // Insert into tests database table
-  const testRecord = {
-    id: testId,
-    title,
-    instructions: instructions || null,
-    board,
-    board_id: board,
-    subject,
-    grade,
-    stream,
-    teacher_id: teacher_id || null,
-    teacher_name: teacher_name.trim(),
-    uploaded_by: uploaded_by || userId,
-    uploaded_by_name: uploaded_by_name || null,
-    file_url: viewUrl,
-    file_path: storageKey,
-    file_type,
-    file_size_bytes: file.size,
-    total_marks,
-    due_date,
-    published_at: nowIso,
-    created_at: nowIso,
-    answer_key_url: answerKeyUrl,
-    answer_key_path: answerKeyPath,
-    answer_key_name: answerKeyName,
-    has_answer_key: Boolean(answerKeyFile),
-  };
-
-  try {
-    const { data, error } = await (supabase as any)
-      .from('tests')
-      .insert(testRecord)
-      .select()
-      .single();
-
-    if (error) {
-      console.error('[tests:upload] Supabase insert failed:', error);
-      // Roll back storage write if DB insert fails
-      if (env.NOTES_BUCKET) {
-        try {
-          await env.NOTES_BUCKET.delete(storageKey);
-        } catch (delErr) {
-          console.error('[tests:upload] Failed to rollback R2 file:', delErr);
-        }
+      const {data,error}=await actor.db.from('tests').insert(record).select('*').single();
+      if(error || data?.id!==testId || data.file_path!==storageKey){
+        if(error?.code && /^[0-9A-Z]{5}$/.test(error.code)) await discard();
+        return fail(409,'Paper save not confirmed. Refresh before retrying.');
       }
-      return new Response(
-        JSON.stringify({ error: `Database insert failed: ${error.message || 'Could not save test record'}` }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
-
-    return new Response(JSON.stringify({ success: true, test: data || testRecord }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (dbErr: any) {
-    console.error('[tests:upload] Unexpected DB error:', dbErr);
-    if (env.NOTES_BUCKET) {
-      try {
-        await env.NOTES_BUCKET.delete(storageKey);
-      } catch (delErr) {
-        console.error('[tests:upload] Failed to rollback R2 file:', delErr);
-      }
-    }
-    return new Response(
-      JSON.stringify({ error: `Failed to commit test to database: ${dbErr?.message || 'Unknown error'}` }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
+      return Response.json({success:true,test:data},{headers:{'Cache-Control':'no-store'}});
+    } catch { return fail(503,'Paper save not confirmed. Refresh before retrying.'); }
+  } catch(error){return standardAccessError(error);}
 }
