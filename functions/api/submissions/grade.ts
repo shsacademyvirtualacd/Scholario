@@ -1,61 +1,47 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../env';
 import { getAuthenticatedSupabaseClient } from '../../_lib/supabaseAuth';
+import { captureSubmissionReview, submissionFileReviewKey } from '../../../src/lib/submissionReview';
+
+const json = (body: Record<string,unknown>, status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 
 export async function onRequestPost(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env } = context;
   const auth = getAuthenticatedSupabaseClient(request, env);
-  if (!auth) {
-    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  if (!auth) return json({error:'Unauthorized'},401);
+  const {supabase, token}=auth;
+  const db=supabase as any;
+  const {data:account,error:authError}=await db.auth.getUser(token);
+  const userId=account?.user?.id;
+  if(authError||!userId) return json({error:'Please sign in again.'},401);
+  const {data:profile,error:roleError}=await db.from('profiles').select('role').eq('id',userId).maybeSingle();
+  if(roleError) return json({error:'Could not verify grading permissions.'},503);
+  if(!['teacher','admin','super_admin'].includes(String(profile?.role??'').toLowerCase())) return json({error:'Teacher or administrator required.'},403);
+
+  let body:any;
+  try {body=await request.json();} catch {return json({error:'Invalid grading request.'},400);}
+  const review=captureSubmissionReview(body?.review);
+  if(!review || review.id!==body?.submission_id) return json({error:'Answer-sheet version missing. Refresh, reopen, and review the sheet before grading.'},409);
+  // Do not accept written-exam grades here; they have their own rubric and revision guard.
+  const marks=body.marks_obtained,max=body.max_marks;
+  if(typeof marks!=='number'||!Number.isFinite(marks)||marks<0||
+     typeof max!=='number'||!Number.isFinite(max)||max<=0||marks>max) return json({error:'Invalid marks.'},400);
+
+  const updateData={marks_obtained:marks,max_marks:max,teacher_feedback:body.teacher_feedback||null,
+    status:'graded',graded_at:new Date().toISOString(),graded_by:userId};
+  // The upload route guards its UPDATE by the existing file_path and status. This UPDATE
+  // guards by the teacher's reviewed values in the same atomic statement, so either grading
+  // or replacement can win, never grading a different file.
+  let guarded=db.from('test_submissions').update(updateData)
+    .eq('id',review.id).eq('test_id',review.test_id).eq('student_id',review.student_id)
+    .eq('file_type',review.file_type).eq('submitted_at',review.submitted_at).eq('status',review.status);
+  guarded=review.file_path===null?guarded.is('file_path',null):guarded.eq('file_path',review.file_path);
+  guarded=review.graded_at===null?guarded.is('graded_at',null):guarded.eq('graded_at',review.graded_at);
+  const {data,error}=await guarded.select('*').single();
+  if(error || data?.id!==review.id || data.test_id!==review.test_id || data.student_id!==review.student_id ||
+    data.file_type!==review.file_type || submissionFileReviewKey(data)!==submissionFileReviewKey(review) ||
+    data.status!=='graded'||Number(data.marks_obtained)!==marks||Number(data.max_marks)!==max||data.graded_by!==userId) {
+    return json({error:'Grade not confirmed. The answer sheet or grade may have changed. Refresh and review again.'},409);
   }
-  const { supabase, token } = auth;
-
-  let userId: string;
-  try {
-    const payloadBase64 = token.split('.')[1];
-    const payload = JSON.parse(atob(payloadBase64));
-    userId = payload.sub;
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid token' }), { status: 401 });
-  }
-
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400 });
-  }
-
-  const { submission_id, marks_obtained, max_marks, teacher_feedback } = body;
-  if (!submission_id) {
-    return new Response(JSON.stringify({ error: 'Missing submission_id' }), { status: 400 });
-  }
-
-  const updateData = {
-    marks_obtained: marks_obtained !== undefined ? Number(marks_obtained) : null,
-    max_marks: max_marks !== undefined ? Number(max_marks) : null,
-    teacher_feedback: teacher_feedback || null,
-    status: 'graded' as const,
-    graded_at: new Date().toISOString(),
-    graded_by: userId,
-  };
-
-  const { data, error } = await (supabase as any)
-    .from('test_submissions')
-    .update(updateData)
-    .eq('id', submission_id)
-    .select()
-    .single();
-
-  if (error) {
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
-  }
-
-  return new Response(JSON.stringify({ success: true, submission: data }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' },
-  });
+  return json({success:true,submission:data});
 }
