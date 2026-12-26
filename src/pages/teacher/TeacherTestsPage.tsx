@@ -280,6 +280,7 @@ const TeacherTestsPageContent: React.FC = () => {
           currentUserId={profile?.id}
           teacherEmail={user?.email || (profile as any)?.email}
           teacherOfferings={offerings}
+          onSelectArea={area => setActiveTab(area === 'schedule' ? 'fbise-schedule' : area === 'results' ? 'student-results' : 'class-test')}
         />
       ) : activeTab === 'fbise-schedule' ? (
         <FbiseScheduleTeacherPanel
