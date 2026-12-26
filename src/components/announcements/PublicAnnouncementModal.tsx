@@ -33,7 +33,7 @@ export const PublicAnnouncementModal: React.FC = () => {
         if (!isMounted) return;
         if (ann && ann.is_active !== false) {
           setAnnouncement(ann);
-          const dismissed = isPublicAnnouncementDismissed(ann.id);
+          const dismissed = isPublicAnnouncementDismissed(ann.id+'_'+(ann as any).updated_at);
           if (!dismissed) {
             // Small delay to allow landing page to load smoothly before popup
             const timer = setTimeout(() => {
@@ -61,7 +61,7 @@ export const PublicAnnouncementModal: React.FC = () => {
 
   const handleClose = () => {
     if (announcement) {
-      dismissPublicAnnouncement(announcement.id);
+      dismissPublicAnnouncement(announcement.id+'_'+(announcement as any).updated_at);
     }
     setIsOpen(false);
     setMinimized(true);
@@ -74,7 +74,7 @@ export const PublicAnnouncementModal: React.FC = () => {
 
   const handleActionClick = () => {
     if (announcement?.id) {
-      dismissPublicAnnouncement(announcement.id);
+      dismissPublicAnnouncement(announcement.id+'_'+(announcement as any).updated_at);
     }
     setIsOpen(false);
     const targetUrl = announcement?.action_url || '/register';
