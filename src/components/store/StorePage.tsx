@@ -31,6 +31,7 @@ import {
 } from './storeClient';
 import { BookStack, FreeNotes } from './StorePreview';
 import './store.css';
+import { mergeGuestClaimRefresh } from './guestClaims';
 
 const file = (sku: string, claim?: Claim) =>
   api(
@@ -435,10 +436,18 @@ function StoreSession() {
           }
         }
       } else {
-        const updated = await Promise.all(saved().map(async ({ref, secret}) => ({
-          ...(await api('status', {ref,secret}, undefined, '')), secret,
-        })));
-        if (v === version.current) setClaims(updated);
+        const keys = saved();
+        const results = await Promise.allSettled(keys.map(async ({ref, secret}) => {
+          const order = await api('status', {ref,secret}, undefined, '');
+          if (order?.ref !== ref || typeof order?.status !== 'string' || typeof order?.sku !== 'string') throw new Error('Order response was not verified');
+          return {...order, secret} as Claim;
+        }));
+        if (v === version.current) {
+          setClaims(previous => mergeGuestClaimRefresh(keys, results, previous));
+          if (results.some(result => result.status === 'rejected')) {
+            warn('Some guest orders could not be refreshed. Last verified statuses are retained; retry to verify.');
+          }
+        }
       }
     } catch (e) {
       if (v === version.current) {

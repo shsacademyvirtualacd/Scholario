@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { useAuth } from '../../features/auth/AuthContext';
 import { getSlotsForTeacher } from '../../lib/db';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
@@ -8,7 +8,6 @@ import {
   stopClassReminder,
   clearAllTeacherReminders,
 } from '../../lib/teacherReminderService';
-import type { ClassSlot } from '../../types';
 
 /**
  * TeacherLiveReminderListener
@@ -24,7 +23,6 @@ import type { ClassSlot } from '../../types';
 export const TeacherLiveReminderListener: React.FC = () => {
   const { profile } = useAuth();
   const teacherId = profile?.role === 'teacher' ? profile?.id : null;
-  const slotsRef = useRef<ClassSlot[]>([]);
 
   useEffect(() => {
     if (!teacherId) {
@@ -33,12 +31,13 @@ export const TeacherLiveReminderListener: React.FC = () => {
     }
 
     let isMounted = true;
+    let latestLoad = 0;
 
     const loadAndSync = async () => {
+      const request = ++latestLoad;
       try {
         const slots = await getSlotsForTeacher(teacherId);
-        if (!isMounted) return;
-        slotsRef.current = slots;
+        if (!isMounted || request !== latestLoad) return;
         await syncTeacherClassReminders(teacherId, slots);
       } catch (err) {
         console.warn('[TeacherLiveReminderListener] Failed to load teacher slots:', err);
@@ -50,11 +49,7 @@ export const TeacherLiveReminderListener: React.FC = () => {
 
     // 2. Periodic re-sync every 60 seconds to detect any schedule/time changes
     const interval = setInterval(() => {
-      if (slotsRef.current.length > 0) {
-        syncTeacherClassReminders(teacherId, slotsRef.current);
-      } else {
-        loadAndSync();
-      }
+      void loadAndSync();
     }, 60_000);
 
     // 3. Realtime subscriptions for instantaneous stop on link creation
@@ -89,14 +84,8 @@ export const TeacherLiveReminderListener: React.FC = () => {
         },
         (payload: any) => {
           const newRec = payload.new;
-          if (newRec?.id) {
-            if (newRec.status === 'live' || (newRec.class_link && newRec.class_link.trim().length > 0)) {
-              stopClassReminder(newRec.id);
-              if (newRec.slot_id) {
-                const todayPkt = getPKTNow().dateString;
-                stopClassReminder(`${newRec.slot_id}_${todayPkt}`);
-              }
-            }
+          if (newRec?.slot_id && newRec.session_date === getPKTNow().dateString && newRec.status === 'live') {
+            stopClassReminder(`${newRec.slot_id}_${newRec.session_date}`);
           }
         }
       )

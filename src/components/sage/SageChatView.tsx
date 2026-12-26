@@ -43,6 +43,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { consumeSageStream, LatestSageAttachment } from '../../lib/sageStream';
 import ConfirmModal from '../admin/ConfirmModal';
 import { useAuth } from '../../features/auth/AuthContext';
 import { SageAvatar } from './SageAvatar';
@@ -798,6 +799,8 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [activePageContext, setActivePageContext] = useState<PageContextInfo | null>(() => getLastPageContext());
+  const attachmentTasks = useRef(new LatestSageAttachment());
+  useEffect(() => { const tasks = attachmentTasks.current; return () => tasks.clear(); }, []);
   const [pendingAttachment, setPendingAttachment] = useState<{
     file: File;
     filename: string;
@@ -1151,12 +1154,24 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
       isUploading: true,
     };
 
-    setPendingAttachment(attachmentObj);
-
     const reader = new FileReader();
+    const task = attachmentTasks.current.begin(reader, previewUrl);
+    setPendingAttachment(attachmentObj);
+    reader.onerror = () => {
+      if (!attachmentTasks.current.isCurrent(task)) return;
+      attachmentTasks.current.clear();
+      setPendingAttachment(null);
+      toast.error('File read failed. Please reattach.');
+    };
     reader.onload = async () => {
-      const base64Str = reader.result as string;
-      attachmentObj.base64 = base64Str;
+      if (!attachmentTasks.current.isCurrent(task)) return;
+      if (typeof reader.result !== 'string' || !reader.result.includes(',')) {
+        attachmentTasks.current.clear();
+        setPendingAttachment(null);
+        toast.error('File read failed. Please reattach.');
+        return;
+      }
+      attachmentObj.base64 = reader.result;
 
       try {
         const formData = new FormData();
@@ -1167,6 +1182,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
         const uploadRes = await fetch('/api/chat/upload', {
           method: 'POST',
           body: formData,
+          signal: task.controller.signal,
         });
 
         if (uploadRes.ok) {
@@ -1176,12 +1192,20 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
       } catch {
         // base64 is still available for multimodal model
       } finally {
-        attachmentObj.isUploading = false;
-        setPendingAttachment({ ...attachmentObj });
-        toast.success(`Attached ${file.name}`);
+        if (attachmentTasks.current.isCurrent(task)) {
+          attachmentObj.isUploading = false;
+          setPendingAttachment({ ...attachmentObj });
+          toast.success(`Attached ${file.name}`);
+        }
       }
     };
-    reader.readAsDataURL(file);
+    try { reader.readAsDataURL(file); } catch {
+      if (attachmentTasks.current.isCurrent(task)) {
+        attachmentTasks.current.clear();
+        setPendingAttachment(null);
+        toast.error('File read failed. Please reattach.');
+      }
+    }
 
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -1700,6 +1724,10 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
   // ── Main Chat Send Handler ──
   const handleSend = async (userText?: string, voiceAudio?: ChatAudioData) => {
     const textToSend = (userText !== undefined ? userText : input).trim();
+    if (pendingAttachment && (pendingAttachment.isUploading || !pendingAttachment.base64)) {
+      toast.info('Wait until the attachment is ready before sending.');
+      return;
+    }
     if ((!textToSend && !pendingAttachment && !voiceAudio) || isLoading) return;
 
     if (textToSend) {
@@ -1743,6 +1771,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
     const newHistory = [...messages, userMsg];
     setMessages([...newHistory, placeholderAssistantMsg]);
     setInput('');
+    attachmentTasks.current.clear(true); // Sent message owns its preview now.
     setPendingAttachment(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -1792,57 +1821,14 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
         throw new Error('Streaming not supported by browser environment.');
       }
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder('utf-8');
-      let accumulatedText = '';
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith('data:')) continue;
-
-          const dataStr = trimmed.replace(/^data:\s*/, '');
-          if (dataStr === '[DONE]') {
-            continue;
-          }
-
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (parsed.error) {
-              throw new Error(parsed.error);
-            }
-            if (parsed.model && typeof parsed.model === 'string') {
-              setActiveModelId(parsed.model);
-            }
-            if (parsed.text) {
-              accumulatedText += parsed.text;
-              const currentAccumulated = accumulatedText;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMsgId ? { ...msg, content: currentAccumulated } : msg
-                )
-              );
-            }
-          } catch (parseErr: any) {
-            if (parseErr.message && !dataStr.includes('{')) {
-              // Ignore incomplete lines
-            } else if (parseErr.message) {
-              throw parseErr;
-            }
-          }
-        }
-      }
-
-      // Check if finished response should attach PDF card
-      const finalContent = accumulatedText.trim();
+      const finalContent = await consumeSageStream(
+        res.body,
+        accumulatedText => setMessages(prev => prev.map(msg =>
+          msg.id === assistantMsgId ? { ...msg, content: accumulatedText } : msg
+        )),
+        model => setActiveModelId(model),
+      );
+      // Only a complete response can be rendered as a finished academic resource.
       const hasAcademic = hasAcademicContent(finalContent);
       const shouldCard = isPdfQuery || hasAcademic;
 
@@ -2734,7 +2720,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
             </div>
             <button
               type="button"
-              onClick={() => setPendingAttachment(null)}
+              onClick={() => { attachmentTasks.current.clear(); setPendingAttachment(null); }}
               className="p-1 rounded-lg hover:bg-[#E4E4E7] text-[#71717A] hover:text-[#18181B] transition-colors"
               title="Remove attachment"
             >
@@ -2947,6 +2933,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
               <button
                 type="submit"
                 id="sage-chat-send-btn"
+                disabled={Boolean(pendingAttachment && (pendingAttachment.isUploading || !pendingAttachment.base64))}
                 className="min-h-[44px] min-w-[44px] p-2.5 rounded-xl flex items-center justify-center shrink-0 bg-[#111111] hover:bg-black text-[#F4C430] shadow-md hover:scale-105 interactive transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F4C430]"
                 title="Send Message"
                 aria-label="Send Message"

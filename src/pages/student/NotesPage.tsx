@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Search, BookMarked, MessageSquare, Target } from 'lucide-react';
 import StudentShell from '../../components/student/StudentShell';
@@ -16,6 +16,10 @@ import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 
 export const NotesPage: React.FC = () => {
   const { profile } = useAuth();
+  return <StudentNotesContent key={profile?.id || 'signed-out'} />;
+};
+const StudentNotesContent: React.FC = () => {
+  const { profile } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const studentId = profile?.id || '';
@@ -23,57 +27,55 @@ export const NotesPage: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [offerings, setOfferings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
+  const generation = useRef(0);
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
   const [activeSubject, setActiveSubject] = useState<string>('All');
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
 
-  useEffect(() => {
+  const loadNotes = useCallback(async () => {
     if (!studentId) return;
-    let mounted = true;
-
-    const cachedNotes = pageCache.get<Note[]>('student_notes', studentId);
-    const cachedOfferings = pageCache.get<any[]>('student_offerings', studentId);
-    if (cachedNotes && mounted) {
-      setNotes(cachedNotes);
-      if (cachedOfferings) setOfferings(cachedOfferings);
-      setLoading(false);
+    const requested = ++generation.current;
+    try {
+      const offs = await getOfferingsForStudent(studentId);
+      if (requested !== generation.current) return;
+      const ids = (offs || []).map(o => o.id);
+      setOfferings(offs || []);
+      // Enrollment changes must remove access to prior class notes immediately,
+      // even if the refreshed notes query itself fails.
+      const allowed = new Set(ids);
+      setNotes(previous => previous.filter(n => allowed.has(n.offering_id)));
+      setSelectedNote(previous => previous && allowed.has(previous.offering_id) ? previous : null);
+      pageCache.set('student_offerings', offs || [], studentId);
+      const notesList = await getNotesForOfferings(ids, true);
+      if (requested !== generation.current) return;
+      setNotes(notesList);
+      setUnavailable(false);
+      pageCache.set('student_notes', notesList, studentId);
+    } catch (err) {
+      console.error('[NotesPage] Error fetching notes:', err);
+      if (requested === generation.current) setUnavailable(true);
+    } finally {
+      if (requested === generation.current) setLoading(false);
     }
-
-    getOfferingsForStudent(studentId)
-      .then(async (offs) => {
-        if (!mounted) return;
-        setOfferings(offs || []);
-        pageCache.set('student_offerings', offs || [], studentId);
-
-        const ids = (offs || []).map((o) => o.id);
-        const notesList = await getNotesForOfferings(ids).catch(() => [] as Note[]);
-        if (!mounted) return;
-
-        setNotes(notesList || []);
-        pageCache.set('student_notes', notesList || [], studentId);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error('[NotesPage] Error fetching notes:', err);
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
   }, [studentId]);
 
-  useRealtimeTable({
-    table: 'notes',
-    debounceMs: 1500,
-    onAny: async () => {
-      if (!studentId || offerings.length === 0) return;
-      const ids = offerings.map((o) => o.id);
-      const notesList = await getNotesForOfferings(ids).catch(() => [] as Note[]);
-      setNotes(notesList || []);
-      pageCache.set('student_notes', notesList || [], studentId);
-    },
-  });
+  useEffect(() => {
+    if (!studentId) return;
+    const cachedNotes = pageCache.get<Note[]>('student_notes', studentId);
+    const cachedOfferings = pageCache.get<any[]>('student_offerings', studentId);
+    if (cachedNotes && cachedOfferings) {
+      setOfferings(cachedOfferings);
+      setNotes(cachedNotes.filter(n => cachedOfferings.some(o => o.id === n.offering_id)));
+      setUnavailable(true); // Cached until verified by the refresh.
+      setLoading(false);
+    }
+    void loadNotes();
+    return () => { generation.current++; };
+  }, [studentId, loadNotes]);
+
+  useRealtimeTable({ table: 'notes', debounceMs: 1500, onAny: loadNotes });
+  useRealtimeTable({ table: 'enrollments', filter: studentId ? `student_id=eq.${studentId}` : undefined, debounceMs: 1500, onAny: loadNotes });
 
   // Calculate subject counts
   const enrolledSubjects = useMemo(() => {
@@ -151,6 +153,10 @@ export const NotesPage: React.FC = () => {
           description="Browse chapter-wise revision notes, lecture slides, and study PDFs uploaded by your subject teachers."
         />
 
+        {unavailable && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <span>Notes could not be verified. Previously loaded notes may be outdated.</span>
+          <button type="button" onClick={() => void loadNotes()} className="font-bold underline">Retry notes</button>
+        </div>}
         {/* ── Search & Horizontal Subject Strip ── */}
         <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-3">
           {/* Search Input */}

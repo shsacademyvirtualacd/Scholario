@@ -108,6 +108,7 @@ serve(async (req: Request) => {
       role = "",
       message,
       honeypot = "",
+      request_id,
     } = body;
 
     // ─── 5. Honeypot Spam Check ─────────────────────────────────────────────
@@ -161,7 +162,7 @@ serve(async (req: Request) => {
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmedEmail)) {
+    if (!emailRegex.test(trimmedEmail) || trimmedEmail.length > 254) {
       return new Response(
         JSON.stringify({ success: false, error: "Please provide a valid email address." }),
         {
@@ -191,60 +192,32 @@ serve(async (req: Request) => {
       );
     }
 
-    // ─── 7. Rate Limiting (max 3 messages per hour per email or IP) ─────────
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("cf-connecting-ip") ||
+    // Atomically journal the request and reserve rate-limit capacity before
+    // contacting the mail provider. An unavailable journal must fail closed.
+    const clientIp = req.headers.get("cf-connecting-ip") ||
       req.headers.get("x-real-ip") ||
-      "unknown-ip";
-
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown-ip";
+    const requestId = typeof request_id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(request_id)
+      ? request_id : crypto.randomUUID();
     const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
-
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-
-    // Check count for this email in the last hour
-    const { count: emailCount, error: countErr } = await supabase
-      .from("contact_messages")
-      .select("*", { count: "exact", head: true })
-      .eq("email", trimmedEmail)
-      .gte("created_at", oneHourAgo);
-
-    if (countErr) {
-      console.warn("[send-contact-email] Rate limit query error:", countErr);
-    } else if (typeof emailCount === "number" && emailCount >= 3) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          error: "Rate limit reached: Maximum 3 messages per hour. Please wait before sending another message.",
-        }),
-        {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
+    const response = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), {
+      status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    const { data: reservation, error: reserveError } = await supabase.rpc("reserve_contact_message", {
+      p_id: requestId, p_name: trimmedName, p_email: trimmedEmail, p_phone: trimmedPhone || null,
+      p_role: trimmedRole || null, p_message: trimmedMessage, p_ip: clientIp,
+    });
+    if (reserveError || !reservation) {
+      console.warn("[send-contact-email] Could not reserve contact request.");
+      return response({ success: false, error: "Message could not be saved. Please try again shortly." }, 503);
     }
-
-    // Also check IP rate limit if known
-    if (clientIp !== "unknown-ip") {
-      const { count: ipCount } = await supabase
-        .from("contact_messages")
-        .select("*", { count: "exact", head: true })
-        .eq("ip_address", clientIp)
-        .gte("created_at", oneHourAgo);
-
-      if (typeof ipCount === "number" && ipCount >= 3) {
-        return new Response(
-          JSON.stringify({
-            success: false,
-            error: "Too many messages sent from this network. Please wait an hour before trying again.",
-          }),
-          {
-            status: 429,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          }
-        );
-      }
-    }
+    if (reservation.state === "rate_limit") return response({ success: false, error: "Maximum 3 messages per hour. Please wait before trying again." }, 429);
+    if (reservation.state === "conflict") return response({ success: false, error: "This request has different content. Please start a new message." }, 409);
+    if (reservation.state === "duplicate") return response({
+      success: true, reference: requestId, delivery_status: reservation.delivery_state === "sent" ? "sent" : "unconfirmed",
+      delivery_id: reservation.delivery_id || null,
+    });
+    if (reservation.state !== "reserved") return response({ success: false, error: "Message could not be saved. Please try again shortly." }, 503);
 
     // ─── 8. Send Email via Resend API ───────────────────────────────────────
     const pktTime = getPKTTimestamp();
@@ -321,66 +294,41 @@ serve(async (req: Request) => {
       </html>
     `;
 
-    const resendResponse = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${resendApiKey}`,
-      },
-      body: JSON.stringify({
-        from: FROM_EMAIL,
-        to: [SUPPORT_RECIPIENT_EMAIL],
-        reply_to: trimmedEmail,
-        subject: subject,
-        html: emailHtml,
-      }),
-    });
-
-    const resendData = await resendResponse.json();
-
-    if (!resendResponse.ok) {
-      console.error("[send-contact-email] Resend API error:", resendResponse.status, resendData);
-      const resendErrorMsg =
-        resendData?.message || resendData?.error?.message || "Failed to deliver email through Resend.";
-      return new Response(
-        JSON.stringify({
-          success: false,
-          error: `Email delivery failed: ${resendErrorMsg}`,
+    // The message is durable even if the provider or confirmation write fails.
+    // Never resend a reserved request on retries, including ambiguous timeouts.
+    let deliveryStatus = "unconfirmed";
+    let deliveryId: string | null = null;
+    try {
+      const resendResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${resendApiKey}`,
+          "Idempotency-Key": `scholario-contact-${requestId}`,
+        },
+        body: JSON.stringify({
+          from: FROM_EMAIL, to: [SUPPORT_RECIPIENT_EMAIL], reply_to: trimmedEmail,
+          subject, html: emailHtml,
         }),
-        {
-          status: resendResponse.status,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
-    }
-
-    // ─── 9. Record Message in contact_messages Table ─────────────────────────
-    const { error: dbInsertErr } = await supabase.from("contact_messages").insert({
-      name: trimmedName,
-      email: trimmedEmail,
-      phone: trimmedPhone || null,
-      role: trimmedRole || null,
-      message: trimmedMessage,
-      ip_address: clientIp,
-      status: "sent",
-    });
-
-    if (dbInsertErr) {
-      console.warn("[send-contact-email] Note: contact_messages insert notice:", dbInsertErr);
-      // Non-fatal since email already succeeded through Resend
-    }
-
-    return new Response(
-      JSON.stringify({
-        success: true,
-        message: "Your message has been sent successfully to the Scholario team.",
-        delivery_id: resendData?.id || null,
-      }),
-      {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+      const resendData = await resendResponse.json().catch(() => ({}));
+      if (resendResponse.ok && typeof resendData.id === "string") {
+        deliveryStatus = "sent";
+        deliveryId = resendData.id;
       }
-    );
+    } catch {
+      console.warn("[send-contact-email] Provider delivery could not be confirmed.");
+    }
+    try {
+      const {error: deliveryError} = await supabase.from("contact_messages").update({
+        delivery_state: deliveryStatus, delivery_id: deliveryId, updated_at: new Date().toISOString(),
+      }).eq("id", requestId).select("id").single();
+      if (deliveryError) console.warn("[send-contact-email] Delivery confirmation update unavailable; durable journal retained.");
+    } catch {
+      console.warn("[send-contact-email] Delivery confirmation write failed; durable journal retained.");
+    }
+    return response({ success: true, reference: requestId, delivery_status: deliveryStatus, delivery_id: deliveryId,
+      message: deliveryStatus === "sent" ? "Your message was accepted by the mail service." : "Your message was saved, but email delivery could not be confirmed." });
   } catch (err: any) {
     console.error("[send-contact-email] Fatal error in edge handler:", err);
     return new Response(
