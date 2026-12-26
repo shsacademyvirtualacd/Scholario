@@ -58,6 +58,7 @@ export interface WrittenQuestionAnswer {
 
 export interface WrittenSubmission {
   id: string;
+  answer_revision?: string;
   test_id: string;
   test_title?: string;
   test_type: WrittenTestType;

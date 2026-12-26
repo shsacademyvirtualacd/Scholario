@@ -309,9 +309,17 @@ export function applyMarks(row:any,paper:any,grades:any,now:number) {
   if(!(score<=Number(paper.total_marks))) return null;
   return {score,feedback:JSON.stringify({...feedback,answers:marked})};
 }
-function present(row:any,paper:any){
+export async function writtenAnswerRevision(row:any):Promise<string>{
+  // Bind to the exact persisted feedback (including immutable answer-photo keys),
+  // submission identity, time, and grade state. Never send a bulky feedback snapshot
+  // back in the grade request just to compare it.
+  const bytes=new TextEncoder().encode(JSON.stringify([row.id,row.test_id,row.student_id,row.submitted_at,row.status,row.feedback]));
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function present(row:any,paper:any){
   const f=decode(row.feedback);
-  return {...row,board:paper.board,grade:String(paper.grade),stream:paper.stream,subject:paper.subject,total_marks:row.max_marks,answers:f.answers,test_title:paper.title,test_type:f.test_type,final_score:row.marks_obtained};
+  return {...row,answer_revision:await writtenAnswerRevision(row),board:paper.board,grade:String(paper.grade),stream:paper.stream,subject:paper.subject,total_marks:row.max_marks,answers:f.answers,test_title:paper.title,test_type:f.test_type,final_score:row.marks_obtained};
 }
 async function submissions(req:Request,path:string,actor:Actor,env:any){
   const db=actor.db;
@@ -340,18 +348,20 @@ async function submissions(req:Request,path:string,actor:Actor,env:any){
   if(tests.error) throw tests.error;
   const papers=new Map<string,any>(tests.data.filter(allowed).map((p:any)=>[p.id,p]));
   const scoped=rows.filter((r:any)=>papers.has(r.test_id));
-  if(!grading) return json({submissions:scoped.map((row:any)=>present(row,papers.get(row.test_id)))});
+  if(!grading) return json({submissions:await Promise.all(scoped.map((row:any)=>present(row,papers.get(row.test_id))))});
   const row=scoped[0];
   if(!row) return json({error:'Outside assigned class'},403);
+  if(typeof body.answer_revision!=='string' || body.answer_revision!==await writtenAnswerRevision(row))
+    return json({error:'Answer sheet changed or review expired. Refresh and review the latest answers before grading.'},409);
   const marks=applyMarks(row,papers.get(row.test_id),body.per_question_grades,Date.now());
   if(!marks) return json({error:'Invalid grades or grading window closed'},409);
   const {data:saved,error:writeError}=await db.from('test_submissions')
     .update({marks_obtained:marks.score,feedback:marks.feedback,status:'graded',graded_at:new Date().toISOString(),graded_by:actor.userId,teacher_feedback:String(body.teacher_feedback??'')})
-    .eq('id',row.id).eq('status','submitted').eq('test_id',row.test_id).eq('feedback',row.feedback)
+    .eq('id',row.id).eq('status','submitted').eq('test_id',row.test_id).eq('student_id',row.student_id).eq('submitted_at',row.submitted_at).eq('feedback',row.feedback)
     .select('*').single();
   if(writeError || saved?.id!==row.id || saved.status!=='graded' || Number(saved.marks_obtained)!==marks.score || saved.feedback!==marks.feedback)
     return json({error:'Grade unconfirmed. Refresh before retrying.'},409);
-  return json({submission:present(saved,papers.get(saved.test_id))});
+  return json({submission:await present(saved,papers.get(saved.test_id))});
 }
 
 export function paperDeadline(value:unknown){
@@ -381,7 +391,7 @@ export async function submitWritten(req:Request,actor:Actor,env:any){
   if(prior.error)return json({error:'Submission status unavailable'},503);
   if(prior.data){
     if(prior.data.student_id!==actor.userId||prior.data.test_id!==row.id||prior.data.feedback!==feedback) return json({error:'Existing submission preserved'},409);
-    return json({submission:present(prior.data,row)});
+    return json({submission:await present(prior.data,row)});
   }
   const existing=await db.from('test_submissions').select('id').eq('test_id',row.id).eq('student_id',actor.userId).in('file_type',['short_written','long_written']).maybeSingle();
   if(existing.error)return json({error:'Submission status unavailable'},503);
@@ -395,7 +405,7 @@ export async function submitWritten(req:Request,actor:Actor,env:any){
   if(profile.error||!profile.data)return json({error:'Student record unavailable'},503);
   const {data,error}=await db.from('test_submissions').insert({id:body.id,test_id:row.id,student_id:actor.userId,student_name:profile.data.full_name,file_url:'',file_type:row.file_type==='short_question_proctored'?'short_written':'long_written',status:'submitted',max_marks:row.total_marks,submitted_at:new Date().toISOString(),time_spent_seconds:Math.max(0,Math.min(Number(row.duration_minutes)*60||0,Number(body.time_spent_seconds)||0)),feedback}).select('*').single();
   if(error||data?.id!==body.id||data.student_id!==actor.userId||data.feedback!==feedback||data.status!=='submitted')return json({error:'Submission not confirmed; please retry the same attempt'},503);
-  return json({submission:present(data,row)});
+  return json({submission:await present(data,row)});
 }
 
 export function withinPublishedSession(sessions:any[],paper:any,now:number){

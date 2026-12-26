@@ -14,14 +14,17 @@ import {
 import type { TestPaper, TestSubmission } from '../../types';
 import { getSubmissionsForTest, gradeTestSubmission, downloadSubmissionBlob } from '../../lib/db';
 import { MathText } from '../common/MathText';
+import { captureSubmissionReview, submissionReviewKey } from '../../lib/submissionReview';
 
 interface TeacherSubmissionsPanelProps {
+  revision?: number;
   selectedTest: TestPaper | null;
   onOpenTestViewer: (test: TestPaper) => void;
   onOpenSubmissionViewer: (sub: TestSubmission) => void;
 }
 
 export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = ({
+  revision = 0,
   selectedTest,
   onOpenTestViewer,
   onOpenSubmissionViewer,
@@ -30,7 +33,8 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
   const [loading, setLoading] = useState<boolean>(false);
   const [filter, setFilter] = useState<'all' | 'pending' | 'graded'>('all');
   const [search, setSearch] = useState<string>('');
-  const [gradingSubId, setGradingSubId] = useState<string | null>(null);
+  const [gradingReviewKey, setGradingReviewKey] = useState<string | null>(null);
+  const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const [marksInput, setMarksInput] = useState<{ [subId: string]: string }>({});
   const [feedbackInput, setFeedbackInput] = useState<{ [subId: string]: string }>({});
   const [savingGradeId, setSavingGradeId] = useState<string | null>(null);
@@ -38,31 +42,40 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
 
   const request = React.useRef(0);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState('');
   const fetchSubmissions = async () => {
     const version = ++request.current;
-    setSubmissions([]);
-    setGradingSubId(null);
+
     setLoadFailed(false);
     if (!selectedTest?.id) return;
-    setLoading(true);
+    if (!submissions.length) setLoading(true);
     try {
       const subs = await getSubmissionsForTest(selectedTest.id, undefined, true);
       if (version !== request.current) return;
-      setSubmissions(subs.filter(s => s.test_id === selectedTest.id));
+      const scoped = subs.filter(s => s.test_id === selectedTest.id);
+      const keys = new Set(scoped.map(submissionReviewKey).filter(Boolean));
+      setSubmissions(scoped);
+      if (gradingReviewKey && !keys.has(gradingReviewKey)) {
+        setGradingReviewKey(null);
+        setReviewNotice('The answer sheet or grade changed. Review the latest version before entering new marks.');
+      }
+      setReviewed(prev => Object.fromEntries(Object.entries(prev).filter(([key]) => keys.has(key))));
 
       // Pre-fill existing marks and feedback
       const mObj: { [id: string]: string } = {};
       const fObj: { [id: string]: string } = {};
-      subs.forEach((s) => {
-        if (s.marks_obtained !== null && s.marks_obtained !== undefined) {
-          mObj[s.id] = String(s.marks_obtained);
+      scoped.forEach((s) => {
+        const key = submissionReviewKey(s);
+        if (!key) return;
+        if (s.status === 'graded' && s.marks_obtained !== null && s.marks_obtained !== undefined) {
+          mObj[key] = String(s.marks_obtained);
         }
-        if (s.teacher_feedback) {
-          fObj[s.id] = s.teacher_feedback;
+        if (s.status === 'graded' && s.teacher_feedback) {
+          fObj[key] = s.teacher_feedback;
         }
       });
-      setMarksInput(mObj);
-      setFeedbackInput(fObj);
+      setMarksInput(prev => ({ ...mObj, ...Object.fromEntries(Object.entries(prev).filter(([key]) => keys.has(key))) }));
+      setFeedbackInput(prev => ({ ...fObj, ...Object.fromEntries(Object.entries(prev).filter(([key]) => keys.has(key))) }));
     } catch (err) {
       if (version === request.current) setLoadFailed(true);
     } finally {
@@ -77,7 +90,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
       setSubmissions([]);
     }
     return () => { request.current++; };
-  }, [selectedTest?.id]);
+  }, [selectedTest?.id, revision]);
 
   if (!selectedTest) {
     return (
@@ -98,7 +111,13 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
 
   const handleGradeSubmit = async (sub: TestSubmission) => {
     if (sub.test_id !== selectedTest.id) return;
-    const rawMarks = marksInput[sub.id];
+    const review = captureSubmissionReview(sub);
+    const key = submissionReviewKey(sub);
+    if (!review || !key || gradingReviewKey !== key || !reviewed[key] || loadFailed) {
+      alert('Refresh and review the latest answer sheet before grading.');
+      return;
+    }
+    const rawMarks = marksInput[key];
     if (rawMarks === undefined || rawMarks === '') {
       alert('Please enter marks before saving.');
       return;
@@ -110,33 +129,31 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
       return;
     }
 
-    const feedback = feedbackInput[sub.id] || undefined;
+    const feedback = feedbackInput[key] || undefined;
 
     setSavingGradeId(sub.id);
     try {
-      await gradeTestSubmission(sub.id, {
+      const saved = await gradeTestSubmission(sub.id, {
+        review,
         marks_obtained: marks,
         max_marks: selectedTest.total_marks,
         teacher_feedback: feedback,
       });
 
-      setSubmissions((prev) =>
-        prev.map((s) =>
-          s.id === sub.id
-            ? {
-                ...s,
-                status: 'graded',
-                marks_obtained: marks,
-                max_marks: selectedTest.total_marks,
-                teacher_feedback: feedback || null,
-              }
-            : s
-        )
-      );
-      setGradingSubId(null);
+      request.current++;
+      setLoading(false);
+      setSubmissions(prev => prev.map(s => submissionReviewKey(s) === key ? {...s,...saved,file_url:s.file_url} : s));
+      setGradingReviewKey(null);
+      setReviewNotice('');
     } catch (err: any) {
       console.error('Error grading submission:', err);
       alert(err.message || 'Failed to save grade.');
+      // An old or unconfirmed receipt must be reviewed again, never reused blindly.
+      setGradingReviewKey(null);
+      setReviewed(prev => { const next = {...prev}; delete next[key]; return next; });
+      setMarksInput(prev => { const next = {...prev}; delete next[key]; return next; });
+      setFeedbackInput(prev => { const next = {...prev}; delete next[key]; return next; });
+      void fetchSubmissions();
     } finally {
       setSavingGradeId(null);
     }
@@ -146,8 +163,11 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
     setDownloadingId(sub.id);
     try {
       await downloadSubmissionBlob(sub);
+      const key = submissionReviewKey(sub);
+      if (key) setReviewed(prev => ({...prev,[key]:true}));
     } catch {
-      window.alert('Could not download the answer sheet. Please retry.');
+      window.alert('Could not download the answer sheet. Refresh before grading.');
+      void fetchSubmissions();
     } finally {
       setDownloadingId(null);
     }
@@ -272,7 +292,9 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
         </div>
 
         {/* List of Student Submissions */}
-        {loadFailed ? <div role="alert">Could not load submissions. <button type="button" onClick={fetchSubmissions}>Retry</button></div> : loading ? (
+        {reviewNotice && <div role="alert" className="text-amber-800 text-xs">{reviewNotice}</div>}
+        {loadFailed && !!submissions.length && <div role="alert">Refresh failed. Showing previous submissions. <button type="button" onClick={fetchSubmissions}>Retry</button></div>}
+        {loadFailed && !submissions.length ? <div role="alert">Could not load submissions. <button type="button" onClick={fetchSubmissions}>Retry</button></div> : loading ? (
           <div className="py-12 text-center text-xs text-[#737373] flex flex-col items-center justify-center gap-2">
             <Loader2 size={20} className="animate-spin text-[#111111]" />
             <span>Loading student answer sheets...</span>
@@ -291,11 +313,12 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
           <div className="space-y-3 max-h-[calc(100vh-340px)] overflow-y-auto pr-1">
             {filteredSubmissions.map((sub) => {
               const isGraded = sub.status === 'graded';
-              const isGradingActive = gradingSubId === sub.id;
+              const reviewKey = submissionReviewKey(sub);
+              const isGradingActive = Boolean(reviewKey && gradingReviewKey === reviewKey);
 
               return (
                 <div
-                  key={sub.id}
+                  key={reviewKey || sub.id}
                   id={`student-sub-card-${sub.id}`}
                   className={`p-4 rounded-2xl border transition-all ${
                     isGraded
@@ -329,7 +352,10 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
-                        onClick={() => onOpenSubmissionViewer(sub)}
+                        onClick={() => {
+                          if (reviewKey) setReviewed(prev => ({...prev,[reviewKey]:true}));
+                          onOpenSubmissionViewer(sub);
+                        }}
                         className="p-1.5 rounded-lg bg-[#FAFAFA] hover:bg-[#E5E5E5] text-[#111111] text-xs font-bold border border-[#E5E5E5] transition-colors inline-flex items-center gap-1"
                         title="Preview Student Answer Sheet"
                       >
@@ -346,12 +372,22 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
                       </button>
                       <button
                         onClick={() => {
-                          setGradingSubId(isGradingActive ? null : sub.id);
-                          if (!isGradingActive && (sub.marks_obtained !== null && sub.marks_obtained !== undefined)) {
-                            setMarksInput((prev) => ({ ...prev, [sub.id]: String(sub.marks_obtained) }));
-                            setFeedbackInput((prev) => ({ ...prev, [sub.id]: sub.teacher_feedback || '' }));
+                          if (!reviewKey) return;
+                          setReviewNotice('');
+                          if (isGradingActive) { setGradingReviewKey(null); return; }
+                          // A new file/revision has no prior draft or reviewed flag. Open its exact
+                          // preview first; the server also rejects stale preview and grade requests.
+                          if (!reviewed[reviewKey]) {
+                            setReviewed(prev => ({...prev,[reviewKey]:true}));
+                            onOpenSubmissionViewer(sub);
+                          }
+                          setGradingReviewKey(reviewKey);
+                          if (sub.status === 'graded' && sub.marks_obtained !== null && sub.marks_obtained !== undefined) {
+                            setMarksInput(prev => reviewKey in prev ? prev : ({ ...prev, [reviewKey]: String(sub.marks_obtained) }));
+                            setFeedbackInput(prev => reviewKey in prev ? prev : ({ ...prev, [reviewKey]: sub.teacher_feedback || '' }));
                           }
                         }}
+                        disabled={!reviewKey || loadFailed}
                         className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all border ${
                           isGraded
                             ? 'bg-[#FAFAFA] text-[#525252] border-[#E5E5E5] hover:bg-[#E5E5E5]'
@@ -383,9 +419,9 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
                             type="number"
                             min="0"
                             max={selectedTest.total_marks}
-                            value={marksInput[sub.id] || ''}
+                            value={marksInput[reviewKey] || ''}
                             onChange={(e) =>
-                              setMarksInput((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                              setMarksInput((prev) => ({ ...prev, [reviewKey]: e.target.value }))
                             }
                             placeholder={`e.g. ${Math.round(selectedTest.total_marks * 0.85)}`}
                             className="w-full h-8 px-2.5 rounded-lg border border-[#CCCCCC] bg-white text-xs font-extrabold text-[#111111] focus:outline-hidden focus:ring-1 focus:ring-[#111111]"
@@ -399,9 +435,9 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
                         </label>
                         <textarea
                           rows={2}
-                          value={feedbackInput[sub.id] || ''}
+                          value={feedbackInput[reviewKey] || ''}
                           onChange={(e) =>
-                            setFeedbackInput((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                            setFeedbackInput((prev) => ({ ...prev, [reviewKey]: e.target.value }))
                           }
                           placeholder="e.g. Excellent presentation in Section B. Review Question 3 derivation."
                           className="w-full p-2.5 rounded-lg border border-[#CCCCCC] bg-white text-xs font-normal text-[#111111] focus:outline-hidden focus:ring-1 focus:ring-[#111111] resize-none"
@@ -411,7 +447,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
                       <div className="flex items-center justify-end gap-2 pt-1">
                         <button
                           type="button"
-                          onClick={() => setGradingSubId(null)}
+                          onClick={() => setGradingReviewKey(null)}
                           className="px-3 py-1.5 text-xs font-bold text-[#737373] hover:text-[#111111]"
                         >
                           Cancel
@@ -419,7 +455,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
                         <button
                           type="button"
                           onClick={() => handleGradeSubmit(sub)}
-                          disabled={savingGradeId === sub.id}
+                          disabled={savingGradeId === sub.id || loadFailed || !reviewed[reviewKey]}
                           className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#111111] hover:bg-[#262626] text-white text-xs font-extrabold transition-all shadow-xs disabled:opacity-50"
                         >
                           {savingGradeId === sub.id ? (

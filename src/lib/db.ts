@@ -1,6 +1,7 @@
 import { readCompleteDirectory } from './adminDirectory';
-import { resolveVerifiedPaymentDestination,checkoutWhatsAppNumber } from './checkoutPresentation';
+import { resolveVerifiedPaymentDestination,checkoutWhatsAppNumber,parseWholeRupee } from './checkoutPresentation';
 import { noteDownloadName } from './noteDownloadName';
+import { captureSubmissionReview, submissionFileReviewKey, submissionFileReviewQuery, type SubmissionReview } from './submissionReview';
 // ─────────────────────────────────────────────────────────────────────────────
 // Central Data Service
 // All Supabase reads/writes go through functions in this file.
@@ -2121,7 +2122,8 @@ async function enrichSubmissionsUrls(subs: any[]): Promise<TestSubmission[]> {
   return subs.map((r: any) => {
     let url = r.file_url || '';
     if (r.id) {
-      url = `/api/submissions/view/${r.id}${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+      url = `/api/submissions/view/${r.id}${submissionFileReviewQuery(r)}`;
+      if (token) url += `${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
     }
     return {
       ...r,
@@ -2131,7 +2133,7 @@ async function enrichSubmissionsUrls(subs: any[]): Promise<TestSubmission[]> {
 }
 
 /** Student: fetch tests scoped to student's exact grade and stream */
-export async function getTestsForStudent(grade: string, stream?: string, boardId?: string): Promise<TestPaper[]> {
+export async function getTestsForStudent(grade: string, stream?: string, boardId?: string, reportLoadFailure = false): Promise<TestPaper[]> {
   if (!grade) return [];
   try {
     const normBoard = normalizeBoardKey(boardId);
@@ -2164,10 +2166,12 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
     const { data, error } = await query;
 
     if (error) {
+      if (reportLoadFailure) throw error;
       console.warn('[getTestsForStudent] error:', error);
       return [];
     }
 
+    if (reportLoadFailure && !Array.isArray(data)) throw new Error('Assessment list unavailable');
     const rows = (data as TestPaper[]) || [];
 
     // Strict scoping: visibility is intersection of normalized board, grade AND stream (excluding legacy MCQ rows)
@@ -2193,15 +2197,16 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
       return testStreamNorm === studentStreamNorm;
     });
 
-    return enrichTestsUrls(filtered);
+    return await enrichTestsUrls(filtered);
   } catch (err) {
+    if (reportLoadFailure) throw err;
     console.warn('[getTestsForStudent] catch:', err);
     return [];
   }
 }
 
 /** Admin / Teacher: get all test papers with optional teacher/grade/subject filters */
-export async function getAllTests(): Promise<TestPaper[]> {
+export async function getAllTests(reportLoadFailure = false): Promise<TestPaper[]> {
   try {
     const { data: testsData, error: testsErr } = await (supabase as any)
       .from('tests')
@@ -2209,15 +2214,17 @@ export async function getAllTests(): Promise<TestPaper[]> {
       .order('created_at', { ascending: false });
 
     if (testsErr) {
+      if (reportLoadFailure) throw testsErr;
       console.warn('[getAllTests] error:', testsErr);
       return [];
     }
 
     // Fetch submissions to calculate counts
-    const { data: subsData } = await (supabase as any)
+    const { data: subsData, error: subsError } = await (supabase as any)
       .from('test_submissions')
       .select('id, test_id, status');
 
+    if (reportLoadFailure && subsError) throw subsError;
     const subsByTest = new Map<string, { total: number; graded: number }>();
     if (subsData) {
       subsData.forEach((s: any) => {
@@ -2241,6 +2248,7 @@ export async function getAllTests(): Promise<TestPaper[]> {
 
     return enrichTestsUrls(tests);
   } catch (err) {
+    if (reportLoadFailure) throw err;
     console.warn('[getAllTests] catch:', err);
     return [];
   }
@@ -2293,7 +2301,8 @@ export function isSubjectAuthorizedForTeacher(
 export async function getTeacherAssignedScope(
   teacherId?: string,
   teacherEmail?: string,
-  teacherName?: string
+  teacherName?: string,
+  reportLoadFailure = false
 ): Promise<TeacherAssignedScope> {
   const result: TeacherAssignedScope = {
     subjects: [],
@@ -2315,6 +2324,8 @@ export async function getTeacherAssignedScope(
       supabase.from('class_offerings').select('*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)'),
     ]);
 
+    const queryError = teachersRes.error || rosterRes.error || offeringsRes.error;
+    if (reportLoadFailure && queryError) throw queryError;
     const teacherList: any[] = teachersRes.data || [];
     const rosterList: any[] = rosterRes.data || [];
     const allOfferings: any[] = offeringsRes.data || [];
@@ -2423,6 +2434,7 @@ export async function getTeacherAssignedScope(
 
     return result;
   } catch (err) {
+    if (reportLoadFailure) throw err;
     console.warn('[getTeacherAssignedScope] error:', err);
     return result;
   }
@@ -2697,7 +2709,7 @@ export async function getSubmissionsForTest(
 }
 
 /** Student: get all submissions submitted by a specific student */
-export async function getSubmissionsForStudent(studentId: string): Promise<TestSubmission[]> {
+export async function getSubmissionsForStudent(studentId: string, reportLoadFailure = false): Promise<TestSubmission[]> {
   try {
     const { data, error } = await (supabase as any)
       .from('test_submissions')
@@ -2706,12 +2718,15 @@ export async function getSubmissionsForStudent(studentId: string): Promise<TestS
       .order('submitted_at', { ascending: false });
 
     if (error) {
+      if (reportLoadFailure) throw error;
       console.warn('[getSubmissionsForStudent] error:', error);
       return [];
     }
 
-    return enrichSubmissionsUrls(data || []);
+    if (reportLoadFailure && !Array.isArray(data)) throw new Error('Submission history unavailable');
+    return await enrichSubmissionsUrls(data || []);
   } catch (err) {
+    if (reportLoadFailure) throw err;
     console.warn('[getSubmissionsForStudent] catch:', err);
     return [];
   }
@@ -2724,6 +2739,7 @@ export async function gradeTestSubmission(
     marks_obtained: number;
     max_marks?: number;
     teacher_feedback?: string;
+    review: SubmissionReview;
   },
   options?: {
     teacherScope?: TeacherAssignedScope | null;
@@ -2731,6 +2747,8 @@ export async function gradeTestSubmission(
     role?: string;
   }
 ): Promise<TestSubmission> {
+  const review = captureSubmissionReview(payload.review);
+  if (!review || review.id !== submissionId) throw new Error('Refresh and review the answer sheet before grading.');
   // If teacher, perform pre-flight subject authorization check
   if (options?.role === 'teacher' && options?.teacherScope) {
     try {
@@ -2762,6 +2780,7 @@ export async function gradeTestSubmission(
     },
     body: JSON.stringify({
       submission_id: submissionId,
+      review,
       marks_obtained: payload.marks_obtained,
       max_marks: payload.max_marks,
       teacher_feedback: payload.teacher_feedback,
@@ -2781,7 +2800,11 @@ export async function gradeTestSubmission(
   }
 
   const result = (await response.json()) as any;
-  return result.submission;
+  const saved = result.submission;
+  if (saved?.id !== submissionId || saved.test_id !== review.test_id || saved.student_id !== review.student_id ||
+      submissionFileReviewKey(saved) !== submissionFileReviewKey(review) || saved.status !== 'graded' ||
+      Number(saved.marks_obtained) !== payload.marks_obtained) throw new Error('Grade not confirmed. Refresh before grading again.');
+  return saved;
 }
 
 /** Download test paper blob */
@@ -2817,12 +2840,12 @@ export async function downloadSubmissionBlob(sub: TestSubmission, onProgress?: (
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token || '';
 
-  const dlUrl = `/api/submissions/dl/${sub.id}`;
+  const dlUrl = `/api/submissions/dl/${sub.id}${submissionFileReviewQuery(sub)}`;
   const response = await fetch(dlUrl, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
-  if (!response.ok) throw new Error(`Download fetch failed with status ${response.status}`);
+  if (!response.ok) throw new Error(response.status === 409 ? 'Answer sheet changed. Refresh and review again.' : `Download fetch failed with status ${response.status}`);
 
   const blob = await response.blob();
   if (onProgress) onProgress(100);
@@ -3714,6 +3737,7 @@ export async function syncPricingToFeeConfigs(
     throw new Error('[syncPricingToFeeConfigs] Invalid arguments');
   }
 
+  amount = parseWholeRupee(amount);
   const { data: existing, error: configsError } = await (supabase as any)
     .from('fee_configs')
     .select('*')

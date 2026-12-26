@@ -33,6 +33,7 @@ interface WrittenTestGradingModalProps {
   teacherScope?: TeacherAssignedScope | null;
   onClose: () => void;
   onGraded: (updatedSubmission: WrittenSubmission) => void;
+  onReviewInvalidated?: () => void;
 }
 
 export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = ({
@@ -41,6 +42,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
   teacherScope,
   onClose,
   onGraded,
+  onReviewInvalidated,
 }) => {
   const { profile } = useAuth();
   const [images, setImages] = useState<Record<string,string>>({});
@@ -53,7 +55,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
     for (const ans of submission.answers) {
       const path = ans.photo_url || ans.photo_data_url;
       if (!path) continue;
-      const key = submission.id + ':' + path;
+      const key = submission.id + ':' + submission.answer_revision + ':' + path;
       const prepare = async () => {
         let url = path;
         if (path.startsWith('/api/exam-submissions/photo/')) {
@@ -113,6 +115,8 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
       });
     setGradesMap(initMap);
     setOverallFeedback(submission.teacher_feedback || '');
+    setExpandedRemarks({});
+    setZoomedPhotoUrl(null);
 
     // Check expiry
     const exp = getRemainingGradingTime(submission);
@@ -120,7 +124,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
 
     const timer = setInterval(() => {
       setExpiryState(getRemainingGradingTime(submission));
-    }, 10000);
+    }, 1000);
 
     return () => clearInterval(timer);
   }, [submission]);
@@ -130,7 +134,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
   if (!isOpen || !submission) return null;
 
   const isArchived = Boolean(submission.status === 'graded' || submission.photos_purged || submission.retention_status === 'archived');
-  const isAutoExtended = Boolean(submission.auto_extended || submission.admin_flagged);
+  const isAutoExtended = submission.auto_extended === true;
 
   // Auto-calculated total score
   const totalCalculatedScore = Object.values(gradesMap).reduce(
@@ -184,11 +188,13 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
   const photosPending = submission.answers.some(ans => {
     const path = ans.photo_url || ans.photo_data_url;
     if (!path) return Boolean(ans.r2_key);
-    const image = images[submission.id + ':' + path];
+    const image = images[submission.id + ':' + submission.answer_revision + ':' + path];
     return !image || image === 'failed';
   });
   const handleSaveGrade = async () => {
-    if (photosPending || submission.status === 'graded') return;
+    const current = getRemainingGradingTime(submission);
+    if (current.isExpired) { setExpiryState(current); return; }
+    if (photosPending || !submission.answer_revision || submission.status === 'graded') return;
     if (normRole !== 'teacher' && normRole !== 'admin') {
       toast.error('Only teachers and administrators are authorized to grade written submissions.');
       return;
@@ -210,6 +216,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
       const updated = await gradeWrittenSubmission(
         {
           submission_id: submission.id,
+          answer_revision: submission.answer_revision,
           per_question_grades: perQuestionPayload,
           teacher_feedback: overallFeedback.trim(),
           graded_by: profile?.id || 'teacher',
@@ -227,6 +234,10 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
       onClose();
     } catch (err: any) {
       toast.error(err.message || 'Failed to submit grades.');
+      if (/review|answer sheet changed|grade unconfirmed/i.test(String(err.message))) {
+        onClose();
+        onReviewInvalidated?.();
+      }
     } finally {
       setSaving(false);
     }
@@ -318,7 +329,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                   <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span className="whitespace-nowrap">
                     {expiryState.isExpired
-                      ? 'Grading Window Extended'
+                      ? 'Grading window closed'
                       : `Grading Window: ${expiryState.formatted}`}
                   </span>
                 </div>
@@ -347,7 +358,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
               </p>
             </div>
           </div>
-        ) : isAutoExtended || (expiryState.isExpired && submission.status !== 'graded') ? (
+        ) : isAutoExtended && !expiryState.isExpired ? (
           <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex items-center gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-700" />
             <span>
@@ -396,7 +407,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                       const currentGrade = gradesMap[ans.question_id] || { marks: 0, remarks: '' };
                       const path = ans.photo_url || ans.photo_data_url;
                       const hasPhoto = Boolean((path || ans.r2_key) && !isArchived);
-                      const displayPhoto = path ? images[submission.id + ':' + path] : 'failed';
+                      const displayPhoto = path ? images[submission.id + ':' + submission.answer_revision + ':' + path] : 'failed';
                       const isExpanded = Boolean(expandedRemarks[ans.question_id] || currentGrade.remarks);
 
                       return (
@@ -592,7 +603,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
             {!isArchived && (
               <button
                 type="button"
-                disabled={saving || !isAuthorized || photosPending || submission.status === 'graded'}
+                disabled={expiryState.isExpired || saving || !isAuthorized || photosPending || !submission.answer_revision || submission.status === 'graded'}
                 onClick={handleSaveGrade}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 h-8.5 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap ${
                   !isAuthorized
@@ -601,7 +612,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 }`}
               >
                 <Save className="w-3.5 h-3.5 shrink-0" />
-                <span>{!isAuthorized ? 'Grading Restricted' : photosPending ? 'Waiting for photos' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
+                <span>{expiryState.isExpired ? 'Grading closed' : !isAuthorized ? 'Grading Restricted' : !submission.answer_revision ? 'Refresh to review' : photosPending ? 'Waiting for photos' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
               </button>
             )}
           </div>

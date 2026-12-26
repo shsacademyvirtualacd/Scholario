@@ -10,7 +10,7 @@ import {
   Archive,
   Layers,
 } from 'lucide-react';
-import { getWrittenSubmissions } from '../../lib/writtenTestService';
+import { getWrittenSubmissions, getRemainingGradingTime } from '../../lib/writtenTestService';
 import {
   getTeacherAssignedScope,
   isSubjectAuthorizedForTeacher,
@@ -48,12 +48,28 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
   const [gradingModalOpen, setGradingModalOpen] = useState<boolean>(false);
   const [selectedSubmission, setSelectedSubmission] = useState<WrittenSubmission | null>(null);
 
+  const request = React.useRef(0);
+  const [failed, setFailed] = useState(false);
+  const [reviewChanged, setReviewChanged] = useState(false);
+  const selectedRef = React.useRef<WrittenSubmission | null>(null);
+  selectedRef.current = selectedSubmission;
+  const [, tick] = React.useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!submissions.length) return;
+    const timer = window.setInterval(() => tick(), 1000);
+    return () => window.clearInterval(timer);
+  }, [submissions.length]);
+
   const fetchData = async () => {
+    const version = ++request.current;
+    setFailed(false);
+    setSubmissions([]);
     setLoading(true);
     try {
-      let activeScope = teacherScope || resolvedScope;
+      let activeScope = teacherScope;
       if (effIsTeacher && !activeScope) {
-        activeScope = await getTeacherAssignedScope(profile?.id, (profile as any)?.email, profile?.full_name);
+        activeScope = await getTeacherAssignedScope(profile?.id, (profile as any)?.email, profile?.full_name, true);
+        if (version !== request.current) return;
         setResolvedScope(activeScope);
       }
 
@@ -63,17 +79,34 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
         teacherScope: activeScope || undefined,
         teacherId: profile?.id,
       });
-      setSubmissions(fetchedSubs);
+      if (version === request.current) {
+        setSubmissions(fetchedSubs);
+        const reviewed = selectedRef.current;
+        if (reviewed && !fetchedSubs.some(row => row.id === reviewed.id && row.answer_revision === reviewed.answer_revision)) {
+          setSelectedSubmission(null);
+          setGradingModalOpen(false);
+          setReviewChanged(true);
+        }
+      }
     } catch (err) {
+      if (version !== request.current) return;
+      setFailed(true);
       console.error('Failed to load written test data:', err);
     } finally {
-      setLoading(false);
+      if (version === request.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
-  }, [userRole, filterTestId, teacherScope]);
+    void fetchData();
+    return () => { request.current++; };
+  }, [userRole, filterTestId, teacherScope, profile?.id, effIsTeacher]);
+
+  useEffect(() => {
+    setSelectedSubmission(null);
+    setGradingModalOpen(false);
+    setReviewChanged(false);
+  }, [filterTestId, profile?.id]);
 
   const filteredSubmissions = useMemo(() => {
     const activeScope = teacherScope || resolvedScope;
@@ -110,10 +143,11 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
 
       return true;
     });
-  }, [submissions, filterTestId, typeFilter, statusFilter, searchTerm]);
+  }, [submissions, filterTestId, typeFilter, statusFilter, searchTerm, teacherScope, resolvedScope, effIsTeacher]);
 
   return (
     <div className="space-y-4">
+      {reviewChanged && <div role="alert" className="text-amber-800 text-xs">Answer sheet or grade changed. Reopen it to review the latest version.</div>}
       {/* Search & Filters */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 bg-white p-3 sm:p-3.5 border border-[#E5E5E5] rounded-xl shadow-xs">
         <div className="relative flex-1 w-full">
@@ -179,6 +213,8 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
         <div className="p-8 text-center text-xs font-bold text-[#737373]">
           Loading written assessment submissions...
         </div>
+      ) : failed ? (
+        <div role="alert">Could not load written submissions. <button type="button" onClick={() => void fetchData()}>Retry</button></div>
       ) : filteredSubmissions.length === 0 ? (
         <div className="p-8 text-center rounded-xl border border-dashed border-[#E5E5E5] bg-[#FAFAFA] space-y-1.5">
           <FileText className="w-7 h-7 text-[#A3A3A3] mx-auto" />
@@ -192,8 +228,8 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
           {filteredSubmissions.map((sub) => {
             const isGraded = sub.status === 'graded';
             const isArchived = Boolean(sub.photos_purged || sub.retention_status === 'archived');
-            const isAutoExtended = Boolean(sub.auto_extended || sub.admin_flagged);
-            const isExpired = sub.is_expired && !isAutoExtended;
+            const { isExpired, formatted } = getRemainingGradingTime(sub);
+            const isAutoExtended = sub.auto_extended === true && !isExpired;
 
             return (
               <div
@@ -264,7 +300,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
                     ) : isAutoExtended ? (
                       <span className="text-xs font-extrabold text-amber-800 flex items-center gap-1 justify-end whitespace-nowrap">
                         <Clock className="w-3 h-3 shrink-0" />
-                        Window Extended
+                        Expires in {formatted}
                       </span>
                     ) : (
                       <span
@@ -273,7 +309,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
                         }`}
                       >
                         <Clock className="w-3 h-3 shrink-0" />
-                        <span className="whitespace-nowrap">{isExpired ? 'Expired' : `Expires in ${sub.remaining_formatted}`}</span>
+                        <span className="whitespace-nowrap">{isExpired ? 'Expired' : `Expires in ${formatted}`}</span>
                       </span>
                     )}
                   </div>
@@ -300,6 +336,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
                   <button
                     type="button"
                     onClick={() => {
+                      setReviewChanged(false);
                       setSelectedSubmission(sub);
                       setGradingModalOpen(true);
                     }}
@@ -324,7 +361,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
                     ) : (
                       <>
                         <Award className="w-3 h-3 shrink-0" />
-                        <span className="whitespace-nowrap">Grade Sheets</span>
+                        <span className="whitespace-nowrap">{isExpired ? 'View Sheets' : 'Grade Sheets'}</span>
                       </>
                     )}
                     <ChevronRight className="w-3 h-3 shrink-0" />
@@ -339,6 +376,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
       {/* Manual Grading Modal */}
       {gradingModalOpen && (
         <WrittenTestGradingModal
+          key={selectedSubmission?.id + ':' + selectedSubmission?.answer_revision}
           isOpen={gradingModalOpen}
           submission={selectedSubmission}
           teacherScope={teacherScope || resolvedScope}
@@ -346,10 +384,12 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
             setGradingModalOpen(false);
             setSelectedSubmission(null);
           }}
+          onReviewInvalidated={() => { setReviewChanged(true); void fetchData(); }}
           onGraded={(updated) => {
-            setSubmissions((prev) =>
-              prev.map((s) => (s.id === updated.id ? updated : s))
-            );
+            request.current++;
+            setLoading(false);
+            setSubmissions(prev => prev.map(s => s.id === updated.id && s.answer_revision === selectedSubmission?.answer_revision ? updated : s));
+            void fetchData();
           }}
         />
       )}

@@ -31,6 +31,7 @@ import { StudentStatusBadge } from './shared/StudentStatusBadge';
 interface StudentSubmissionPanelProps {
   selectedTest: TestPaper | null;
   submission: TestSubmission | undefined;
+  submissionHistoryVerified?: boolean;
   onOpenTestViewer: (test: TestPaper) => void;
   onOpenSubmissionViewer: (sub: TestSubmission) => void;
   onSubmissionSuccess: (newSub: TestSubmission) => void;
@@ -40,6 +41,7 @@ interface StudentSubmissionPanelProps {
 export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
   selectedTest,
   submission,
+  submissionHistoryVerified = true,
   onOpenTestViewer,
   onOpenSubmissionViewer,
   onSubmissionSuccess,
@@ -96,6 +98,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
   const handleUploadSubmission = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file || !selectedTest || uploading || isGraded) return;
+    if (!submissionHistoryVerified) { setError('Unable to verify submission history. Refresh and retry.'); return; }
     if (isPastDue || Date.now() > dueDate.getTime()) { setError('Submission window closed.'); return; }
 
     setUploading(true);
@@ -318,7 +321,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
             </div>
 
             {/* Re-upload button (Respecting existing rule: allowed if !isGraded) */}
-            {!isGraded && !isPastDue && (
+            {submissionHistoryVerified && !isGraded && !isPastDue && (
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
@@ -334,6 +337,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
         ) : (
           /* Upload Form */
           <form onSubmit={handleUploadSubmission} className="space-y-4">
+            {!submissionHistoryVerified && <p role="alert" className="text-xs text-amber-700">Verifying submission history. Uploads are unavailable until verified.</p>}
             {error && (
               <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 rounded-xl flex items-start gap-2">
                 <AlertCircle size={15} className="shrink-0 mt-0.5" />
@@ -360,7 +364,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 type="file"
                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
                 onChange={handleFileChange}
-                disabled={uploading || isPastDue || isGraded}
+                disabled={!submissionHistoryVerified || uploading || isPastDue || isGraded}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
               />
 
@@ -411,7 +415,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 )}
                 <button
                   type="submit"
-                  disabled={uploading || isPastDue || isGraded}
+                  disabled={!submissionHistoryVerified || uploading || isPastDue || isGraded}
                   className="min-h-[44px] min-w-[44px] w-full py-2.5 px-5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs disabled:opacity-50"
                 >
                   {uploading ? (

@@ -4,6 +4,7 @@ import { X, Download, FileText, Calendar, Award, User, BookOpen, AlertCircle, Lo
 import type { TestPaper, TestSubmission } from '../../types';
 import { downloadTestBlob, downloadSubmissionBlob } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
+import { submissionFileReviewQuery } from '../../lib/submissionReview';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import PdfViewer from '../ui/PdfViewer';
@@ -62,7 +63,7 @@ export const TestViewerModal: React.FC<TestViewerModalProps> = ({
         if (isTest && test?.id) {
           baseUrl = `/api/tests/view/${test.id}`;
         } else if (!isTest && submission?.id) {
-          baseUrl = `/api/submissions/view/${submission.id}`;
+          baseUrl = `/api/submissions/view/${submission.id}${submissionFileReviewQuery(submission)}`;
         }
 
         const authenticatedUrl = baseUrl
@@ -73,7 +74,7 @@ export const TestViewerModal: React.FC<TestViewerModalProps> = ({
       } catch (err) {
         console.error('Error getting auth session for test preview:', err);
         if (mounted && item) {
-          setActiveUrl(item.file_url || '');
+          setActiveUrl(submission && !isTest ? '' : item.file_url || '');
         }
       } finally {
         if (mounted) setLoadingUrl(false);
@@ -105,6 +106,10 @@ export const TestViewerModal: React.FC<TestViewerModalProps> = ({
       }
     } catch (err) {
       console.error('Download error:', err);
+      if (!isTest) {
+        window.alert('Answer sheet could not be downloaded. Refresh and review it again.');
+        return;
+      }
       const targetUrl = activeUrl || item.file_url;
       if (targetUrl) {
         const link = document.createElement('a');

@@ -31,6 +31,7 @@ import { handleManualStudent } from './functions/api/admin/manual-student';
 import { handleWrittenTestsRequest } from './functions/_lib/writtenTestsHandler';
 import { handleStudentSections } from './functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from './functions/api/student-class-meeting';
+import { onRequestPost as submissionGradeHandler } from './functions/api/submissions/grade';
 import { onRequestDelete as deleteNoteHandler } from './functions/api/notes/del/[noteId]';
 const { Pool } = pg;
 
@@ -2459,6 +2460,7 @@ Transcribe what the person said verbatim.
 
   // ── Submissions View ────────────────────────────────
   app.get('/api/submissions/view/:submissionId', (req, res) => {
+    if (typeof req.query.review === 'string') return res.status(503).set('Cache-Control','no-store').send('Versioned answer sheet preview requires the durable storage service.');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Disposition, Content-Type, Accept-Ranges');
@@ -2487,6 +2489,7 @@ Transcribe what the person said verbatim.
 
   // ── Submissions Download ────────────────────────────
   app.get('/api/submissions/dl/:submissionId', (req, res) => {
+    if (typeof req.query.review === 'string') return res.status(503).set('Cache-Control','no-store').send('Versioned answer sheet preview requires the durable storage service.');
     const { submissionId } = req.params;
     const stored = fileStorage.get(submissionId);
     if (stored) {
@@ -2508,68 +2511,8 @@ Transcribe what the person said verbatim.
 
   // ── Submissions Grade ───────────────────────────────
   app.post('/api/submissions/grade', express.json(), async (req, res) => {
-    const { submission_id, marks_obtained, max_marks, teacher_feedback, role, teacher_id } = req.body;
-    if (!submission_id) {
-      return res.status(400).json({ error: 'Missing submission_id' });
-    }
-
-    const normRole = (role || '').toLowerCase();
-    if (normRole === 'teacher') {
-      try {
-        const { data: sub } = await (supabaseServer as any)
-          .from('test_submissions')
-          .select('*, test:tests(*)')
-          .eq('id', submission_id)
-          .maybeSingle();
-
-        const subSubject = sub?.subject || sub?.test?.subject;
-        const subBoard = sub?.test?.board;
-        const subGrade = sub?.grade || sub?.test?.grade;
-
-        const auth = await isTeacherAuthorizedForSubjectServer(teacher_id, subSubject, subBoard, subGrade);
-        if (!auth.authorized) {
-          return res.status(403).json({
-            error: `Unauthorized: You are not assigned to grade submissions for subject "${subSubject || 'Unknown'}".`,
-            reason: auth.reason,
-          });
-        }
-      } catch (authErr: any) {
-        console.warn('[server.ts /api/submissions/grade] authorization check warning:', authErr);
-      }
-    }
-
-    try {
-      const { data, error } = await (supabaseServer as any)
-        .from('test_submissions')
-        .update({
-          marks_obtained: marks_obtained !== undefined ? Number(marks_obtained) : null,
-          max_marks: max_marks !== undefined ? Number(max_marks) : null,
-          teacher_feedback: teacher_feedback || null,
-          status: 'graded',
-          graded_at: new Date().toISOString(),
-        })
-        .eq('id', submission_id)
-        .select()
-        .single();
-
-      if (error) {
-        console.warn('[server.ts] Grade update warning:', error);
-      }
-
-      return res.json({
-        success: true,
-        submission: data || {
-          id: submission_id,
-          status: 'graded',
-          marks_obtained: marks_obtained !== undefined ? Number(marks_obtained) : null,
-          max_marks: max_marks !== undefined ? Number(max_marks) : null,
-          teacher_feedback: teacher_feedback || null,
-          graded_at: new Date().toISOString(),
-        },
-      });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message || 'Failed to grade submission' });
-    }
+    const out = await submissionGradeHandler({request:toWebRequest(req),env:getNodeHandlerEnv(),params:{}} as any);
+    await sendWebResponse(out,res);
   });
 
   // ── Notes Upload ────────────────────────────────────

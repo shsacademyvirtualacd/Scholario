@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -37,6 +37,14 @@ import { getEnrolledSubjectsForStudent } from '../../lib/taxonomy';
 import { resolveStudentNormalizedStream } from '../../lib/fbiseScheduleImportService';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
+import {
+  StudentAssessmentRequestGate,
+  emptyStudentAssessmentState,
+  loadStudentAssessmentState,
+  commitStudentAssessmentState,
+  upsertStudentAttempt,
+  isStudentAttemptAcknowledged,
+} from '../../lib/studentTestRefresh';
 import type { TestPaper, TestSubmission } from '../../types';
 import type { WrittenTest, WrittenSubmission } from '../../types/writtenTest';
 
@@ -44,6 +52,15 @@ type StatusTab = 'todo' | 'submitted' | 'graded' | 'overdue';
 type IeltsSectionTab = 'tests' | 'listening' | 'reading' | 'writing';
 
 export const TestsPage: React.FC = () => {
+  const { profile } = useAuth();
+  // Never retain another profile's assessment records, selection, or modal.
+  const scope = JSON.stringify([profile?.id, profile?.class_id, profile?.class?.grade,
+    profile?.stream_id, profile?.stream_obj?.name, profile?.stream, profile?.board_id,
+    typeof profile?.board === 'string' ? profile.board : profile?.board?.id, profile?.class?.board_id]);
+  return <StudentTestsContent key={scope} />;
+};
+
+const StudentTestsContent: React.FC = () => {
   const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const studentId = profile?.id || '';
@@ -84,11 +101,16 @@ export const TestsPage: React.FC = () => {
 
   const [ieltsTab, setIeltsTab] = useState<IeltsSectionTab>('tests');
 
-  const [tests, setTests] = useState<TestPaper[]>([]);
-  const [submissions, setSubmissions] = useState<TestSubmission[]>([]);
-  const [offerings, setOfferings] = useState<any[]>([]);
-  const [unavailable,setUnavailable]=useState(false);
+  const [assessment, setAssessment] = useState(() => emptyStudentAssessmentState<any>());
   const [loading, setLoading] = useState(true);
+  const gate = useRef(new StudentAssessmentRequestGate());
+  const mounted = useRef(false);
+  const confirmedStandard = useRef<TestSubmission[]>([]);
+  const confirmedWritten = useRef<WrittenSubmission[]>([]);
+  const [submissionReceipt, setSubmissionReceipt] = useState<{ testId: string; title: string } | null>(null);
+  const unavailable = assessment.standardFailed;
+  const writtenUnavailable = assessment.writtenFailed;
+  const offerings = assessment.offerings;
 
   // Active status tab: 'todo' | 'submitted' | 'graded' | 'overdue'
   const [activeTab, setActiveTab] = useState<StatusTab>('todo');
@@ -108,53 +130,62 @@ export const TestsPage: React.FC = () => {
   const [viewingTest, setViewingTest] = useState<TestPaper | null>(null);
   const [viewingSubmission, setViewingSubmission] = useState<TestSubmission | null>(null);
 
-  // Written tests
-  const [writtenTests, setWrittenTests] = useState<WrittenTest[]>([]);
-  const [writtenUnavailable,setWrittenUnavailable]=useState(false);
-  const [writtenSubmissions, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
+  // Keep standard papers and their history, and written papers and their
+  // history, in atomic verified snapshots. A failed half cannot change status.
   const deadline = (raw: string) => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T23:59:59.999+05:00' : raw);
-  const isWritten = (t: TestPaper) => ['short_question_proctored','long_question_proctored'].includes(String((t as any).file_type));
+  const isWritten = (t: TestPaper) => ['short_question_proctored','long_question_proctored'].includes(String(t.file_type));
   const [activeWrittenExamTest, setActiveWrittenExamTest] = useState<WrittenTest | null>(null);
+  const [startingWritten, setStartingWritten] = useState(false);
+
+  const tests = useMemo(() => {
+    const standard = (assessment.standard?.tests || []).filter(t => !isWritten(t));
+    const written = (assessment.written?.tests || []).map(w => ({
+      ...w, file_url:'', file_type:(w.type==='short_question'?'short_question_proctored':'long_question_proctored') as TestPaper['file_type'],
+    })) as TestPaper[];
+    return [...standard, ...written];
+  }, [assessment.standard, assessment.written]);
+
+  const writtenSubmissions = assessment.written?.submissions || [];
+  const submissions = useMemo(() => {
+    const standardTestIds = new Set((assessment.standard?.tests || []).filter(t => !isWritten(t)).map(t => t.id));
+    const standard = (assessment.standard?.submissions || []).filter(s => standardTestIds.has(s.test_id));
+    const written = (assessment.written?.submissions || []).map(w => ({
+      ...w, file_url:'', file_type:(w.test_type==='short_question'?'short_written':'long_written') as TestSubmission['file_type'],
+      marks_obtained:w.final_score, max_marks:w.total_marks,
+    })) as TestSubmission[];
+    return [...standard, ...written];
+  }, [assessment.standard, assessment.written]);
 
   const fetchData = async () => {
-    if (!studentId) return;
-    try {
-      setLoading(true);
-      const [
-        fetchedTests,
-        fetchedSubs,
-        fetchedOffs,
-        fetchedWrittenTests,
-        fetchedWrittenSubs,
-      ] = await Promise.all([
-        getTestsForStudent(studentGrade, studentStream, studentBoardId),
-        getSubmissionsForStudent(studentId),
-        getOfferingsForStudent(studentId).catch(() => []),
-        getWrittenTests({ status: 'published' }).then(data=>({data,error:false as const})).catch(()=>({data:[] as WrittenTest[],error:true as const})),
-        getWrittenSubmissions({ studentId }).then(data=>({data,error:false as const})).catch(()=>({data:[] as WrittenSubmission[],error:true as const})),
-      ]);
-
-      setUnavailable(false);
-      const writtenFailed=fetchedWrittenTests.error||fetchedWrittenSubs.error; setWrittenUnavailable(writtenFailed);
-      const authorizedWritten=fetchedWrittenTests.data.map(w=>({...w,file_url:'',file_type:(w.type==='short_question'?'short_question_proctored':'long_question_proctored') as unknown as TestPaper['file_type']})) as TestPaper[];
-      setTests([...(fetchedTests||[]).filter(t=>!isWritten(t)),...authorizedWritten]);
-      const authorizedSubmissions=fetchedWrittenSubs.data.map(w=>({...w,file_url:'',file_type:(w.test_type==='short_question'?'short_written':'long_written') as unknown as TestSubmission['file_type'],marks_obtained:w.final_score,max_marks:w.total_marks})) as TestSubmission[];
-      setSubmissions([...(fetchedSubs||[]).filter(s=>!authorizedSubmissions.some(w=>w.id===s.id)),...authorizedSubmissions]);
-      setOfferings(fetchedOffs || []);
-      setWrittenTests(fetchedWrittenTests.data);
-      setWrittenSubmissions(fetchedWrittenSubs.data);
-
-      if(!selectedTestId){const first=fetchedTests?.[0]||authorizedWritten[0];if(first)setSelectedTestId(first.id);}
-    } catch (err) {
-      setUnavailable(true);
-      console.error('[TestsPage] Fetch error:', err);
-    } finally {
-      setLoading(false);
+    if (!studentId || !mounted.current) return;
+    const version = gate.current.begin();
+    setLoading(true);
+    const result = await loadStudentAssessmentState({
+      standardTests: () => getTestsForStudent(studentGrade, studentStream, studentBoardId, true),
+      standardSubmissions: () => getSubmissionsForStudent(studentId, true),
+      offerings: () => getOfferingsForStudent(studentId),
+      writtenTests: () => getWrittenTests({ status: 'published' }),
+      writtenSubmissions: () => getWrittenSubmissions({ studentId }),
+    });
+    if (!mounted.current || !gate.current.isCurrent(version)) return;
+    const recentStandard = confirmedStandard.current;
+    const recentWritten = confirmedWritten.current;
+    if (result.standard.ok) {
+      const rows = result.standard.data.submissions;
+      confirmedStandard.current = recentStandard.filter(receipt => !isStudentAttemptAcknowledged(rows, receipt));
     }
+    if (result.written.ok) {
+      const rows = result.written.data.submissions;
+      confirmedWritten.current = recentWritten.filter(receipt => !isStudentAttemptAcknowledged(rows, receipt));
+    }
+    setAssessment(previous => commitStudentAssessmentState(previous, result, recentStandard, recentWritten));
+    setLoading(false);
   };
 
   useEffect(() => {
-    fetchData();
+    mounted.current = true;
+    void fetchData();
+    return () => { mounted.current = false; gate.current.invalidate(); };
   }, [studentId, studentGrade, studentStream, studentBoardId]);
 
   useRealtimeTable({
@@ -165,13 +196,18 @@ export const TestsPage: React.FC = () => {
 
   useRealtimeTable({
     table: 'test_submissions',
+    filter: studentId ? 'student_id=eq.' + studentId : undefined,
     debounceMs: 1500,
     onAny: fetchData,
   });
 
   const submissionByTestId = useMemo(() => {
     const map = new Map<string, TestSubmission>();
-    submissions.forEach((s) => map.set(s.test_id, s));
+    submissions.forEach(s => {
+      const prior = map.get(s.test_id);
+      if (!prior || Date.parse(s.submitted_at) > Date.parse(prior.submitted_at) ||
+        (s.submitted_at === prior.submitted_at && s.status === 'graded')) map.set(s.test_id, s);
+    });
     return map;
   }, [submissions]);
 
@@ -188,7 +224,7 @@ export const TestsPage: React.FC = () => {
     tests.forEach((t) => t.subject && set.add(t.subject));
 
     return Array.from(set);
-  }, [enrolledSubjects, tests, writtenTests]);
+  }, [enrolledSubjects, tests]);
 
   // Standard Test categorized lists
   const [currentTime,setCurrentTime]=useState(Date.now);
@@ -202,6 +238,10 @@ export const TestsPage: React.FC = () => {
     const graded: TestPaper[] = [];
 
     tests.forEach((t) => {
+      // A missing history is not evidence that a paper is pending. Only stale
+      // confirmed submissions remain visible if this format failed to refresh.
+      const statusUnverified = isWritten(t) ? writtenUnavailable : unavailable;
+      if (statusUnverified && !submissionByTestId.has(t.id)) return;
       // Filter by subject
       if (
         activeSubject !== 'All' &&
@@ -241,7 +281,7 @@ export const TestsPage: React.FC = () => {
     });
 
     return { todo, overdue, submitted, graded };
-  }, [tests, submissionByTestId, activeSubject, testTypeFilter, searchTerm,currentTime]);
+  }, [tests, submissionByTestId, activeSubject, testTypeFilter, searchTerm,currentTime, unavailable, writtenUnavailable]);
 
   // Active list based on selected StatusTab
   const activeTestsList = useMemo(() => {
@@ -259,11 +299,17 @@ export const TestsPage: React.FC = () => {
     }
   }, [categorizedTests, activeTab]);
 
-  const selectedTest = activeTestsList.find(t => t.id === selectedTestId) ?? activeTestsList[0] ?? null;
+  const selectedTest = selectedTestId
+    ? activeTestsList.find(t => t.id === selectedTestId) ?? null
+    : activeTestsList[0] ?? null;
   const openLinkedPaper = (id: string) => {
     const paper = tests.find(t => t.id === id);
     if (!paper) { window.alert('This test is unavailable. Refresh or ask your teacher to check the paper link.'); return; }
     const sub = submissionByTestId.get(id);
+    if ((isWritten(paper) ? writtenUnavailable : unavailable) && !sub) {
+      window.alert('Submission history is temporarily unavailable. Refresh before opening this paper.');
+      return;
+    }
     setActiveTab(sub ? (sub.status === 'graded' ? 'graded' : 'submitted') : Date.now() <= deadline(paper.due_date) ? 'todo' : 'overdue');
     setActiveSubject('All');
     setTestTypeFilter('all');
@@ -282,16 +328,85 @@ export const TestsPage: React.FC = () => {
     setMobileDetailOpen(true);
   };
 
-  const handleSubmissionSuccess = (newSub: TestSubmission) => {
-    setSubmissions((prev) => [newSub, ...prev.filter((s) => s.test_id !== newSub.test_id)]);
+  const focusSubmittedPaper = (testId: string, status: string) => {
+    setActiveTab(status === 'graded' ? 'graded' : 'submitted');
+    setSelectedTestId(testId);
+    setActiveSubject('All');
+    setTestTypeFilter('all');
+    setSearchTerm('');
+    setMobileDetailOpen(true);
   };
+
+  const handleSubmissionSuccess = (newSub: TestSubmission) => {
+    if (!mounted.current || newSub.student_id !== studentId) return;
+    gate.current.invalidate();
+    confirmedStandard.current = upsertStudentAttempt(confirmedStandard.current, newSub);
+    setAssessment(previous => ({
+      ...previous,
+      standard: previous.standard ? { ...previous.standard, submissions: upsertStudentAttempt(previous.standard.submissions, newSub) } : previous.standard,
+    }));
+    setSubmissionReceipt({ testId: newSub.test_id, title: tests.find(t => t.id === newSub.test_id)?.title || 'Assessment' });
+    focusSubmittedPaper(newSub.test_id, newSub.status);
+    void fetchData();
+  };
+
+  const handleWrittenSubmissionSuccess = (newSub: WrittenSubmission) => {
+    if (!mounted.current || newSub.student_id !== studentId) return;
+    gate.current.invalidate();
+    confirmedWritten.current = upsertStudentAttempt(confirmedWritten.current, newSub);
+    setAssessment(previous => ({
+      ...previous,
+      written: previous.written ? { ...previous.written, submissions: upsertStudentAttempt(previous.written.submissions, newSub) } : previous.written,
+    }));
+    setSubmissionReceipt({ testId: newSub.test_id, title: newSub.test_title || activeWrittenExamTest?.title || 'Written assessment' });
+    focusSubmittedPaper(newSub.test_id, newSub.status);
+    // Do not close the modal: its final "Assessment Submitted!" page must
+    // remain visible until the student explicitly returns to tests.
+    void fetchData();
+  };
+
+  const startWrittenExam = async (paper: TestPaper) => {
+    if (startingWritten || loading || writtenUnavailable) return;
+    setStartingWritten(true);
+    try {
+      const [fresh, freshHistory] = await Promise.all([
+        getWrittenTests({ status:'published' }),
+        getWrittenSubmissions({ studentId }),
+      ]);
+      if (!mounted.current) return;
+      const alreadySubmitted = freshHistory.find(s => s.test_id === paper.id);
+      if (alreadySubmitted) {
+        gate.current.invalidate();
+        confirmedWritten.current = upsertStudentAttempt(confirmedWritten.current, alreadySubmitted);
+        setAssessment(previous => ({
+          ...previous,
+          written: previous.written ? { ...previous.written, submissions: upsertStudentAttempt(previous.written.submissions, alreadySubmitted) } : previous.written,
+        }));
+        focusSubmittedPaper(alreadySubmitted.test_id, alreadySubmitted.status);
+        void fetchData();
+        window.alert('This assessment has already been submitted.');
+        return;
+      }
+      const exam = fresh.find(t => t.id === paper.id && t.status === 'published');
+      if (!exam?.questions?.some(q => String(q.type) !== 'mcq') || !(Date.now() <= deadline(exam.due_date))) {
+        window.alert('This paper is unavailable. Please check with your teacher.');
+        return;
+      }
+      setActiveWrittenExamTest(exam);
+    } catch {
+      if (mounted.current) window.alert('Unable to verify the schedule and submission history. Please retry.');
+    } finally {
+      if (mounted.current) setStartingWritten(false);
+    }
+  };
+
 
   const hasActiveFilters = activeSubject !== 'All' || testTypeFilter !== 'all' || searchTerm.trim().length > 0;
 
   return (
     <StudentShell>
-      {writtenUnavailable && <p role="alert">Written exams temporarily unavailable. Standard papers remain available. <button onClick={fetchData}>Retry</button></p>}
-      {unavailable && <p role="alert">History unavailable. Existing results may be outdated. <button onClick={fetchData}>Retry</button></p>}
+      {writtenUnavailable && <p role="alert">Written assessments temporarily unavailable; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
+      {unavailable && <p role="alert">Class papers or submission history could not be loaded; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
       <div className="space-y-6 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
         {/* Header */}
         <StudentPageHeader
@@ -402,6 +517,12 @@ export const TestsPage: React.FC = () => {
           <IELTSWritingCenter />
         ) : (
         <>
+        {submissionReceipt && (
+          <div role="status" className="p-4 border border-emerald-200 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-between gap-3">
+            <div><strong>Assessment submitted successfully.</strong> {submissionReceipt.title}</div>
+            <button type="button" className="underline" onClick={() => setSubmissionReceipt(null)}>Dismiss</button>
+          </div>
+        )}
         {/* ── Toolbar: Search + Single "Filters" Button + Active Filter Chips ── */}
         <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-3">
           <div className="flex items-center gap-3">
@@ -491,7 +612,7 @@ export const TestsPage: React.FC = () => {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id as StatusTab)}
+              onClick={() => { setActiveTab(tab.id as StatusTab); setSelectedTestId(null); setMobileDetailOpen(false); }}
               className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 snap-start ${
                 activeTab === tab.id
                   ? 'bg-violet-600 text-white shadow-xs'
@@ -508,7 +629,7 @@ export const TestsPage: React.FC = () => {
                     : 'bg-neutral-200/70 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
                 }`}
               >
-                {tab.count}
+                {loading && !assessment.standard && !assessment.written ? '—' : tab.count}
               </span>
             </button>
           ))}
@@ -524,27 +645,33 @@ export const TestsPage: React.FC = () => {
           >
             <div className="flex items-center justify-between pb-1">
               <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                {activeTestsList.length} {activeTestsList.length === 1 ? 'assessment' : 'assessments'} in {activeTab}
+                {loading && !assessment.standard && !assessment.written ? 'Loading assessments…' : (
+                  <>{activeTestsList.length} {activeTestsList.length === 1 ? 'assessment' : 'assessments'} in {activeTab}{unavailable || writtenUnavailable ? ' (partial / last verified)' : ''}</>
+                )}
               </span>
             </div>
 
-            {loading ? (
+            {loading && !assessment.standard && !assessment.written ? (
               <StudentListSkeleton rows={4} />
             ) : activeTestsList.length === 0 ? (
               <div className="p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-800 text-center space-y-2">
                 <FileCheck2 size={32} className="mx-auto text-neutral-400" />
                 <h4 className="text-sm font-bold text-neutral-900 dark:text-white">
-                  {tests.length === 0
+                  {unavailable || writtenUnavailable ? 'Some assessments could not be loaded'
+                    : hasActiveFilters ? 'No matching assessments'
+                    : tests.length === 0
                     ? `No tests for Grade ${String(studentGrade).replace(/^(?:grade|class)\s*/i, '').trim() || studentGrade} yet`
                     : `No tests in "${activeTab}"`}
                 </h4>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {tests.length === 0
+                  {unavailable || writtenUnavailable ? 'Retry before checking your remaining work.'
+                    : hasActiveFilters ? 'Clear filters to see all assessments in this tab.'
+                    : tests.length === 0
                     ? 'Tests uploaded for your board and grade will appear here.'
                     : activeTab === 'overdue'
                     ? 'Great job! You have no overdue assessments.'
                     : activeTab === 'todo'
-                    ? 'You have completed all scheduled assessments.'
+                    ? 'There are no upcoming assessments in this tab. Check Overdue for missed work.'
                     : 'No assessments currently match this status.'}
                 </p>
               </div>
@@ -577,22 +704,14 @@ export const TestsPage: React.FC = () => {
                 {currentSubmission || writtenSubmissions.some(s => s.test_id === selectedTest.id && s.student_id === studentId) ? (
                   <p>{currentSubmission?.status === 'graded' ? 'Graded' : 'Submitted'}</p>
                 ) : !(Date.now() <= deadline(selectedTest.due_date)) ? <p>Submission window closed.</p> : (
-                  <button type="button" className="bg-black text-white p-3 rounded-xl" onClick={async () => {
-                    const id=selectedTest.id;
-                    let fresh:WrittenTest[];
-                    try{fresh=await getWrittenTests({status:'published'});}catch{window.alert('Unable to check the schedule. Please retry.');return;}
-                    const paper = fresh.find(t => t.id === id && t.status === 'published');
-                    if (!paper?.questions?.some(q => String(q.type) !== 'mcq') || !(Date.now() <= deadline(selectedTest.due_date))) {
-                      window.alert('This paper is unavailable. Please check with your teacher.'); return;
-                    }
-                    setActiveWrittenExamTest(paper);
-                  }}>Start written exam</button>
+                  <button type="button" className="bg-black text-white p-3 rounded-xl disabled:opacity-50" disabled={loading || writtenUnavailable || startingWritten} onClick={() => void startWrittenExam(selectedTest)}>{startingWritten ? 'Verifying assessment…' : 'Start written exam'}</button>
                 )}
               </section>
             ) : (
             <StudentSubmissionPanel key={selectedTest?.id || 'empty'}
               selectedTest={selectedTest}
               submission={currentSubmission}
+              submissionHistoryVerified={!!assessment.standard && !loading && !unavailable}
               onOpenTestViewer={(test) => setViewingTest(test)}
               onOpenSubmissionViewer={(sub) => setViewingSubmission(sub)}
               onSubmissionSuccess={handleSubmissionSuccess}
@@ -733,10 +852,7 @@ export const TestsPage: React.FC = () => {
           studentId={studentId}
           studentName={profile?.full_name || 'Student'}
           onClose={() => setActiveWrittenExamTest(null)}
-          onSubmitSuccess={() => {
-            setActiveWrittenExamTest(null);
-            fetchData();
-          }}
+          onSubmitted={handleWrittenSubmissionSuccess}
         />
       )}
     </StudentShell>

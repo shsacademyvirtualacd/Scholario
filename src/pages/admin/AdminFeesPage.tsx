@@ -15,6 +15,7 @@ import {
   ClassWithFeeConfig
 } from '../../lib/db';
 import { BOARDS } from '../../lib/taxonomy';
+import { parseWholeRupee } from '../../lib/checkoutPresentation';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useMobile } from '../../hooks/useMobile';
 import { validatePakistaniPhoneNumber } from '../../lib/phoneValidation';
@@ -50,7 +51,7 @@ export const AdminFeesPage: React.FC = () => {
   const [pendingList, setPendingList] = useState<any[]>([]);
   const [classesList, setClassesList] = useState<ClassWithFeeConfig[]>([]);
   const [selectedBoardFilter, setSelectedBoardFilter] = useState<string>('all');
-  const [classPrices, setClassPrices] = useState<Record<string, number>>({});
+  const [classPrices, setClassPrices] = useState<Record<string, number | string>>({});
 
   // Config Form States
   const [instructions, setInstructions] = useState<string>('');
@@ -226,18 +227,17 @@ export const AdminFeesPage: React.FC = () => {
   });
 
   const handlePriceChange = (classId: string, value: string) => {
-    const parsed = parseInt(value, 10);
-    setClassPrices((prev) => ({
-      ...prev,
-      [classId]: isNaN(parsed) ? 0 : parsed
-    }));
+    setClassPrices(prev => ({ ...prev, [classId]: value }));
   };
+
+  const classAmount = (classId: string) => parseWholeRupee(classPrices[classId]);
 
   const handleSaveSingleClassFee = async (classId: string) => {
     setSavingClassId(classId);
     try {
       setError(null);
-      const amount = classPrices[classId] || 0;
+      if (queryErrors.classes) throw new Error("Refresh and verify the class rates before saving.");
+      const amount = classAmount(classId);
       await syncPricingToFeeConfigs(classId, amount);
       showNotification('Class fee rate updated successfully in database!');
       const updatedClasses = await getClassesWithFeeConfigs();
@@ -254,16 +254,27 @@ export const AdminFeesPage: React.FC = () => {
     setSavingClasses(true);
     try {
       setError(null);
+      if (queryErrors.classes) throw new Error("Refresh and verify the class rates before saving.");
       const targetClasses = selectedBoardFilter === 'all'
         ? classesList
         : classesList.filter((c) => c.board_id === selectedBoardFilter);
 
-      for (const cls of targetClasses) {
-        const amount = classPrices[cls.id] || 0;
-        await syncPricingToFeeConfigs(cls.id, amount);
+      const rates = targetClasses.map(cls => ({ cls, amount: classAmount(cls.id) }))
+        .filter(({cls,amount})=>amount!==cls.amount);
+      if (!rates.length) { showNotification('No class fee changes to save.'); return; }
+      let confirmed = 0;
+      try {
+        for (const { cls, amount } of rates) {
+          await syncPricingToFeeConfigs(cls.id, amount);
+          confirmed++;
+        }
+      } catch (err) {
+        // Multiple class writes are separate requests, so report partial results honestly.
+        const refreshed = await getClassesWithFeeConfigs().catch(() => null);
+        if (refreshed) setClassesList(refreshed);
+        throw new Error(`${confirmed} of ${rates.length} changed class rates confirmed. Refresh before retrying. ${err instanceof Error ? err.message : ''}`);
       }
-
-      showNotification('All class tuition fee rates saved and synced to database!');
+      showNotification(`${confirmed} changed class tuition fee rate(s) saved and synced to database!`);
       const updatedClasses = await getClassesWithFeeConfigs();
       setClassesList(updatedClasses);
     } catch (err: any) {
@@ -302,10 +313,8 @@ export const AdminFeesPage: React.FC = () => {
     try {
       setSavingSubjectPricing(true);
       setError(null);
-      await updateSubjectPricingSettings({
-        per_subject_fee: Math.max(100, Number(perSubjectFee) || 1000),
-        auto_upgrade_threshold: Math.max(1, Number(autoUpgradeThreshold) || 3)
-      });
+      if (!Number.isSafeInteger(perSubjectFee) || perSubjectFee<100 || perSubjectFee%100!==0 || !Number.isInteger(autoUpgradeThreshold) || autoUpgradeThreshold<1 || autoUpgradeThreshold>10) throw new Error('Enter a valid subject fee and threshold from 1 to 10.');
+      await updateSubjectPricingSettings({per_subject_fee:perSubjectFee,auto_upgrade_threshold:autoUpgradeThreshold});
       showNotification('Per-subject tuition fee & auto-upgrade threshold successfully updated!');
     } catch (err: any) {
       console.error(err);
@@ -723,9 +732,10 @@ export const AdminFeesPage: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <span className="text-xs font-black text-[#A3A3A3] uppercase">PKR</span>
                               <input
-                                type="number"
-                                min="0"
-                                value={priceVal === 0 ? '' : priceVal}
+                                type="text"
+                                inputMode="numeric"
+                                aria-invalid={!/^\d+$/.test(String(priceVal)) || !Number.isSafeInteger(Number(priceVal))}
+                                value={priceVal}
                                 onChange={(e) => handlePriceChange(cls.id, e.target.value)}
                                 placeholder="0 (Unset)"
                                 className="input py-1.5 text-xs bg-white border-[#E5E5E5] rounded-lg font-bold font-mono w-28 text-right"
@@ -810,7 +820,7 @@ export const AdminFeesPage: React.FC = () => {
                         />
                       </div>
                       <span className="text-[10px] text-[#A3A3A3] block">
-                        Charged per subject when a student selects 1, 2, or 3 individual subjects.
+                        Charged per subject up to the selected threshold.
                       </span>
                     </div>
 
@@ -828,12 +838,12 @@ export const AdminFeesPage: React.FC = () => {
                         max="10"
                         required
                         value={autoUpgradeThreshold}
-                        onChange={(e) => setAutoUpgradeThreshold(Number(e.target.value) || 3)}
+                        onChange={(e) => setAutoUpgradeThreshold(Number(e.target.value))}
                         className="input py-2 text-xs font-bold w-full"
                         placeholder="3"
                       />
                       <span className="text-[10px] text-[#A3A3A3] block">
-                        If a student selects more than this threshold (e.g. 4+ subjects), they are charged the standard all-subjects class rate.
+                        Above this threshold, the standard all-subjects class rate applies.
                       </span>
                     </div>
                   </div>
@@ -841,26 +851,22 @@ export const AdminFeesPage: React.FC = () => {
                   {/* Pricing Matrix Preview */}
                   <div className="p-4 bg-[#F9F9F9] rounded-xl border border-[#E5E5E5] space-y-2">
                     <span className="text-xs font-bold text-[#111111] block">
-                      Active Billing Rules Preview:
+                      Billing preview for current inputs
                     </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                      <div className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
-                        <span className="text-[10px] text-[#737373] block">1 Subject</span>
-                        <span className="font-extrabold text-[#111111]">PKR {perSubjectFee.toLocaleString()}</span>
+                    {Number.isInteger(autoUpgradeThreshold) && autoUpgradeThreshold >= 1 && autoUpgradeThreshold <= 10 && perSubjectFee >= 100 && perSubjectFee % 100 === 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        {Array.from({ length: autoUpgradeThreshold }, (_, i) => i + 1).map(count => (
+                          <div key={count} className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
+                            <span className="text-[10px] text-[#737373] block">{count} {count === 1 ? 'Subject' : 'Subjects'}</span>
+                            <span className="font-extrabold text-[#111111]">PKR {(perSubjectFee * count).toLocaleString()}</span>
+                          </div>
+                        ))}
+                        <div className="p-2.5 bg-[#FFFBF0] rounded-lg border border-[#FDE68A]">
+                          <span className="text-[10px] text-amber-800 font-bold block">{autoUpgradeThreshold + 1}+ Subjects</span>
+                          <span className="font-extrabold text-amber-900">Standard Class Rate</span>
+                        </div>
                       </div>
-                      <div className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
-                        <span className="text-[10px] text-[#737373] block">2 Subjects</span>
-                        <span className="font-extrabold text-[#111111]">PKR {(perSubjectFee * 2).toLocaleString()}</span>
-                      </div>
-                      <div className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
-                        <span className="text-[10px] text-[#737373] block">3 Subjects</span>
-                        <span className="font-extrabold text-[#111111]">PKR {(perSubjectFee * 3).toLocaleString()}</span>
-                      </div>
-                      <div className="p-2.5 bg-[#FFFBF0] rounded-lg border border-[#FDE68A]">
-                        <span className="text-[10px] text-amber-800 font-bold block">4+ Subjects</span>
-                        <span className="font-extrabold text-amber-900">Standard Class Rate</span>
-                      </div>
-                    </div>
+                    ) : <p role="alert">Enter a valid subject fee and a threshold from 1 to 10.</p>}
                   </div>
 
                   <div className="pt-4 border-t border-[#F5F5F5] flex justify-end">
