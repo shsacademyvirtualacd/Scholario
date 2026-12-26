@@ -356,7 +356,29 @@ export async function storeApi(req: Request, env: any) {
       action === 'review' &&
       ['approved', 'rejected'].includes(payload.status)
     ) {
-      if (m.status !== 'pending' || payload.created !== m.created)
+      if (payload.created !== m.created)
+        return error('Order changed. Refresh orders.', 409);
+      // The immutable reviewed order is the source of truth. A retry of the
+      // same decision can safely finish a failed entitlement write.
+      const finishReview = async () => {
+        if (payload.status === 'approved' && m.owner) {
+          try {
+            const key = owned(m.owner, m.sku);
+            if (!(await bucket.head(key))) {
+              const marker = await bucket.put(key, ref, {
+                onlyIf: { etagDoesNotMatch: '*' },
+              });
+              if (!marker && !(await bucket.head(key)))
+                throw Error('entitlement not persisted');
+            }
+          } catch {
+            return json({ status: 'approved', entitlementPending: true });
+          }
+        }
+        return json({ status: payload.status, entitlementPending: false });
+      };
+      if (m.status === payload.status) return finishReview();
+      if (m.status !== 'pending')
         return error('Order changed. Refresh orders.', 409);
       const receipt = await bucket.get(orderKey(ref));
       const result = await bucket.put(
@@ -379,10 +401,14 @@ export async function storeApi(req: Request, env: any) {
           httpMetadata: receipt.httpMetadata,
         },
       );
-      if (!result) return error('Refresh orders.', 409);
-      if (payload.status === 'approved' && m.owner)
-        await bucket.put(owned(m.owner, m.sku), ref);
-      return json({ status: payload.status });
+      if (!result) {
+        const current = (await bucket.head(orderKey(ref)))?.customMetadata;
+        if (current?.created === m.created && current.status === payload.status &&
+            current.owner === m.owner && current.sku === m.sku)
+          return finishReview();
+        return error('Refresh orders.', 409);
+      }
+      return finishReview();
     }
     return error('Unknown action.', 400);
   } catch (err) {
