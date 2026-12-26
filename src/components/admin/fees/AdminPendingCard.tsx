@@ -87,6 +87,8 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
       await onReject(item.student_id, rejectReason.trim());
       setShowRejectModal(false);
       setRejectReason('');
+    } catch (err:any) {
+      setRejectError(err?.message||'Rejection was not confirmed. Refresh the review list.');
     } finally {
       setIsRejecting(false);
     }
