@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Video,
@@ -53,7 +54,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   }>();
   const requestId = useRef(0);
   const [isMarking, setIsMarking] = useState(false);
-  const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance || null);
+  const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance && !initialAttendance.id.startsWith('att-') ? initialAttendance : null);
 
   const effectiveSessionDate = propSessionDate || (
     slot.day_of_week === pktnow.dayIndex
@@ -62,7 +63,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   );
 
   useEffect(() => {
-    setLocalAttendance(initialAttendance || null);
+    setLocalAttendance(initialAttendance && !initialAttendance.id.startsWith('att-') ? initialAttendance : null);
   }, [initialAttendance]);
 
   const key = [studentId, slot.id, effectiveSessionDate].join(':');
@@ -184,17 +185,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       onAttendanceMarked?.(slot.id, rec);
     } catch (err) {
       console.error('[StudentClassCard] Failed to mark attendance:', err);
-      const fallbackRec: Attendance = {
-        id: `att-${Date.now()}`,
-        student_id: studentId,
-        slot_id: slot.id,
-        session_date: effectiveSessionDate,
-        status: 'pending',
-        marked_at: new Date().toISOString(),
-        marked_by: 'student',
-      };
-      setLocalAttendance(fallbackRec);
-      onAttendanceMarked?.(slot.id, fallbackRec);
+      toast.error(err instanceof Error ? err.message : 'Attendance claim was not saved. Please retry.');
     } finally {
       setIsMarking(false);
     }
@@ -202,7 +193,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
 
   const handleJoinClass = () => {
     if (!joinWindow || !targetUrl) return;
-    if (isOngoing && (!localAttendance || localAttendance.status === 'absent')) {
+    if (isOngoing && (!localAttendance || (localAttendance.status === 'absent' && !['teacher','admin'].includes(localAttendance.marked_by || '')))) {
       handleMarkAttendance();
     }
     if (targetUrl) {
@@ -340,7 +331,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
               >
                 <Video size={17} />
                 <span>Join Now</span>
-                {(!localAttendance || localAttendance.status === 'absent') && (
+                {(!localAttendance || (localAttendance.status === 'absent' && !['teacher','admin'].includes(localAttendance.marked_by || ''))) && (
                   <span className="text-[11px] font-semibold text-violet-100 bg-white/15 px-2 py-0.5 rounded-md">
                     Marks attendance
                   </span>
