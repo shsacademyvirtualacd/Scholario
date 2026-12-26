@@ -25,6 +25,9 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [deliveryConfirmed, setDeliveryConfirmed] = useState(false);
+  const [messageReference, setMessageReference] = useState('');
+  const contactRequest = useRef<{ fingerprint: string; id: string } | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
   // Swipe-down to close on mobile
@@ -136,8 +139,12 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
         honeypot: formData.honeypot,
       };
 
+      const fingerprint = JSON.stringify(payload);
+      if (contactRequest.current?.fingerprint !== fingerprint) {
+        contactRequest.current = { fingerprint, id: crypto.randomUUID() };
+      }
       const { data, error } = await supabase.functions.invoke('send-contact-email', {
-        body: payload,
+        body: { ...payload, request_id: contactRequest.current.id },
       });
 
       if (error) {
@@ -151,13 +158,16 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
         return;
       }
 
-      if (data && data.success === false) {
-        setServerError(data.error || 'Unable to deliver message at this time.');
+      if (!data || data.success !== true) {
+        setServerError(data?.error || 'Unable to deliver message at this time.');
         setIsSubmitting(false);
         return;
       }
 
       setIsSubmitting(false);
+      setDeliveryConfirmed(data.delivery_status === 'sent');
+      setMessageReference(typeof data.reference === 'string' ? data.reference : '');
+      contactRequest.current = null;
       setIsSuccess(true);
       setFormData({
         name: '',
@@ -415,12 +425,13 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
                   <CheckCircle2 size={32} className="stroke-[2.5]" />
                 </div>
                 <h3 className="text-xl sm:text-2xl font-[800] text-[#111111] dark:text-white tracking-tight">
-                  Message Sent!
+                  {deliveryConfirmed ? "Message Received!" : "Message Saved"}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#666666] dark:text-[#A1A1AA] leading-relaxed">
-                  Thank you for reaching out. Your message has been routed to{' '}
-                  <strong className="text-[#111111] dark:text-white">support@scholario.me</strong>. A member of our
-                  support team will respond to your email shortly.
+                  {deliveryConfirmed
+                    ? <>Thank you for reaching out. The mail service accepted your message for <strong>support@scholario.me</strong>.</>
+                    : <>Your message was saved, but email delivery could not be confirmed. If you need an immediate response, contact support@scholario.me with your reference below.</>}
+                  {messageReference && <span className="block mt-2 break-all">Reference: {messageReference}</span>}
                 </p>
                 <div className="pt-2">
                   <button
