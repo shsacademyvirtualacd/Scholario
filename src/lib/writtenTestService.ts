@@ -138,11 +138,11 @@ export function getRemainingGradingTime(submission: WrittenSubmission): {
   }
 
   const now = Date.now();
-  const submittedAtMs = new Date(submission.submitted_at || Date.now()).getTime();
+  const submittedAtMs = new Date(submission.submitted_at || '').getTime();
   const elapsed = now - submittedAtMs;
-  const effectiveWindow = submission.auto_extended ? TWENTY_FOUR_HOURS_MS * 2 : TWENTY_FOUR_HOURS_MS;
-  const isExpired = elapsed > effectiveWindow;
-  const remainingMs = Math.max(0, effectiveWindow - elapsed);
+  const effectiveWindow = submission.auto_extended === true ? TWENTY_FOUR_HOURS_MS * 2 : TWENTY_FOUR_HOURS_MS;
+  const isExpired = !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= effectiveWindow;
+  const remainingMs = isExpired ? 0 : effectiveWindow - elapsed;
   const hours = Math.floor(remainingMs / (60 * 60 * 1000));
   const mins = Math.floor((remainingMs % (60 * 60 * 1000)) / (60 * 1000));
 
@@ -153,6 +153,7 @@ export function getRemainingGradingTime(submission: WrittenSubmission): {
     formatted = `${hours}h ${mins}m`;
   }
 
+  if (!isExpired && remainingMs < 60000) formatted = submission.auto_extended ? '<1m (Extended)' : '<1m';
   return { isExpired, remainingMs, formatted };
 }
 
@@ -350,6 +351,7 @@ export async function getWrittenSubmissions(filter?: {
 export async function gradeWrittenSubmission(
   payload: {
     submission_id: string;
+    answer_revision: string;
     per_question_grades: {
       question_id: string;
       marks_awarded: number;
@@ -365,6 +367,7 @@ export async function gradeWrittenSubmission(
     teacherId?: string;
   }
 ): Promise<WrittenSubmission> {
+  if (!/^[a-f0-9]{64}$/.test(payload.answer_revision || '')) throw new Error('Answer sheet review unavailable. Refresh and review again.');
   const {submission} = await written('written-submissions/grade',payload);
   if(submission?.id!==payload.submission_id || submission.status!=='graded') throw new Error('Grade unconfirmed');
   return submission;

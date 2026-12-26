@@ -36,3 +36,12 @@ export function resolveVerifiedPaymentDestination(universal:any, classConfig:any
  }
  return {payment_instructions:instructions,whatsapp_number:phone,paymentDetailsVerified:true,paymentDetailsMessage:''};
 }
+
+/** Class fee input must be deliberately entered as non-negative whole rupees. */
+export function parseWholeRupee(value: unknown): number {
+  const raw=typeof value==='string'||typeof value==='number'?String(value):'';
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    throw new Error('Enter a whole rupee amount for each class. Use 0 to unset a fee.');
+  }
+  return Number(raw);
+}
