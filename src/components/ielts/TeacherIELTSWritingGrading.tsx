@@ -29,13 +29,20 @@ interface TeacherIELTSWritingGradingProps {
   teacherScope?: TeacherAssignedScope | null;
 }
 
-export const TeacherIELTSWritingGrading: React.FC<TeacherIELTSWritingGradingProps> = ({
+export const TeacherIELTSWritingGrading: React.FC<TeacherIELTSWritingGradingProps> = (props) => {
+  const {profile,user}=useAuth();
+  if(!user?.id || profile?.id!==user.id || !['admin','teacher'].includes(profile.role)) return <p>Staff sign-in required.</p>;
+  return <TeacherIELTSWritingContent key={user.id} {...props}/>;
+};
+
+const TeacherIELTSWritingContent: React.FC<TeacherIELTSWritingGradingProps> = ({
   isTeacher: _isTeacher = true,
   teacherScope: initialTeacherScope,
 }) => {
   const { profile, user } = useAuth();
   const [submissions, setSubmissions] = useState<IELTSWritingSubmission[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError,setLoadError]=useState(false);
   const [selectedSubmission, setSelectedSubmission] = useState<IELTSWritingSubmission | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'submitted' | 'graded'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -62,9 +69,8 @@ export const TeacherIELTSWritingGrading: React.FC<TeacherIELTSWritingGradingProp
 
   // Check subject authorization
   const isAuthorized = React.useMemo(() => {
-    if (normRole !== 'teacher') return true; // Admins unrestricted
-    if (!activeScope || !activeScope.isAssigned) return true; // If teacher has no assignments yet, fall back
-    return isSubjectAuthorizedForTeacher('IELTS Preparation', activeScope);
+    if (normRole === 'admin') return true;
+    return normRole === 'teacher' && isSubjectAuthorizedForTeacher('IELTS Preparation', activeScope);
   }, [normRole, activeScope]);
 
   // Grading Form State
@@ -78,8 +84,9 @@ export const TeacherIELTSWritingGrading: React.FC<TeacherIELTSWritingGradingProp
 
   const loadSubmissions = async () => {
     setIsLoading(true);
+    setLoadError(false);
     try {
-      if (normRole === 'teacher' && activeScope && activeScope.isAssigned && !isAuthorized) {
+      if (!isAuthorized) {
         setSubmissions([]);
         setSelectedSubmission(null);
         return;
@@ -96,6 +103,8 @@ export const TeacherIELTSWritingGrading: React.FC<TeacherIELTSWritingGradingProp
       }
     } catch (err) {
       console.error('Error fetching IELTS submissions:', err);
+      setLoadError(true);
+      toast.error('Could not refresh verified IELTS submissions. Please retry.');
     } finally {
       setIsLoading(false);
     }
@@ -133,7 +142,8 @@ export const TeacherIELTSWritingGrading: React.FC<TeacherIELTSWritingGradingProp
 
     try {
       const teacherName = profile?.full_name || (user?.user_metadata as any)?.full_name || 'Instructor';
-      const teacherId = profile?.id || user?.id || 'teacher_id';
+      const teacherId = user?.id;
+      if (!teacherId || profile?.id !== teacherId) throw new Error('Sign in with the assigned staff account.');
 
       const updated = await gradeIELTSWritingSubmission(selectedSubmission.id, {
         teacher_id: teacherId,
@@ -178,6 +188,7 @@ export const TeacherIELTSWritingGrading: React.FC<TeacherIELTSWritingGradingProp
 
   return (
     <div className="w-full max-w-7xl mx-auto space-y-6">
+      {loadError && <p role="alert" className="text-sm text-amber-700">Submissions could not be refreshed. Previously verified entries are retained.</p>}
       {/* Header Banner */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-purple-950 text-white rounded-2xl p-6 sm:p-8 shadow-xl border border-purple-500/20 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
