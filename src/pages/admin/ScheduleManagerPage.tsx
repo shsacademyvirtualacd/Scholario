@@ -775,10 +775,10 @@ export const ScheduleManagerPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-neutral-900 dark:text-neutral-100">
-              Schedule Manager
+              Class schedule
             </h1>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              Live class timetable for {cohortDisplayName}
+              Weekly timetable for {cohortDisplayName} · Pakistan time (PKT)
             </p>
           </div>
 
@@ -850,7 +850,7 @@ export const ScheduleManagerPage: React.FC = () => {
                 }`}
               >
                 <span>{onlyMissingLinks ? 'Showing missing links' : `Fix ${linkSummary.missing} missing links`}</span>
-                {onlyMissingLinks && <X size={12} />}
+                
               </button>
             )}
           </div>
@@ -1035,7 +1035,7 @@ export const ScheduleManagerPage: React.FC = () => {
                   className="p-1.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded-lg"
                   title="Reset filters"
                 >
-                  <RotateCcw size={13} />
+                  <span className="text-xs font-semibold">Reset</span>
                 </button>
               )}
             </div>
@@ -1062,7 +1062,7 @@ export const ScheduleManagerPage: React.FC = () => {
               {/* Primary Action: Schedule Class (Hidden on mobile toolbar, kept here for >=640px) */}
               <button
                 type="button"
-                onClick={() => handleAddTrigger(0)}
+                onClick={() => handleAddTrigger(getPKTNow().dayIndex)}
                 className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-[#F2C230] dark:hover:bg-amber-300 dark:text-neutral-950 text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 transition-colors"
               >
                 <Plus size={15} />
@@ -1174,6 +1174,8 @@ export const ScheduleManagerPage: React.FC = () => {
           onAddSlot={handleAddTrigger}
           onSelectSlot={handleSelectSlotForDetail}
           selectionMode={selectionMode}
+          onShowMissingLinks={()=>setOnlyMissingLinks(prev=>!prev)}
+          onlyMissingLinks={onlyMissingLinks}
           selectedSlotIds={selectedSlotIds}
           onToggleSelectSlot={(slotId) => {
             setSelectedSlotIds((prev) =>
@@ -1186,7 +1188,7 @@ export const ScheduleManagerPage: React.FC = () => {
         {isMobile && !selectionMode && (
           <button
             type="button"
-            onClick={() => handleAddTrigger(0)}
+            onClick={() => handleAddTrigger(getPKTNow().dayIndex)}
             className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] right-5 z-40 h-[52px] px-5 bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-[#F2C230] dark:hover:bg-amber-300 dark:text-neutral-950 text-xs font-bold rounded-full shadow-2xl flex items-center gap-2 active:scale-95 transition-all"
             aria-label="Schedule a class"
           >
