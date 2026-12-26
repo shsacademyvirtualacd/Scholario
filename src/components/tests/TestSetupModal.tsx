@@ -299,7 +299,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
       }
 
       toast.success(
-        mode === 'live' ? 'Test is now live for students.' : 'Test setup saved as Ready.'
+        mode === 'live' ? 'Published. Students can open the test during its scheduled time.' : 'Test setup saved as Ready.'
       );
       onClose();
       await onSaved();
@@ -371,7 +371,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-slate-500 text-center">
-              Save Ready = hidden from students, Publish Live = visible now
+              Save Ready = hidden from students; Publish Live = accessible during the scheduled time
             </p>
           </div>
         }

@@ -1,3 +1,4 @@
+import { importedExamBounds, importedExamLinkSeconds, isImportedExamOpen } from '../../lib/importedExamWindow';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Calendar,
@@ -65,7 +66,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   const [phaseFilter, setPhaseFilter] = useState<'all' | FbisePhase>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [pdfActionId, setPdfActionId] = useState<string | null>(null);
-  const [previewPdf, setPreviewPdf] = useState<{ title: string; url: string; fileName: string } | null>(null);
+  const [previewPdf, setPreviewPdf] = useState<{ title: string; url: string; fileName: string; entryId: string; expiresAt: number } | null>(null);
 
   const normalizedGrade = normalizeFbiseGrade(studentGrade);
   const gradeLabel = normalizedGrade ? `Grade ${normalizedGrade}` : 'your grade';
@@ -97,28 +98,35 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   }, [loadSchedule]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    if (previewPdf && (nowMs >= previewPdf.expiresAt || !isImportedExamOpen(entries.find(e => e.id === previewPdf.entryId), nowMs))) setPreviewPdf(null);
+  }, [previewPdf, entries, nowMs]);
+
   const handleOpenPdf = async (entry: FbiseScheduleEntry, mode: 'view' | 'download') => {
     if (!entry.paper_file_path) return;
-    const isTestLive = entry.status === 'live' || entry.setup_status === 'live';
-    if (!isTestLive) return;
+    const expiresIn = importedExamLinkSeconds(entry);
+    if (!expiresIn) { toast.error('The scheduled test is not open.'); return; }
 
     const actionKey = `${entry.id}:${mode}`;
     setPdfActionId(actionKey);
     try {
       const fileName = extractPdfFilenameFromPath(entry.paper_file_path);
       const signedUrl = await getTestPaperSignedUrl(entry.paper_file_path, {
-        expiresIn: 3600,
+        expiresIn,
         download: mode === 'download' ? fileName : false,
       });
+      if (!isImportedExamOpen(entry)) { toast.error('The scheduled test has closed.'); return; }
       if (mode === 'view') {
         setPreviewPdf({
           title: `${entry.subject} — Test Paper`,
           url: signedUrl,
           fileName,
+          entryId: entry.id,
+          expiresAt: Math.min(Date.now()+expiresIn*1000, importedExamBounds(entry)!.end),
         });
       } else {
         const a = document.createElement('a');
@@ -252,10 +260,8 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                 <div className="space-y-3">
                   {dayEntries.map((entry) => {
                     const cd = getFbiseEntryCountdownPKT(entry, nowMs);
-                    const relativeCountdown = formatRelativeCountdownPKT(entry, nowMs);
-                    // Only expose test papers, PDFs, and links after Publish Live
-                    const isPublishedLive =
-                      entry.status === 'live' || entry.setup_status === 'live';
+                    const isPublishedLive = isImportedExamOpen(entry, nowMs);
+                    const relativeCountdown = cd.isPast || entry.status === 'closed' || entry.setup_status === 'completed' ? 'Completed' : cd.isLive && !isPublishedLive ? 'Awaiting publication' : isPublishedLive ? 'Live Now' : formatRelativeCountdownPKT({...entry,status:'published'}, nowMs);
                     const isToday = entry.test_date === todayPKT;
                     const isPast =
                       entry.status === 'closed' || (cd.isPast && !isPublishedLive) || isPastGroup;
@@ -373,7 +379,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                             {hasLiveLinkedTest && (
                               <button
                                 type="button"
-                                onClick={() => onOpenLinkedTest!(entry.linked_test_id!)}
+                                onClick={() => { if (isImportedExamOpen(entry)) onOpenLinkedTest!(entry.linked_test_id!); else toast.error('The scheduled test is not open.'); }}
                                 className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
                               >
                                 <Play className="w-4 h-4" />
@@ -413,6 +419,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                             {hasLiveLink && (
                               <a
                                 href={entry.test_url!}
+                                onClick={e=>{if(!isImportedExamOpen(entry)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
@@ -424,6 +431,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                             {hasMaterial && (
                               <a
                                 href={entry.material_url!}
+                                onClick={e=>{if(!isImportedExamOpen(entry)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold hover:bg-violet-100"
