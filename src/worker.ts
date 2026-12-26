@@ -36,6 +36,7 @@ import {
   onRequestOptions as syncNotesOptionsHandler,
 } from '../functions/api/knowledge-base/sync-notes';
 import { handleWrittenTestsRequest, scopeFor, paperDeadline, withinPublishedSession } from '../functions/_lib/writtenTestsHandler';
+import { readWrittenExamSchedules, withinWrittenSchedule } from '../functions/_lib/writtenScheduleAccess';
 import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from '../functions/api/student-class-meeting';
 
@@ -97,9 +98,9 @@ async function writtenPhoto(request: Request, env: Env, url: URL) {
     const {data:test,error}=await elevated.from('tests').select('*').eq('id',testId).maybeSingle();
     const allowed=await scopeFor({db:elevated,userId:user.id,isAdmin:false,role:'student'});
     if(error||!test||!allowed(test)||!['short_question_proctored','long_question_proctored'].includes(test.file_type)) return fail(403);
-    const sessions=await elevated.from('test_sessions').select('*').eq('test_id',testId);
-    if(sessions.error||!Array.isArray(sessions.data))return fail(503);
-    if(!(Date.now()<=paperDeadline(test.due_date))||!withinPublishedSession(sessions.data,test,Date.now()))return fail(409);
+    let schedules;
+    try { schedules=await readWrittenExamSchedules(elevated,[test]); } catch { return fail(503); }
+    if(!(Date.now()<=paperDeadline(test.due_date))||!withinWrittenSchedule(schedules,test,Date.now(),withinPublishedSession))return fail(409);
     const paperMeta=JSON.parse(test.instructions||'{}');
     if(!paperMeta.questions?.some((q:any)=>String(q.id)===question)) return fail(403);
     const id = crypto.randomUUID();

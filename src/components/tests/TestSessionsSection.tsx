@@ -1,3 +1,4 @@
+import { importedExamPublished, isImportedExamOpen } from '../../lib/importedExamWindow';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Calendar,
@@ -220,15 +221,14 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
+    const id = window.setInterval(() => setNowMs(Date.now()), role==='student'?5000:60000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [role]);
 
   const isScheduleRow = (session: TestSession) => session.id.startsWith('schedule:');
 
   const mapScheduleEntryToSession = (entry: FbiseScheduleEntry): TestSession => {
-    const showResources = role !== 'student' || (entry.status !== 'closed' &&
-      (entry.status === 'live' || entry.setup_status === 'live'));
+    const showResources = role !== 'student' || importedExamPublished(entry);
     const rawStatus = String(entry.status || 'published').trim().toLowerCase();
     const status: TestSessionStatus =
       rawStatus === 'live'
@@ -266,6 +266,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       created_by: entry.created_by || null,
       created_at: entry.created_at,
       updated_at: entry.updated_at,
+      imported_access: {status:entry.status,setup_status:entry.setup_status,test_date:entry.test_date,session_date:entry.session_date,start_time:entry.start_time,end_time:entry.end_time,starts_at:entry.starts_at,ends_at:entry.ends_at},
     };
   };
 
@@ -718,7 +719,9 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const computedDuration = computeDurationMinutes(form.start_time, form.end_time);
   const groupOrder: SessionLifecycleGroup[] = role === 'student' ? ['live', 'upcoming', 'completed'] : ['live', 'upcoming', 'draft', 'completed'];
 
+  const resourceAllowed = (session:TestSession,now=Date.now()) => role!=='student' || !isScheduleRow(session) || isImportedExamOpen(session.imported_access,now);
   const renderSessionCard = (session: TestSession) => {
+    const canOpenResources=resourceAllowed(session,nowMs);
     const group = getSessionLifecycleGroup(session);
     const sub = role === 'student' && session.test_id ? studentSubsMap.get(session.test_id) : undefined;
     const duration = session.duration_minutes || computeDurationMinutes(session.start_time, session.end_time);
@@ -848,9 +851,10 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
         {/* Actions Footer */}
         <div className="pt-3 border-t border-[#EFEAFB] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            {session.test_link && (
+            {canOpenResources && session.test_link && (
               <a
                 href={session.test_link}
+                onClick={e=>{if(!resourceAllowed(session)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold transition-colors"
@@ -859,9 +863,10 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 <span>{role === 'student' ? 'Join / Open Test' : 'Test Link'}</span>
               </a>
             )}
-            {session.material_link && (
+            {canOpenResources && session.material_link && (
               <a
                 href={session.material_link}
+                onClick={e=>{if(!resourceAllowed(session)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] text-xs font-bold transition-colors"
@@ -870,10 +875,10 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 <span>Materials</span>
               </a>
             )}
-            {role === 'student' && session.test_id && onOpenLinkedTest && (
+            {role === 'student' && (canOpenResources || !!sub) && session.test_id && onOpenLinkedTest && (
               <button
                 type="button"
-                onClick={() => onOpenLinkedTest(session.test_id!)}
+                onClick={() => {if (sub || resourceAllowed(session)) onOpenLinkedTest(session.test_id!); else toast.error('The scheduled test is not open.');}}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F7F5FF] text-[#6D28D9] border border-[#C4B5FD] text-xs font-bold transition-colors cursor-pointer"
               >
                 <FileText size={12} />
@@ -1443,9 +1448,10 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {detailSession.test_link && (
+                    {resourceAllowed(detailSession,nowMs) && detailSession.test_link && (
                       <a
                         href={detailSession.test_link}
+                        onClick={e=>{if(!resourceAllowed(detailSession)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold"
@@ -1454,9 +1460,10 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                         <span>{role === 'student' ? 'Join / Open Test' : 'Open Test Link'}</span>
                       </a>
                     )}
-                    {detailSession.material_link && (
+                    {resourceAllowed(detailSession,nowMs) && detailSession.material_link && (
                       <a
                         href={detailSession.material_link}
+                        onClick={e=>{if(!resourceAllowed(detailSession)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] text-xs font-bold"
@@ -1465,10 +1472,11 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                         <span>Open Materials</span>
                       </a>
                     )}
-                    {role === 'student' && detailSession.test_id && onOpenLinkedTest && (
+                    {role === 'student' && resourceAllowed(detailSession,nowMs) && detailSession.test_id && onOpenLinkedTest && (
                       <button
                         type="button"
                         onClick={() => {
+                          if(!resourceAllowed(detailSession)){toast.error('The scheduled test is not open.');return;}
                           const tid = detailSession.test_id!;
                           setDetailSession(null);
                           onOpenLinkedTest(tid);

@@ -1,3 +1,4 @@
+import type { ImportedExamWindow } from './importedExamWindow';
 import { supabase } from './supabase';
 import { normalizeStream, resolveStudentNormalizedStream } from './streamUtils';
 import type { ClassOffering, TestSubmission } from '../types';
@@ -29,6 +30,7 @@ export interface TestSession {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  imported_access?: ImportedExamWindow;
 }
 
 export interface TestSessionInput {

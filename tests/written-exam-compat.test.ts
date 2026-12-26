@@ -12,7 +12,8 @@ function fixture(opts:{deadline?:string;photoOwner?:string;insertError?:boolean;
  const db={from:(table:string)=>{let insertion:any=null;const response=()=>{
    if(table==='tests')return {data:{...paper,due_date:opts.deadline??future}};
    if(table==='enrollments')return {data:[{offering}]};
-   if(table==='test_sessions')return {data:opts.sessions??[]};
+   if(table==='test_sessions')return {data:(opts.sessions??[]).map(s=>({test_id:'paper',...s}))};
+   if(table==='test_schedule_entries'||table==='fbise_schedule_entries')return {data:[]};
    if(table==='profiles')return {data:{full_name:'Test Student'}};
    if(table==='test_submissions'){if(insertion){if(opts.insertError)return {error:Error('refused')};stored={...insertion};return {data:stored};}return {data:stored};}
    throw Error('Unexpected table '+table);
