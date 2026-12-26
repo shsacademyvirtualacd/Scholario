@@ -1,5 +1,7 @@
 import { getPKTDateString } from '../../utils/pktUtils';
 import './teacher-workspace.css';
+import '../../components/common/schedule-workspace.css';
+import { ScheduleShortcut } from '../../components/common/ScheduleWorkspace';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -57,6 +59,7 @@ export const TeacherAttendancePage: React.FC = () => {
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>(cachedAttendance || []);
   const [loading, setLoading] = useState(!cachedAttendance || cachedAttendance.length === 0);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed,setLoadFailed] = useState(false);
 
   // ── Filters & View state ──────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<'records' | 'class_rosters'>('records');
@@ -80,6 +83,7 @@ export const TeacherAttendancePage: React.FC = () => {
 
   // ── Load Teacher Data ─────────────────────────────────────────────
   const loadData = async (isManualRefresh = false) => {
+    setLoadFailed(false);
     if (isManualRefresh) setRefreshing(true);
     else if (attendanceRecords.length === 0) setLoading(true);
 
@@ -140,6 +144,7 @@ export const TeacherAttendancePage: React.FC = () => {
         pageCache.set('teacher_attendance_all', attList, teacherId);
       }
     } catch (err: any) {
+      setLoadFailed(true);
       console.error('[TeacherAttendancePage] loadData error:', err);
       toast.error(err?.message || 'Failed to load attendance records.');
     } finally {
@@ -260,30 +265,25 @@ export const TeacherAttendancePage: React.FC = () => {
     });
   }, [attendanceRecords, statusFilter, selectedDate, selectedOfferingId, searchQuery, slotsMap, studentsMap]);
 
-  // ── Summary Stats for This Teacher ────────────────────────────────
+  // The summary is scoped to selected date and class, not search/status filters.
+  // A pending claim must not be counted as marked attendance.
+  const scopedRecords = useMemo(()=>attendanceRecords.filter(rec=>{
+    if(selectedDate && rec.session_date!==selectedDate) return false;
+    if(selectedOfferingId==='all') return true;
+    const slot=slotsMap[rec.slot_id] || rec.slot;
+    return (slot?.offering_id || (slot?.offering as any)?.id || rec.class_id)===selectedOfferingId;
+  }),[attendanceRecords,selectedDate,selectedOfferingId,slotsMap]);
   const stats = useMemo(() => {
-    const totalMarked = attendanceRecords.filter(r=>r.status!=='pending').length;
-    const presentCount = attendanceRecords.filter(r => r.status === 'present').length;
-    const lateCount = attendanceRecords.filter(r => r.status === 'late').length;
-    const absentCount = attendanceRecords.filter(r => r.status === 'absent').length;
-
-    const overallRate = totalMarked > 0
-      ? Math.round(((presentCount + lateCount) / totalMarked) * 100)
-      : null;
-
-    const uniqueStudents = new Set(attendanceRecords.map(r => r.student_id)).size;
-    const uniqueDates = new Set(attendanceRecords.map(r => r.session_date)).size;
-
-    return {
-      totalMarked,
-      presentCount,
-      lateCount,
-      absentCount,
-      overallRate,
-      uniqueStudents,
-      uniqueDates
-    };
-  }, [attendanceRecords]);
+    const presentCount = scopedRecords.filter(r=>r.status==='present').length;
+    const lateCount = scopedRecords.filter(r=>r.status==='late').length;
+    const absentCount = scopedRecords.filter(r=>r.status==='absent').length;
+    const pendingCount = scopedRecords.filter(r=>r.status==='pending').length;
+    const totalMarked = presentCount + lateCount + absentCount;
+    const overallRate = totalMarked > 0 ? Math.round((presentCount+lateCount)/totalMarked*100) : null;
+    return {presentCount,lateCount,absentCount,pendingCount,totalMarked,overallRate,uniqueStudents:new Set(scopedRecords.map(r=>r.student_id)).size};
+  },[scopedRecords]);
+  const allPending=attendanceRecords.filter(r=>r.status==='pending').length;
+  const unavailable=loading || (loadFailed && attendanceRecords.length===0);
 
   // ── Execute Attendance Update ─────────────────────────────────────
   const executeAttendanceUpdate = async (
@@ -352,145 +352,22 @@ export const TeacherAttendancePage: React.FC = () => {
 
   return (
     <TeacherShell>
-      {/* ── Page Header ── */}
-      <div className="teacher-hero flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <p className="teacher-kicker">Teacher workspace · Attendance</p><h1>Attendance Manager</h1><p>Review attendance for your assigned classes.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => loadData(true)}
-            disabled={refreshing}
-            className="teacher-action"
-            title="Refresh attendance records"
-          >
-            <RotateCcw size={14} className={refreshing ? 'animate-spin text-[#F4C430]' : ''} />
-            <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ── Teacher Summary Stat Cards ── */}
-      <div className="teacher-stats grid grid-cols-2 lg:grid-cols-5 gap-3">
-        {/* Attendance Rate */}
-        <div className="card card-elevated p-4 border border-[#E5E5E5] bg-white rounded-2xl relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-[#737373] uppercase tracking-wider">Attendance Rate</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <TrendingUp size={16} />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-[#111111]">{loading || stats.overallRate === null ? '—' : `${stats.overallRate}%`}</span>
-            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-              {loading ? 'Loading' : stats.overallRate === null ? 'No records' : stats.overallRate >= 75 ? 'Healthy' : 'Needs attention'}
-            </span>
-          </div>
-          <p className="text-[10px] text-[#737373] mt-1 font-medium">Across your active classes</p>
-        </div>
-
-        {/* Total Sessions Marked */}
-        <div className="card card-elevated p-4 border border-[#E5E5E5] bg-white rounded-2xl relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-[#737373] uppercase tracking-wider">Total Check-ins</span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <ClipboardCheck size={16} />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-[#111111]">{stats.totalMarked}</span>
-            <span className="text-[10px] text-[#737373] font-medium">records</span>
-          </div>
-          <p className="text-[10px] text-[#737373] mt-1 font-medium">{stats.uniqueStudents} unique students</p>
-        </div>
-
-        {/* Present Count */}
-        <div className="card card-elevated p-4 border border-[#E5E5E5] bg-white rounded-2xl relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-[#737373] uppercase tracking-wider">Present</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 size={16} />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-emerald-700">{stats.presentCount}</span>
-            <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-              {stats.totalMarked > 0 ? `${Math.round((stats.presentCount / stats.totalMarked) * 100)}%` : '—'}
-            </span>
-          </div>
-          <p className="text-[10px] text-[#737373] mt-1 font-medium">On-time attendances</p>
-        </div>
-
-        {/* Late Count */}
-        <div className="card card-elevated p-4 border border-[#E5E5E5] bg-white rounded-2xl relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-[#737373] uppercase tracking-wider">Late</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock size={16} />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-amber-700">{stats.lateCount}</span>
-            <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-              {stats.totalMarked > 0 ? `${Math.round((stats.lateCount / stats.totalMarked) * 100)}%` : '—'}
-            </span>
-          </div>
-          <p className="text-[10px] text-[#737373] mt-1 font-medium">Late join check-ins</p>
-        </div>
-
-        {/* Absent Count */}
-        <div className="col-span-2 lg:col-span-1 card card-elevated p-4 border border-[#E5E5E5] bg-white rounded-2xl relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold text-[#737373] uppercase tracking-wider">Absent</span>
-            <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-              <XCircle size={16} />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-rose-700">{stats.absentCount}</span>
-            <span className="text-[10px] text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
-              {stats.totalMarked > 0 ? `${Math.round((stats.absentCount / stats.totalMarked) * 100)}%` : '—'}
-            </span>
-          </div>
-          <p className="text-[10px] text-[#737373] mt-1 font-medium">Missed sessions</p>
-        </div>
-      </div>
-
-      {/* ── View Navigation Tabs ── */}
-      <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-2 overflow-x-auto no-scrollbar max-w-full">
-        <div className="teacher-segments" role="group" aria-label="Attendance view">
-          <button
-            type="button" aria-pressed={activeTab === 'records'}
-            onClick={() => setActiveTab('records')}
-          >
-            <ClipboardCheck size={14} />
-            <span>Attendance log</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] whitespace-nowrap ${activeTab === 'records' ? 'bg-[#F4C430] text-[#111111]' : 'bg-[#F0F0F0] text-[#737373]'}`}>
-              {filteredRecords.length}
-            </span>
-          </button>
-
-          <button
-            type="button" aria-pressed={activeTab === 'class_rosters'}
-            onClick={() => setActiveTab('class_rosters')}
-          >
-            <BookOpen size={14} />
-            <span>By class</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] whitespace-nowrap ${activeTab === 'class_rosters' ? 'bg-[#F4C430] text-[#111111]' : 'bg-[#F0F0F0] text-[#737373]'}`}>
-              {offerings.length}
-            </span>
-          </button>
-        </div>
-
-        <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#737373] whitespace-nowrap shrink-0">
-          <GraduationCap size={14} className="text-[#F4C430]" />
-          <span className="font-semibold text-[#111111]">{offerings.length}</span> classes assigned
-        </div>
-      </div>
-
+      <header className="workspace-schedule-header">
+        <div><h1>Student attendance</h1><p>Review assigned classes, recorded marks and attendance claims.</p></div>
+        <button type="button" className="workspace-today" onClick={()=>{setActiveTab('records');setSelectedDate(todayStr);setStatusFilter('all');}}>Today</button>
+      </header>
+      {loadFailed && <div className="workspace-schedule-error" role="alert">Attendance could not be updated. {attendanceRecords.length?'Showing previously loaded records.':'Current records are unavailable.'}<br/><button disabled={refreshing} type="button" onClick={()=>loadData(true)}>Try again</button></div>}
+      <div className="workspace-schedule-grid teacher-attendance-workspace">
+        <section className="workspace-schedule-main">
+          <nav className="attendance-workspace-tabs" aria-label="Attendance views">
+            <button type="button" aria-pressed={activeTab==='records'&&selectedDate===todayStr&&statusFilter!=='pending'} onClick={()=>{setActiveTab('records');setSelectedDate(todayStr);setStatusFilter('all');}}><Calendar size={15}/> Today</button>
+            <button type="button" aria-pressed={activeTab==='records'&&selectedDate!==todayStr&&statusFilter!=='pending'} onClick={()=>{setActiveTab('records');setSelectedDate('');setStatusFilter('all');}}><ClipboardCheck size={15}/> Records</button>
+            <button type="button" aria-pressed={activeTab==='class_rosters'} onClick={()=>{setActiveTab('class_rosters');setSelectedDate('');setSelectedOfferingId('all');setSearchQuery('');setStatusFilter('all');}}><BookOpen size={15}/> Class rosters</button>
+            <button type="button" aria-pressed={activeTab==='records'&&statusFilter==='pending'} onClick={()=>{setActiveTab('records');setSelectedDate('');setSelectedOfferingId('all');setSearchQuery('');setStatusFilter('pending');}}><Clock size={15}/> Claims {unavailable?'':`· ${allPending}`}</button>
+          </nav>
       {/* ── Filters & Controls Toolbar ── */}
-      <div className="card card-elevated p-4 bg-white border border-[#E5E5E5] rounded-2xl space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {activeTab === 'records' && <div className="card card-elevated p-4 bg-white border border-[#E5E5E5] rounded-2xl space-y-3">
+        <div className="teacher-attendance-filters grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Student Search */}
           <div className="relative">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A3A3A3]" />
@@ -506,7 +383,7 @@ export const TeacherAttendancePage: React.FC = () => {
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A3A3A3] hover:text-[#111111] p-0.5"
               >
-                <X size={13} />
+                <span className="text-[10px] font-semibold">Clear</span>
               </button>
             )}
           </div>
@@ -546,11 +423,9 @@ export const TeacherAttendancePage: React.FC = () => {
               {selectedDate && (
                 <button
                   onClick={() => setSelectedDate('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A3A3A3] hover:text-[#111111] p-0.5"
+                  className="text-[10px] font-semibold text-neutral-600 underline mt-1"
                   title="Clear date filter"
-                >
-                  <X size={13} />
-                </button>
+                >Clear date</button>
               )}
             </div>
             <button
@@ -649,12 +524,11 @@ export const TeacherAttendancePage: React.FC = () => {
               }}
               className="text-xs font-bold text-rose-600 hover:text-rose-700 inline-flex items-center gap-1 transition-colors"
             >
-              <RotateCcw size={12} />
-              <span>Reset All Filters</span>
+              <span>Reset all filters</span>
             </button>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ── TAB 1: ALL ATTENDANCE LOG RECORDS TABLE ── */}
       {activeTab === 'records' && (
@@ -662,10 +536,10 @@ export const TeacherAttendancePage: React.FC = () => {
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#F5F5F5]">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-[#111111]">
-                Marked Attendance Records
+                {statusFilter==='pending'?'Pending attendance claims':'Student attendance records'}
               </h3>
               <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#FAFAFA] text-[#737373] border border-[#E5E5E5]">
-                {filteredRecords.length} records
+                {unavailable?'—':`${filteredRecords.length} records`}
               </span>
             </div>
             <span className="text-[11px] text-[#737373] font-medium hidden sm:inline">
@@ -678,6 +552,8 @@ export const TeacherAttendancePage: React.FC = () => {
               <div className="w-8 h-8 rounded-full border-2 border-[#E5E5E5] border-t-[#F4C430] animate-spin" />
               <span className="text-xs font-medium">Loading your attendance records...</span>
             </div>
+          ) : unavailable ? (
+            <div className="workspace-schedule-error" role="alert">Attendance records are temporarily unavailable.</div>
           ) : filteredRecords.length === 0 ? (
             <div className="teacher-empty text-center text-neutral-600">
               <ClipboardCheck size={36} className="mx-auto mb-2 text-[#A3A3A3]" />
@@ -1218,7 +1094,7 @@ export const TeacherAttendancePage: React.FC = () => {
                             ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                             : 'bg-rose-50 border-rose-200 text-rose-700'
                         }`}>
-                          {offTotal > 0 ? `${offRate}%` : '0%'}
+                          {offTotal > 0 ? `${offRate}%` : '—'}
                         </div>
                       </div>
 
@@ -1392,6 +1268,32 @@ export const TeacherAttendancePage: React.FC = () => {
           )}
         </div>
       )}
+
+        </section>
+        <aside className="workspace-schedule-aside">
+          <section className="workspace-astra-panel">
+            <h2>Class progress</h2>
+            <p className="attendance-pending-copy">{selectedDate || 'All dates'} · {selectedOfferingId==='all'?'All assigned classes':'Selected class'}</p>
+            <div className="teacher-progress-total"><strong>{unavailable?'—':stats.totalMarked}</strong><span>confirmed records</span><b>{unavailable||stats.overallRate===null?'—':`${stats.overallRate}% attended`}</b></div>
+            <div className="teacher-progress-track" aria-label={unavailable||stats.overallRate===null?'No confirmed records':`${stats.overallRate}% attendance`} role="img"><span style={{width:`${unavailable?0:stats.overallRate??0}%`}}/></div>
+            <dl className="workspace-summary-list">
+              <div><dt>Present</dt><dd>{unavailable?'—':stats.presentCount}</dd></div>
+              <div><dt>Late</dt><dd>{unavailable?'—':stats.lateCount}</dd></div>
+              <div><dt>Absent</dt><dd>{unavailable?'—':stats.absentCount}</dd></div>
+              <div><dt>Pending claims</dt><dd>{unavailable?'—':stats.pendingCount}</dd></div>
+              <div><dt>Students with records</dt><dd>{unavailable?'—':stats.uniqueStudents}</dd></div>
+            </dl>
+          </section>
+          <section className="workspace-astra-panel">
+            <h2>Class actions</h2>
+            <ScheduleShortcut icon={CheckCircle2} title="Mark current class attendance" detail="Open Teacher Home for the active class roll call" to="/teacher"/>
+            <ScheduleShortcut icon={ClipboardCheck} title="Review attendance claims" detail={unavailable?'Open pending claims':`${allPending} awaiting review across assigned classes`} onClick={()=>{setActiveTab('records');setSelectedDate('');setSelectedOfferingId('all');setSearchQuery('');setStatusFilter('pending');}}/>
+            <ScheduleShortcut icon={Calendar} title="Teaching schedule" detail="Open class times and meeting links" to="/teacher/schedule"/>
+            <ScheduleShortcut icon={Clock} title="My own attendance" detail="Open staff timecard and clock-in" to="/teacher/timecard"/>
+          </section>
+          <section className="workspace-astra-panel workspace-hint"><span className="workspace-shortcut-icon"><Lock size={18}/></span><div><h2>Recorded marks are protected</h2><p>Confirm a change before replacing a saved attendance mark. Pending claims are not included in confirmed totals.</p></div></section>
+        </aside>
+      </div>
 
       {/* ── Attendance Status Confirmation Lock Modal ── */}
       {pendingChange && (

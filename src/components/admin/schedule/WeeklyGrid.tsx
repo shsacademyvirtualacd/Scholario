@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Clock, Calendar, ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react';
+import { Plus, Clock, Calendar, ChevronLeft, ChevronRight, LayoutGrid, Link2, ClipboardCheck } from 'lucide-react';
+import { ScheduleDayPanel, ScheduleSummary, ScheduleShortcut, ScheduleHint } from '../../common/ScheduleWorkspace';
+import { workspaceScheduleDays, formatWorkspaceDate } from '../../../lib/workspaceSchedule';
 import SlotCard from './SlotCard';
 import { useMobile } from '../../../hooks/useMobile';
 import { formatTime12h, timeStrToMins, getPKTNow } from '../../../lib/scheduleUtils';
@@ -13,6 +15,8 @@ interface WeeklyGridProps {
   selectionMode?: boolean;
   selectedSlotIds?: string[];
   onToggleSelectSlot?: (slotId: string) => void;
+  onShowMissingLinks?: () => void;
+  onlyMissingLinks?: boolean;
 }
 
 const DAYS_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -35,9 +39,11 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
   selectionMode = false,
   selectedSlotIds = [],
   onToggleSelectSlot,
+  onShowMissingLinks,
+  onlyMissingLinks = false,
 }) => {
   const isMobile = useMobile();
-  const pktnow = useMemo(() => getPKTNow(), []);
+  const [pktnow, setPktnow] = useState(getPKTNow);
   // Today's day index in Mon-first: 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri, 5=Sat, 6=Sun
   const todayDayIndex = pktnow.dayIndex >= 0 && pktnow.dayIndex <= 6 ? pktnow.dayIndex : 0;
 
@@ -51,11 +57,11 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
   const [showMobileWeekMiniGrid, setShowMobileWeekMiniGrid] = useState(false);
 
   // Time ticker (updates live/next up class every 30s)
-  const [currentMins, setCurrentMins] = useState(pktnow.totalMins);
+  const currentMins = pktnow.totalMins;
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentMins(getPKTNow().totalMins);
+      setPktnow(getPKTNow());
     }, 30000);
     return () => clearInterval(timer);
   }, []);
@@ -107,7 +113,7 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
     const startMins = timeStrToMins(slot.start_time);
     const endMins = timeStrToMins(slot.end_time || slot.start_time);
 
-    if (currentMins >= startMins && currentMins <= endMins) {
+    if (currentMins >= startMins && currentMins < endMins) {
       return { isLiveNow: true, startsSoonMins: undefined };
     }
     if (currentMins < startMins && startMins - currentMins <= 45) {
@@ -117,74 +123,25 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
   };
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // MOBILE VIEW (< 640px)
+  // DAY VIEW (all screen sizes; original week grid remains available)
   // ─────────────────────────────────────────────────────────────────────────────
-  if (isMobile && !showMobileWeekMiniGrid) {
+  if (!showMobileWeekMiniGrid) {
     const mobileDaySlots = slots
       .filter((s) => s.day_of_week === activeMobileDay)
       .sort((a, b) => timeStrToMins(a.start_time) - timeStrToMins(b.start_time));
 
+    const calendarDays = workspaceScheduleDays(pktnow, slots, 'next-occurrence');
+    const selectedDay = calendarDays.find(d=>d.index===activeMobileDay) || calendarDays[0];
     return (
-      <div className="space-y-4">
-        {/* Horizontal Day Selector Scroll-Snap Strip */}
-        <div className="bg-white dark:bg-[#18181B] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-1.5 shadow-xs flex items-center justify-between gap-1.5 overflow-x-auto snap-x snap-mandatory no-scrollbar">
-          {SHORT_DAYS.map((dayShort, idx) => {
-            const isToday = idx === todayDayIndex;
-            const isSelected = idx === activeMobileDay;
-            const missingLinks = dayMissingLinkCounts[idx] || 0;
-
-            return (
-              <button
-                key={dayShort}
-                type="button"
-                onClick={() => setActiveMobileDay(idx)}
-                className={`snap-center relative flex-1 min-w-[50px] py-2 px-1 rounded-xl text-center transition-all ${
-                  isSelected
-                    ? 'bg-neutral-900 text-white dark:bg-[#F2C230] dark:text-neutral-950 font-bold shadow-xs'
-                    : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                }`}
-              >
-                <div className="text-[11px] uppercase tracking-wide font-bold">{dayShort}</div>
-                {isToday && (
-                  <div
-                    className={`text-[9px] font-extrabold ${
-                      isSelected ? 'text-[#F2C230] dark:text-neutral-900' : 'text-amber-600 dark:text-amber-400'
-                    }`}
-                  >
-                    Today
-                  </div>
-                )}
-
-                {/* Dot for days that have classes missing links */}
-                {missingLinks > 0 && (
-                  <span
-                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 animate-pulse"
-                    title={`${missingLinks} classes missing meeting link`}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* View Switcher toggle: Day vs Week Overview */}
-        <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-            {DAYS_NAME[activeMobileDay]} ({mobileDaySlots.length} {mobileDaySlots.length === 1 ? 'class' : 'classes'})
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setShowMobileWeekMiniGrid(true)}
-            className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white flex items-center gap-1"
-          >
-            <LayoutGrid size={13} />
-            <span>Week overview</span>
-          </button>
-        </div>
-
+      <div className="workspace-schedule-grid admin-schedule-grid">
+        <section className="workspace-astra-panel">
+          <ScheduleDayPanel days={calendarDays} activeDay={activeMobileDay} select={setActiveMobileDay} loading={false}/>
+          <div className="workspace-schedule-day-controls">
+            <div><h2>{formatWorkspaceDate(selectedDay.date,{year:undefined})}</h2><p>{selectedDay.count} scheduled · {dayMissingLinkCounts[activeMobileDay] || 0} missing links in this view</p></div>
+            <button type="button" onClick={()=>setShowMobileWeekMiniGrid(true)} className="workspace-today"><LayoutGrid size={15}/> Week overview</button>
+          </div>
         {/* Vertical Timeline List of Classes */}
-        <div className="space-y-2.5">
+        <div className="workspace-session-list workspace-fade-in" key={selectedDay.date}>
           {mobileDaySlots.length === 0 ? (
             <div className="py-12 text-center text-neutral-400 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-6 space-y-2">
               <Calendar size={28} className="mx-auto text-neutral-300 dark:text-neutral-600" />
@@ -205,8 +162,9 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
             mobileDaySlots.map((slot) => {
               const timing = getSlotTimingStatus(slot);
               return (
+                <div className="admin-timeline-row" key={slot.id}>
+                  <div className="admin-timeline-time"><strong>{formatTime12h(slot.start_time)}</strong><span>{formatTime12h(slot.end_time)}</span></div>
                 <SlotCard
-                  key={slot.id}
                   slot={slot}
                   sessionLink={sessionLinks[slot.id]}
                   onClick={onSelectSlot}
@@ -217,10 +175,23 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
                   isSelected={selectedSlotIds.includes(slot.id)}
                   onToggleSelect={onToggleSelectSlot}
                 />
+                </div>
               );
             })
           )}
         </div>
+        {onAddSlot && mobileDaySlots.length>0 && <button type="button" className="workspace-add-class" onClick={()=>onAddSlot(activeMobileDay)}><Plus size={16}/> Add class for {DAYS_NAME[activeMobileDay]}</button>}
+        </section>
+        <aside className="workspace-schedule-aside">
+          <ScheduleSummary day={selectedDay} loading={false} cancelled={mobileDaySlots.filter(s=>s.is_cancelled).length}/>
+          <section className="workspace-astra-panel">
+            <h2>Manage classes</h2>
+            {onAddSlot && <ScheduleShortcut icon={Plus} title="Add class" detail="Schedule a session on this selected weekday" onClick={()=>onAddSlot(activeMobileDay)}/>}
+            {onShowMissingLinks && <ScheduleShortcut icon={Link2} title={onlyMissingLinks?'Show all classes':'Class links'} detail={onlyMissingLinks?'Remove the missing-link filter':'Find classes without a published meeting link'} onClick={onShowMissingLinks}/>}
+            <ScheduleShortcut icon={ClipboardCheck} title="Attendance" detail="Review academy session records" to="/admin/attendance"/>
+          </section>
+          <ScheduleHint title="Weekly timetable">This day view uses existing cohort filters. Week overview and bulk selection still cover the same filtered timetable.</ScheduleHint>
+        </aside>
       </div>
     );
   }
@@ -236,7 +207,8 @@ export const WeeklyGrid: React.FC<WeeklyGridProps> = ({
   return (
     <div className="space-y-3">
       {/* Tablet 3-Day Window Controls & Mobile Mini-Grid Switcher */}
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between px-1 gap-2 flex-wrap">
+        <button type="button" onClick={()=>setShowMobileWeekMiniGrid(false)} className="workspace-today"><Calendar size={14}/> Day view</button>
         {isTablet ? (
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-neutral-700 dark:text-neutral-300">
