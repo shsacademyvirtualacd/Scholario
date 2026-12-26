@@ -1384,21 +1384,35 @@ export async function getEnrollmentsForStudent(studentId: string): Promise<Enrol
 // ATTENDANCE
 // =============================================================================
 
-/** Get all attendance records in the database with rich joins */
-export async function getAllAttendance(): Promise<Attendance[]> {
+/** Get the complete attendance history in deterministic keyset pages.
+ * Any optional date scope is applied to the database query, not after a row cap.
+ */
+export async function getAllAttendance(strict = false, dates?: { from?: string; to?: string }): Promise<Attendance[]> {
   try {
-    const { data, error } = await supabase
-      .from('attendance')
-      .select('*, slot:class_slots(*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)))')
-      .limit(1000);
-    const rows = throwOnError(data, error, 'getAllAttendance') || [];
-    return rows.map((r: any) => {
-      if (r.slot) {
-        r.slot.offering = mapOffering(r.slot.offering);
-      }
-      return r;
-    });
+    const records: Attendance[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      let query = supabase
+        .from('attendance')
+        .select('*, slot:class_slots(*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)))')
+        .order('id', { ascending: true })
+        .limit(500);
+      if (dates?.from) query = query.gte('session_date', dates.from);
+      if (dates?.to) query = query.lte('session_date', dates.to);
+      if (cursor) query = query.gt('id', cursor);
+      const { data, error } = await query;
+      const rows = (throwOnError(data, error, 'getAllAttendance') || []) as any[];
+      if (!rows.length) return records;
+      const next = String(rows[rows.length - 1].id || '');
+      if (!next || next === cursor) throw new Error('Attendance pagination did not advance.');
+      records.push(...rows.map((r: any) => {
+        if (r.slot) r.slot.offering = mapOffering(r.slot.offering);
+        return r;
+      }));
+      cursor = next;
+    }
   } catch (err) {
+    if (strict) throw err;
     console.warn('[getAllAttendance] error fetching attendance:', err);
     return [];
   }
@@ -1827,7 +1841,7 @@ export async function upsertAttendanceBatch(records: Array<{
 }
 
 /** Compute overall institution attendance metrics & low attendance student list */
-export async function getOverallAttendanceStats(): Promise<{
+export async function getOverallAttendanceStats(verifiedAttendance?: Attendance[], verifiedProfiles?: Profile[]): Promise<{
   attendanceRate: number;
   totalRecords: number;
   presentCount: number;
@@ -1843,8 +1857,8 @@ export async function getOverallAttendanceStats(): Promise<{
 }> {
   try {
     const [allAtt, allProfiles] = await Promise.all([
-      getAllAttendance(),
-      getAllStudents().catch(() => [] as Profile[]),
+      verifiedAttendance ?? getAllAttendance(true),
+      verifiedProfiles ?? getAllStudents().catch(() => [] as Profile[]),
     ]);
 
     if (allAtt.length === 0) {
@@ -1927,14 +1941,7 @@ export async function getOverallAttendanceStats(): Promise<{
     };
   } catch (err) {
     console.error('[getOverallAttendanceStats] error:', err);
-    return {
-      attendanceRate: 100,
-      totalRecords: 0,
-      presentCount: 0,
-      absentCount: 0,
-      lateCount: 0,
-      lowAttendanceStudents: [],
-    };
+    throw err;
   }
 }
 
@@ -3535,39 +3542,25 @@ export async function deleteRosterEntry(rosterId: string): Promise<void> {
   }
 }
 
-/**
- * Returns the student ID for a given profile:
- * - Checks roster table by profile_id, email, or id
- * - If legacy UUID, returns the 8-character prefix
- * - If new numeric ID (4-5 digits), returns as-is
- * - Fallback returns the first 8 characters of the profile ID
- */
+/** Read the institution's actual roster ID. Never infer it from an auth UID. */
 export async function getStudentIdForProfile(profileId: string, email?: string): Promise<string> {
-  try {
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(profileId);
-    let filter = `profile_id.eq.${profileId}`;
-    if (email) {
-      filter += `,email.ilike.${email.trim().toLowerCase()}`;
-    }
-    if (!isUuid) {
-      filter += `,id.eq.${profileId}`;
-    }
-
-    const { data } = await (supabase as any)
-      .from('roster')
-      .select('id')
-      .or(filter)
-      .maybeSingle();
-
-    if (data?.id) {
-      const idStr = String(data.id);
-      return idStr.includes('-') ? idStr.slice(0, 8) : idStr;
-    }
-  } catch (err) {
-    console.warn('[db:getStudentIdForProfile] Error fetching roster id:', err);
+  if (!profileId) return '';
+  const isUuid = /^[0-9a-f-]{36}$/i.test(profileId);
+  const roster = () => (supabase as any).from('roster').select('id');
+  // Prefer the stable account relationship; only fall back to a verified auth email.
+  let { data, error } = await roster().eq('profile_id', profileId).maybeSingle();
+  if (error) throw error;
+  if (!data?.id && email?.trim()) {
+    ({ data, error } = await roster().eq('email', email.trim().toLowerCase()).maybeSingle());
+    if (error) throw error;
   }
-
-  return profileId.includes('-') ? profileId.slice(0, 8) : profileId;
+  if (!data?.id && !isUuid && /^\d+$/.test(profileId)) {
+    ({ data, error } = await roster().eq('id', profileId).maybeSingle());
+    if (error) throw error;
+  }
+  if (!data?.id) return '';
+  const id = String(data.id);
+  return id.includes('-') ? id.slice(0, 8) : id;
 }
 
 // =============================================================================

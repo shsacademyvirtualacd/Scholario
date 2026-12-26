@@ -599,18 +599,14 @@ export async function getChatThreadsForUser(userId: string): Promise<ChatThreadW
  * Get all messages for a specific thread
  */
 export async function getChatMessages(threadId: string): Promise<ChatMessage[]> {
-  const { data, error } = await (supabase as any)
-    .from('chat_messages')
-    .select('*')
-    .eq('thread_id', threadId)
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    console.error('[chatService] Error fetching messages:', error);
-    return [];
+  const messages:ChatMessage[]=[];
+  for(;;){
+    const {data,error,count}=await (supabase as any).from('chat_messages').select('*',{count:'exact'})
+      .eq('thread_id',threadId).order('created_at').order('id').range(messages.length,messages.length+199);
+    if(error || !data || count==null || (!data.length && messages.length<count)) throw error || Error('Messages unavailable');
+    messages.push(...data);
+    if(messages.length>=count) return messages;
   }
-
-  return (data || []) as ChatMessage[];
 }
 
 /**

@@ -97,8 +97,8 @@ export async function getPublicAnnouncement(): Promise<Announcement | null> {
       .order('starts_at', { ascending: false });
 
     if (error) {
-      console.warn('[announcementService] Error fetching public announcements, using fallback:', error.message);
-      return DEFAULT_PUBLIC_ANNOUNCEMENT;
+      console.warn('[announcementService] Error fetching public announcements, notice unavailable:', error.message);
+      return null;
     }
 
     if (data && data.length > 0) {
@@ -107,11 +107,11 @@ export async function getPublicAnnouncement(): Promise<Announcement | null> {
       if (active) return active as Announcement;
     }
 
-    // If no records in database yet, provide default fallback
-    return DEFAULT_PUBLIC_ANNOUNCEMENT;
+    // No active announcement
+    return null;
   } catch (err) {
     console.warn('[announcementService] Fetch error:', err);
-    return DEFAULT_PUBLIC_ANNOUNCEMENT;
+    return null;
   }
 }
 
@@ -198,16 +198,6 @@ export async function getActiveDashboardAnnouncements(
         console.warn('[announcementService] Error querying dismissals table:', e);
       }
 
-      // Check localStorage backup
-      announcements.forEach((a) => {
-        try {
-          if (localStorage.getItem(`scholario_dismissed_ann_${userId}_${a.id}`) === 'true') {
-            dismissedIds.add(a.id);
-          }
-        } catch {
-          // ignore
-        }
-      });
     }
 
     // Filter out dismissed
@@ -225,13 +215,6 @@ export async function dismissDashboardAnnouncement(
   announcementId: string,
   userId: string
 ): Promise<void> {
-  // 1. Instant local persistence
-  try {
-    localStorage.setItem(`scholario_dismissed_ann_${userId}_${announcementId}`, 'true');
-  } catch {
-    // ignore
-  }
-
   // 2. Database persistence
   try {
     const { error } = await (supabase as any)
@@ -294,12 +277,7 @@ export async function getAdminAnnouncements(): Promise<Announcement[]> {
     })) as Announcement[];
   } catch (err) {
     console.error('[announcementService] getAdminAnnouncements error:', err);
-    // Return sample seeded items if table error
-    return [
-      { ...DEFAULT_PUBLIC_ANNOUNCEMENT, dismissal_count: 0 },
-      { ...DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT, dismissal_count: 0 },
-      { ...DEFAULT_TEACHER_ONBOARDING_ANNOUNCEMENT, dismissal_count: 0 },
-    ];
+    throw err;
   }
 }
 
@@ -386,6 +364,9 @@ export async function deleteAnnouncementById(id: string): Promise<void> {
  * Reset dismissals for an announcement so it reappears for all accounts.
  */
 export async function resetAnnouncementDismissals(id: string): Promise<void> {
+  const version = new Date().toISOString();
+  const result=await (supabase as any).from('announcements').update({updated_at:version}).eq('id',id).select('id').single();
+  if(result.error || result.data?.id!==id) throw Error('Notice reset unconfirmed');
   const { error } = await supabase
     .from('announcement_dismissals')
     .delete()
