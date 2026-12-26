@@ -1,7 +1,9 @@
 import './student-workspace-detail.css';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Calendar, Video, Clock, Zap, RotateCcw } from 'lucide-react';
+import { Calendar, ClipboardCheck, CreditCard, BookOpen } from 'lucide-react';
+import { ScheduleDayPanel, ScheduleSummary, ScheduleShortcut, ScheduleHint } from '../../components/common/ScheduleWorkspace';
+import { workspaceScheduleDays } from '../../lib/workspaceSchedule';
 import StudentShell from '../../components/student/StudentShell';
 import { StudentPageHeader } from '../../components/student/shared/StudentPageHeader';
 import { StudentClassCard } from '../../components/student/shared/StudentClassCard';
@@ -41,6 +43,7 @@ export const SchedulePage: React.FC = () => {
   const [scheduleSlots, setScheduleSlots] = useState<ClassSlot[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
   const [pktnow, setPktnow] = useState(getPKTNow);
 
   // Sync clock every 30s
@@ -76,6 +79,7 @@ export const SchedulePage: React.FC = () => {
     if (!studentId) return;
     try {
       setLoading(true);
+      setFetchError(false);
       const [slots, att] = await Promise.all([
         getSlotsForStudent(studentId),
         getAttendanceForStudent(studentId),
@@ -84,6 +88,7 @@ export const SchedulePage: React.FC = () => {
       setAttendanceRecords(att || []);
     } catch (err) {
       console.warn('[SchedulePage] Fetch error:', err);
+      setFetchError(true);
     } finally {
       setLoading(false);
     }
@@ -117,39 +122,10 @@ export const SchedulePage: React.FC = () => {
     setSearchParams({ day: String(dayIndex) });
   };
 
-  // Compute dates for the 7 days of current week based on PKT date
-  const weekDayData = useMemo(() => {
-    const currentDayIdx = pktnow.dayIndex;
-    const todayDateParts = (pktnow.dateString || new Date().toISOString().slice(0, 10))
-      .split('-')
-      .map(Number);
-    const todayYear = todayDateParts[0];
-    const todayMonth = todayDateParts[1];
-    const todayDay = todayDateParts[2];
-
-    return DAYS_OF_WEEK.map((d) => {
-      const dayOffset = d.index - currentDayIdx;
-      const targetDate = new Date(Date.UTC(todayYear, todayMonth - 1, todayDay + dayOffset));
-      const dateNum = targetDate.getUTCDate();
-      const dateStr = targetDate.toISOString().slice(0, 10);
-      const hasClasses = scheduleSlots.some(
-        (s) => !s.is_cancelled && s.day_of_week === d.index
-      );
-      return {
-        ...d,
-        dateNumber: dateNum,
-        dateString: dateStr,
-        hasClasses,
-        isToday: d.index === pktnow.dayIndex,
-      };
-    });
-  }, [pktnow, scheduleSlots]);
-
-  // Active day session date
-  const activeDayDateStr = useMemo(() => {
-    const found = weekDayData.find((d) => d.index === activeDay);
-    return found ? found.dateString : pktnow.dateString;
-  }, [weekDayData, activeDay, pktnow.dateString]);
+  // Student timetable keeps the existing Monday–Sunday date semantics.
+  const weekDayData = useMemo(() => workspaceScheduleDays(pktnow, scheduleSlots, 'current-week'), [pktnow, scheduleSlots]);
+  const selectedDate = weekDayData.find(d=>d.index===activeDay) || weekDayData[0];
+  const activeDayDateStr = selectedDate.date;
 
   // Filter slots for selected day
   const activeSlots = useMemo(() => {
@@ -162,7 +138,7 @@ export const SchedulePage: React.FC = () => {
 
   return (
     <StudentShell>
-      <div className="sch-student-schedule space-y-6 max-w-5xl mx-auto">
+      <div className="sch-student-schedule workspace-schedule space-y-5 max-w-7xl mx-auto">
         {/* Header */}
         <StudentPageHeader
           title="Weekly Schedule"
@@ -178,46 +154,10 @@ export const SchedulePage: React.FC = () => {
           }
         />
 
-        {/* ── Sticky Single-Row Swipeable Day Strip ── */}
-        <div className="sch-week-strip sticky top-16 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-2 bg-neutral-50/95 dark:bg-[#0E0E10]/95 backdrop-blur-md">
-          <div className="p-1.5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-xs flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth">
-            {weekDayData.map((d) => {
-              const isSelected = activeDay === d.index;
-              return (
-                <button
-                  key={d.index}
-                  type="button"
-                  onClick={() => handleSelectDay(d.index)}
-                  className={`min-h-[52px] min-w-[56px] flex-1 py-2 px-2 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer relative shrink-0 sm:shrink ${
-                    isSelected
-                      ? 'bg-neutral-950 text-white dark:bg-amber-400 dark:text-neutral-950 shadow-xs font-bold'
-                      : d.isToday
-                      ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-300/50'
-                      : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                  }`}
-                >
-                  <span className="text-[11px] font-semibold tracking-wide uppercase">
-                    {d.short}
-                  </span>
-                  <span className="text-sm font-black mt-0.5">
-                    {d.dateNumber}
-                  </span>
-
-                  {/* Indicator dot on days that have classes */}
-                  {d.hasClasses && (
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                        isSelected
-                          ? 'bg-amber-400 dark:bg-neutral-950'
-                          : 'bg-amber-500 dark:bg-amber-400'
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <div className="workspace-schedule-grid">
+          <section className="workspace-schedule-main">
+            <div className="workspace-astra-panel">
+              <ScheduleDayPanel days={weekDayData} activeDay={activeDay} select={handleSelectDay} loading={loading || fetchError} />
 
         {/* ── Day Header & Schedule List ── */}
         <div className="space-y-4">
@@ -233,7 +173,7 @@ export const SchedulePage: React.FC = () => {
               )}
             </div>
             <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-              {activeSlots.length} {activeSlots.length === 1 ? 'class' : 'classes'} scheduled
+              {loading || fetchError ? '—' : `${activeSlots.length} ${activeSlots.length === 1 ? "class" : "classes"} scheduled`}
             </span>
           </div>
 
@@ -243,6 +183,8 @@ export const SchedulePage: React.FC = () => {
               <StudentClassCardSkeleton />
               <StudentClassCardSkeleton />
             </div>
+          ) : fetchError ? (
+            <div className="workspace-schedule-error" role="alert">Could not load your schedule. Please try again.<br/><button type="button" onClick={fetchSlots}>Try again</button></div>
           ) : activeSlots.length === 0 ? (
             <StudentEmptyState
               icon={<Calendar size={28} />}
@@ -254,7 +196,7 @@ export const SchedulePage: React.FC = () => {
               }}
             />
           ) : (
-            <div className="sch-student-schedule-list space-y-3.5">
+            <div className="workspace-session-list workspace-fade-in" key={activeDayDateStr}>
               {activeSlots.map((slot) => {
                 const att = attendanceRecords.find(
                   (a) => a.slot_id === slot.id && a.session_date === activeDayDateStr
@@ -279,6 +221,19 @@ export const SchedulePage: React.FC = () => {
               })}
             </div>
           )}
+        </div>
+            </div>
+          </section>
+          <aside className="workspace-schedule-aside">
+            <ScheduleSummary day={selectedDate} loading={loading || fetchError} />
+            <section className="workspace-astra-panel">
+              <h2>Class access</h2>
+              <ScheduleShortcut icon={ClipboardCheck} title="My attendance" detail="Review recorded sessions and pending claims" to="/student/attendance"/>
+              <ScheduleShortcut icon={CreditCard} title="Enrollment & fees" detail="Check your course access" to="/student/checkout"/>
+              <ScheduleShortcut icon={BookOpen} title="Study notes" detail="Prepare for your scheduled classes" to="/student/notes"/>
+            </section>
+            <ScheduleHint title="Join early">Class links open 10 minutes before the scheduled start. If no link is ready, follow the instructions on the class card.</ScheduleHint>
+          </aside>
         </div>
       </div>
     </StudentShell>

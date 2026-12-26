@@ -1,4 +1,7 @@
 import './student-workspace-detail.css';
+import '../../components/common/schedule-workspace.css';
+import { ScheduleShortcut } from '../../components/common/ScheduleWorkspace';
+import { MessageSquare } from 'lucide-react';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
@@ -38,6 +41,7 @@ export const AttendancePage: React.FC = () => {
 
   const [records, setRecords] = useState<Attendance[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [displayCount, setDisplayCount] = useState<number>(10);
 
@@ -53,6 +57,9 @@ export const AttendancePage: React.FC = () => {
   useEffect(() => {
     if (!studentId) return;
     let mounted = true;
+    setLoading(true);
+    setRecords([]);
+    setLoadFailed(false);
 
     const cached = pageCache.get<Attendance[]>('student_attendance', studentId);
     if (cached && mounted) {
@@ -66,7 +73,7 @@ export const AttendancePage: React.FC = () => {
         setRecords(attData || []);
         pageCache.set('student_attendance', attData || [], studentId);
       })
-      .catch(console.error)
+      .catch(error=>{if(mounted){setLoadFailed(true);console.error(error);}})
       .finally(() => {
         if (mounted) setLoading(false);
       });
@@ -90,6 +97,7 @@ export const AttendancePage: React.FC = () => {
   useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:()=>{if(studentId)getAttendanceForStudent(studentId).then(data=>{setRecords(data);pageCache.set('student_attendance',data,studentId);}).catch(console.error);}});
 
   const streakMetrics = computeAttendanceStreak(records);
+  const unknown = loading || (loadFailed && records.length===0);
 
   const totalClasses = records.filter(r=>r.status!=='pending').length;
   const presentCount = records.filter(
@@ -97,6 +105,8 @@ export const AttendancePage: React.FC = () => {
   ).length;
   const absentCount = records.filter((r) => r.status === 'absent').length;
   const lateCount = records.filter((r) => r.status === 'late').length;
+  const onTimeCount = records.filter((r) => r.status === 'present').length;
+  const pendingCount = records.filter((r) => r.status === 'pending').length;
   const attendanceRate = totalClasses > 0 ? Math.round((presentCount / totalClasses) * 100) : 0;
 
   // Distinct subjects with counts
@@ -173,180 +183,18 @@ export const AttendancePage: React.FC = () => {
           description="Monitor your presence record, attendance percentage, presence calendar, and class session logs."
         />
 
-        {/* ── Top Summary & Metric Tiles ── */}
-        <div className="sch-attendance-summary grid grid-cols-1 md:grid-cols-4 gap-3.5 items-stretch">
-          {/* Main Attendance Progress Card */}
-          <div className="sch-attendance-hero md:col-span-2 p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs flex flex-col justify-between space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                Attendance Progress
-              </span>
-              {/* Streak Chip */}
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-300/40">
-                <Flame size={13} className="text-amber-500" />
-                <span>{streakMetrics.currentStreak}d streak</span>
-              </span>
-            </div>
-
-            <div>
-              <div className="flex items-baseline gap-2.5 flex-wrap">
-                <span className="text-3xl font-black text-neutral-900 dark:text-white">
-                  {totalClasses === 0 ? '—' : `${attendanceRate}%`}
-                </span>
-                <span className="text-sm font-semibold text-neutral-600 dark:text-neutral-400">
-                  ({presentCount} of {totalClasses} classes attended)
-                </span>
-              </div>
-
-              {/* Status indicator with icon & text */}
-              <div className="mt-2 flex items-center gap-1.5 text-xs font-bold">
-                {totalClasses === 0 ? (
-                  <span className="text-neutral-500 flex items-center gap-1">
-                    <Info size={14} /> No attendance recorded yet
-                  </span>
-                ) : attendanceRate >= 75 ? (
-                  <span className="text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                    <CheckCircle2 size={14} /> Meets 75% target goal
-                  </span>
-                ) : (
-                  <span className="text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                    <AlertCircle size={14} /> Below 75% goal (Action recommended)
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-full h-2 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  totalClasses === 0
-                    ? 'bg-neutral-300 dark:bg-neutral-700'
-                    : attendanceRate >= 75
-                    ? 'bg-emerald-500'
-                    : 'bg-amber-400'
-                }`}
-                style={{ width: `${totalClasses === 0 ? 0 : Math.min(attendanceRate, 100)}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Three Small Metric Tiles: Present, Late, Absent */}
-          <div className="md:col-span-2 grid grid-cols-3 gap-3">
-            {/* Present */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                <CheckCircle2 size={14} className={presentCount > 0 ? 'text-emerald-500' : 'text-neutral-400'} />
-                <span>Present</span>
-              </div>
-              <div className="mt-2">
-                <span className={`text-2xl font-black ${presentCount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
-                  {loading ? '—' : presentCount}
-                </span>
-                <p className="text-[10px] text-neutral-400 mt-0.5">sessions</p>
-              </div>
-            </div>
-
-            {/* Late */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                <Clock size={14} className={lateCount > 0 ? 'text-amber-500' : 'text-neutral-400'} />
-                <span>Late</span>
-              </div>
-              <div className="mt-2">
-                <span className={`text-2xl font-black ${lateCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
-                  {loading ? '—' : lateCount}
-                </span>
-                <p className="text-[10px] text-neutral-400 mt-0.5">sessions</p>
-              </div>
-            </div>
-
-            {/* Absent */}
-            <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs flex flex-col justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                <XCircle size={14} className={absentCount > 0 ? 'text-rose-500' : 'text-neutral-400'} />
-                <span>Absent</span>
-              </div>
-              <div className="mt-2">
-                <span className={`text-2xl font-black ${absentCount > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-neutral-700 dark:text-neutral-300'}`}>
-                  {loading ? '—' : absentCount}
-                </span>
-                <p className="text-[10px] text-neutral-400 mt-0.5">sessions</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Two-Column Layout (Desktop/Tablet: Calendar & Policy on Left, Session Log on Right) ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column (5 Cols): Calendar + Short Policy Note + Per-Subject Breakdown */}
-          <div className="lg:col-span-5 space-y-4">
-            {/* Calendar */}
-            <AttendanceCalendar
-              attendanceRecords={records}
-              onSelectDay={handleDayClick}
-            />
-
-            {/* Compact Policy Note */}
-            <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 text-xs text-amber-900 dark:text-amber-300 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <Info size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                <span className="truncate">
-                  Tap <strong>"Join Now"</strong> to enter class and verify attendance.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPolicyOpen(true)}
-                className="text-amber-700 dark:text-amber-400 font-bold underline whitespace-nowrap hover:text-amber-900 cursor-pointer text-xs"
-              >
-                Read full policy
-              </button>
-            </div>
-
-            {/* Per-Subject Attendance Breakdown Bars */}
-            {subjectRates.length > 0 && (
-              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-3">
-                <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
-                  Subject Attendance
-                </h4>
-                <div className="space-y-2.5">
-                  {subjectRates.map((s) => (
-                    <div key={s.name} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span className="font-semibold text-neutral-700 dark:text-neutral-300 truncate">
-                          {s.name}
-                        </span>
-                        <span className="font-bold text-neutral-900 dark:text-white ml-2">
-                          {s.rate}% ({s.attended}/{s.total})
-                        </span>
-                      </div>
-                      <div className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            s.rate >= 75 ? 'bg-emerald-500' : 'bg-amber-400'
-                          }`}
-                          style={{ width: `${Math.min(s.rate, 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right Column (7 Cols): Session Attendance Log */}
-          <div className="lg:col-span-7 space-y-4">
+        {loadFailed && <div className="workspace-schedule-error" role="alert">Attendance could not be updated. {records.length>0?'Showing previously loaded records.':'Current attendance is unavailable.'}</div>}
+        <div className="workspace-schedule-grid attendance-workspace-grid">
+          <section className="workspace-schedule-main">
             <div className="p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-4">
               {/* Log Header + Subject Filter Chips */}
               <div className="space-y-3 pb-3 border-b border-neutral-100 dark:border-neutral-800">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold text-neutral-900 dark:text-white">
-                    Session Attendance Log
+                    Recent classes
                   </h3>
                   <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                    {filteredRecords.length} {filteredRecords.length === 1 ? 'record' : 'records'}
+                    {unknown?'—':`${filteredRecords.length} ${filteredRecords.length===1?'record':'records'}`}
                   </span>
                 </div>
 
@@ -384,6 +232,8 @@ export const AttendancePage: React.FC = () => {
               {/* Stacked Session Rows */}
               {loading ? (
                 <StudentListSkeleton rows={4} />
+              ) : loadFailed && records.length===0 ? (
+                <p className="text-xs text-neutral-600">Attendance records are temporarily unavailable.</p>
               ) : displayedSessions.length === 0 ? (
                 <div className="py-12 text-center text-neutral-500 dark:text-neutral-400 space-y-2">
                   <BookOpen size={32} className="mx-auto text-neutral-300 dark:text-neutral-700" />
@@ -414,13 +264,11 @@ export const AttendancePage: React.FC = () => {
                     return (
                       <div
                         key={rec.id}
-                        className="p-3.5 sm:p-4 rounded-xl bg-neutral-50 dark:bg-neutral-850 border border-neutral-150 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700 transition-colors space-y-1.5"
+                        className="attendance-session-row"
                       >
                         {/* Line 1: Subject and Status Badge */}
                         <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-bold text-sm text-neutral-900 dark:text-white truncate">
-                            {subj}
-                          </h4>
+                          <div className="flex items-center gap-2 min-w-0"><span className="workspace-shortcut-icon attendance-subject-icon"><BookOpen size={16}/></span><h4 className="font-bold text-sm text-neutral-900 dark:text-white break-words">{subj}</h4></div>
                           <StudentStatusBadge status={rec.status || 'absent'} size="sm" />
                         </div>
 
@@ -450,7 +298,84 @@ export const AttendancePage: React.FC = () => {
                 </div>
               )}
             </div>
-          </div>
+
+            {/* Per-Subject Attendance Breakdown Bars */}
+            {subjectRates.length > 0 && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-3">
+                <h4 className="text-xs font-bold text-neutral-900 dark:text-white uppercase tracking-wider">
+                  Subject Attendance
+                </h4>
+                <div className="space-y-2.5">
+                  {subjectRates.map((s) => (
+                    <div key={s.name} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-semibold text-neutral-700 dark:text-neutral-300 truncate">
+                          {s.name}
+                        </span>
+                        <span className="font-bold text-neutral-900 dark:text-white ml-2">
+                          {s.rate}% ({s.attended}/{s.total})
+                        </span>
+                      </div>
+                      <div className="w-full bg-neutral-100 dark:bg-neutral-800 rounded-full h-1.5 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            s.rate >= 75 ? 'bg-emerald-500' : 'bg-amber-400'
+                          }`}
+                          style={{ width: `${Math.min(s.rate, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+          <aside className="workspace-schedule-aside">
+            <section className="workspace-astra-panel attendance-overview-panel">
+              <h2>My attendance</h2>
+              <div className="attendance-overview-ring-row">
+                <div className="attendance-overview-ring" style={{'--attendance-progress': `${totalClasses > 0 ? Math.min(attendanceRate,100) : 0}%`} as React.CSSProperties} role="img" aria-label={unknown?'Attendance unavailable':totalClasses===0 ? 'No confirmed attendance' : `${attendanceRate}% attendance`}>
+                  <div><strong>{unknown || totalClasses===0 ? '—' : `${attendanceRate}%`}</strong><span>Overall</span></div>
+                </div>
+                <dl className="attendance-overview-legend">
+                  <div><dt><CheckCircle2 size={14}/> Present on time</dt><dd>{unknown?'—':onTimeCount}</dd></div>
+                  <div><dt><Clock size={14}/> Late</dt><dd>{unknown?'—':lateCount}</dd></div>
+                  <div><dt><XCircle size={14}/> Absent</dt><dd>{unknown?'—':absentCount}</dd></div>
+                  <div><dt>Confirmed classes</dt><dd>{unknown?'—':totalClasses}</dd></div>
+                </dl>
+              </div>
+              <div className="attendance-overview-streak"><Flame size={15}/><span>{unknown?'Attendance unavailable':`${streakMetrics.currentStreak} day streak`}</span><strong>{unknown?'':totalClasses===0?'No records yet':attendanceRate>=75?'Meets 75% goal':'Below 75% goal'}</strong></div>
+            </section>
+            <section className="workspace-astra-panel">
+              <h2><Clock size={16}/>Pending claims</h2>
+              <p className="attendance-pending-copy">{unknown?'Claim status unavailable.':pendingCount===0?'No pending claims.':`${pendingCount} ${pendingCount===1?'claim is':'claims are'} awaiting teacher review.`} A pending claim only counts after your teacher reviews it.</p>
+              <ScheduleShortcut icon={Calendar} title="Weekly schedule" detail="Open your class and attendance actions" to="/student/schedule"/>
+              <ScheduleShortcut icon={MessageSquare} title="Contact your teacher" detail="Report an attendance issue in Scholario Chat" to="/student/chat"/>
+            </section>
+            {/* Calendar */}
+            {!unknown && <AttendanceCalendar
+              attendanceRecords={records}
+              onSelectDay={handleDayClick}
+            />}
+
+            {/* Compact Policy Note */}
+            <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 text-xs text-amber-900 dark:text-amber-300 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Info size={16} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  Tap <strong>"Join Now"</strong> to enter class and verify attendance.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPolicyOpen(true)}
+                className="text-amber-700 dark:text-amber-400 font-bold underline whitespace-nowrap hover:text-amber-900 cursor-pointer text-xs"
+              >
+                Read full policy
+              </button>
+            </div>
+
+          </aside>
         </div>
       </div>
 

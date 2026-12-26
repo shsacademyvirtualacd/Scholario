@@ -1,0 +1,74 @@
+/* Authenticated timetable views only. Consistent Astra layout in Scholario gold. */
+.workspace-schedule-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;min-width:0;}
+.workspace-schedule-main,.workspace-schedule-aside {display:grid;gap:14px;min-width:0;}
+.workspace-astra-panel,.workspace-calendar {background:#fff;border:1px solid #e2e4e9;border-radius:18px;padding:16px;color:#171c26;min-width:0;}
+.workspace-calendar-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;}
+.workspace-calendar-heading h2,.workspace-astra-panel h2 {font-size:14px;font-weight:850;letter-spacing:-.015em;display:flex;align-items:center;gap:7px;line-height:1.35}
+.workspace-calendar-heading p {font-size:11px;color:#626a78;margin-top:3px}
+.workspace-today {font-size:12px;font-weight:800;background:#f5f5f7;padding:9px 13px;min-height:40px;border-radius:11px;color:#171c26}
+.workspace-calendar-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;}
+.workspace-calendar-days button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:12px;min-height:66px;min-width:0;padding:6px 2px;border:1px solid transparent;color:#686d7a;transition:background 330ms ease,color 330ms ease,border-color 330ms ease}
+.workspace-calendar-days button span {font-size:10px;font-weight:700;}
+.workspace-calendar-days button strong {font-size:16px;font-weight:850;color:#171c26;line-height:1;}
+.workspace-calendar-days button i {width:5px;height:5px;border-radius:50%;background:transparent}
+.workspace-calendar-days button i[data-has-classes=true] {background:#b58c14}
+.workspace-calendar-days button[aria-pressed=true] {background:#f6cb49;border-color:#f3c63b;color:#171c26}
+.workspace-calendar-days button[aria-pressed=true] i[data-has-classes=true] {background:#171c26}
+.workspace-calendar-days button[aria-current=date]:not([aria-pressed=true]) {border-color:#e4c56b;background:#fffbec}
+.workspace-calendar-days button:hover:not([aria-pressed=true]) {background:#f5f4f1}
+.workspace-summary-list {margin:12px 0 0;font-size:12px}
+.workspace-summary-list>div {display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #edf0f3}
+.workspace-summary-list dt {color:#626a78}
+.workspace-summary-list dd {margin:0;text-align:right;font-weight:800;overflow-wrap:anywhere}
+.workspace-shortcut {display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 2px;min-height:58px;border-top:1px solid #edf0f3;color:#171c26;transition:background 250ms ease,transform 250ms ease;border-radius:10px}
+.workspace-shortcut:first-of-type {margin-top:9px}
+.workspace-shortcut:hover {background:#f8f7f3;transform:translateX(2px)}
+.workspace-shortcut>span:nth-child(2) {flex:1;min-width:0;}
+.workspace-shortcut strong,.workspace-shortcut small {display:block;overflow-wrap:anywhere;}
+.workspace-shortcut strong {font-size:13px;font-weight:800}
+.workspace-shortcut small,.workspace-hint p {font-size:11px;color:#606978;line-height:1.5;margin-top:4px;}
+.workspace-shortcut-icon {width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:0 0 38px;color:#715614;background:#faf0d3;}
+.workspace-shortcut-arrow {color:#626a78;flex:none;}
+.workspace-hint {display:flex;align-items:flex-start;gap:11px;}
+.workspace-session-list {display:grid;gap:11px;min-width:0;}
+.workspace-session-list>div {margin:0!important;min-width:0;}
+.workspace-schedule .workspace-session-list .sch-student-class-card {border-left:3px solid #d6dcea;border-radius:14px;box-shadow:none;min-width:0;background:#f8f9fc;}
+.workspace-schedule .workspace-session-list .sch-student-class-card[data-session-state=live] {background:#fffbeb;border-color:#e7c96d;}
+.workspace-teaching-session {border-radius:14px!important;min-width:0;}
+.workspace-teaching-session .workspace-live-link {border-radius:10px;padding:10px;background:#ffffffda;border:1px solid #e4e6eb;}
+.workspace-teaching-session h3 {white-space:normal;overflow-wrap:anywhere;}
+.workspace-schedule-header {display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:16px}
+.workspace-schedule-header h1 {font-size:clamp(1.35rem,3vw,1.8rem);font-weight:850;letter-spacing:-.035em;margin:0}
+.workspace-schedule-header p {font-size:12px;color:#626a78;margin-top:4px;}
+.workspace-schedule-error {border:1px solid #ecc0be;border-radius:12px;padding:12px;background:#fdf3f1;color:#9f2724;font-size:12px;line-height:1.5}
+.workspace-schedule-error button {font-size:12px;font-weight:800;text-decoration:underline;margin-top:7px}
+.workspace-fade-in {animation:workspace-schedule-arrive 480ms cubic-bezier(.2,.65,.25,1) both;}
+@keyframes workspace-schedule-arrive {from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(min-width:1100px) {.workspace-schedule-grid {grid-template-columns:minmax(0,1.75fr) minmax(250px,1fr);gap:20px}.workspace-schedule-main,.workspace-schedule-aside{gap:16px}}
+@media(max-width:390px) {.workspace-calendar,.workspace-astra-panel{padding:12px}.workspace-calendar-days{gap:2px}.workspace-calendar-days button{min-height:60px;border-radius:9px}.workspace-calendar-days button span{font-size:10px}.workspace-calendar-days button strong{font-size:14px}}
+@media(prefers-reduced-motion:reduce) {.workspace-fade-in{animation:none}.workspace-shortcut,.workspace-calendar-days button{transition:none}.workspace-shortcut:hover{transform:none}}
+.workspace-astra-panel > .workspace-calendar {border:0;padding:0 0 12px;border-radius:0;margin-bottom:10px;border-bottom:1px solid #edf0f3}
+.workspace-schedule .workspace-session-list {margin-top:12px}
+#teaching-class-links {scroll-margin-top:90px}
+/* Attendance follows Astra's recent-records-first hierarchy with real metrics. */
+.attendance-overview-ring-row {display:flex;align-items:center;gap:14px;margin:16px 0;flex-wrap:wrap}
+.attendance-overview-ring {width:104px;height:104px;flex:0 0 104px;border-radius:50%;display:grid;place-items:center;}
+.attendance-overview-ring {background:conic-gradient(#f3c640 var(--attendance-progress),#eceef3 0);}
+.attendance-overview-ring>div {width:86px;height:86px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.attendance-overview-ring strong {font-size:23px;font-weight:850;line-height:1.1}
+.attendance-overview-ring span {font-size:10px;color:#626a78}
+.attendance-overview-legend {flex:1;min-width:130px;margin:0;font-size:11px}
+.attendance-overview-legend>div {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
+.attendance-overview-legend dt {display:flex;align-items:center;gap:5px;color:#626a78}
+.attendance-overview-legend dd {font-weight:800;margin:0}
+.attendance-overview-legend>div:nth-child(1) svg {color:#16825e}
+.attendance-overview-legend>div:nth-child(2) svg {color:#a97500}
+.attendance-overview-legend>div:nth-child(3) svg {color:#b32c42}
+.attendance-overview-streak {display:flex;flex-wrap:wrap;align-items:center;gap:5px;background:#fffae9;color:#755a14;padding:10px;border-radius:11px;font-size:11px;}
+.attendance-overview-streak strong {font-size:10px;margin-left:auto}
+.attendance-pending-copy {font-size:12px;line-height:1.55;color:#626a78;margin:12px 0}
+.attendance-session-row {padding:12px 0;border-bottom:1px solid #edf0f3;display:grid;gap:5px}
+.attendance-session-row:last-child {border-bottom:0}
+.attendance-subject-icon {width:32px;height:32px;flex-basis:32px;border-radius:9px;}
+.attendance-session-row>p {padding-left:40px;}
+@media(max-width:460px){.attendance-overview-ring {width:90px;height:90px;flex-basis:90px}.attendance-overview-ring>div{width:74px;height:74px}.attendance-overview-ring-row{gap:9px}}
