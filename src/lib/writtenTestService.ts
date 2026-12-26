@@ -8,9 +8,6 @@ import type {
   ExamPurgeAuditLog,
 } from '../types/writtenTest';
 
-const WRITTEN_TESTS_KEY = 'scholario_written_tests_v1';
-const WRITTEN_SUBS_KEY = 'scholario_written_subs_v1';
-const WRITTEN_AUDIT_KEY = 'scholario_written_purge_audit_v1';
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 async function getSessionAccessToken(): Promise<string> {
@@ -26,45 +23,18 @@ async function getSessionAccessToken(): Promise<string> {
 // LOCAL CACHE HELPERS
 // -----------------------------------------------------------------------------
 
-function getStoredWrittenTests(): WrittenTest[] {
-  try {
-    const raw = localStorage.getItem(WRITTEN_TESTS_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
+async function written(path:string, payload?:unknown) {
+  const token = await getSessionAccessToken();
+  if (!token) throw new Error('Sign in required');
+  const response = await fetch('/api/'+path,{
+    method: payload ? 'POST':'GET',cache:'no-store',
+    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body: payload ? JSON.stringify(payload) : undefined
+  });
+  const result:any = await response.json();
+  if (!response.ok || !result) throw new Error(result?.error || 'Request failed');
+  return result;
 }
-
-function saveStoredWrittenTests(tests: WrittenTest[]): void {
-  try {
-    localStorage.setItem(WRITTEN_TESTS_KEY, JSON.stringify(tests));
-  } catch (err) {
-    console.warn('[writtenTestService] saveStoredWrittenTests error:', err);
-  }
-}
-
-function getStoredWrittenSubmissions(): WrittenSubmission[] {
-  try {
-    const raw = localStorage.getItem(WRITTEN_SUBS_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
-}
-
-function saveStoredWrittenSubmissions(subs: WrittenSubmission[]): void {
-  try {
-    localStorage.setItem(WRITTEN_SUBS_KEY, JSON.stringify(subs));
-  } catch (err) {
-    console.warn('[writtenTestService] saveStoredWrittenSubmissions error:', err);
-  }
-}
-
-// -----------------------------------------------------------------------------
-// STUDENT ID VERIFICATION
-// -----------------------------------------------------------------------------
 
 export interface VerifiedStudentInfo {
   id: string;
@@ -203,66 +173,9 @@ export async function saveWrittenTest(
     throw new Error('Unauthorized: Only administrators can create or modify tests.');
   }
 
-  // 1. Update in local storage
-  const existing = getStoredWrittenTests();
-  const index = existing.findIndex((t) => t.id === test.id);
-  let updatedList: WrittenTest[];
-  if (index >= 0) {
-    updatedList = [...existing];
-    updatedList[index] = test;
-  } else {
-    updatedList = [test, ...existing];
-  }
-  saveStoredWrittenTests(updatedList);
-
-  // 2. Sync to Express / Worker backend /api/written-tests with Bearer token
-  const token = await getSessionAccessToken();
-  try {
-    await fetch('/api/written-tests', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(test),
-    });
-  } catch (err) {
-    console.warn('[writtenTestService] Sync to backend /api/written-tests warning:', err);
-  }
-
-  // 3. Sync to database tests table as well (using instructions payload)
-  try {
-    await (supabase as any).from('tests').upsert(
-      {
-        id: test.id,
-        title: test.title,
-        subject: test.subject,
-        grade: test.grade,
-        stream: test.stream || null,
-        board: test.board || 'fbise',
-        due_date: test.due_date,
-        duration_minutes: test.duration_minutes,
-        total_marks: test.total_marks,
-        pass_marks: test.pass_marks || 10,
-        file_type: test.type === 'short_question' ? 'short_question_proctored' : 'long_question_proctored',
-        status: test.status,
-        instructions: JSON.stringify({
-          test_type: test.type,
-          is_proctored: true,
-          is_written_camera: true,
-          questions: test.questions,
-          user_instructions: test.instructions,
-        }),
-        created_by: test.created_by,
-        created_at: test.created_at,
-      },
-      { onConflict: 'id' }
-    );
-  } catch (dbErr) {
-    console.warn('[writtenTestService] Database upsert note:', dbErr);
-  }
-
-  return test;
+  const saved = await written('written-tests',test);
+  if(saved.test?.id !== test.id || saved.test.status !== test.status) throw new Error('Save unconfirmed');
+  return saved.test;
 }
 
 export async function getWrittenTests(filter?: {
@@ -273,75 +186,8 @@ export async function getWrittenTests(filter?: {
   role?: string;
   teacherScope?: TeacherAssignedScope;
 }): Promise<WrittenTest[]> {
-  // Try fetching from server first
-  let tests = getStoredWrittenTests();
-  const token = await getSessionAccessToken();
-  try {
-    const res = await fetch('/api/written-tests', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (res.ok) {
-      const data = (await res.json()) as any;
-      if (Array.isArray(data.tests) && data.tests.length > 0) {
-        // Merge with local storage
-        const map = new Map<string, WrittenTest>();
-        data.tests.forEach((t: WrittenTest) => map.set(t.id, t));
-        tests.forEach((t) => {
-          if (!map.has(t.id)) map.set(t.id, t);
-        });
-        tests = Array.from(map.values());
-        saveStoredWrittenTests(tests);
-      }
-    }
-  } catch {
-    // Fallback to local
-  }
-
-  // Also query database tests table for written tests
-  try {
-    const { data: supaRows } = await (supabase as any)
-      .from('tests')
-      .select('*')
-      .in('file_type', ['short_question_proctored', 'long_question_proctored']);
-
-    if (Array.isArray(supaRows) && supaRows.length > 0) {
-      const map = new Map<string, WrittenTest>();
-      tests.forEach((t) => map.set(t.id, t));
-
-      supaRows.forEach((row: any) => {
-        try {
-          const parsed = row.instructions ? JSON.parse(row.instructions) : {};
-          const t: WrittenTest = {
-            id: row.id,
-            title: row.title,
-            type: row.file_type === 'short_question_proctored' ? 'short_question' : 'long_question',
-            subject: row.subject,
-            grade: String(row.grade || '9'),
-            stream: row.stream || 'Biology',
-            board: row.board || 'fbise',
-            due_date: row.due_date || new Date().toISOString(),
-            duration_minutes: row.duration_minutes || 45,
-            total_marks: row.total_marks || 25,
-            pass_marks: row.pass_marks || 10,
-            questions: parsed.questions || [],
-            instructions: parsed.user_instructions || '',
-            status: row.status || 'published',
-            created_at: row.created_at || new Date().toISOString(),
-            published_at: row.published_at || row.created_at,
-            created_by: row.created_by || '',
-            created_by_name: 'Admin',
-            is_proctored: true,
-            file_type: row.file_type,
-          };
-          map.set(t.id, t);
-        } catch {}
-      });
-
-      tests = Array.from(map.values());
-      saveStoredWrittenTests(tests);
-    }
-  } catch {}
-
+  const tests:WrittenTest[] = (await written('written-tests')).tests;
+  if(!Array.isArray(tests)) throw new Error('Tests unavailable');
   const callerRoleNorm = (filter?.role || '').toLowerCase();
 
   // Apply filters
@@ -401,8 +247,6 @@ export async function deleteWrittenTest(
     throw err;
   }
 
-  const existing = getStoredWrittenTests();
-  saveStoredWrittenTests(existing.filter((t) => t.id !== testId));
 }
 
 export async function publishWrittenTest(testId: string, callerRole: string = 'admin'): Promise<WrittenTest> {
@@ -411,19 +255,11 @@ export async function publishWrittenTest(testId: string, callerRole: string = 'a
     throw new Error('Unauthorized: Only administrators can publish tests.');
   }
 
-  const existing = getStoredWrittenTests();
-  const test = existing.find((t) => t.id === testId);
-  if (!test) {
-    throw new Error('Test not found');
-  }
-
-  test.status = 'published';
-  return saveWrittenTest(test, callerRole);
+  const receipt = await written('written-tests/publish/'+encodeURIComponent(testId),{});
+  const test = (await getWrittenTests()).find(t=>t.id===testId);
+  if(receipt.id!==testId || test?.status!=='published') throw new Error('Publication unconfirmed');
+  return test;
 }
-
-// -----------------------------------------------------------------------------
-// STUDENT SUBMISSION & CAMERA PHOTO UPLOAD (CLOUD STORAGE)
-// -----------------------------------------------------------------------------
 
 export async function readAnswerPhoto(path:string, submission:string, signal:AbortSignal) {
   if (!/^\/api\/exam-submissions\/photo\/[a-f0-9-]{36}$/.test(path)) throw new Error('Invalid photo');
@@ -467,43 +303,9 @@ export async function uploadExamQuestionPhoto(
 export async function submitWrittenTest(
   submission: WrittenSubmission
 ): Promise<WrittenSubmission> {
-  const submittedAt = submission.submitted_at || new Date().toISOString();
-  const subWithTime: WrittenSubmission = {
-    ...submission,
-    submitted_at: submittedAt,
-    status: 'submitted',
-  };
-
-  // The preview server uses memory only. Require a durable database receipt.
-  const { data: receipt, error: saveError } = await (supabase as any).from('test_submissions').upsert(
-      {
-        id: subWithTime.id,
-        test_id: subWithTime.test_id,
-        student_id: subWithTime.student_id,
-        student_name: subWithTime.student_name,
-        student_email: subWithTime.student_email || null,
-        grade: subWithTime.grade,
-        stream: subWithTime.stream || null,
-        subject: subWithTime.subject,
-        file_type: subWithTime.test_type === 'short_question' ? 'short_written' : 'long_written',
-        submitted_at: subWithTime.submitted_at,
-        time_spent_seconds: subWithTime.time_spent_seconds,
-        status: 'submitted',
-        total_marks: subWithTime.total_marks,
-        feedback: JSON.stringify({
-          answers: subWithTime.answers,
-          test_type: subWithTime.test_type,
-          test_title: subWithTime.test_title,
-        }),
-      },
-      { onConflict: 'id' }
-    ).select('id').single();
-  if (saveError || receipt?.id !== subWithTime.id) {
-    throw new Error('Submission not confirmed. Please retry.');
-  }
-  const previous = getStoredWrittenSubmissions().filter(s => s.id !== subWithTime.id);
-  saveStoredWrittenSubmissions([subWithTime, ...previous]);
-  return subWithTime;
+  const receipt=await written('written-submissions/submit',submission);
+  if(receipt.submission?.id!==submission.id || receipt.submission.student_id!==submission.student_id) throw Error('Submission not confirmed. Retry the same attempt.');
+  return receipt.submission;
 }
 
 // -----------------------------------------------------------------------------
@@ -517,76 +319,8 @@ export async function getWrittenSubmissions(filter?: {
   teacherId?: string;
   teacherScope?: TeacherAssignedScope;
 }): Promise<WrittenSubmission[]> {
-  let list = getStoredWrittenSubmissions();
-
-  // Try fetching from backend first
-  try {
-    const q = new URLSearchParams();
-    if (filter?.testId) q.set('test_id', filter.testId);
-    if (filter?.studentId) q.set('student_id', filter.studentId);
-    if (filter?.teacherId) q.set('teacher_id', filter.teacherId);
-    if (filter?.role) q.set('role', filter.role);
-
-    const res = await fetch(`/api/written-submissions?${q.toString()}`);
-    if (res.ok) {
-      const data = (await res.json()) as any;
-      if (Array.isArray(data.submissions) && data.submissions.length > 0) {
-        const map = new Map<string, WrittenSubmission>();
-        data.submissions.forEach((s: WrittenSubmission) => map.set(s.id, s));
-        list.forEach((s) => {
-          if (!map.has(s.id)) map.set(s.id, s);
-        });
-        list = Array.from(map.values());
-        saveStoredWrittenSubmissions(list);
-      }
-    }
-  } catch {}
-
-  // Also query Supabase test_submissions table
-  try {
-    const { data: supaSubs } = await (supabase as any)
-      .from('test_submissions')
-      .select('*')
-      .in('file_type', ['short_written', 'long_written']);
-
-    if (Array.isArray(supaSubs) && supaSubs.length > 0) {
-      const map = new Map<string, WrittenSubmission>();
-      list.forEach((s) => map.set(s.id, s));
-
-      supaSubs.forEach((row: any) => {
-        try {
-          const parsed = row.feedback ? JSON.parse(row.feedback) : {};
-          const sub: WrittenSubmission = {
-            id: row.id,
-            test_id: row.test_id,
-            test_title: parsed.test_title || 'Assessment',
-            test_type: row.file_type === 'short_written' ? 'short_question' : 'long_question',
-            student_id: row.student_id,
-            student_name: row.student_name || 'Student',
-            student_email: row.student_email,
-            grade: String(row.grade || '9'),
-            stream: row.stream,
-            subject: row.subject,
-            submitted_at: row.submitted_at || row.created_at || new Date().toISOString(),
-            auto_extended: row.auto_extended === true,
-            admin_flagged: row.admin_flagged === true,
-            time_spent_seconds: row.time_spent_seconds || 0,
-            answers: parsed.answers || [],
-            final_score: row.score ?? null,
-            total_marks: row.total_marks || 25,
-            status: row.status === 'graded' ? 'graded' : 'submitted',
-            teacher_feedback: row.teacher_feedback || '',
-            graded_at: row.graded_at || null,
-          };
-          map.set(sub.id, sub);
-        } catch {}
-      });
-
-      list = Array.from(map.values());
-      saveStoredWrittenSubmissions(list);
-    }
-  } catch {}
-
+  const list:WrittenSubmission[] = (await written('written-submissions')).submissions;
+  if (!Array.isArray(list)) throw new Error('Submissions unavailable');
   // Attach expiry metadata
   const enriched = list.map((s) => {
     const expiry = getRemainingGradingTime(s);
@@ -604,7 +338,7 @@ export async function getWrittenSubmissions(filter?: {
 
     // Teacher subject-level filtering
     if (filter?.role?.toLowerCase() === 'teacher' && filter.teacherScope && filter.teacherScope.isAssigned) {
-      if (!isSubjectAuthorizedForTeacher(s.subject, filter.teacherScope, undefined, s.grade)) {
+      if (!isSubjectAuthorizedForTeacher(s.subject, filter.teacherScope, (s as any).board, s.grade)) {
         return false;
       }
     }
@@ -625,167 +359,19 @@ export async function gradeWrittenSubmission(
     graded_by: string;
     graded_by_name: string;
   },
-  options?: {
+  _options?: {
     role?: string;
     teacherScope?: TeacherAssignedScope;
     teacherId?: string;
   }
 ): Promise<WrittenSubmission> {
-  const existing = getStoredWrittenSubmissions();
-  const sub = existing.find((s) => s.id === payload.submission_id);
-
-  if (!sub) {
-    throw new Error('Submission not found.');
-  }
-
-  // Teacher subject-level authorization check
-  const normRole = (options?.role || '').toLowerCase();
-  if (normRole === 'teacher' && options?.teacherScope && options.teacherScope.isAssigned) {
-    if (!isSubjectAuthorizedForTeacher(sub.subject, options.teacherScope, undefined, sub.grade)) {
-      throw new Error(`Unauthorized: You are not assigned to grade submissions for subject "${sub.subject}".`);
-    }
-  }
-
-  // Check 24-hour expiry: if expired and not already graded, cannot be graded
-  const expiry = getRemainingGradingTime(sub);
-  if (expiry.isExpired && sub.status !== 'graded') {
-    throw new Error(
-      'This submission has exceeded the 24-hour grading window and can no longer be graded.'
-    );
-  }
-
-  // Calculate sum of marks
-  const totalAwarded = payload.per_question_grades.reduce(
-    (sum, g) => sum + (Number(g.marks_awarded) || 0),
-    0
-  );
-
-  const updatedAnswers = sub.answers.map((ans) => {
-    const g = payload.per_question_grades.find((q) => q.question_id === ans.question_id);
-    return {
-      ...ans,
-      marks_awarded: g ? Number(g.marks_awarded) || 0 : (ans.marks_awarded ?? 0),
-      remarks: g ? g.remarks || '' : (ans.remarks || ''),
-    };
-  });
-
-  // Auto-purge handwritten photo sheets upon publishing final grade
-  // Retain only permanent record data: student ID, name, grade/subject, test title, scores & remarks
-  const purgedAnswers = updatedAnswers.map((ans) => {
-    const copy = { ...ans };
-    delete copy.photo_url;
-    delete copy.photo_data_url;
-    delete copy.r2_key;
-    return copy;
-  });
-
-  const updatedSub: WrittenSubmission = {
-    ...sub,
-    answers: purgedAnswers,
-    final_score: totalAwarded,
-    teacher_feedback: payload.teacher_feedback || '',
-    status: 'graded',
-    graded_at: new Date().toISOString(),
-    graded_by: payload.graded_by,
-    graded_by_name: payload.graded_by_name,
-    photos_purged: true,
-    purged_at: new Date().toISOString(),
-    retention_status: 'archived',
-  };
-
-  // Record audit log for data retention deletion
-  try {
-    const auditRaw = localStorage.getItem(WRITTEN_AUDIT_KEY);
-    const auditLogs: ExamPurgeAuditLog[] = auditRaw ? JSON.parse(auditRaw) : [];
-    const newLog: ExamPurgeAuditLog = {
-      id: `audit_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      submission_id: updatedSub.id,
-      student_id: updatedSub.student_id,
-      student_name: updatedSub.student_name,
-      test_id: updatedSub.test_id,
-      test_title: updatedSub.test_title,
-      purged_at: updatedSub.purged_at || new Date().toISOString(),
-      photos_purged_count: sub.answers.filter((a) => a.photo_url || a.r2_key).length,
-      reason: 'final_grade_published',
-      logged_by: payload.graded_by_name || payload.graded_by || 'teacher',
-    };
-    localStorage.setItem(WRITTEN_AUDIT_KEY, JSON.stringify([newLog, ...auditLogs]));
-  } catch (auditErr) {
-    console.warn('[writtenTestService] Local audit log error:', auditErr);
-  }
-
-  // Sync to Express backend (which also validates teacher authorization, deletes cloud objects and records backend audit logs)
-  try {
-    const res = await fetch('/api/written-submissions/grade', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        submission_id: payload.submission_id,
-        per_question_grades: payload.per_question_grades,
-        teacher_feedback: payload.teacher_feedback,
-        graded_by: payload.graded_by,
-        graded_by_name: payload.graded_by_name,
-        role: normRole,
-        teacher_id: options?.teacherId || payload.graded_by,
-      }),
-    });
-
-    if (!res.ok) {
-      const errData: any = await res.json().catch(() => ({}));
-      throw new Error(errData.error || errData.message || `Server rejected grading (status ${res.status})`);
-    }
-  } catch (err: any) {
-    console.warn('[writtenTestService] gradeWrittenSubmission backend error:', err);
-    if (err.message && (err.message.includes('Unauthorized') || err.message.includes('Server rejected'))) {
-      throw err;
-    }
-  }
-
-  // Update local storage
-  const updatedList = existing.map((s) => (s.id === updatedSub.id ? updatedSub : s));
-  saveStoredWrittenSubmissions(updatedList);
-
-  // Sync to database
-  try {
-    await (supabase as any)
-      .from('test_submissions')
-      .update({
-        score: totalAwarded,
-        status: 'graded',
-        teacher_feedback: payload.teacher_feedback || '',
-        graded_at: updatedSub.graded_at,
-        feedback: JSON.stringify({
-          answers: purgedAnswers,
-          test_type: sub.test_type,
-          test_title: sub.test_title,
-          photos_purged: true,
-          purged_at: updatedSub.purged_at,
-          retention_status: 'archived',
-        }),
-      })
-      .eq('id', sub.id);
-  } catch {}
-
-  return updatedSub;
+  const {submission} = await written('written-submissions/grade',payload);
+  if(submission?.id!==payload.submission_id || submission.status!=='graded') throw new Error('Grade unconfirmed');
+  return submission;
 }
 
 export async function getExamPurgeAuditLogs(): Promise<ExamPurgeAuditLog[]> {
-  // Try backend first
-  try {
-    const res = await fetch('/api/written-submissions/audit-logs');
-    if (res.ok) {
-      const data = (await res.json()) as any;
-      if (Array.isArray(data.audit_logs)) {
-        return data.audit_logs;
-      }
-    }
-  } catch {}
-
-  // Fallback to local storage
-  try {
-    const raw = localStorage.getItem(WRITTEN_AUDIT_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-
-  return [];
+  const logs = (await written('written-submissions/audit-logs')).audit_logs;
+  if(!Array.isArray(logs)) throw new Error('Audit unavailable');
+  return logs;
 }
