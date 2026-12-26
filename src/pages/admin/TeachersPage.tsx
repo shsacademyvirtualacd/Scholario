@@ -26,9 +26,8 @@ import {
   getAllOfferings,
   getAllSlots,
   getAllEnrollments,
-  toggleRosterAccess,
+  setTeacherAccountAccess,
   setTeacherDirectoryArchive,
-  updateTeacher,
 } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
@@ -206,14 +205,6 @@ export const TeachersPage: React.FC = () => {
     if (!actionTeacher) return;
 
     try {
-      const emailLower = (actionTeacher.email || '').toLowerCase().trim();
-      const rosterEntry = roster.find(
-        (r) =>
-          r.id === actionTeacher.id ||
-          r.profile_id === actionTeacher.id ||
-          (r.email && r.email.toLowerCase().trim() === emailLower)
-      );
-
       if (actionType === 'archive' || actionType === 'unarchive') {
         const archive=actionType==='archive';
         const timestamp=await setTeacherDirectoryArchive(actionTeacher.id,archive);
@@ -223,10 +214,7 @@ export const TeachersPage: React.FC = () => {
         toast.success(archive?'Teacher directory entry archived. Account and history retained.':'Teacher directory entry restored.');
       } else {
         const suspend = actionType === 'suspend';
-        if (rosterEntry) {
-          await toggleRosterAccess(rosterEntry.id, suspend);
-        }
-        await updateTeacher(actionTeacher.id, { is_active: !suspend });
+        await setTeacherAccountAccess(actionTeacher.id,actionTeacher.user_id??null,suspend);
         setTeachers((prev) =>
           prev.map((t) => (t.id === actionTeacher.id ? { ...t, is_active: !suspend } : t))
         );
@@ -241,6 +229,7 @@ export const TeachersPage: React.FC = () => {
     } catch (err: any) {
       console.error('[TeachersPage] Action error:', err);
       toast.error(err.message || 'Operation failed. Please try again.');
+      await loadAllData();
     }
   };
 

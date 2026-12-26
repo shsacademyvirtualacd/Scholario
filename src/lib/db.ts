@@ -2956,70 +2956,72 @@ export async function saveStudentRosterAcademics(input: {
  if(data?.saved!==true || data.profile_id!==input.profileId || !Array.isArray(data.offering_ids) || !data.offering_ids.length) throw new Error('Academic transaction was not confirmed.');
 }
 
-export async function toggleRosterAccess(
-  rosterId: string,
-  suspended: boolean
-): Promise<void> {
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rosterId);
-  const filter = isUuid ? `id.eq.${rosterId},profile_id.eq.${rosterId}` : `id.eq.${rosterId}`;
-  
-  // Try updating by id or profile_id on roster table
-  const { data, error } = await (supabase as any)
-    .from('roster')
-    .update({ suspended })
-    .or(filter)
-    .select();
+type ExpectedRosterIdentity = Pick<RosterEntry, 'role' | 'profile_id'>;
 
-  if (error && error.code !== 'PGRST116') throw error;
-
-  // If entry didn't exist in roster table (direct profile), insert/upsert a roster record for them
-  if ((!data || data.length === 0) && isUuid) {
-    const { data: profile } = (await supabase.from('profiles').select('*').eq('id', rosterId).single()) as any;
-    if (profile) {
-      await (supabase as any).from('roster').upsert({
-        id: profile.id,
-        email: profile.email || '',
-        full_name: profile.full_name || 'Unnamed Account',
-        role: profile.role || 'student',
-        class_ids: profile.class_id ? [profile.class_id] : [],
-        profile_id: profile.id,
-        suspended
-      });
-    }
+/** Resolve exact roster rows only; never create an account as an access side effect. */
+async function requireExactRoster(rosterId: string, expected?: ExpectedRosterIdentity) {
+  const {data,error}=await (supabase as any).from('roster').select('id,role,profile_id').eq('id',rosterId).maybeSingle();
+  if(error || !data || data.id!==rosterId || data.role==='admin' ||
+     (expected && (data.role!==expected.role || (data.profile_id??null)!==(expected.profile_id??null)))) {
+    throw new Error('Roster identity could not be verified. Refresh and select the account again.');
   }
-}
-
-export async function toggleFeeSuspension(
-  rosterId: string,
-  feeSuspended: boolean
-): Promise<void> {
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rosterId);
-  const filter = isUuid ? `id.eq.${rosterId},profile_id.eq.${rosterId}` : `id.eq.${rosterId}`;
-  const updateData: any = { fee_suspended: feeSuspended };
-  if (!feeSuspended) {
-    updateData.awaiting_termination = false;
+  if(data.profile_id){
+    const {data:profile,error:profileError}=await (supabase as any).from('profiles').select('id,role').eq('id',data.profile_id).maybeSingle();
+    if(profileError||profile?.id!==data.profile_id||profile.role!==data.role)throw new Error('Linked account role could not be verified.');
   }
-  const { data, error } = await (supabase as any)
-    .from('roster')
-    .update(updateData)
-    .or(filter)
-    .select();
-
-  if (error || !data?.length || data.some((row:any)=>row.fee_suspended!==feeSuspended || (!feeSuspended && row.awaiting_termination))) throw new Error('Fee suspension change not confirmed. Refresh before retrying.');
+  return data;
 }
-
-export async function requestAccountTermination(rosterId: string): Promise<void> {
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rosterId);
-  const filter = isUuid ? `id.eq.${rosterId},profile_id.eq.${rosterId}` : `id.eq.${rosterId}`;
-  const { error } = await (supabase as any)
-    .from('roster')
-    .update({ awaiting_termination: true })
-    .or(filter)
-    .select();
-
-  if (error && error.code !== 'PGRST116') throw error;
+function exactRosterWrite(entry:any,payload:Record<string,unknown>) {
+  const query=(supabase as any).from('roster').update(payload).eq('id',entry.id).eq('role',entry.role);
+  return (entry.profile_id ? query.eq('profile_id',entry.profile_id) : query.is('profile_id',null));
 }
-
+export async function toggleRosterAccess(rosterId:string,suspended:boolean,expected?:ExpectedRosterIdentity):Promise<void> {
+  const entry=await requireExactRoster(rosterId,expected);
+  const {data,error}=await exactRosterWrite(entry,{suspended}).select('id,suspended').single();
+  if(error || data?.id!==entry.id || data.suspended!==suspended) throw new Error('Roster access change was not confirmed. Refresh before retrying.');
+}
+/** Teacher directory actions resolve exact linked staff IDs, never a matching email. */
+export async function setTeacherAccountAccess(teacherId:string,expectedUserId:string|null,suspended:boolean):Promise<void> {
+  const {data:t,error}=await (supabase as any).from('teachers').select('id,user_id,directory_archived_at').eq('id',teacherId).maybeSingle();
+  if(error||t?.id!==teacherId||t.directory_archived_at||(t.user_id??null)!==expectedUserId)throw new Error('Teacher identity changed. Refresh before changing access.');
+  let entry:any;
+  if(t.user_id){
+    const {data:rows,error:rosterError}=await (supabase as any).from('roster').select('id,profile_id,role').eq('profile_id',t.user_id);
+    if(rosterError||!Array.isArray(rows)||rows.length!==1||rows[0].role!=='teacher'||rows[0].profile_id!==t.user_id)throw new Error('Teacher roster link is missing or ambiguous. Refresh or prepare the teacher first.');
+    entry=rows[0];
+  }else{
+    const {data:prepared,error:preparedError}=await(supabase as any).from('prepared_teacher_accounts').select('teacher_id,roster_id,bound_auth_id').eq('teacher_id',teacherId).maybeSingle();
+    if(preparedError||prepared?.teacher_id!==teacherId||!prepared.roster_id||prepared.bound_auth_id)throw new Error('Teacher link is unverified. Prepare or archive this directory entry first.');
+    entry=await requireExactRoster(prepared.roster_id,{role:'teacher',profile_id:null});
+  }
+  await toggleRosterAccess(entry.id,suspended,{role:'teacher',profile_id:entry.profile_id??null});
+  const write=(supabase as any).from('teachers').update({is_active:!suspended}).eq('id',teacherId).is('directory_archived_at',null);
+  const {data:saved,error:writeError}=await (t.user_id?write.eq('user_id',t.user_id):write.is('user_id',null)).select('id,is_active').single();
+  if(writeError||saved?.id!==teacherId||saved.is_active!==!suspended)throw new Error('Roster access was saved, but teacher directory access was not confirmed. Refresh and retry.');
+}
+export async function toggleFeeSuspension(rosterId:string,feeSuspended:boolean,expected?:ExpectedRosterIdentity):Promise<void> {
+  const entry=await requireExactRoster(rosterId,expected);
+  if(entry.role!=='student')throw new Error('Billing access applies only to students.');
+  const payload=feeSuspended?{fee_suspended:true}:{fee_suspended:false,awaiting_termination:false};
+  const {data,error}=await exactRosterWrite(entry,payload).select('id,fee_suspended,awaiting_termination').single();
+  if(error || data?.id!==entry.id || data.fee_suspended!==feeSuspended || (!feeSuspended && data.awaiting_termination)) throw new Error('Fee suspension change was not confirmed. Refresh before retrying.');
+}
+export async function requestAccountTermination(profileId:string):Promise<void> {
+  const {data,error}=await (supabase as any).from('roster').select('id,role,profile_id').eq('profile_id',profileId).eq('role','student');
+  if(error || !Array.isArray(data) || data.length!==1 || data[0].profile_id!==profileId || data[0].role!=='student')throw new Error('Student roster could not be verified. Contact support before requesting termination.');
+  const entry=data[0];
+  const {data:saved,error:writeError}=await exactRosterWrite(entry,{awaiting_termination:true}).select('id,awaiting_termination').single();
+  if(writeError || saved?.id!==entry.id || saved.awaiting_termination!==true)throw new Error('Termination request was not saved. Please retry or contact support.');
+}
+/** Revalidate the selected student and its stable link, never email-match or provision profiles. */
+export async function requireRosterStudentProfile(entry:Pick<RosterEntry,'id'|'role'|'profile_id'>):Promise<string> {
+  if(entry.role!=='student'||!entry.profile_id)throw new Error('Student profile is not linked. Refresh before changing payment.');
+  const {data:profile,error:profileError}=await (supabase as any).from('profiles').select('id,role').eq('id',entry.profile_id).maybeSingle();
+  if(profileError || profile?.id!==entry.profile_id || profile.role!=='student')throw new Error('Student profile could not be verified.');
+  const {data:rows,error}=await (supabase as any).from('roster').select('id,role,profile_id').eq('profile_id',entry.profile_id);
+  if(error || !Array.isArray(rows) || rows.length!==1 || rows[0].id!==entry.id || rows[0].role!=='student' || rows[0].profile_id!==entry.profile_id)throw new Error('Student roster link changed or is ambiguous. Refresh before changing payment.');
+  return profile.id;
+}
 
 export async function deleteRosterEntry(rosterId: string): Promise<void> {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rosterId);
@@ -3428,11 +3430,13 @@ export async function updateFeeStatus(
     proof_file_type?: string;
     proof_uploaded_at?: string;
     rejection_reason?: string | null;
-  }
-): Promise<void> {
+  },
+  expectedStatus?: string | null
+): Promise<{auditNoteSaved:boolean}> {
   // Backend flow: updates fee_statuses.
   const {data: existing, error: readError} = await (supabase as any).from('fee_statuses').select('*').eq('student_id', studentId).maybeSingle();
   if (readError) throw readError;
+  if (expectedStatus!==undefined && (existing?.status??null)!==expectedStatus) throw new Error('Payment status changed. Refresh before changing it.');
   if (status === 'pending' && ['pending','paid'].includes(existing?.status)) throw new Error('Payment already submitted. Refresh to see the current status.');
   const updatePayload: Record<string, any> = {
     status,
@@ -3452,20 +3456,18 @@ export async function updateFeeStatus(
   if (writeError || saved?.status !== status || (proofData?.proof_url && saved?.proof_url !== proofData.proof_url)) {
     throw new Error('Payment change was not confirmed. Refresh and check the receipt before retrying.');
   }
-  // Also record in fee_audit_trail if notes are provided
-  if (notes) {
+  // Status-change trigger remains authoritative; separately report a failed optional admin note.
+  let auditNoteSaved=true;
+  if(notes) {
     try {
-      await (supabase as any).from('fee_audit_trail').insert({
-        student_id: studentId,
-        status_from: existing?.status || 'unpaid',
-        status_to: status,
-        notes: notes,
-        changed_at: new Date().toISOString()
+      const {error}=await (supabase as any).from('fee_audit_trail').insert({
+        student_id:studentId,status_from:existing?.status||'unpaid',status_to:status,
+        notes,changed_at:new Date().toISOString()
       });
-    } catch (auditErr) {
-      console.warn('[db:updateFeeStatus] Audit trail note insertion notice:', auditErr);
-    }
+      if(error)auditNoteSaved=false;
+    }catch{auditNoteSaved=false;}
   }
+  return {auditNoteSaved};
 }
 
 /** Admin-only UI workflow: confirm paid status before clearing a linked fee lock. */
