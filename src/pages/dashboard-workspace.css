@@ -1,0 +1,128 @@
+/* Scholario role dashboards only — do not apply these tokens to other routes. */
+.scholario-dashboard-workspace {
+  --dashboard-canvas: #f8f7f3;
+  --dashboard-ink: #171c26;
+  --dashboard-gold: #f4bf28;
+  --dashboard-border: #e1ded6;
+  --admin-text: #171c26;
+  --admin-muted: #626a78;
+  --admin-card-bg: #fff;
+  --admin-card-border: var(--dashboard-border);
+  --teacher-text: #171c26;
+  --teacher-muted: #626a78;
+  --teacher-card-bg: #fff;
+  --teacher-card-border: var(--dashboard-border);
+  color: var(--dashboard-ink);
+  background: var(--dashboard-canvas);
+  border-radius: 20px;
+  padding: clamp(8px, 1.3vw, 16px);
+  min-width: 0;
+}
+.scholario-dashboard-workspace h1 { font-size: clamp(1.45rem, 2.2vw, 1.85rem); line-height: 1.2; }
+.scholario-dashboard-workspace .dashboard-section-heading { font-size: 1.125rem; line-height: 1.35; font-weight: 800; margin-bottom: 0.65rem; }
+.dashboard-admin-summary .dashboard-admin-hero { order: -1; grid-column: 1 / -1; }
+.dashboard-admin-summary .dashboard-admin-metric:last-child { grid-column: 1 / -1; }
+@media(min-width: 768px) {
+  .dashboard-admin-summary { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .dashboard-admin-summary .dashboard-admin-metric:last-child { grid-column: auto; }
+}
+.scholario-dashboard-workspace .dashboard-admin-hero,
+.scholario-dashboard-workspace .dashboard-teacher-hero,
+.scholario-dashboard-workspace .dashboard-student-hero {
+  border: 1px solid #222939;
+  background-color: #171c26;
+  background-image: radial-gradient(ellipse at 100% 0%, #394151 0%, transparent 42%);
+  color: #fff;
+  border-radius: 23px;
+  box-shadow: 0 4px 18px #171c2612;
+  padding: clamp(16px, 2vw, 24px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  animation: scholario-dashboard-rise 280ms ease-out both;
+}
+.dashboard-admin-hero { --admin-text: #fff; --admin-muted: #c5ccd8; }
+.dashboard-teacher-hero { --teacher-text: #fff; --teacher-muted: #c5ccd8; --teacher-card-border: #5b6270; }
+.dashboard-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #ffffff19;
+  color: #f4c430;
+  font-size: .69rem;
+  line-height: 1.2;
+  letter-spacing: .06em;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.dashboard-admin-hero .min-w-0 { max-width: 36rem; }
+.dashboard-admin-hero .min-w-0 > .tabular-nums { font-size: clamp(2rem, 4vw, 2.8rem); }
+.dashboard-teacher-hero > .my-2 > .truncate { white-space: normal; font-size: clamp(1.2rem, 2vw, 1.5rem); }
+.dashboard-teacher-hero > .my-2 > div + div { font-size: .83rem; }
+.dashboard-teacher-hero > .my-2 > div.text-emerald-600 { color: #82e6ae; }
+.dashboard-teacher-hero > div:first-child { flex-wrap: wrap; gap: .5rem; }
+.dashboard-teacher-hero > div:first-child > span:first-child { color: #f4c430; }
+.dashboard-teacher-hero-editor {
+  margin-top: 12px;
+  background: #fff;
+  color: #171c26;
+  padding: 12px;
+  border-radius: 15px;
+  --teacher-text: #171c26;
+  --teacher-muted: #626a78;
+  --teacher-card-bg: #fff;
+  --teacher-card-border: var(--dashboard-border);
+}
+.dashboard-teacher-hero-editor input { min-width: 0; }
+.dashboard-teacher-hero-editor button[title^="Save link"],
+.dashboard-student-hero button.bg-violet-600 {
+  background-color: #f4bf28;
+  color: #171c26;
+}
+.dashboard-teacher-hero-editor button[title^="Save link"]:hover:not(:disabled),
+.dashboard-student-hero button.bg-violet-600:hover:not(:disabled) { background-color: #e8b008; }
+.dashboard-student-hero > div:nth-child(2) {
+  background: transparent;
+  color: #fff;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.dashboard-student-hero h3 { color: #fff; white-space: normal; font-size: clamp(1.3rem, 2.5vw, 1.65rem); }
+.dashboard-student-hero > div:nth-child(2) > div:first-child { flex-wrap: wrap; }
+.dashboard-student-hero > div:nth-child(2) > div:first-child .text-slate-600,
+.dashboard-student-hero > div:nth-child(2) > div:nth-child(2),
+.dashboard-student-hero > div:nth-child(2) > div:nth-child(2) .font-semibold { color: #d4d9e2; }
+.dashboard-student-hero > div:nth-child(2) > div:nth-child(2) { border-color: #ffffff29; flex-wrap: wrap; }
+.dashboard-student-hero button { flex-wrap: wrap; }
+.dashboard-student-hero button.bg-violet-600 span.text-violet-100 { color: #171c26; }
+.dashboard-student-metrics > div { min-width: 0; }
+.dashboard-student-metrics > div:last-child { grid-column: 1 / -1; }
+@media(min-width: 640px) { .dashboard-student-metrics > div:last-child { grid-column: auto; } }
+.dashboard-student-metrics .flex.items-baseline { flex-wrap: wrap; }
+.dashboard-quick-action {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+  min-height: 78px;
+  cursor: pointer;
+  font-weight: 750;
+  font-size: .81rem;
+  overflow-wrap: anywhere;
+  border-radius: 16px;
+}
+.dashboard-quick-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; background: #fbf1cc; border-radius: 12px; color: #6c5410; }
+.dashboard-quick-action:hover { border-color: #b89536; }
+.dashboard-quick-action:focus-visible, .dashboard-admin-hero:focus-visible { outline: 2px solid #d39b00; outline-offset: 3px; }
+@keyframes scholario-dashboard-rise {
+  from { opacity: .8; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-admin-hero, .dashboard-teacher-hero, .dashboard-student-hero { animation: none !important; }
+}
