@@ -16,15 +16,25 @@ import { IELTS_WRITING_PROMPTS, type WritingPrompt } from '../../data/ielts/writ
 import {
   submitIELTSWriting,
   getStudentIELTSWritingSubmissions,
+  readIELTSDraft, writeIELTSDraft, clearIELTSDraft, getLegacyIELTSWriting,
   type IELTSWritingSubmission,
 } from '../../lib/ieltsWritingService';
 import { useAuth } from '../../features/auth/AuthContext';
 
 export const IELTSWritingCenter: React.FC = () => {
   const { profile, user } = useAuth();
+  const studentId = user?.id && profile?.id === user.id && profile.role === 'student' ? user.id : '';
+  if (!studentId) return <p>Sign in with your student account to use the writing center.</p>;
+  return <IELTSWritingContent key={studentId} studentId={studentId} />;
+};
+
+const IELTSWritingContent: React.FC<{studentId:string}> = ({studentId}) => {
   const [selectedPrompt, setSelectedPrompt] = useState<WritingPrompt>(IELTS_WRITING_PROMPTS[0]);
   const [filterCategory, setFilterCategory] = useState<string>('all');
-  const [essayText, setEssayText] = useState<string>('');
+  const [essayText, setEssayText] = useState<string>(() => readIELTSDraft(studentId, IELTS_WRITING_PROMPTS[0].id)?.text || '');
+  const [draftId,setDraftId] = useState(() => readIELTSDraft(studentId,IELTS_WRITING_PROMPTS[0].id)?.id || crypto.randomUUID());
+  const [historyError,setHistoryError] = useState(false);
+  const [legacyRows,setLegacyRows] = useState(() => getLegacyIELTSWriting(studentId));
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submissionSuccess, setSubmissionSuccess] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<'write' | 'history'>('write');
@@ -32,8 +42,8 @@ export const IELTSWritingCenter: React.FC = () => {
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
 
   // Timer
-  const [secondsSpent, setSecondsSpent] = useState<number>(0);
-  const isTimerRunning = true;
+  const [secondsSpent, setSecondsSpent] = useState<number>(() => readIELTSDraft(studentId,IELTS_WRITING_PROMPTS[0].id)?.seconds || 0);
+  const isTimerRunning = !isSubmitting && !submissionSuccess;
 
   // Word Count
   const words = essayText.trim().split(/\s+/).filter(Boolean);
@@ -59,15 +69,31 @@ export const IELTSWritingCenter: React.FC = () => {
     };
   }, [isTimerRunning, activeView]);
 
+  // Save each draft under the signed-in student and exact prompt. Never
+  // migrate local-only entries to published history without a server receipt.
+  useEffect(() => {
+    if(!submissionSuccess && essayText.trim()) writeIELTSDraft(studentId,selectedPrompt.id,{id:draftId,text:essayText,seconds:secondsSpent});
+  },[studentId,selectedPrompt.id,draftId,essayText,secondsSpent,submissionSuccess]);
+
+  const switchPrompt = (prompt: WritingPrompt) => {
+    if(isSubmitting || prompt.id===selectedPrompt.id) return;
+    if(!submissionSuccess && essayText.trim()) writeIELTSDraft(studentId,selectedPrompt.id,{id:draftId,text:essayText,seconds:secondsSpent});
+    const d=readIELTSDraft(studentId,prompt.id);
+    setSelectedPrompt(prompt); setEssayText(d?.text || '');setDraftId(d?.id || crypto.randomUUID());
+    setSecondsSpent(d?.seconds || 0);setSubmissionSuccess(false);
+  };
+
   // Load student's past submissions
   const loadHistory = async () => {
-    const studentId = profile?.id || user?.id || 'guest_student';
     setIsLoadingHistory(true);
+    setHistoryError(false);
     try {
       const subs = await getStudentIELTSWritingSubmissions(studentId);
       setStudentSubmissions(subs);
+      setLegacyRows(getLegacyIELTSWriting(studentId).filter(x=>!subs.some(y=>x.id===y.id)));
     } catch (err) {
       console.warn('Error loading history:', err);
+      setHistoryError(true);
     } finally {
       setIsLoadingHistory(false);
     }
@@ -75,7 +101,7 @@ export const IELTSWritingCenter: React.FC = () => {
 
   useEffect(() => {
     loadHistory();
-  }, [profile?.id, user?.id]);
+  }, [studentId]);
 
   const formatTimer = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -89,30 +115,26 @@ export const IELTSWritingCenter: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const studentId = profile?.id || user?.id || 'student_' + Math.random().toString(36).substring(2, 7);
-      const studentName = profile?.full_name || (user?.user_metadata as any)?.full_name || 'IELTS Student';
-      const studentEmail = (profile as any)?.email || user?.email || '';
-
+      writeIELTSDraft(studentId,selectedPrompt.id,{id:draftId,text:essayText,seconds:secondsSpent});
       await submitIELTSWriting({
-        student_id: studentId,
-        student_name: studentName,
-        student_email: studentEmail,
-        student_grade: 'IELTS',
+        id:draftId, student_id:studentId,
         student_stream: selectedPrompt.category.includes('GT') ? 'General Training' : 'Academic',
         prompt_id: selectedPrompt.id,
         prompt_title: selectedPrompt.title,
         prompt_category: selectedPrompt.category,
         prompt_text: selectedPrompt.promptText,
         student_response: essayText,
-        word_count: wordCount,
         time_spent_seconds: secondsSpent,
       });
-
+      clearIELTSDraft(studentId,selectedPrompt.id,draftId);
       setSubmissionSuccess(true);
+      setEssayText('');
+      setDraftId(crypto.randomUUID());
+      setSecondsSpent(0);
       await loadHistory();
     } catch (err) {
       console.error('Error submitting essay:', err);
-      alert('Encountered an error saving submission. Please retry.');
+      alert('The server has not confirmed your submission. Your draft is kept here. Please retry.');
     } finally {
       setIsSubmitting(false);
     }
@@ -202,11 +224,8 @@ export const IELTSWritingCenter: React.FC = () => {
                     <button
                       key={prompt.id}
                       type="button"
-                      onClick={() => {
-                        setSelectedPrompt(prompt);
-                        setSubmissionSuccess(false);
-                        setSecondsSpent(0);
-                      }}
+                      onClick={() => switchPrompt(prompt)}
+                      disabled={isSubmitting}
                       className={`w-full text-left p-3.5 rounded-xl border transition-all ${
                         isSelected
                           ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-500/50 shadow-sm ring-1 ring-purple-500/30'
@@ -320,7 +339,16 @@ export const IELTSWritingCenter: React.FC = () => {
 
               <textarea
                 value={essayText}
-                onChange={(e) => setEssayText(e.target.value)}
+                onChange={(e) => {
+                  if(submissionSuccess){setSubmissionSuccess(false);setSecondsSpent(0);}
+                  const text=e.target.value;
+                  // A changed answer is a new idempotency payload. Plain retry retains the same ID.
+                  const nextId=crypto.randomUUID();
+                  setDraftId(nextId);setEssayText(text);
+                  if(text.trim()) writeIELTSDraft(studentId,selectedPrompt.id,{id:nextId,text,seconds:secondsSpent});
+                  else clearIELTSDraft(studentId,selectedPrompt.id,draftId);
+                }}
+                disabled={isSubmitting}
                 placeholder="Type your IELTS response here. Write clearly with topic sentences, cohesive transition devices, and appropriate vocabulary..."
                 rows={14}
                 className="w-full p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-purple-500 focus:outline-none text-sm font-sans leading-relaxed"
@@ -343,7 +371,7 @@ export const IELTSWritingCenter: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSubmitWriting}
-                  disabled={isSubmitting || wordCount < 10}
+                  disabled={isSubmitting || submissionSuccess || wordCount < 10}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all"
                 >
                   {isSubmitting ? (
@@ -381,11 +409,28 @@ export const IELTSWritingCenter: React.FC = () => {
             </button>
           </div>
 
+          {historyError && <p role="alert" className="text-sm text-amber-700">Writing history could not be refreshed. Previously confirmed submissions are kept below; retry when connected.</p>}
+          {!!legacyRows.length && <section className="rounded-xl border p-4 space-y-2">
+            <h4 className="font-semibold">Recovered writings from this browser (not verified as submitted)</h4>
+            <p className="text-xs">Earlier versions may have stored work locally only. Recover your response as a draft to submit explicitly.</p>
+            {legacyRows.map(row=><div key={row.id} className="flex items-center justify-between gap-2 text-sm">
+              <span>{row.prompt_title || 'Recovered writing'}</span>
+              <button type="button" disabled={isSubmitting} onClick={()=>{
+                const prompt=IELTS_WRITING_PROMPTS.find(p=>p.id===row.prompt_id);
+                if(!prompt){alert('This original prompt is unavailable. Your writing remains in this browser.');return;}
+                if(readIELTSDraft(studentId,prompt.id)?.text && !confirm('Replace the current draft for this prompt with the recovered writing?')) return;
+                const d={id:crypto.randomUUID(),text:row.student_response,seconds:Math.max(0,row.time_spent_seconds||0)};
+                if(!submissionSuccess && selectedPrompt.id!==prompt.id && essayText.trim()) writeIELTSDraft(studentId,selectedPrompt.id,{id:draftId,text:essayText,seconds:secondsSpent});
+                writeIELTSDraft(studentId,prompt.id,d);setSelectedPrompt(prompt);setDraftId(d.id);setEssayText(d.text);setSecondsSpent(d.seconds);
+                setSubmissionSuccess(false);setActiveView('write');
+              }}>Recover as draft</button>
+            </div>)}
+          </section>}
           {isLoadingHistory ? (
             <div className="py-12 text-center text-slate-500 text-xs">
               Loading submissions...
             </div>
-          ) : studentSubmissions.length === 0 ? (
+          ) : studentSubmissions.length === 0 && !historyError ? (
             <div className="py-12 text-center text-slate-500 space-y-2">
               <PenTool className="w-8 h-8 mx-auto text-slate-400 opacity-60" />
               <p className="text-sm font-medium">No writing submissions recorded yet.</p>
