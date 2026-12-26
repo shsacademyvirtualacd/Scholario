@@ -1,4 +1,6 @@
 import '../../profile-page.css';
+import { Bell, LockKeyhole } from 'lucide-react';
+import { ProfileWorkspaceDisclosure, ProfileWorkspaceLinks } from '../../components/common/ProfileWorkspace';
 import React, { useState, useEffect } from 'react';
 import {
   LogOut,
@@ -6,7 +8,6 @@ import {
   Phone,
   Edit3,
   Check,
-  X,
   ShieldCheck,
   Loader2,
   Copy,
@@ -32,6 +33,11 @@ import NotificationsAndPrivacyCard from '../../components/common/NotificationsAn
 import AccountSecurityCard from '../../components/common/AccountSecurityCard';
 
 export const ProfilePage: React.FC = () => {
+  const { profile } = useAuth();
+  return <ProfilePageContent key={profile?.id || 'no-profile'} />;
+};
+
+const ProfilePageContent: React.FC = () => {
   const isMobile = useMobile();
   const { profile, user, refreshProfile, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
@@ -46,7 +52,7 @@ export const ProfilePage: React.FC = () => {
       setSigningOut(false);
     }
   };
-  const [counts, setCounts] = useState({ students: 0, teachers: 0, offerings: 0, announcements: 0 });
+  const [counts, setCounts] = useState<Awaited<ReturnType<typeof getDashboardCounts>> | null>(null);
 
   // Local edit states
   const [isEditing, setIsEditing] = useState(false);
@@ -76,12 +82,15 @@ export const ProfilePage: React.FC = () => {
     if (profile) {
       setFullName(profile.full_name || '');
       setPhone(profile.phone || '');
-      setEmail(user?.email || (profile as any)?.email || 'admin@scholario.pk');
+      setEmail((user?.id === profile.id ? user.email : '') || (profile as any)?.email || '');
     }
   }, [profile, user]);
 
   useEffect(() => {
-    getDashboardCounts().then(setCounts).catch(console.error);
+    let active=true;
+    setCounts(null);
+    getDashboardCounts().then(value=>{if(active)setCounts(value);}).catch(console.error);
+    return ()=>{active=false;};
   }, []);
 
   const handleCopy = async (text: string, type: 'email' | 'phone') => {
@@ -215,11 +224,11 @@ export const ProfilePage: React.FC = () => {
         />
 
         {/* ── Responsive 2-Column Layout (Sticky Left on Desktop, Stacked Right) ── */}
-        <div className="sch-profile-grid grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="sch-profile-grid">
           {/* ════ Left Column: Sticky Identity Card (~320px) ════ */}
-          <div className="sch-profile-identity lg:col-span-1 lg:sticky lg:top-20 space-y-4">
+          <div className="sch-profile-main">
             <div className="sch-profile-hero bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-6 text-center shadow-xs relative">
-              <div className="sch-profile-hero-line" aria-hidden="true" />
+              <h2 className="profile-workspace-card-title">Account</h2>
 
               {/* Top right "⋯" menu for avatar removal */}
               {profile?.avatar_url && (
@@ -251,7 +260,8 @@ export const ProfilePage: React.FC = () => {
               )}
 
               {/* 96px rounded avatar with camera badge button for "Change Photo" */}
-              <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
+              <div className="profile-workspace-identity-row">
+                <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
                 <ProfileAvatar
                   avatarUrl={profile?.avatar_url}
                   name={fullName}
@@ -273,6 +283,8 @@ export const ProfilePage: React.FC = () => {
                 </span>
               </div>
 
+
+                </div>
               {/* Contact rows with copy-on-tap */}
               <div className="sch-profile-contact mt-5 pt-5 border-t border-neutral-100 dark:border-neutral-800 text-left text-xs font-semibold space-y-2.5">
                 {/* Email row with copy */}
@@ -284,7 +296,7 @@ export const ProfilePage: React.FC = () => {
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Mail size={15} className="text-neutral-400 shrink-0" />
                     <span className="truncate text-neutral-700 dark:text-neutral-300 font-medium">
-                      {email}
+                      {email || 'No email registered'}
                     </span>
                   </div>
                   <button
@@ -317,18 +329,25 @@ export const ProfilePage: React.FC = () => {
                   </button>
                 </div>
               </div>
+              <p className="profile-member-since">Member since {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'}) : 'Not recorded'}</p>
+<div className="profile-workspace-actions">
               {!isEditing && (
                 <button type="button" className="sch-profile-edit" onClick={() => {
                   setIsEditing(true);
                   document.getElementById('profile-personal-details')?.scrollIntoView({ block: 'start' });
                 }}><Edit3 size={15} /> Edit Personal Info</button>
               )}
-            </div>
-          </div>
+            <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
+                <LogOut size={17} aria-hidden="true" />
+                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+              </button>
+              </div>
+              </div>
+          
 
           {/* ════ Right Column: Details & Settings Stack ════ */}
-          <div className="sch-profile-settings lg:col-span-2 space-y-6">
-              <h2 className="sch-profile-group-title">Account</h2>
+          <div className="sch-profile-settings">
+              
             {/* ── 1. Personal Details Card (Editable rows here only) ── */}
             <div id="profile-personal-details" className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-3">
@@ -442,7 +461,7 @@ export const ProfilePage: React.FC = () => {
                       }}
                       className="px-3.5 py-2 rounded-xl text-xs font-bold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
                     >
-                      <X size={13} className="inline mr-1" />
+                      
                       <span>Cancel</span>
                     </button>
 
@@ -493,8 +512,8 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             {/* ── 1B. Sign-in & Security Section ── */}
-            <AccountSecurityCard />
-              <h2 className="sch-profile-group-title">Workspace &amp; preferences</h2>
+            
+              
 
             {/* ── 2. Platform Scope Statistics (2x2 grid, single 10% gold tint for ALL tiles) ── */}
             <div className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
@@ -503,7 +522,7 @@ export const ProfilePage: React.FC = () => {
                   Platform Scope Statistics
                 </h3>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Real-time operational scope across the academy.
+                  {counts ? 'Verified operational scope across the academy.' : 'Operational counts are not available yet.'}
                 </p>
               </div>
 
@@ -513,7 +532,7 @@ export const ProfilePage: React.FC = () => {
                 <div className="bg-[#F2C230]/10 border border-[#F2C230]/20 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-[28px] font-black text-neutral-900 dark:text-neutral-100 leading-none">
-                      {counts.students}
+                      {counts?.students ?? '—'}
                     </span>
                     <Users size={20} className="text-[#F2C230]" />
                   </div>
@@ -526,7 +545,7 @@ export const ProfilePage: React.FC = () => {
                 <div className="bg-[#F2C230]/10 border border-[#F2C230]/20 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-[28px] font-black text-neutral-900 dark:text-neutral-100 leading-none">
-                      {counts.teachers}
+                      {counts?.teachers ?? '—'}
                     </span>
                     <GraduationCap size={20} className="text-[#F2C230]" />
                   </div>
@@ -539,7 +558,7 @@ export const ProfilePage: React.FC = () => {
                 <div className="bg-[#F2C230]/10 border border-[#F2C230]/20 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-[28px] font-black text-neutral-900 dark:text-neutral-100 leading-none">
-                      {counts.offerings}
+                      {counts?.offerings ?? '—'}
                     </span>
                     <BookMarked size={20} className="text-[#F2C230]" />
                   </div>
@@ -552,7 +571,7 @@ export const ProfilePage: React.FC = () => {
                 <div className="bg-[#F2C230]/10 border border-[#F2C230]/20 rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-[28px] font-black text-neutral-900 dark:text-neutral-100 leading-none">
-                      {counts.announcements || 0}
+                      {counts?.announcements ?? '—'}
                     </span>
                     <Megaphone size={20} className="text-[#F2C230]" />
                   </div>
@@ -613,13 +632,16 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
 
-            {/* ── 4. Notifications & Privacy (Consolidated ONE glass card with divider) ── */}
-            <NotificationsAndPrivacyCard />
-              <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
-                <LogOut size={17} aria-hidden="true" />
-                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
-              </button>
           </div>
+          </div>
+          <aside className="sch-profile-workspace">
+            <section className="profile-workspace-card">
+              <h2>Workspace &amp; preferences</h2>
+              <ProfileWorkspaceDisclosure icon={Bell} title="Notifications &amp; chat privacy" detail="Manage reminders, visibility and test notifications"><NotificationsAndPrivacyCard /></ProfileWorkspaceDisclosure>
+              <ProfileWorkspaceDisclosure icon={LockKeyhole} title="Sign-in &amp; security" detail="Password and account access"><AccountSecurityCard /></ProfileWorkspaceDisclosure>
+            </section>
+            <ProfileWorkspaceLinks role="admin"/>
+          </aside>
         </div>
       </div>
     </AdminShell>
