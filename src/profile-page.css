@@ -48,8 +48,8 @@
 }
 .sch-profile-group-title {
   font-size: .8rem; letter-spacing: .075em; font-weight: 750;
-  color: var(--profile-muted); text-transform: uppercase; margin-bottom: -1rem;
-  padding: .2rem .2rem 0;
+  color: var(--profile-muted); text-transform: uppercase; margin-bottom: 0;
+  padding: .45rem .2rem .15rem;
 }
 .sch-profile-settings h3 { font-size: .95rem; line-height: 1.4; }
 .sch-profile-settings h3 svg { color: #af790b; }
@@ -84,3 +84,7 @@
 .sch-profile-hero {background:radial-gradient(ellipse at 100% 0%,#394151,transparent 53%),#171c26;}
 .sch-profile-settings > div {border-radius:20px;}
 .sch-profile-settings h3 {font-weight:800;font-size:1rem;}
+
+.sch-profile-settings > .sch-profile-group-title {margin-block: 20px 0 !important; line-height:1.4; padding:0 4px;}
+.sch-profile-settings > .sch-profile-group-title:first-child {margin-top:0!important;}
+.sch-profile-settings > .sch-profile-group-title + * {margin-top:12px!important;}
