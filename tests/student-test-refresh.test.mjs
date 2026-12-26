@@ -31,7 +31,12 @@ async function bundled(path) {
     banner:{js:"import { createRequire } from 'node:module'; const require=createRequire(process.cwd()+'/package.json');"},plugins:[plugin]});
   return import('data:text/javascript;base64,'+Buffer.from(r.outputFiles[0].text).toString('base64'));
 }
-globalThis.fetch = async () => { throw new Error('Unexpected network in isolated test'); };
+globalThis.fetch = async (path,init) => {
+  assert.equal(path,'/api/student-class-tests');
+  assert.equal(init.headers.Authorization,'Bearer fixture');
+  if(fixtureFailure==='tests')return new Response('synthetic list failure',{status:503});
+  return Response.json({tests:fixtureTests.map(t=>({...t,paper_access:'open',can_submit:true}))});
+};
 const db=await bundled('src/lib/db.ts');
 const refresh=await bundled('src/lib/studentTestRefresh.ts');
 const attempt=(id,time='2026-12-26T15:00:00.000Z',status='submitted')=>({id,test_id:'T1',student_id:'student-only',submitted_at:time,status});
@@ -47,7 +52,7 @@ function loads(overrides={}) {
 
 test('actual student DB helper differentiates error and successful empty test/history reads', async()=>{
   fixtureFailure='tests';
-  await assert.rejects(db.getTestsForStudent('10','all','fbise',true),err=>err.message==='Synthetic tests query failure');
+  await assert.rejects(db.getTestsForStudent('10','all','fbise',true),err=>err.message==='Assessment list unavailable');
   fixtureFailure='test_submissions';
   await assert.rejects(db.getSubmissionsForStudent('student-only',true),err=>err.message==='Synthetic test_submissions query failure');
   fixtureFailure=null;

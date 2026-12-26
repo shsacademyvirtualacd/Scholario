@@ -630,8 +630,8 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
   }
 
   const svc = read('src/lib/fbiseScheduleImportService.ts');
-  assert.match(svc, /\.in\('grade',\s*gradeVariants\)/);
-  assert.match(svc, /\.or\(streamOrFilter\)/);
+  assert.match(svc, /rpc\('fbise_student_schedule'\)/);
+  assert.doesNotMatch(svc.slice(svc.indexOf('export async function listFbiseEntriesForStudent('),svc.indexOf('export async function listFbiseEntriesForStudentWithStats')), /select\('\*'\)/);
   assert.match(svc, /\.range\(from,\s*from \+ SCHEDULE_PAGE_SIZE - 1\)/);
 
   const sessionSvc = read('src/lib/testSessionService.ts');
@@ -705,8 +705,10 @@ test('validateTestPaperPdf and buildTestPaperStoragePath enforce PDF-only 10 MB 
     { ok: false, error: 'File too large' }
   );
 
-  const path = buildTestPaperStoragePath('entry_123', 'Grade 9 Physics (Final).PDF', 1700000000000);
-  assert.equal(path, 'entry_123/1700000000000-grade-9-physics-final.pdf');
+  const nonce='12345678-1234-4321-9876-123456789abc';
+  const path = buildTestPaperStoragePath('entry_123', 'Grade 9 Physics (Final).PDF', 1700000000000,nonce);
+  assert.equal(path, 'entry_123/1700000000000-'+nonce+'-grade-9-physics-final.pdf');
+  assert.notEqual(buildTestPaperStoragePath('entry_123','paper.pdf',1700000000000),buildTestPaperStoragePath('entry_123','paper.pdf',1700000000000));
   assert.equal(normalizeTestPaperObjectPath(`test-papers/${path}`), path);
   assert.equal(extractPdfFilenameFromPath(path), 'grade-9-physics-final.pdf');
 });
@@ -746,13 +748,12 @@ test('PortalModal and TestSetupModal enforce portal, mobile sheet, tabs, helper 
   assert.match(adminSrc, /PortalModal/);
 
   const studentSrc = read('src/components/tests/FbiseScheduleStudentPanel.tsx');
-  assert.match(studentSrc, /getTestPaperSignedUrl/);
-  assert.match(studentSrc, /const expiresIn = importedExamLinkSeconds\(entry\)/);
+  assert.doesNotMatch(studentSrc, /getTestPaperSignedUrl|createSignedUrl/);
+  assert.match(studentSrc, /onOpenLinkedTest!/);
   assert.match(studentSrc, /isImportedExamOpen\(entry, nowMs\)/);
   assert.doesNotMatch(studentSrc, /expiresIn:\s*3600/);
   assert.match(studentSrc, /isPublishedLive && entry\.paper_file_path/);
-  assert.match(studentSrc, /View/);
-  assert.match(studentSrc, /Download/);
+  assert.match(studentSrc, /Open & submit/);
 });
 
 test('test-papers storage SQL migration is additive, idempotent, private, and policy-safe', () => {
