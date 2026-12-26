@@ -33,27 +33,6 @@ export interface IELTSWritingSubmission {
   teacher_feedback?: string;
 }
 
-const STORAGE_KEY = 'scholario_ielts_writing_submissions';
-
-/** Helper to get stored local submissions fallback */
-function getLocalSubmissions(): IELTSWritingSubmission[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Helper to save local submissions fallback */
-function saveLocalSubmissions(subs: IELTSWritingSubmission[]): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(subs));
-  } catch (err) {
-    console.warn('[ieltsWritingService] localStorage save error:', err);
-  }
-}
-
 /**
  * Student: Submits an IELTS writing response for teacher review
  */
@@ -89,51 +68,28 @@ export async function submitIELTSWriting(payload: {
     submitted_at: new Date().toISOString(),
   };
 
-  // 1. Try Supabase storage if table exists
-  try {
-    const { data, error } = await (supabase as any)
-      .from('ielts_writing_submissions')
-      .insert(newSubmission)
-      .select()
-      .single();
-
-    if (!error && data) {
-      // Sync local
-      const locals = getLocalSubmissions();
-      saveLocalSubmissions([data, ...locals.filter((s) => s.id !== data.id)]);
-      return data;
-    }
-  } catch (err) {
-    console.debug('[ieltsWritingService] Supabase insert note, saving to local store:', err);
-  }
-
-  // 2. Local store backup
-  const locals = getLocalSubmissions();
-  const updated = [newSubmission, ...locals.filter((s) => s.id !== newSubmission.id)];
-  saveLocalSubmissions(updated);
-  return newSubmission;
+  const { data, error } = await (supabase as any)
+    .from('ielts_writing_submissions')
+    .insert(newSubmission)
+    .select()
+    .single();
+  if (error) throw error;
+  if (!data?.id || data.student_id !== payload.student_id || data.prompt_id !== payload.prompt_id) throw new Error('Submission unconfirmed.');
+  return data;
 }
 
 /**
  * Student: Fetches all IELTS writing submissions for a specific student
  */
 export async function getStudentIELTSWritingSubmissions(studentId: string): Promise<IELTSWritingSubmission[]> {
-  try {
-    const { data, error } = await (supabase as any)
-      .from('ielts_writing_submissions')
-      .select('*')
-      .eq('student_id', studentId)
-      .order('submitted_at', { ascending: false });
-
-    if (!error && Array.isArray(data) && data.length > 0) {
-      return data;
-    }
-  } catch {
-    // Fallback to local
-  }
-
-  const locals = getLocalSubmissions();
-  return locals.filter((s) => s.student_id === studentId);
+  const { data, error } = await (supabase as any)
+    .from('ielts_writing_submissions')
+    .select('*')
+    .eq('student_id', studentId)
+    .order('submitted_at', { ascending: false });
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error('Writing history unavailable.');
+  return data;
 }
 
 /**
@@ -151,29 +107,13 @@ export async function getAllIELTSWritingSubmissions(options?: {
     }
   }
 
-  try {
-    const { data, error } = await (supabase as any)
-      .from('ielts_writing_submissions')
-      .select('*')
-      .order('submitted_at', { ascending: false });
-
-    if (!error && Array.isArray(data) && data.length > 0) {
-      // Merge with local submissions
-      const locals = getLocalSubmissions();
-      const map = new Map<string, IELTSWritingSubmission>();
-      data.forEach((s) => map.set(s.id, s));
-      locals.forEach((s) => {
-        if (!map.has(s.id)) map.set(s.id, s);
-      });
-      return Array.from(map.values()).sort(
-        (a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime()
-      );
-    }
-  } catch {
-    // Fallback to local
-  }
-
-  return getLocalSubmissions();
+  const { data, error } = await (supabase as any)
+    .from('ielts_writing_submissions')
+    .select('*')
+    .order('submitted_at', { ascending: false });
+  if (error) throw error;
+  if (!Array.isArray(data)) throw new Error('Writing history unavailable.');
+  return data;
 }
 
 /**
@@ -215,42 +155,13 @@ export async function gradeIELTSWritingSubmission(
     teacher_feedback: grading.teacher_feedback,
   };
 
-  try {
-    const { data, error } = await (supabase as any)
-      .from('ielts_writing_submissions')
-      .update(patch)
-      .eq('id', submissionId)
-      .select()
-      .single();
-
-    if (!error && data) {
-      const locals = getLocalSubmissions();
-      const updated = locals.map((s) => (s.id === submissionId ? { ...s, ...data } : s));
-      saveLocalSubmissions(updated);
-      return data;
-    }
-  } catch (err) {
-    console.debug('[ieltsWritingService] Supabase update note:', err);
-  }
-
-  // Update in local store
-  const locals = getLocalSubmissions();
-  let updatedSub: IELTSWritingSubmission | null = null;
-  const updatedList = locals.map((s) => {
-    if (s.id === submissionId) {
-      updatedSub = {
-        ...s,
-        ...patch,
-      };
-      return updatedSub;
-    }
-    return s;
-  });
-
-  if (updatedSub) {
-    saveLocalSubmissions(updatedList);
-    return updatedSub;
-  }
-
-  throw new Error('Submission not found.');
+  const { data, error } = await (supabase as any)
+    .from('ielts_writing_submissions')
+    .update(patch)
+    .eq('id', submissionId)
+    .select()
+    .single();
+  if (error) throw error;
+  if (data?.id !== submissionId || data.status !== 'graded') throw new Error('Grade unconfirmed.');
+  return data;
 }
