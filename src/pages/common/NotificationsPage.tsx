@@ -124,7 +124,7 @@ export const NotificationsPage: React.FC = () => {
     } catch (err) {
       console.error('[NotificationsPage] Mark all read error:', err);
       setNotifications(previous);
-      toast.error('Failed to mark all as read');
+      toast.error(err instanceof Error ? err.message : 'Failed to mark all as read');
     }
   };
 

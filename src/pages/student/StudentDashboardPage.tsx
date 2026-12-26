@@ -266,7 +266,7 @@ export const StudentDashboardPage: React.FC = () => {
     debounceMs: 500,
     onAny: () => {
       if (studentId) {
-        getAttendanceForStudent(studentId).then((data) => setAttendanceRecords(data || []));
+        getAttendanceForStudent(studentId).then((data) => setAttendanceRecords(data || [])).catch(err=>console.warn('Attendance refresh unavailable',err));
       }
     },
   });
@@ -290,7 +290,7 @@ export const StudentDashboardPage: React.FC = () => {
   const termClassesTotal =
     offerings.reduce((acc, curr) => acc + ((curr as any)?.total_classes || 0), 0) ||
     (totalClassesHeld > 0 ? Math.max(totalClassesHeld, 48) : 48);
-  const classesLeftInTerm = Math.max(0, termClassesTotal - totalClassesAttended);
+  const classesLeftInTerm = Math.max(0, termClassesTotal - totalClassesHeld);
 
   // Today's classes
   const todayDateStr = pktnow.dateString;

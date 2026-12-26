@@ -29,7 +29,7 @@ import {
 import { CURRENT_POLICY_VERSION } from '../../config/policies';
 
 export const UnregisteredPage: React.FC = () => {
-  const { signOut, user, profile, loading, needsOnboarding, refreshProfile, suspended, isBillingSuspended, proceedToPaymentCheckout } = useAuth();
+  const { signOut, user, profile, loading, needsOnboarding, registrationAllowed, authError, refreshProfile, suspended, isBillingSuspended, proceedToPaymentCheckout } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const isMobile = useMobile();
@@ -320,7 +320,7 @@ export const UnregisteredPage: React.FC = () => {
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || loading || (profile?.id === user.id && !needsOnboarding)) return;
+    if (!user || loading || !registrationAllowed || (profile?.id === user.id && !needsOnboarding)) return;
     if (!fullName.trim() || !phone.trim() || !selectedClassId) {
       setError('Please fill out all required fields.');
       return;
@@ -577,6 +577,18 @@ export const UnregisteredPage: React.FC = () => {
     if (!needsOnboarding) return <Navigate to="/student" replace />;
   }
 
+  if(!loading&&!user)return <Navigate to="/login" replace />;
+  if(!loading&&!registrationAllowed&&!suspended&&!isBillingSuspended){
+    return <main className="min-h-screen flex items-center justify-center p-6">
+      <section role="alert" className="max-w-md text-center space-y-4">
+        <h1 className="text-xl font-semibold">Account verification required</h1>
+        <p>{authError||'Your account could not be verified. Please retry or contact the academy.'}</p>
+        <button className="btn" onClick={()=>void refreshProfile()}>Retry account verification</button>
+        <button className="btn" onClick={()=>void signOut()}>Sign out</button>
+      </section>
+    </main>;
+  }
+
   if (!taxonomy || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAFAFA]">
@@ -590,7 +602,7 @@ export const UnregisteredPage: React.FC = () => {
 
   // UI v2 Feature Flag: Render redesigned 4-step registration experience
   // The manual-admission form preserves the school-assigned courses.
-  if (!assignedPlan?.classId && isFeatureV2Enabled('ui_v2_registration')) {
+  if (registrationAllowed && !suspended && !isBillingSuspended && !assignedPlan?.classId && isFeatureV2Enabled('ui_v2_registration')) {
     return (
       <StudentRegistrationV2
         taxonomy={taxonomy}

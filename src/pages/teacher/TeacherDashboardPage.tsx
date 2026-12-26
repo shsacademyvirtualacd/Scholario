@@ -626,23 +626,17 @@ export const TeacherDashboardPage: React.FC = () => {
       session_date: todayDateStr,
       status: 'present' as AttendanceStatus,
       marked_at: new Date().toISOString(),
+      marked_by: 'teacher' as const,
     }));
-
-    // Optimistic update
-    setTeacherAttendance(prev => {
-      const targetPairs = new Set(pendingStudents.map(s => `${s.id}_${s._slotId}`));
-      const remaining = prev.filter(
-        a => !(targetPairs.has(`${a.student_id}_${a.slot_id}`) && a.session_date === todayDateStr)
-      );
-      return [...remaining, ...updates.map(u => ({ ...u, id: `att-${Date.now()}-${u.student_id}`, marked_by: 'teacher' as const }))];
-    });
 
     try {
       await upsertAttendanceBatch(updates);
+      await fetchTeacherAttendance();
       toast.success(`Approved ${updates.length} pending claim${updates.length > 1 ? 's' : ''}`);
     } catch (err) {
       console.error('Error approving all pending claims:', err);
-      toast.error('Failed to approve claims');
+      toast.error('Attendance save unconfirmed. Refresh before retrying.');
+      await fetchTeacherAttendance();
     }
   };
 
@@ -655,23 +649,17 @@ export const TeacherDashboardPage: React.FC = () => {
       session_date: todayDateStr,
       status: 'present' as AttendanceStatus,
       marked_at: new Date().toISOString(),
+      marked_by: 'teacher' as const,
     }));
-
-    // Optimistic update
-    setTeacherAttendance(prev => {
-      const targetPairs = new Set(displayedStudents.map(s => `${s.id}_${s._slotId}`));
-      const remaining = prev.filter(
-        a => !(targetPairs.has(`${a.student_id}_${a.slot_id}`) && a.session_date === todayDateStr)
-      );
-      return [...remaining, ...updates.map(u => ({ ...u, id: `att-${Date.now()}-${u.student_id}`, marked_by: 'teacher' as const }))];
-    });
 
     try {
       await upsertAttendanceBatch(updates);
+      await fetchTeacherAttendance();
       toast.success(`Marked ${updates.length} students as Present`);
     } catch (err) {
       console.error('Error in batch marking:', err);
-      toast.error('Failed to mark all present');
+      toast.error('Attendance save unconfirmed. Refresh before retrying.');
+      await fetchTeacherAttendance();
     }
   };
 

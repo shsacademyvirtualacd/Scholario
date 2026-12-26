@@ -125,6 +125,7 @@ export const ScheduleManagerPage: React.FC = () => {
       setSessionLinksMap(map);
     } catch (err) {
       console.warn('[ScheduleManagerPage] error fetching session links:', err);
+      toast.error('Class links unavailable; previous data may be stale.');
     }
   }, []);
 
@@ -566,14 +567,18 @@ export const ScheduleManagerPage: React.FC = () => {
         try {
           const off = offerings.find((o) => o.id === formData.offering_id);
           const sub = formData.custom_title || off?.subject_name || off?.subject?.name || 'Class';
+          if (!off?.class_id) throw new Error('Class scope unavailable');
           await createAnnouncement({
             title: `New Schedule: ${sub}`,
-            content: `A new class slot for ${sub} has been scheduled (${formatTime12h(formData.start_time)} – ${formatTime12h(formData.end_time)}).`,
-            priority: 'normal',
-            target_audience: 'students',
+            body: `A new class slot for ${sub} has been scheduled (${formatTime12h(formData.start_time)} – ${formatTime12h(formData.end_time)}).`,
+            severity: 'normal',
+            scope: 'class',
+            class_id: off?.class_id,
+            stream_id: off?.stream_id || null,
           } as any);
         } catch (annErr) {
           console.warn('Could not post announcement for new schedule:', annErr);
+          toast.error('Slot saved. Notification delivery unconfirmed.');
         }
       }
 

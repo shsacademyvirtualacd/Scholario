@@ -76,6 +76,8 @@ export interface Profile {
 // ─── teachers ───────────────────────────────
 export interface Teacher {
   id: string;
+  user_id?: string | null;
+  directory_archived_at?: string | null;
   full_name: string;
   avatar_url: string | null;
   email: string | null;
@@ -395,6 +397,8 @@ export interface TeacherAttendanceRating {
 // ─── roster ──────────────────────────────────
 export interface RosterEntry {
   id: string;
+  unlinked_teacher_profile?: boolean;
+  profile_directory_archived_at?: string | null;
   email: string;
   full_name: string;
   role: 'student' | 'teacher' | 'admin';
@@ -404,6 +408,8 @@ export interface RosterEntry {
   suspended?: boolean;
   fee_suspended?: boolean;
   awaiting_termination?: boolean;
+  /** Transient receipt from staff preparation; not a database column. */
+  staff_preparation_pending?: boolean;
   subjects?: string[] | null;
   plan_type?: 'custom' | 'all' | null;
   created_at: string;

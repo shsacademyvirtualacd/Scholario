@@ -1,3 +1,4 @@
+import { readCompleteDirectory } from './adminDirectory';
 // ─────────────────────────────────────────────────────────────────────────────
 // Central Data Service
 // All Supabase reads/writes go through functions in this file.
@@ -95,35 +96,10 @@ export async function getProfile(userId: string): Promise<Profile | null> {
 
 /** Admin: get all student profiles */
 export async function getAllStudents(): Promise<Profile[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*, class:classes(*, board:boards(*)), stream_obj:streams(*)')
-    .eq('role', 'student')
-    .order('full_name');
-  const profiles = throwOnError(data, error, 'getAllStudents') as Profile[];
-
-  // Fallback: Enrich phone from roster if missing on profile
-  try {
-    const { data: rosterRows } = await supabase.from('roster').select('id, profile_id, phone');
-    if (rosterRows && rosterRows.length > 0) {
-      const phoneMap = new Map<string, string>();
-      rosterRows.forEach((r: any) => {
-        if (r.phone) {
-          if (r.profile_id) phoneMap.set(r.profile_id, r.phone);
-          if (r.id) phoneMap.set(r.id, r.phone);
-        }
-      });
-      profiles.forEach(p => {
-        if (!p.phone && phoneMap.has(p.id)) {
-          p.phone = phoneMap.get(p.id) || null;
-        }
-      });
-    }
-  } catch (err) {
-    console.warn('[db] phone enrichment fallback:', err);
-  }
-
-  return profiles;
+ const rows=await readCompleteDirectory<Profile>((from,to)=>supabase.from('profiles')
+   .select('*, class:classes(*, board:boards(*)), stream_obj:streams(*)',{count:'exact'})
+   .eq('role','student').order('id').range(from,to));
+ return rows.sort((a,b)=>a.full_name.localeCompare(b.full_name));
 }
 
 /** Admin: insert a new student profile */
@@ -284,16 +260,11 @@ export async function completeStudentOnboarding(
     }
   }
 
-  // Also ensure fee status row exists
-  try {
-    await (supabase as any).from('fee_statuses').upsert({
-      student_id: studentId,
-      status: 'unpaid',
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'student_id' });
-  } catch (fe) {
-    console.warn('[db:completeStudentOnboarding] fee_status upsert warning:', fe);
-  }
+  const {error:feeError}=await (supabase as any).from('fee_statuses').upsert({
+    student_id:studentId,status:'unpaid',updated_at:new Date().toISOString()
+  },{onConflict:'student_id',ignoreDuplicates:true});
+  if(feeError) throw feeError;
+
 }
 
 // =============================================================================
@@ -317,6 +288,14 @@ export async function insertTeacher(payload: Omit<Teacher, 'id' | 'created_at' |
     .select()
     .single();
   return throwOnError(data, error, 'insertTeacher') as Teacher;
+}
+
+/** Reversible directory-only action; never deletes an account or past work. */
+export async function setTeacherDirectoryArchive(teacherId:string,archive:boolean):Promise<string|null> {
+  const {data,error}=await (supabase as any).rpc('set_teacher_directory_archive',{p_teacher_id:teacherId,p_archive:archive});
+  if(error) throw new Error(error.message || 'Teacher directory action unavailable.');
+  if(data?.saved!==true || data.teacher_id!==teacherId || Boolean(data.archived_at)!==archive) throw new Error('Teacher directory change not confirmed.');
+  return data.archived_at || null;
 }
 
 /** Admin: update an existing teacher record */
@@ -441,24 +420,16 @@ export async function getOfferingsForTeacher(teacherId?: string): Promise<ClassO
 export async function getOfferingsForStudent(studentId: string): Promise<ClassOffering[]> {
   const { data, error } = await supabase
     .from('enrollments')
-    .select('offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))')
+    .select('total_classes,offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))')
     .eq('student_id', studentId);
   const rows = throwOnError(data, error, 'getOfferingsForStudent');
-  let offerings = rows.map((r: any) => mapOffering(r.offering)).filter(Boolean);
+  let offerings = rows.filter((r:any)=>r.offering).map((r:any)=>({...mapOffering(r.offering),total_classes:r.total_classes}));
 
-  // Check if student is on a custom subject plan
-  try {
-    const cachedPlans = typeof window !== 'undefined' ? localStorage.getItem('scholario_student_subject_plans') : null;
-    const plan = cachedPlans ? JSON.parse(cachedPlans)[studentId] : null;
-    if (plan?.plan_type === 'custom' && Array.isArray(plan.subjects) && plan.subjects.length > 0) {
-      const allowed = new Set(plan.subjects.map((s: string) => s.toLowerCase().trim()));
-      offerings = offerings.filter((o: any) => {
-        const subName = (o.subject_name || o.subject?.name || '').toLowerCase().trim();
-        return allowed.has(subName);
-      });
-    }
-  } catch {
-    // ignore
+  const {data: profile,error: planError}=await (supabase as any).from('profiles').select('plan_type,subjects').eq('id',studentId).single();
+  if(planError || !profile) throw planError || new Error('Student subject plan unavailable.');
+  if(profile.plan_type==='custom' && Array.isArray(profile.subjects) && profile.subjects.length>0) {
+    const allowed=new Set(profile.subjects.map((value:string)=>value.toLowerCase().trim()));
+    offerings=offerings.filter((o:any)=>allowed.has(String(o.subject_name || o.subject?.name || '').toLowerCase().trim()));
   }
 
   return offerings;
@@ -805,9 +776,9 @@ export async function deleteSlots(slotIds: string[]): Promise<void> {
     .in('id', slotIds)
     .select('id');
   if (error) throw error;
-  if (!Array.isArray(data) || data.length === 0) {
-    throw new Error('Selected class slots could not be deleted. Check admin permissions / Supabase DELETE RLS policy on class_slots.');
-  }
+  const removed=new Set((data??[]).map((r:any)=>r.id));
+  const missing=slotIds.filter(id=>!removed.has(id));
+  if(missing.length) throw Error('Removed '+removed.size+' of '+slotIds.length+' slots. Unconfirmed IDs: '+missing.join(', '));
 }
 
 // =============================================================================
@@ -841,13 +812,11 @@ export async function getSessionLinksForDates(sessionDates: string[]): Promise<C
       .select('*, slot:class_slots(*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)))')
       .in('session_date', sessionDates);
     if (error) {
-      console.warn('[db:getSessionLinksForDates] warning:', error.message);
-      return [];
+      throw error;
     }
     return (data || []) as ClassSessionLink[];
   } catch (err) {
-    console.warn('[db:getSessionLinksForDates] catch error:', err);
-    return [];
+    throw err;
   }
 }
 
@@ -1479,13 +1448,16 @@ export async function getAttendanceForTeacher(teacherId: string, sessionDate?: s
 
 /** Student: get all attendance records for a student */
 export async function getAttendanceForStudent(studentId: string): Promise<Attendance[]> {
-  const { data, error } = await supabase
-    .from('attendance')
-    .select('*, slot:class_slots(*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)))')
-    .eq('student_id', studentId)
-    .order('session_date', { ascending: false })
-    .limit(300);
-  const rows = throwOnError(data, error, 'getAttendanceForStudent') || [];
+  const rows:any[]=[];
+  for (;;) {
+    const {data,error,count}=await supabase.from('attendance')
+      .select('*, slot:class_slots(*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)))',{count:'exact'})
+      .eq('student_id',studentId).order('session_date',{ascending:false}).order('id')
+      .range(rows.length,rows.length+249);
+    if(error || !data || count==null || (!data.length && rows.length<count)) throw error || Error('Attendance unavailable');
+    rows.push(...data);
+    if(rows.length>=count) break;
+  }
   return rows.map((r: any) => {
     if (r.slot) {
       r.slot.offering = mapOffering(r.slot.offering);
@@ -1505,13 +1477,13 @@ export async function validateSlotForAttendance(slotId: string, sessionDate: str
 
   const { data: slot, error } = await supabase
     .from('class_slots')
-    .select('id, day_of_week, offering_id, is_cancelled')
+    .select('id, day_of_week, offering_id, is_cancelled, is_deleted')
     .eq('id', slotId)
     .maybeSingle();
 
-  const slotData = slot as { id: string; day_of_week: number | null; offering_id: string | null; is_cancelled?: boolean } | null;
+  const slotData = slot as { id: string; day_of_week: number | null; offering_id: string | null; is_cancelled?: boolean; is_deleted?: boolean } | null;
 
-  if (error || !slotData || !slotData.offering_id) {
+  if (error || !slotData || slotData.is_cancelled || slotData.is_deleted || !slotData.offering_id) {
     return { valid: false, error: 'The class slot is not linked to an active scheduled class offering.' };
   }
 
@@ -1813,31 +1785,25 @@ export async function upsertAttendanceBatch(records: Array<{
 }>): Promise<void> {
   if (!records || records.length === 0) return;
 
-  // Validate the slot and session_date of the batch
-  const firstRecord = records[0];
-  const validation = await validateSlotForAttendance(firstRecord.slot_id, firstRecord.session_date);
-  if (!validation.valid) {
-    throw new Error(validation.error || 'Cannot record batch attendance for an unscheduled slot.');
+  const unique = new Map(records.map(r => [JSON.stringify([r.student_id, r.slot_id, r.session_date]), r]));
+  const sessions = new Map(records.map(r => [JSON.stringify([r.slot_id, r.session_date]), r]));
+  if (unique.size !== records.length) throw new Error('Duplicate attendance records in batch.');
+  for (const r of sessions.values()) {
+    const validation = await validateSlotForAttendance(r.slot_id, r.session_date);
+    if (!validation.valid) throw new Error(validation.error || 'Invalid scheduled slot.');
   }
-
   const nowTimestamp = new Date().toISOString();
-  const recordsWithTimestamp = records.map(r => ({
-    ...r,
-    marked_at: r.marked_at || nowTimestamp,
-    marked_by: r.marked_by || 'admin',
-  }));
-  
-  // Try batch upsert first
-  const { error } = await (supabase as any)
-    .from('attendance')
-    .upsert(recordsWithTimestamp, { onConflict: 'student_id,slot_id,session_date' });
-    
-  if (error) {
-    console.warn('[upsertAttendanceBatch] batch upsert failed, executing sequential updates:', error);
-    for (const rec of recordsWithTimestamp) {
-      await recordAttendance(rec).catch(console.error);
-    }
-  }
+  const rows = records.map(r => ({ ...r, marked_at: r.marked_at || nowTimestamp, marked_by: r.marked_by || 'admin' }));
+  const { data, error } = await (supabase as any).from('attendance')
+    .upsert(rows, { onConflict: 'student_id,slot_id,session_date' })
+    .select('student_id,slot_id,session_date,status,marked_by');
+  if (error) throw error;
+  const confirmed = new Map((data || []).map((r: any) => [JSON.stringify([r.student_id,r.slot_id,r.session_date]), r]));
+  if (rows.some(r => {
+    const saved = confirmed.get(JSON.stringify([r.student_id,r.slot_id,r.session_date])) as typeof r | undefined;
+    return saved?.status !== r.status || saved?.marked_by !== r.marked_by;
+  })) throw new Error('Attendance save incomplete or unconfirmed. Refresh before retrying.');
+
 }
 
 /** Compute overall institution attendance metrics & low attendance student list */
@@ -1858,13 +1824,13 @@ export async function getOverallAttendanceStats(verifiedAttendance?: Attendance[
   try {
     const [allAtt, allProfiles] = await Promise.all([
       verifiedAttendance ?? getAllAttendance(true),
-      verifiedProfiles ?? getAllStudents().catch(() => [] as Profile[]),
+      verifiedProfiles ?? getAllStudents(),
     ]);
 
     if (allAtt.length === 0) {
       // If no records yet recorded, return baseline 100% or 0%
       return {
-        attendanceRate: 100,
+        attendanceRate: 0,
         totalRecords: 0,
         presentCount: 0,
         absentCount: 0,
@@ -1957,13 +1923,11 @@ export async function getTeacherAttendanceRatingsForStudent(studentId: string): 
       .select('*')
       .eq('student_id', studentId);
     if (error) {
-      console.warn('[getTeacherAttendanceRatingsForStudent] error:', error);
-      return [];
+      throw error;
     }
     return (data as TeacherAttendanceRating[]) || [];
   } catch (err) {
-    console.warn('[getTeacherAttendanceRatingsForStudent] catch:', err);
-    return [];
+    throw err;
   }
 }
 
@@ -2006,8 +1970,7 @@ export async function getAllTeacherAttendanceRatings(): Promise<TeacherAttendanc
       return r;
     });
   } catch (err) {
-    console.warn('[getAllTeacherAttendanceRatings] error:', err);
-    return [];
+    throw err;
   }
 }
 
@@ -2989,6 +2952,10 @@ export async function getDashboardCounts(): Promise<{
     supabase.from('roster').select('id', { count: 'exact', head: true }).eq('role', 'admin'),
     supabase.from('announcements').select('id', { count: 'exact', head: true })
   ]);
+  for (const result of [studentsRes, teachersRes, offeringsRes, adminProfilesRes, adminRosterRes, announcementsRes]) {
+    if (result.error) throw result.error;
+    if (result.count == null) throw new Error('Dashboard count unavailable');
+  }
   return {
     students: studentsRes.count ?? 0,
     teachers: teachersRes.count ?? 0,
@@ -3002,134 +2969,43 @@ export async function getDashboardCounts(): Promise<{
 // ROSTER PROVISIONING
 // =============================================================================
 
-function normalizeCanonicalEmail(email?: string): string {
-  if (!email) return '';
-  const cleaned = email.trim().toLowerCase();
-  if (cleaned.replace(/[^a-z0-9]/g, '').includes('shsacademyvirtual')) {
-    return 'shs.academy.virtual@gmail.com';
+function normalizeCanonicalEmail(email?:string|null):string {return email?.trim().toLowerCase()||'';}
+
+export async function getAllRoster():Promise<RosterEntry[]>{
+ const [rosterEntries,profiles,teachers,rawOfferings]=await Promise.all([
+  readCompleteDirectory<RosterEntry>((from,to)=>(supabase as any).from('roster').select('*',{count:'exact'}).order('id').range(from,to)),
+  readCompleteDirectory<Profile>((from,to)=>supabase.from('profiles').select('*',{count:'exact'}).order('id').range(from,to)),
+  readCompleteDirectory<Teacher>((from,to)=>supabase.from('teachers').select('*',{count:'exact'}).order('id').range(from,to)),
+  readCompleteDirectory<{id:string;teacher_id:string|null}>((from,to)=>(supabase as any).from('class_offerings').select('id,teacher_id',{count:'exact'}).order('id').range(from,to))
+ ]);
+ const all=rosterEntries.map(r=>({...r}));
+ const byProfile=new Map(all.filter(r=>r.profile_id).map(r=>[r.profile_id!,r]));
+ for(const p of profiles){
+  const entry=byProfile.get(p.id);
+  if(entry){
+   if(!(entry.role==='teacher'&&p.role==='student'))entry.role=p.role||entry.role;
+   entry.full_name=p.full_name||entry.full_name;
+   if(p.class_id&&!entry.class_ids.includes(p.class_id))entry.class_ids=[...entry.class_ids,p.class_id];
+  }else{
+   const x:RosterEntry={id:p.id,email:'No linked roster email',full_name:p.full_name||'Unnamed Account',role:p.role||'student',class_ids:p.class_id?[p.class_id]:[],profile_id:p.id,suspended:false,created_at:p.created_at||new Date().toISOString(),unlinked_teacher_profile:p.role==='teacher'};
+   all.push(x);byProfile.set(p.id,x);
   }
-  return cleaned;
-}
-
-export async function getAllRoster(): Promise<RosterEntry[]> {
-  const [rosterRes, profilesRes, teachersRes, offeringsRes] = await Promise.all([
-    (supabase as any).from('roster').select('*'),
-    supabase.from('profiles').select('*'),
-    supabase.from('teachers').select('*'),
-    (supabase as any).from('class_offerings').select('id, teacher_id')
-  ]);
-
-  if (rosterRes.error) console.warn('roster select error:', rosterRes.error);
-  if (profilesRes.error) console.warn('profiles select error:', profilesRes.error);
-  if (offeringsRes.error) console.warn('offerings select error:', offeringsRes.error);
-
-  const rosterEntries: RosterEntry[] = rosterRes.data || [];
-  const profiles: any[] = profilesRes.data || [];
-  const teachers: any[] = teachersRes.data || [];
-  const rawOfferings: Array<{ id: string; teacher_id?: string | null }> = offeringsRes.data || [];
-
-  // Index offerings by teacher_id for fast lookup
-  const teacherOfferingsMap = new Map<string, string[]>();
-  for (const off of rawOfferings) {
-    if (off.teacher_id) {
-      const existing = teacherOfferingsMap.get(off.teacher_id) || [];
-      existing.push(off.id);
-      teacherOfferingsMap.set(off.teacher_id, existing);
-    }
-  }
-
-  const entryByEmail = new Map<string, RosterEntry>();
-  const entryByProfileId = new Map<string, RosterEntry>();
-  const mergedList: RosterEntry[] = [];
-
-  // 1. Put all roster entries in map
-  for (const entry of rosterEntries) {
-    const emailKey = normalizeCanonicalEmail(entry.email);
-    if (emailKey && entryByEmail.has(emailKey)) {
-      const existing = entryByEmail.get(emailKey)!;
-      if (entry.profile_id && !existing.profile_id) {
-        existing.profile_id = entry.profile_id;
-        entryByProfileId.set(entry.profile_id, existing);
-      }
-      continue;
-    }
-
-    const normalizedEntry = { ...entry, email: emailKey || entry.email };
-    if (emailKey) entryByEmail.set(emailKey, normalizedEntry);
-    mergedList.push(normalizedEntry);
-    if (entry.profile_id) {
-      entryByProfileId.set(entry.profile_id, normalizedEntry);
-    }
-  }
-
-  // 2. Merge all profiles (students, admins, teachers)
-  for (const p of profiles) {
-    const emailKey = normalizeCanonicalEmail(p.email);
-    const existing = (emailKey ? entryByEmail.get(emailKey) : null) || entryByProfileId.get(p.id);
-
-    if (existing) {
-      existing.profile_id = p.id;
-      existing.full_name = p.full_name || existing.full_name;
-      existing.role = p.role || existing.role;
-      existing.email = emailKey || existing.email;
-      if (p.class_id && !existing.class_ids?.includes(p.class_id)) {
-        existing.class_ids = [...(existing.class_ids || []), p.class_id];
-      }
-      entryByProfileId.set(p.id, existing);
-    } else {
-      const newEntry: RosterEntry = {
-        id: p.id,
-        email: emailKey || 'Not yet signed in',
-        full_name: p.full_name || 'Unnamed Account',
-        role: p.role || 'student',
-        class_ids: p.class_id ? [p.class_id] : [],
-        profile_id: p.id,
-        suspended: false,
-        created_at: p.created_at || new Date().toISOString()
-      };
-      mergedList.push(newEntry);
-      if (emailKey) entryByEmail.set(emailKey, newEntry);
-      entryByProfileId.set(p.id, newEntry);
-    }
-  }
-
-  // 3. Merge all teachers from teachers table
-  for (const t of teachers) {
-    const emailKey = normalizeCanonicalEmail(t.email);
-    const existing = (emailKey ? entryByEmail.get(emailKey) : null) || entryByProfileId.get(t.id);
-
-    if (existing) {
-      existing.profile_id = existing.profile_id || t.id;
-      existing.full_name = t.full_name || existing.full_name;
-      existing.role = 'teacher';
-    } else {
-      const newEntry: RosterEntry = {
-        id: t.id,
-        email: emailKey || 'Not yet signed in',
-        full_name: t.full_name || 'Teacher',
-        role: 'teacher',
-        class_ids: [],
-        profile_id: t.id,
-        suspended: !t.is_active,
-        created_at: t.created_at || new Date().toISOString()
-      };
-      mergedList.push(newEntry);
-      if (emailKey) entryByEmail.set(emailKey, newEntry);
-      entryByProfileId.set(t.id, newEntry);
-    }
-  }
-
-  // 4. Enrich all teacher entries with their active class_offerings
-  for (const entry of mergedList) {
-    if (entry.role === 'teacher') {
-      const fromId = teacherOfferingsMap.get(entry.id) || [];
-      const fromProf = entry.profile_id ? (teacherOfferingsMap.get(entry.profile_id) || []) : [];
-      const combined = Array.from(new Set([...(entry.class_ids || []), ...fromId, ...fromProf]));
-      entry.class_ids = combined;
-    }
-  }
-
-  return mergedList;
+ }
+ for(const t of teachers){
+  if(t.directory_archived_at)continue;
+  const email=normalizeCanonicalEmail(t.email);
+  const candidates=all.filter(r=>r.role==='teacher'&&email&&normalizeCanonicalEmail(r.email)===email&&(!t.user_id||!r.profile_id||r.profile_id===t.user_id));
+  const byId=t.user_id?byProfile.get(t.user_id):profiles.some(p=>p.id===t.id&&p.role==='teacher')?byProfile.get(t.id):undefined;
+  const e=(byId?.role==='teacher'?byId:undefined)||(candidates.length===1?candidates[0]:undefined);
+  const assigned=rawOfferings.filter(o=>o.teacher_id===t.id).map(o=>o.id);
+  if(e){
+   e.full_name=t.full_name||e.full_name;e.unlinked_teacher_profile=false;
+   if(email&&e.email==='No linked roster email')e.email=email;
+   if(t.user_id&&!e.profile_id)e.profile_id=t.user_id;
+   e.class_ids=[...new Set([...(e.class_ids||[]),...assigned])];
+  }else all.push({id:t.id,email:email||'No linked roster email',full_name:t.full_name||'Teacher',role:'teacher',class_ids:assigned,profile_id:t.user_id||null,suspended:!t.is_active,created_at:t.created_at||new Date().toISOString()});
+ }
+ return all;
 }
 
 export async function addRosterEntry(
@@ -3139,264 +3015,43 @@ export async function addRosterEntry(
   classIds: string[],
   phone?: string
 ): Promise<RosterEntry> {
-  if (role === 'student') {
-    throw new Error('Pre-provisioning of students is not allowed.');
-  }
-
-  const normalizedEmail = email.trim().toLowerCase();
-  const normalizedName = fullName.trim();
-  const normalizedPhone = phone?.trim() || null;
-
-  // 1. Check if a roster entry already exists for this email (case-insensitive)
-  const { data: existingRoster, error: rosterReadError } = await (supabase as any)
-    .from('roster')
-    .select('*')
-    .ilike('email', normalizedEmail.replace(/_/g, '\\_'))
-    .maybeSingle();
-
-  if (rosterReadError) throw rosterReadError;
-  if (existingRoster?.role === 'admin') throw new Error('This account is an administrator.');
-  let entry: any = null;
-
-  if (existingRoster) {
-    // Promote existing roster row (e.g. student -> teacher) and clear student fee lock
-    const { data: updatedRoster, error: updateErr } = await (supabase as any)
-      .from('roster')
-      .update({
-        role: 'teacher',
-        full_name: normalizedName || existingRoster.full_name,
-        class_ids: classIds && classIds.length > 0 ? classIds : existingRoster.class_ids || [],
-        phone: normalizedPhone ?? existingRoster.phone ?? null,
-        fee_suspended: false,
-        suspended: false,
-        awaiting_termination: false,
-      })
-      .eq('id', existingRoster.id)
-      .select()
-      .single();
-
-    if (updateErr) throw updateErr;
-    entry = updatedRoster;
-  } else {
-    const { data, error } = await (supabase as any).rpc('add_to_roster', {
-      p_email: normalizedEmail,
-      p_full_name: normalizedName,
-      p_role: 'teacher',
-      p_class_ids: classIds,
-      p_phone: normalizedPhone
-    });
-
-    if (error) throw error;
-
-    const { data: fetchedEntry, error: fetchErr } = await (supabase as any)
-      .from('roster')
-      .select('*')
-      .eq('id', data)
-      .single();
-
-    if (fetchErr) throw fetchErr;
-    entry = fetchedEntry;
-  }
-
-  // 2. If a profiles account already exists for this email (or linked profile_id),
-  //    promote its role to 'teacher' instead of leaving it as 'student'.
-  let linkedProfileId: string | null = entry?.profile_id || null;
-  try {
-    let existingProfile: any = null;
-    if (linkedProfileId) {
-      const { data: byId, error: idError } = await (supabase as any)
-        .from('profiles')
-        .select('id, role, full_name, phone, email')
-        .eq('id', linkedProfileId)
-        .maybeSingle();
-      if (idError) throw idError;
-      if (byId && String(byId.email || '').trim().toLowerCase() !== normalizedEmail) {
-        throw new Error('Roster and profile emails differ. Check the account link before granting teacher access.');
-      }
-      existingProfile = byId;
-    }
-    if (!existingProfile) {
-      const { data: byEmail, error: emailError } = await (supabase as any)
-        .from('profiles')
-        .select('id, role, full_name, phone, email')
-        .ilike('email', normalizedEmail.replace(/_/g, '\\_'))
-        .maybeSingle();
-      if (emailError) throw emailError;
-      existingProfile = byEmail;
-    }
-
-    if (existingProfile) {
-      linkedProfileId = existingProfile.id;
-      const existingRole = String(existingProfile.role || '').trim().toLowerCase();
-      if (existingRole !== 'admin') {
-        const { data: promoted, error: profUpdateErr } = await (supabase as any)
-          .from('profiles')
-          .update({
-            role: 'teacher',
-            full_name: normalizedName || existingProfile.full_name,
-            onboarding_complete: true,
-            ...(normalizedPhone ? { phone: normalizedPhone } : {}),
-          })
-          .eq('id', existingProfile.id)
-          .select('id, role, onboarding_complete').single();
-        if (profUpdateErr || promoted?.role !== 'teacher' || !promoted.onboarding_complete) {
-          throw new Error('Roster saved, but the login profile was not promoted. Check the profile before asking the teacher to sign in.');
-        }
-      }
-
-      if (entry.profile_id !== existingProfile.id) {
-        const { data: relinked } = await (supabase as any)
-          .from('roster')
-          .update({ profile_id: existingProfile.id, fee_suspended: false })
-          .eq('id', entry.id)
-          .select()
-          .maybeSingle();
-        if (relinked?.profile_id !== existingProfile.id) throw new Error('Teacher profile link was not saved.');
-        entry = relinked;
-      }
-    }
-  } catch (profErr) {
-    throw profErr;
-  }
-
-  // 3. Ensure a row exists in the teachers table (and is active)
-  const targetTeacherId = linkedProfileId || entry.id;
-  let teacherRowId = targetTeacherId;
-  try {
-    const { data: existingTeacher, error: teacherReadError } = await (supabase as any)
-      .from('teachers')
-      .select('id, phone')
-      .or(`id.eq.${targetTeacherId},email.ilike.${normalizedEmail}`)
-      .maybeSingle();
-
-    if (teacherReadError) throw teacherReadError;
-    if (existingTeacher) {
-      teacherRowId = existingTeacher.id;
-      const {error: teacherUpdateError} = await (supabase as any)
-        .from('teachers')
-        .update({
-          full_name: normalizedName,
-          email: normalizedEmail,
-          phone: normalizedPhone ?? existingTeacher.phone ?? null,
-          is_active: true,
-        })
-        .eq('id', existingTeacher.id).select('id').single();
-      if (teacherUpdateError) throw teacherUpdateError;
-    } else {
-      const { data: insertedTeacher, error: tInsertErr } = await (supabase as any)
-        .from('teachers')
-        .insert({
-          id: targetTeacherId,
-          full_name: normalizedName,
-          email: normalizedEmail,
-          phone: normalizedPhone,
-          avatar_url: null,
-          is_active: true,
-        })
-        .select('id')
-        .maybeSingle();
-
-      if (tInsertErr) {
-        // Fallback insert letting DB generate id if explicit id conflicts
-        const { data: fallbackTeacher, error: fbErr } = await (supabase as any)
-          .from('teachers')
-          .insert({
-            full_name: normalizedName,
-            email: normalizedEmail,
-            phone: normalizedPhone,
-            avatar_url: null,
-            is_active: true,
-          })
-          .select('id')
-          .maybeSingle();
-        if (fbErr) {
-          throw fbErr;
-        } else if (fallbackTeacher?.id) {
-          teacherRowId = fallbackTeacher.id;
-        }
-      } else if (insertedTeacher?.id) {
-        teacherRowId = insertedTeacher.id;
-      }
-    }
-  } catch (tErr) {
-    throw tErr;
-  }
-
-  // 4. Also sync class_offerings directly if classIds were assigned
-  if (classIds && classIds.length > 0) {
-    const { data: assigned, error: assignError } = await (supabase as any)
-      .from('class_offerings').update({ teacher_id: teacherRowId })
-      .in('id', classIds).select('id');
-    if (assignError || assigned?.length !== new Set(classIds).size) {
-      throw new Error('Teacher roster saved, but class assignment is incomplete. Review assigned classes.');
-    }
-  }
-
-  return entry as RosterEntry;
+  if(role!=='teacher')throw new Error('Pre-provisioning of students is not allowed.');
+  const normalizedEmail=email.trim().toLowerCase();
+  const name=fullName.trim();
+  if(!name||!/^\S+@\S+\.\S+$/.test(normalizedEmail))throw new Error('A valid teacher name and email are required.');
+  const {data: result,error}=await (supabase as any).rpc('prepare_teacher_account',{
+    p_email:normalizedEmail,p_full_name:name,p_offering_ids:[...new Set(classIds)],
+    p_phone:phone?.trim()||null
+  });
+  if(error || !result?.saved || !result.roster_id || !result.teacher_id)throw error||new Error('Teacher preparation was not confirmed.');
+  const {data: entry,error: readError}=await (supabase as any).from('roster').select('*').eq('id',result.roster_id).single();
+  if(readError||entry?.role!=='teacher'||entry?.email?.trim().toLowerCase()!==normalizedEmail)throw new Error('Teacher account saved, but its roster receipt is unavailable. Refresh before retrying.');
+  return {...entry,staff_preparation_pending:result.needs_admin_confirmation===true} as RosterEntry;
 }
 
 export async function updateRosterEntry(
   rosterId: string,
   classIds: string[],
-  explicitTeacherId?: string
+  _explicitTeacherId?: string
 ): Promise<void> {
-  // 1. Try DB RPC first
-  try {
-    const { error } = await (supabase as any).rpc('update_roster_entry', {
-      p_roster_id: rosterId,
-      p_class_ids: classIds
-    });
-    if (error) {
-      console.warn('[db:updateRosterEntry] rpc warning:', error.message);
-    }
-  } catch (rpcErr) {
-    console.warn('[db:updateRosterEntry] rpc error:', rpcErr);
-  }
+  const ids=[...new Set(classIds.filter(Boolean))].sort();
+  const {data,error}=await (supabase as any).rpc('save_teacher_roster_assignments',{p_roster_id:rosterId,p_offering_ids:ids});
+  if(error) throw new Error(error.message || 'Assignment transaction unavailable.');
+  if(data?.saved!==true || !data.teacher_id || JSON.stringify(data.offering_ids)!==JSON.stringify(ids)) throw new Error('Teacher assignment transaction was not confirmed.');
 
-  // 2. Directly update roster table class_ids by id or profile_id
-  try {
-    await (supabase as any)
-      .from('roster')
-      .update({ class_ids: classIds })
-      .or(`id.eq.${rosterId},profile_id.eq.${rosterId}`);
-  } catch (rosterErr) {
-    console.warn('[db:updateRosterEntry] direct roster update warning:', rosterErr);
-  }
+}
 
-  // 3. Directly update class_offerings for teachers so teacher_id is always accurate
-  const effectiveTeacherId = explicitTeacherId || rosterId;
-  if (effectiveTeacherId) {
-    try {
-      // Find offerings currently assigned to this teacher
-      const { data: currentAssigned } = await (supabase as any)
-        .from('class_offerings')
-        .select('id')
-        .eq('teacher_id', effectiveTeacherId);
-
-      if (currentAssigned && currentAssigned.length > 0) {
-        const toUnassign = currentAssigned
-          .map((o: any) => o.id)
-          .filter((id: string) => !classIds.includes(id));
-
-        if (toUnassign.length > 0) {
-          await (supabase as any)
-            .from('class_offerings')
-            .update({ teacher_id: null })
-            .in('id', toUnassign);
-        }
-      }
-
-      // Assign teacher to the selected offerings
-      if (classIds && classIds.length > 0) {
-        await (supabase as any)
-          .from('class_offerings')
-          .update({ teacher_id: effectiveTeacherId })
-          .in('id', classIds);
-      }
-    } catch (offErr) {
-      console.warn('[db:updateRosterEntry] direct class_offerings update error:', offErr);
-    }
-  }
+/** Enrollment expansion only; backend rejects removals. */
+export async function saveStudentRosterAcademics(input: {
+ rosterId:string;profileId:string;name:string;boardId:string;classId:string;streamId:string;planType:'all'|'custom';subjects:string[];
+}): Promise<void> {
+ const {data,error}=await (supabase as any).rpc('save_student_roster_academics',{
+    p_roster_id:input.rosterId,p_expected_profile_id:input.profileId,p_name:input.name,
+    p_board_id:input.boardId,p_class_id:input.classId,p_stream_id:input.streamId || null,
+    p_plan_type:input.planType,p_subjects:input.planType==='custom'?input.subjects:[],
+ });
+ if(error) throw new Error(error.message || 'Academic transaction unavailable.');
+ if(data?.saved!==true || data.profile_id!==input.profileId || !Array.isArray(data.offering_ids) || !data.offering_ids.length) throw new Error('Academic transaction was not confirmed.');
 }
 
 export async function toggleRosterAccess(
@@ -3442,13 +3097,13 @@ export async function toggleFeeSuspension(
   if (!feeSuspended) {
     updateData.awaiting_termination = false;
   }
-  const { error } = await (supabase as any)
+  const { data, error } = await (supabase as any)
     .from('roster')
     .update(updateData)
     .or(filter)
     .select();
 
-  if (error && error.code !== 'PGRST116') throw error;
+  if (error || !data?.length || data.some((row:any)=>row.fee_suspended!==feeSuspended || (!feeSuspended && row.awaiting_termination))) throw new Error('Fee suspension change not confirmed. Refresh before retrying.');
 }
 
 export async function requestAccountTermination(rosterId: string): Promise<void> {
@@ -3909,6 +3564,18 @@ export async function updateFeeStatus(
       console.warn('[db:updateFeeStatus] Audit trail note insertion notice:', auditErr);
     }
   }
+}
+
+/** Admin-only UI workflow: confirm paid status before clearing a linked fee lock. */
+export async function clearPaidStudentFeeLock(studentId: string): Promise<void> {
+  const payment=await getFeeStatus(studentId);
+  if(payment?.status!=='paid') throw new Error('Payment status is not confirmed as paid.');
+  const {data:entries,error}=await (supabase as any).from('roster').select('id,role,profile_id,fee_suspended,awaiting_termination').eq('profile_id',studentId).eq('role','student');
+  if(error || !Array.isArray(entries) || entries.length>1) throw new Error('Payment saved; fee lock could not be verified. Review roster.');
+  const entry=entries[0];
+  if(!entry || (!entry.fee_suspended && !entry.awaiting_termination)) return;
+  const {data,error:writeError}=await (supabase as any).from('roster').update({fee_suspended:false,awaiting_termination:false}).eq('id',entry.id).eq('profile_id',studentId).eq('role','student').select('id,fee_suspended,awaiting_termination').single();
+  if(writeError || data?.id!==entry.id || data.fee_suspended || data.awaiting_termination) throw new Error('Payment saved; fee lock release could not be verified. Review roster.');
 }
 
 export async function adminRejectPayment(
@@ -4544,6 +4211,7 @@ export async function createAnnouncement(payload: any): Promise<any> {
   if (payload && 'message' in payload && !('body' in payload)) {
     return createSiteAnnouncement(payload);
   }
+  if (!payload?.body?.trim() || (payload.scope === 'class' && !payload.class_id)) throw new Error('Announcement body and class scope are required.');
   const { data, error } = await (supabase as any)
     .from('announcements')
     .insert([{
@@ -4565,22 +4233,24 @@ export async function createAnnouncement(payload: any): Promise<any> {
 
     if (payload.scope === 'system' || !payload.scope) {
       // scope='system': one row per profile of role Student and Teacher
-      const { data: profiles } = await supabase
+      const { data: profiles, error: profilesError } = await supabase
         .from('profiles')
         .select('id')
         .in('role', ['student', 'teacher']);
       
+      if (profilesError) throw profilesError;
       if (profiles) {
         profiles.forEach((p: any) => recipientIds.add(p.id));
       }
     } else if (payload.scope === 'class' && payload.class_id) {
       // scope='class' (with or without stream):
       // 1. Enrolled students via enrollments + class_offerings
-      const { data: enrolledData } = await supabase
+      const { data: enrolledData, error: enrolledDataError } = await supabase
         .from('enrollments')
         .select('student_id, offering:class_offerings!inner(class_id, stream_id)')
         .eq('offering.class_id', payload.class_id);
       
+      if (enrolledDataError) throw enrolledDataError;
       if (enrolledData) {
         enrolledData.forEach((e: any) => {
           if (!payload.stream_id || !e.offering?.stream_id || e.offering.stream_id === payload.stream_id) {
@@ -4590,12 +4260,13 @@ export async function createAnnouncement(payload: any): Promise<any> {
       }
 
       // Also include student profiles directly assigned to class_id (+ stream_id if set)
-      const { data: studentProfiles } = await supabase
+      const { data: studentProfiles, error: studentProfilesError } = await supabase
         .from('profiles')
         .select('id, stream_id')
         .eq('role', 'student')
         .eq('class_id', payload.class_id);
       
+      if (studentProfilesError) throw studentProfilesError;
       if (studentProfiles) {
         studentProfiles.forEach((p: any) => {
           if (!payload.stream_id || !p.stream_id || p.stream_id === payload.stream_id) {
@@ -4605,22 +4276,30 @@ export async function createAnnouncement(payload: any): Promise<any> {
       }
 
       // 2. Teachers assigned to that class via class_offerings.teacher_id
-      const { data: teacherOfferings } = await supabase
+      const { data: teacherOfferings, error: teacherOfferingsError } = await supabase
         .from('class_offerings')
         .select('teacher_id')
         .eq('class_id', payload.class_id);
       
+      if (teacherOfferingsError) throw teacherOfferingsError;
+      const teacherIds=new Set<string>();
       if (teacherOfferings) {
         teacherOfferings.forEach((o: any) => {
-          if (o.teacher_id) recipientIds.add(o.teacher_id);
+          if (o.teacher_id) teacherIds.add(o.teacher_id);
         });
       }
 
+      if (teacherIds.size) {
+        const {data: linked,error: linkingError}=await (supabase as any).from('teachers').select('user_id').in('id',[...teacherIds]);
+        if(linkingError) throw linkingError;
+        for(const row of linked||[]) if(row.user_id) recipientIds.add(row.user_id);
+      }
       // Plus existing teacher-class relationship via roster
-      const { data: rosterRows } = await supabase
+      const { data: rosterRows, error: rosterRowsError } = await supabase
         .from('roster')
         .select('profile_id, class_ids');
       
+      if (rosterRowsError) throw rosterRowsError;
       if (rosterRows) {
         rosterRows.forEach((r: any) => {
           if (Array.isArray(r.class_ids) && r.class_ids.includes(payload.class_id!)) {
@@ -4642,10 +4321,12 @@ export async function createAnnouncement(payload: any): Promise<any> {
         is_read: false,
       }));
 
-      await (supabase as any).from('notifications').insert(notifRows);
+      const {error: deliveryError} = await (supabase as any).from('notifications').insert(notifRows);
+      if(deliveryError) throw deliveryError;
     }
   } catch (fanoutErr) {
     console.error('[createAnnouncement] Fan-out notification error:', fanoutErr);
+    throw new Error('Announcement saved, but notification delivery is unconfirmed. Do not republish blindly.');
   }
 
   return newAnn;
@@ -4893,7 +4574,7 @@ export async function markAllNotificationsRead(userId: string): Promise<void> {
     .update({ is_read: true })
     .eq('user_id', userId);
 
-  if (err1 && err2) throw err1;
+  if (err1 || err2) throw new Error('Not all notifications could be marked read. Refresh to confirm.');
 }
 
 export async function deleteNotification(id: string): Promise<void> {
