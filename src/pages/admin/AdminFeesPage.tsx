@@ -809,7 +809,7 @@ export const AdminFeesPage: React.FC = () => {
                         />
                       </div>
                       <span className="text-[10px] text-[#A3A3A3] block">
-                        Charged per subject when a student selects 1, 2, or 3 individual subjects.
+                        Charged per subject up to the selected threshold.
                       </span>
                     </div>
 
@@ -832,7 +832,7 @@ export const AdminFeesPage: React.FC = () => {
                         placeholder="3"
                       />
                       <span className="text-[10px] text-[#A3A3A3] block">
-                        If a student selects more than this threshold (e.g. 4+ subjects), they are charged the standard all-subjects class rate.
+                        Above this threshold, the standard all-subjects class rate applies.
                       </span>
                     </div>
                   </div>
@@ -840,26 +840,22 @@ export const AdminFeesPage: React.FC = () => {
                   {/* Pricing Matrix Preview */}
                   <div className="p-4 bg-[#F9F9F9] rounded-xl border border-[#E5E5E5] space-y-2">
                     <span className="text-xs font-bold text-[#111111] block">
-                      Active Billing Rules Preview:
+                      Billing preview for current inputs
                     </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                      <div className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
-                        <span className="text-[10px] text-[#737373] block">1 Subject</span>
-                        <span className="font-extrabold text-[#111111]">PKR {perSubjectFee.toLocaleString()}</span>
+                    {Number.isInteger(autoUpgradeThreshold) && autoUpgradeThreshold >= 1 && autoUpgradeThreshold <= 10 && perSubjectFee >= 100 && perSubjectFee % 100 === 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        {Array.from({ length: autoUpgradeThreshold }, (_, i) => i + 1).map(count => (
+                          <div key={count} className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
+                            <span className="text-[10px] text-[#737373] block">{count} {count === 1 ? 'Subject' : 'Subjects'}</span>
+                            <span className="font-extrabold text-[#111111]">PKR {(perSubjectFee * count).toLocaleString()}</span>
+                          </div>
+                        ))}
+                        <div className="p-2.5 bg-[#FFFBF0] rounded-lg border border-[#FDE68A]">
+                          <span className="text-[10px] text-amber-800 font-bold block">{autoUpgradeThreshold + 1}+ Subjects</span>
+                          <span className="font-extrabold text-amber-900">Standard Class Rate</span>
+                        </div>
                       </div>
-                      <div className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
-                        <span className="text-[10px] text-[#737373] block">2 Subjects</span>
-                        <span className="font-extrabold text-[#111111]">PKR {(perSubjectFee * 2).toLocaleString()}</span>
-                      </div>
-                      <div className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
-                        <span className="text-[10px] text-[#737373] block">3 Subjects</span>
-                        <span className="font-extrabold text-[#111111]">PKR {(perSubjectFee * 3).toLocaleString()}</span>
-                      </div>
-                      <div className="p-2.5 bg-[#FFFBF0] rounded-lg border border-[#FDE68A]">
-                        <span className="text-[10px] text-amber-800 font-bold block">4+ Subjects</span>
-                        <span className="font-extrabold text-amber-900">Standard Class Rate</span>
-                      </div>
-                    </div>
+                    ) : <p role="alert">Enter a valid subject fee and a threshold from 1 to 10.</p>}
                   </div>
 
                   <div className="pt-4 border-t border-[#F5F5F5] flex justify-end">
