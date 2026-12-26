@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import { DashboardFloatingAlerts } from '../components/common/DashboardFloatingAlerts';
 import { AuthProvider } from '../features/auth/AuthContext';
 import { StudentSectionsProvider } from '../features/auth/StudentSectionsContext';
 import TemporaryPasswordGate from '../components/app/TemporaryPasswordGate';
@@ -150,6 +151,7 @@ const AppRouter: React.FC = () => (
     <AuthProvider>
      <TemporaryPasswordGate>
       <StudentSectionsProvider>
+      <DashboardFloatingAlerts>
       <LiveSessionNotificationListener />
       <TeacherLiveReminderListener />
       <AdminLiveNotificationListener />
@@ -459,6 +461,7 @@ const AppRouter: React.FC = () => (
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
+      </DashboardFloatingAlerts>
       </StudentSectionsProvider>
      </TemporaryPasswordGate>
     </AuthProvider>
