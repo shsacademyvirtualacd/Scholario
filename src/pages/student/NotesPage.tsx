@@ -1,11 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Search, BookMarked, MessageSquare, Target } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import StudentShell from '../../components/student/StudentShell';
-import { StudentPageHeader } from '../../components/student/shared/StudentPageHeader';
-import { StudentEmptyState } from '../../components/student/shared/StudentEmptyState';
-import { StudentGridSkeleton } from '../../components/student/shared/StudentSkeleton';
-import NoteCard from '../../components/student/NoteCard';
+import { NotesWorkspace, NotesFilter } from '../../components/common/NotesWorkspace';
 import NoteViewerModal from '../../components/student/NoteViewerModal';
 import { getOfferingsForStudent, getNotesForOfferings } from '../../lib/db';
 import { getEnrolledSubjectsForStudent } from '../../lib/taxonomy';
@@ -20,8 +16,7 @@ export const NotesPage: React.FC = () => {
 };
 const StudentNotesContent: React.FC = () => {
   const { profile } = useAuth();
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const studentId = profile?.id || '';
 
   const [notes, setNotes] = useState<Note[]>([]);
@@ -50,6 +45,7 @@ const StudentNotesContent: React.FC = () => {
       const notesList = await getNotesForOfferings(ids, true);
       if (requested !== generation.current) return;
       setNotes(notesList);
+      setSelectedNote(previous=>previous ? notesList.find(n=>n.id===previous.id)||null : null);
       setUnavailable(false);
       pageCache.set('student_notes', notesList, studentId);
     } catch (err) {
@@ -144,131 +140,17 @@ const StudentNotesContent: React.FC = () => {
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [notes, activeSubject, searchTerm]);
 
+  useEffect(()=>{if(!subjectList.includes(activeSubject))setActiveSubject('All');},[subjectList,activeSubject]);
   return (
     <StudentShell>
-      <div className="space-y-6 max-w-7xl mx-auto">
-        {/* Page Header */}
-        <StudentPageHeader
-          title="Notes Library"
-          description="Browse chapter-wise revision notes, lecture slides, and study PDFs uploaded by your subject teachers."
-        />
-
-        {unavailable && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <span>Notes could not be verified. Previously loaded notes may be outdated.</span>
-          <button type="button" onClick={() => void loadNotes()} className="font-bold underline">Retry notes</button>
-        </div>}
-        {/* ── Search & Horizontal Subject Strip ── */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-3">
-          {/* Search Input */}
-          <div className="relative">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
-            <input
-              type="text"
-              placeholder="Search by note title, chapter name, or subject..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="min-h-[44px] w-full pl-10 pr-4 py-2 rounded-xl text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-850 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/50"
-            />
-          </div>
-
-          {/* Subject Filter Chips in Single Scrollable Row */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-            {subjectList.map((subject) => {
-              const count = subjectCounts[subject] || 0;
-              const isSelected = activeSubject === subject;
-              const hasNoNotes = subject !== 'All' && count === 0;
-
-              return (
-                <button
-                  key={subject}
-                  type="button"
-                  onClick={() => setActiveSubject(subject)}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                    isSelected
-                      ? 'bg-neutral-950 text-white dark:bg-amber-400 dark:text-neutral-950 shadow-xs'
-                      : hasNoNotes
-                      ? 'bg-neutral-100 dark:bg-neutral-800/50 text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
-                      : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'
-                  }`}
-                >
-                  <span>{subject}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                      isSelected
-                        ? 'bg-white/20 text-white dark:bg-black/20 dark:text-neutral-950'
-                        : 'bg-neutral-200/60 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400'
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* ── Main Notes Grid / Empty States ── */}
-        {loading ? (
-          <StudentGridSkeleton count={6} />
-        ) : notes.length === 0 ? (
-          /* Empty state when NO notes exist across the board */
-          <StudentEmptyState
-            icon={<BookMarked size={28} />}
-            title="No notes for your class yet"
-            description="Your teachers will upload chapter notes, formulas, and past paper answers here as classes progress."
-            action={{
-              label: 'Message your teacher',
-              onClick: () => navigate('/student/chat'),
-            }}
-          />
-        ) : filteredNotes.length === 0 ? (
-          /* Empty state when filtering or searching returns 0 results */
-          <StudentEmptyState
-            icon={<BookMarked size={28} />}
-            title={`No notes found for "${activeSubject}"`}
-            description={
-              searchTerm
-                ? `No notes match "${searchTerm}" in ${activeSubject}. Try clearing your search or picking another subject.`
-                : `Your teacher has not uploaded any study materials for ${activeSubject} yet.`
-            }
-            action={{
-              label: 'View all subjects',
-              onClick: () => {
-                setActiveSubject('All');
-                setSearchTerm('');
-              },
-            }}
-          />
-        ) : (
-          /* Cards Grid sorted newest first */
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 pb-1">
-              <span>
-                Showing <strong>{filteredNotes.length}</strong> {filteredNotes.length === 1 ? 'note' : 'notes'}
-              </span>
-              <span>Sorted newest first</span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredNotes.map((note) => (
-                <NoteCard
-                  key={note.id}
-                  note={note as any}
-                  onView={(n) => setSelectedNote(n)}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Lightbox Inline Note Previewer Modal */}
-      <NoteViewerModal
-        note={selectedNote}
-        onClose={() => setSelectedNote(null)}
-      />
+      <NotesWorkspace role="student" retryLabel="Retry notes" search={searchTerm} onSearch={setSearchTerm}
+        filters={<NotesFilter label="Subject" value={activeSubject} onChange={setActiveSubject}
+          options={subjectList.map(subject=>({value:subject,label:(subject==='All'?'All subjects':subject)+(unavailable?'':' ('+(subjectCounts[subject]||0)+')')}))}/>}
+        onClear={()=>{setActiveSubject('All');setSearchTerm('');}}
+        notes={filteredNotes} loading={loading} unavailable={unavailable}
+        onRetry={()=>void loadNotes()} onView={setSelectedNote}/>
+      <NoteViewerModal note={unavailable?null:selectedNote} onClose={()=>setSelectedNote(null)}/>
     </StudentShell>
   );
 };
-
 export default NotesPage;
