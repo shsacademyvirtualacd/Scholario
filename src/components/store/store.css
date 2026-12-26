@@ -606,3 +606,21 @@
 .bs-notes span { display:grid; gap:3px; font-size:13px; }
 .bs-notes strong { font-size:17px; color:#15344c; }
 .bs-notes b { display:flex; gap:6px; align-items:center; margin-top:6px; color:#07634f; }
+
+
+/* Authenticated store only: keep the switch action clear of the included-PDF card. */
+.portal-workspace .bs-store .bs-view-switch {
+  display:flex; align-items:center; justify-content:flex-start; gap:12px;
+  margin:18px 0 24px; padding:0; width:100%;
+}
+.portal-workspace .bs-store .bs-view-switch .bs-button {
+ min-height:48px; padding:12px 18px; display:inline-flex;align-items:center;justify-content:center;
+ gap:10px; border-radius:14px; white-space:normal; line-height:1.35; max-width:100%;
+ background:#171c26;color:#fff; border:1px solid #171c26;
+}
+.portal-workspace .bs-store .bs-view-switch .bs-button:hover { background:#303747; }
+.portal-workspace .bs-store .bs-view-switch + nav {margin-top:0;}
+@media(max-width:520px) {
+ .portal-workspace .bs-store .bs-view-switch {margin:16px 0 20px;}
+ .portal-workspace .bs-store .bs-view-switch .bs-button {width:100%;}
+}

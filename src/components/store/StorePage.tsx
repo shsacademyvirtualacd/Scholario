@@ -559,11 +559,11 @@ function StoreSession() {
         <BookStack />
       </div>
       {location.pathname === '/student/store' && (
-        <p className="bs-line">
+        <div className="bs-line bs-view-switch">
           <Link className="bs-button" to={includedOnly ? '/student/store' : '/student/store?view=included'}>
-            {includedOnly ? 'Browse all booklets' : 'My included PDFs'}
+            {includedOnly ? 'Browse all booklets' : 'My included PDFs'} <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
-        </p>
+        </div>
       )}
       {view === 'books' && !includedOnly && <FreeNotes />}
       <nav aria-label="Store navigation">
