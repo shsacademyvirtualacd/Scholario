@@ -54,7 +54,7 @@ const AdminDashboardPage: React.FC = () => {
       subject: string;
     }>;
   }>({
-    attendanceRate: 100,
+    attendanceRate: 0,
     totalRecords: 0,
     presentCount: 0,
     absentCount: 0,
@@ -62,6 +62,7 @@ const AdminDashboardPage: React.FC = () => {
     lowAttendanceStudents: [],
   });
 
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
@@ -80,20 +81,10 @@ const AdminDashboardPage: React.FC = () => {
 
     try {
       const [c, t, o, s, e, att] = await Promise.all([
-        getDashboardCounts().catch(() => ({ students: 0, teachers: 0, offerings: 0, announcements: 0 })),
-        getAllTeachers().catch(() => [] as Teacher[]),
-        getAllOfferings().catch(() => [] as ClassOffering[]),
-        getAllSlots().catch(() => [] as ClassSlot[]),
-        getAllEnrollments().catch(() => [] as Enrollment[]),
-        getOverallAttendanceStats().catch(() => ({
-          attendanceRate: 100,
-          totalRecords: 0,
-          presentCount: 0,
-          absentCount: 0,
-          lateCount: 0,
-          lowAttendanceStudents: [],
-        })),
+        getDashboardCounts(), getAllTeachers(), getAllOfferings(), getAllSlots(),
+        getAllEnrollments(), getOverallAttendanceStats(),
       ]);
+      setFailed(false);
 
       setCounts(c);
       setTeachers(t);
@@ -106,6 +97,7 @@ const AdminDashboardPage: React.FC = () => {
         setRefreshTrigger((prev) => prev + 1);
       }
     } catch (err) {
+      setFailed(true);
       console.error('[AdminDashboardPage] Error loading dashboard:', err);
     } finally {
       setLoading(false);
@@ -132,8 +124,8 @@ const AdminDashboardPage: React.FC = () => {
     {
       id: 'attendance',
       label: 'Attendance rate',
-      value: `${attendanceStats.attendanceRate}%`,
-      subtext: `${attendanceStats.totalRecords} sessions tracked`,
+      value: attendanceStats.totalRecords ? `${attendanceStats.attendanceRate}%` : '—',
+      subtext: `${attendanceStats.totalRecords} attendance records`,
       icon: Percent,
       colorClass: 'text-[#8A6A00] dark:text-[#F2C230]',
       bgClass: 'bg-[rgba(242,194,48,0.16)]',
@@ -303,6 +295,15 @@ const AdminDashboardPage: React.FC = () => {
       element.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  if (failed || loading) return (
+    <AdminShell>
+      <div className="p-6" role="status">
+        {loading ? 'Loading dashboard…' : 'Dashboard data unavailable. Please retry.'}
+        {failed && !loading && <button className="ml-3 underline" onClick={() => fetchDashboardData()}>Retry</button>}
+      </div>
+    </AdminShell>
+  );
 
   return (
     <AdminShell>
