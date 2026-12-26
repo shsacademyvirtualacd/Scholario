@@ -1,4 +1,6 @@
 import '../../profile-page.css';
+import { Bell, LockKeyhole } from 'lucide-react';
+import { ProfileWorkspaceDisclosure, ProfileWorkspaceLinks } from '../../components/common/ProfileWorkspace';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   LogOut,
@@ -23,6 +25,11 @@ import AccountSecurityCard from '../../components/common/AccountSecurityCard';
 import type { ClassOffering } from '../../types';
 
 export const ProfilePage: React.FC = () => {
+  const { profile } = useAuth();
+  return <ProfilePageContent key={profile?.id || 'no-profile'} />;
+};
+
+const ProfilePageContent: React.FC = () => {
   const { profile, user, refreshProfile, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const handleProfileSignOut = async () => {
@@ -54,35 +61,30 @@ export const ProfilePage: React.FC = () => {
   const [classes, setClasses] = useState<ClassOffering[]>([]);
   const [loadingClasses, setLoadingClasses] = useState(true);
 
+  const [classesUnavailable,setClassesUnavailable] = useState(false);
   useEffect(() => {
-    if (profile) {
-      setFullName(profile.full_name || '');
-
-      setLoadingClasses(true);
-      getOfferingsForTeacher(profile.id)
-        .then((data) => {
-          setClasses(data);
-          if (data.length > 0 && data[0].teacher) {
-            setEmail(data[0].teacher.email || user?.email || (profile as any)?.email || '');
-            setJoiningDate(data[0].teacher.joining_date || '');
-          } else {
-            setEmail(user?.email || (profile as any)?.email || '');
-            setJoiningDate('');
-          }
-        })
-        .catch((err) => {
-          console.error(err);
-          setEmail(user?.email || (profile as any)?.email || '');
-          setJoiningDate('');
-        })
-        .finally(() => {
-          setLoadingClasses(false);
-        });
-    }
+    let active = true;
+    if (!profile?.id) return;
+    const ownEmail = user?.id === profile.id ? user.email || '' : '';
+    setEmail(ownEmail || (profile as any)?.email || '');
+    setFullName(profile.full_name || '');
+    setJoiningDate('');
+    setClasses([]);
+    setClassesUnavailable(false);
+    setLoadingClasses(true);
+    getOfferingsForTeacher(profile.id).then(data => {
+      if (!active) return;
+      setClasses(data);
+      const ownTeacher = data.map(row=>row.teacher).find(t => t && (t.user_id === profile.id || t.id === profile.id || (!!ownEmail && t.email?.toLowerCase() === ownEmail.toLowerCase())));
+      if (ownTeacher) setJoiningDate(ownTeacher.joining_date || '');
+    }).catch(err => {
+      if (active) { setClassesUnavailable(true); console.error('Teacher profile offerings unavailable',err); }
+    }).finally(() => {if(active) setLoadingClasses(false);});
+    return () => { active = false; };
   }, [profile, user]);
 
   const handleCopy = async (text: string, type: 'email' | 'date') => {
-    if (!text) return;
+    if (!text || text === 'Not recorded') return;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -138,7 +140,7 @@ export const ProfilePage: React.FC = () => {
         month: 'short',
         day: 'numeric',
       })
-    : 'Active Faculty';
+    : 'Not recorded';
 
   return (
     <TeacherShell>
@@ -150,11 +152,11 @@ export const ProfilePage: React.FC = () => {
         />
 
         {/* ── Responsive 2-Column Layout (Sticky Left on Desktop, Stacked Right) ── */}
-        <div className="sch-profile-grid grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="sch-profile-grid">
           {/* ════ Left Column: Sticky Identity Card (~320px) ════ */}
-          <div className="sch-profile-identity lg:col-span-1 lg:sticky lg:top-20 space-y-4">
+          <div className="sch-profile-main">
             <div className="sch-profile-hero bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-6 text-center shadow-xs relative">
-              <div className="sch-profile-hero-line" aria-hidden="true" />
+              <h2 className="profile-workspace-card-title">Account</h2>
 
               {/* Top right "⋯" menu for avatar removal */}
               {profile?.avatar_url && (
@@ -186,7 +188,8 @@ export const ProfilePage: React.FC = () => {
               )}
 
               {/* 96px rounded avatar with camera badge button for "Change Photo" */}
-              <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
+              <div className="profile-workspace-identity-row">
+                <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
                 <ProfileAvatar
                   avatarUrl={profile?.avatar_url}
                   name={fullName}
@@ -208,6 +211,8 @@ export const ProfilePage: React.FC = () => {
                 </span>
               </div>
 
+
+                </div>
               {/* Contact & Joining rows with copy-on-tap */}
               <div className="sch-profile-contact mt-5 pt-5 border-t border-neutral-100 dark:border-neutral-800 text-left text-xs font-semibold space-y-2.5">
                 {/* Email row with copy */}
@@ -252,13 +257,19 @@ export const ProfilePage: React.FC = () => {
                   </button>
                 </div>
               </div>
+<div className="profile-workspace-actions">
               <a className="sch-profile-edit" href="#profile-personal-details">View Personal Details</a>
-            </div>
-          </div>
+            <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
+                <LogOut size={17} aria-hidden="true" />
+                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+              </button>
+              </div>
+              </div>
+          
 
           {/* ════ Right Column: Details & Workload Stack ════ */}
-          <div className="sch-profile-settings lg:col-span-2 space-y-6">
-              <h2 className="sch-profile-group-title">Account</h2>
+          <div className="sch-profile-settings">
+              
             {/* ── 1. Personal Details Card (Read-only for teacher, no edit permission exists) ── */}
             <div id="profile-personal-details" className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
               <div className="border-b border-neutral-100 dark:border-neutral-800 pb-3">
@@ -292,8 +303,8 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             {/* ── 1B. Sign-in & Security Section ── */}
-            <AccountSecurityCard />
-              <h2 className="sch-profile-group-title">Workspace &amp; preferences</h2>
+            
+              
 
             {/* ── 2. Assigned Classes & Subjects (Grouped by subject with count badge & chips) ── */}
             <div className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
@@ -308,7 +319,7 @@ export const ProfilePage: React.FC = () => {
                   </p>
                 </div>
                 <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
-                  {classes.length} Total {classes.length === 1 ? 'Class' : 'Classes'}
+                  {loadingClasses || classesUnavailable ? '—' : `${classes.length} total ${classes.length === 1 ? 'class' : 'classes'}`}
                 </span>
               </div>
 
@@ -317,6 +328,8 @@ export const ProfilePage: React.FC = () => {
                   <div className="w-4 h-4 rounded-full border-2 border-amber-400/20 border-t-[#F2C230] animate-spin" />
                   <span>Loading academic workload...</span>
                 </div>
+              ) : classesUnavailable ? (
+                <p role="alert" className="py-5 text-xs text-rose-700">Teaching assignments could not be loaded. Please try again later.</p>
               ) : groupedClasses.length === 0 ? (
                 <div className="py-8 text-center text-xs text-neutral-400 italic">
                   No active class offerings assigned to you yet. Contact administrator to update your timetable.
@@ -370,13 +383,16 @@ export const ProfilePage: React.FC = () => {
               )}
             </div>
 
-            {/* ── 3. Notifications & Privacy (Consolidated ONE glass card with divider) ── */}
-            <NotificationsAndPrivacyCard />
-              <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
-                <LogOut size={17} aria-hidden="true" />
-                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
-              </button>
           </div>
+          </div>
+          <aside className="sch-profile-workspace">
+            <section className="profile-workspace-card">
+              <h2>Workspace &amp; preferences</h2>
+              <ProfileWorkspaceDisclosure icon={Bell} title="Notifications &amp; chat privacy" detail="Manage reminders, visibility and test notifications"><NotificationsAndPrivacyCard /></ProfileWorkspaceDisclosure>
+              <ProfileWorkspaceDisclosure icon={LockKeyhole} title="Sign-in &amp; security" detail="Password and account access"><AccountSecurityCard /></ProfileWorkspaceDisclosure>
+            </section>
+            <ProfileWorkspaceLinks role="teacher"/>
+          </aside>
         </div>
       </div>
     </TeacherShell>
