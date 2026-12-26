@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { formatAlertCountdown, isDashboardAlertRoute } from '../src/lib/dashboardAlertRules';
+
+test('dashboard alerts remain within authenticated role routes and exclude onboarding', () => {
+  for (const role of ['student', 'teacher', 'admin']) {
+    assert.equal(isDashboardAlertRoute('/' + role, role), true);
+    assert.equal(isDashboardAlertRoute('/' + role + '/notifications', role), true);
+    assert.equal(isDashboardAlertRoute('/', role), false);
+    assert.equal(isDashboardAlertRoute('/store', role), false);
+    assert.equal(isDashboardAlertRoute('/login', role), false);
+  }
+  assert.equal(isDashboardAlertRoute('/student/onboarding', 'student'), false);
+  assert.equal(isDashboardAlertRoute('/admin/notifications', 'teacher'), false);
+  assert.equal(isDashboardAlertRoute('/studentish', 'student'), false);
+  assert.equal(isDashboardAlertRoute('/admin', ''), false);
+});
+
+test('the countdown requires a real unexpired deadline', () => {
+  assert.equal(formatAlertCountdown(NaN, 1000), null);
+  assert.equal(formatAlertCountdown(1000, 1000), null);
+  assert.equal(formatAlertCountdown(999, 1000), null);
+  assert.equal(formatAlertCountdown(61000, 1000), '01:00');
+  assert.equal(formatAlertCountdown(3662000, 1000), '1:01:01');
+  assert.equal(formatAlertCountdown(1001, 1000), '00:01');
+});
