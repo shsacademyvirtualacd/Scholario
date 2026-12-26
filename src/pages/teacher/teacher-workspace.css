@@ -1,0 +1,15 @@
+.teacher-hero{background:linear-gradient(115deg,#171717 50%,#302813);color:#dedbd3;border:1px solid #42391c;border-radius:1rem;padding:clamp(1rem,4vw,2rem);margin-bottom:1rem;box-shadow:0 12px 24px #1c160e15;font-size:.83rem;line-height:1.55}
+.teacher-hero h1{font-size:clamp(1.4rem,3vw,2rem);font-weight:850;line-height:1.1;margin:.25rem 0 .45rem;color:#fff}
+.teacher-kicker{color:#fbd361;font-size:.64rem;font-weight:800;text-transform:uppercase;letter-spacing:.13em}
+.teacher-action{display:inline-flex;align-items:center;gap:.45rem;min-height:42px;border-radius:.65rem;padding:.6rem .8rem;background:#f4c430;color:#151515;font-size:.75rem;font-weight:800}
+.teacher-action:hover{background:#fbd361}.teacher-action:disabled{opacity:.65}
+.teacher-segments,.teacher-days{display:flex;gap:.25rem;border:1px solid #e9e4da;background:#f6f3ed;padding:.25rem;border-radius:.85rem;min-width:0}
+.teacher-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:1rem 0}
+.teacher-segments button,.teacher-days button{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;border-radius:.6rem;min-height:42px;font-size:.72rem;font-weight:780;color:#514a3c;padding:.4rem .48rem}
+.teacher-days button{overflow-wrap:anywhere}
+.teacher-segments button:hover,.teacher-days button:hover{background:#ffebad;color:#151515}
+.teacher-segments button[aria-pressed=true],.teacher-days button[aria-pressed=true]{background:#1d1b17;color:#ffda65}
+.teacher-empty{background:#fffdf7;border:1px dashed #e3d8ba;border-radius:.9rem;padding:clamp(1.8rem,6vw,3.5rem) .85rem}
+.teacher-empty>svg{color:#987216}
+.teacher-stats>div{min-width:0}.teacher-stats>div:first-child{border-color:#e2c164;background:#fffdf5}.teacher-stats>div:first-child>div:nth-child(2){flex-wrap:wrap}
+@media(max-width:520px){.teacher-days{grid-template-columns:repeat(4,minmax(0,1fr))}.teacher-stats>div:first-child{grid-column:1/-1}}

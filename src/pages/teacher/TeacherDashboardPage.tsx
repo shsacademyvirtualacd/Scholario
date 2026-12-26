@@ -1,4 +1,5 @@
 import '../dashboard-workspace.css';
+import './teacher-workspace-detail.css';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -812,10 +813,10 @@ export const TeacherDashboardPage: React.FC = () => {
       </div>
 
       {/* ── Today's Timetable + Class Roster Section ── */}
-      <div className={isMobile ? 'flex flex-col gap-6' : 'grid grid-cols-3 gap-6'}>
+      <div className={`dashboard-teacher-schedule grid grid-cols-1 gap-4 ${loading || activeTodaySlot ? 'lg:grid-cols-3' : ''}`}>
         
         {/* Today's Lectures */}
-        <div className="teacher-card p-4 sm:p-5 rounded-2xl lg:col-span-1">
+        <div className="teacher-card dashboard-schedule-card p-4 sm:p-5 rounded-2xl lg:col-span-1 min-w-0">
           <div className="flex items-center justify-between mb-4 border-b border-[var(--teacher-card-border)] pb-2">
             <h2 className="text-sm font-bold text-[var(--teacher-text)]">Today's Schedule</h2>
             <button
@@ -840,10 +841,12 @@ export const TeacherDashboardPage: React.FC = () => {
                 ))}
               </div>
             ) : todayClasses.length === 0 ? (
-              <div className="py-8 text-center border border-dashed border-[var(--teacher-card-border)] rounded-xl">
-                <CheckCircle2 size={30} className="mx-auto text-[var(--teacher-muted)] mb-2" />
-                <h3 className="font-bold text-[var(--teacher-text)] text-xs">No Lectures Today</h3>
-                <p className="text-[10px] text-[var(--teacher-muted)] mt-1">You have no scheduled lectures for this day.</p>
+              <div className="dashboard-schedule-empty">
+                <span className="dashboard-schedule-icon"><Calendar size={21} aria-hidden="true" /></span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-extrabold text-[var(--teacher-text)]">No lectures today</h3>
+                  <p className="text-xs leading-relaxed text-[var(--teacher-muted)] mt-1">{todayFormattedDate} · Class rosters and attendance become available when a lecture is scheduled.</p>
+                </div>
               </div>
             ) : (
               todayClasses.map((cls) => {
@@ -883,7 +886,7 @@ export const TeacherDashboardPage: React.FC = () => {
         </div>
 
         {/* Class Rosters & Session Attendance — Auto-Driven Live/Next Class Only */}
-        <div className={`teacher-card p-4 sm:p-5 rounded-2xl ${isMobile ? '' : 'col-span-2'}`}>
+        {(loading || activeTodaySlot) && <div className="teacher-card dashboard-roster-card p-4 sm:p-5 rounded-2xl min-w-0 lg:col-span-2">
           {loading ? (
             <div className="space-y-4 p-2 animate-pulse">
               <div className="h-6 bg-neutral-200 dark:bg-neutral-800 rounded w-1/3" />
@@ -891,7 +894,7 @@ export const TeacherDashboardPage: React.FC = () => {
               <div className="h-40 bg-neutral-200 dark:bg-neutral-800 rounded-xl" />
             </div>
           ) : !activeTodaySlot ? (
-            <div className="py-14 flex flex-col items-center justify-center text-center">
+            <div className="py-4 flex flex-col items-center justify-center text-center">
               <div className="w-12 h-12 rounded-full bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center text-[var(--teacher-muted)] mb-3">
                 <Calendar size={22} className="text-[var(--teacher-muted)]" />
               </div>
@@ -1446,7 +1449,7 @@ export const TeacherDashboardPage: React.FC = () => {
               )}
             </div>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* ── TEACHER ATTENDANCE CHANGE CONFIRMATION MODAL ── */}

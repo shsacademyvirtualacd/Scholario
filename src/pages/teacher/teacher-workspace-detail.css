@@ -1,0 +1,87 @@
+/* Dashboard-only detail polish, leaving shared staff workspace CSS untouched. */
+#teacher-timecard-dashboard-widget .staff-timecard-main,
+#teacher-timecard-dashboard-widget .staff-timecard-history {
+  border: 1px solid #e1ded6;
+  background: #fff;
+  border-radius: 22px;
+}
+#teacher-timecard-dashboard-widget .staff-timecard-header {
+  gap: 10px;
+}
+#teacher-timecard-dashboard-widget .staff-timecard-header h3 {
+  font-size: clamp(1.02rem, 1.8vw, 1.22rem);
+  line-height: 1.2;
+}
+#teacher-timecard-dashboard-widget .staff-timecard-header p { font-size: .74rem; line-height: 1.35; }
+#teacher-timecard-dashboard-widget .staff-timecard-layout > * { min-width: 0; }
+#teacher-timecard-dashboard-widget .staff-timecard-punch {
+  --teacher-text: #fff;
+  --teacher-muted: #c5ccd8;
+  --teacher-card-border: #465160;
+  color: #fff;
+  background: radial-gradient(ellipse at 100% 0%, #333c4c 0%, transparent 48%), #171c26;
+  border: 1px solid #293242;
+  border-radius: 19px;
+  padding: clamp(14px, 2vw, 24px);
+  box-shadow: 0 5px 16px #171c2618;
+  min-width: 0;
+  align-self: stretch;
+}
+#teacher-timecard-dashboard-widget .staff-punch-status {
+  background: #ffffff1a !important;
+  color: #f4bf28 !important;
+  font-size: .68rem;
+  letter-spacing: .055em;
+  max-width: 100%;
+  text-align: left;
+}
+#teacher-timecard-dashboard-widget .staff-timecard-timer {
+  font-size: clamp(1.7rem, 5.8vw, 3.2rem);
+  white-space: nowrap;
+  letter-spacing: -.055em;
+  line-height: 1.4;
+}
+#teacher-timecard-dashboard-widget #staff-clock-in-btn { background: #f4bf28; color: #171c26; }
+#teacher-timecard-dashboard-widget #staff-clock-in-btn:hover:not(:disabled) { background: #e8b008; }
+#teacher-timecard-dashboard-widget #staff-clock-out-btn { background: #bc3d4a; color: #fff; }
+#teacher-timecard-dashboard-widget #staff-clock-out-btn:hover:not(:disabled) { background: #a82e3a; }
+#teacher-timecard-dashboard-widget .staff-timecard-note {
+  color: #fff;
+  background: #ffffff10;
+  border-color: #ffffff38;
+}
+#teacher-timecard-dashboard-widget .staff-timecard-note::placeholder { color: #c5ccd8; }
+#teacher-timecard-dashboard-widget .staff-timecard-note:focus-visible,
+#teacher-timecard-dashboard-widget button:focus-visible { outline: 2px solid #f4bf28; outline-offset: 2px; }
+#teacher-timecard-dashboard-widget .staff-timecard-stats > div {
+  background: #faf8f2;
+  border-color: #e7e0d0;
+  min-width: 0;
+  box-shadow: none;
+}
+#teacher-timecard-dashboard-widget .staff-timecard-stats > div > div:first-child { font-size: .77rem; }
+#teacher-timecard-dashboard-widget .staff-timecard-stats > div > div:last-child { font-size: clamp(1rem, 4vw, 1.5rem); overflow-wrap: anywhere; }
+#teacher-timecard-dashboard-widget .staff-timecard-history > div:first-child { flex-wrap: wrap; gap: 8px; padding: 12px 15px; }
+#teacher-timecard-dashboard-widget .staff-history-empty {
+  margin: 0;
+  background: #faf8f2;
+}
+.dashboard-teacher-schedule .dashboard-schedule-card { align-self: start; }
+.dashboard-teacher-schedule .dashboard-schedule-empty {
+  display: flex; align-items: center; gap: 12px;
+  border: 1px solid #e1ded6;
+  background: #faf8f2;
+  padding: 13px; border-radius: 15px;
+}
+.dashboard-teacher-schedule .dashboard-schedule-icon {
+  display: inline-grid; place-items: center; flex: 0 0 42px; height: 42px;
+  border-radius: 13px; color: #745a09; background: #fbf1cc;
+}
+@media (max-width: 380px) {
+  #teacher-timecard-dashboard-widget .staff-timecard-header { padding: 12px; }
+  #teacher-timecard-dashboard-widget .staff-timecard-timer {font-size: 1.65rem;}
+}
+@media (prefers-reduced-motion: reduce) {
+  #teacher-timecard-dashboard-widget *, #teacher-timecard-dashboard-widget *::before,
+  #teacher-timecard-dashboard-widget *::after { animation: none !important; transition: none !important; }
+}

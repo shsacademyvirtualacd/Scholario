@@ -1,8 +1,8 @@
+import './teacher-workspace.css';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Video, Clock, CheckCircle2, Zap } from 'lucide-react';
 import TeacherShell from '../../components/teacher/TeacherShell';
-import SectionHeader from '../../components/ui/SectionHeader';
 import StatusPill from '../../components/ui/StatusPill';
 import { getSlotsForTeacher } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -121,10 +121,11 @@ export const TeacherSchedulePage: React.FC = () => {
   return (
     <TeacherShell>
       {/* Page Header */}
-      <SectionHeader
-        title="Teaching Schedule"
-        description="Review your weekly lecture calendar, classroom assignments, and timing slots."
-      />
+      <header className="teacher-hero">
+        <p className="teacher-kicker">Teacher workspace · Timetable</p>
+        <h1>Teaching Schedule</h1>
+        <p>Review weekly classes, room assignments and session times (PKT).</p>
+      </header>
 
       <NotificationPermissionBanner role="teacher" />
 
@@ -217,18 +218,10 @@ export const TeacherSchedulePage: React.FC = () => {
         </div>
       )}
 
-      {/* Day Selector Tabs */}
-      <div className={`${isMobile ? 'grid grid-cols-3 gap-2' : 'flex items-center gap-1.5 overflow-x-auto no-scrollbar'} py-0.5 bg-white dark:bg-neutral-900 p-2 border border-slate-200 dark:border-neutral-800 rounded-xl shadow-sm mb-6`}>
+      <div className="teacher-days" role="group" aria-label="Teaching schedule day">
         {DAYS_OF_WEEK.map((day) => (
-          <button
-            key={day.index}
-            onClick={() => setActiveDay(day.index)}
-            className={`flex-1 min-w-[90px] py-2.5 rounded-lg text-xs font-bold transition-all ${
-              activeDay === day.index
-                ? 'bg-slate-900 text-white shadow-sm dark:bg-amber-400 dark:text-slate-950'
-                : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-neutral-800 dark:text-slate-300 dark:hover:bg-neutral-700'
-            }`}
-          >
+          <button type="button" key={day.index} onClick={() => setActiveDay(day.index)}
+            aria-pressed={activeDay === day.index}>
             {day.label}
           </button>
         ))}
@@ -237,8 +230,8 @@ export const TeacherSchedulePage: React.FC = () => {
       {/* Slots List */}
       <div className="space-y-4">
         {filteredSlots.length === 0 ? (
-          <div className="card text-center py-20 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-2xl flex flex-col items-center justify-center interactive">
-            <CheckCircle2 size={32} className="text-slate-400 dark:text-neutral-500 mb-2 animate-bounce" />
+          <div className="teacher-empty text-center flex flex-col items-center justify-center">
+            <CheckCircle2 size={32} className="text-slate-400 dark:text-neutral-500 mb-2" />
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">No classes scheduled</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">You have no scheduled lectures for this day.</p>
           </div>
