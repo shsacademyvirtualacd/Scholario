@@ -42,13 +42,13 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
 
   // Due date arithmetic
   const now = new Date();
-  const dueDate = new Date(test.due_date);
-  dueDate.setHours(23, 59, 59, 999);
-  const diffTime = dueDate.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-  const isOverdue = diffDays < 0;
-  const isDueToday = diffDays === 0;
+  const raw = test.due_date;
+  const dueDate = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T23:59:59.999+05:00' : raw);
+  // Compare instants for access, but calendar days in Pakistan for labels.
+  const pktDay = (date: Date) => Math.floor((date.getTime() + 5 * 3600000) / 86400000);
+  const diffDays = pktDay(dueDate) - pktDay(now);
+  const isOverdue = !(now.getTime() <= dueDate.getTime());
+  const isDueToday = !isOverdue && diffDays === 0;
   const isDueSoon = diffDays > 0 && diffDays <= 2;
 
   const isSubmitted = Boolean(submission);
@@ -90,6 +90,10 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
   let dueLabel = '';
   if (isSubmitted) {
     dueLabel = `Submitted ${formatStandardDate(submission?.submitted_at)}`;
+  } else if (!Number.isFinite(diffDays)) {
+    dueLabel = 'Deadline unavailable';
+  } else if (isOverdue && diffDays === 0) {
+    dueLabel = 'Overdue';
   } else if (isOverdue) {
     const absDays = Math.abs(diffDays);
     dueLabel = `Overdue by ${absDays} ${absDays === 1 ? 'day' : 'days'}`;
