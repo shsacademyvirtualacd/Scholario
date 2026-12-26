@@ -28,6 +28,7 @@ import { AnnouncementBanner } from '../common/AnnouncementBanner';
 import { formatProperName, formatBoardLabel } from '../../utils/studentFormatting';
 import QuickStartModal from './QuickStartModal';
 import PortalHeader from '../common/PortalHeader';
+import PortalMobileNav from '../common/PortalMobileNav';
 import PortalDrawer from '../common/PortalDrawer';
 import GlobalSearchModal from '../common/GlobalSearchModal';
 import { PortalPolicyFooter } from '../common/PortalPolicyFooter';
@@ -177,7 +178,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
   }, [NAV_GROUPS, feeStatus, sections]);
 
   return (
-    <div className="min-h-screen bg-[#F7F5FF] flex" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
+    <div className="portal-workspace min-h-screen flex" style={{ fontFamily: 'Plus Jakarta Sans, sans-serif' }}>
       {/* ── Overlay Navigation Drawer (Phone & Tablet, hidden on Desktop lg:) ── */}
       <PortalDrawer
         isOpen={drawerOpen}
@@ -195,9 +196,9 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
               setDrawerOpen(false);
               setQuickStartOpen(true);
             }}
-            className="min-h-[44px] min-w-[44px] w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-slate-600 hover:text-violet-700 hover:bg-violet-50 rounded-xl transition-colors cursor-pointer"
+            className="min-h-[44px] min-w-[44px] w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-slate-600 hover:text-[#765900] hover:bg-[#fcf4db] rounded-xl transition-colors cursor-pointer"
           >
-            <HelpCircle size={16} className="text-violet-600" />
+            <HelpCircle size={16} className="text-[#8a6a00]" />
             <span>Quick Start Guide</span>
           </button>
         }
@@ -205,12 +206,12 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
 
       {/* ── Desktop Persistent Sidebar (>=1024px, 72px rail when collapsed, 256px when expanded) ── */}
       <aside
-        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 bg-white border-r border-violet-200/80 flex-col transition-all duration-300 ${
+        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 bg-white border-r border-[#dedbd4] flex-col transition-all duration-300 ${
           isRailCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
         {/* Top Header: Logo + Collapse Toggle */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-violet-100 shrink-0">
+        <div className="h-16 flex items-center justify-between px-4 border-b border-[#eeeae2] shrink-0">
           <div className={`${isRailCollapsed ? 'hidden' : 'flex'} flex-col overflow-hidden`}>
             <Logo size="sm" variant="full" />
           </div>
@@ -222,7 +223,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
           <button
             type="button"
             onClick={toggleSidebar}
-            className={`p-1.5 rounded-lg text-slate-500 hover:text-violet-700 hover:bg-violet-50 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
+            className={`p-1.5 rounded-lg text-slate-500 hover:text-[#765900] hover:bg-[#fcf4db] transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8a6a00] ${
               isRailCollapsed ? 'hidden' : 'flex'
             }`}
             title={isRailCollapsed ? 'Expand sidebar' : 'Collapse to icon rail'}
@@ -254,16 +255,16 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                       disabled={isDisabled}
                       title={label}
                       aria-label={label}
-                      className={`w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                      className={`w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8a6a00] ${
                         isRailCollapsed
                           ? 'min-h-[44px] justify-center p-2.5 text-xs'
                           : 'min-h-[44px] justify-between px-3 py-2.5 text-xs'
                       } ${
                         isActive
-                          ? 'bg-violet-50 text-violet-700 font-bold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:bg-violet-600 before:rounded-r'
+                          ? 'bg-[#fcf4db] text-[#765900] font-bold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:bg-[#F2C230] before:rounded-r'
                           : isDisabled
                           ? 'text-slate-300 opacity-60 cursor-not-allowed'
-                          : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50/70'
+                          : 'text-slate-600 hover:text-[#765900] hover:bg-[#fcf4db]/70'
                       }`}
                     >
                       <div className={`flex items-center gap-3 min-w-0 ${isRailCollapsed ? 'justify-center' : ''}`}>
@@ -271,8 +272,8 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                           size={19}
                           className={`shrink-0 transition-colors ${
                             isActive
-                              ? 'text-violet-600'
-                              : 'text-slate-400 group-hover:text-violet-600'
+                              ? 'text-[#8a6a00]'
+                              : 'text-slate-400 group-hover:text-[#8a6a00]'
                           }`}
                         />
                         <span className={`truncate tracking-tight ${isRailCollapsed ? 'hidden' : 'inline'}`}>
@@ -283,7 +284,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
                       {/* Badges */}
                       <div className={`items-center gap-1.5 shrink-0 ml-2 ${isRailCollapsed ? 'hidden' : 'flex'}`}>
                         {badge !== undefined && badge !== null && !isDisabled && (
-                          <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-violet-600 text-white leading-none">
+                          <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#F2C230] text-[#171c25] leading-none">
                             {badge}
                           </span>
                         )}
@@ -302,9 +303,9 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         </nav>
 
         {/* User Card & Footer in Sidebar */}
-        <div className="p-3 border-t border-violet-100 bg-violet-50/40 space-y-2 shrink-0">
+        <div className="p-3 border-t border-[#eeeae2] bg-[#fcf4db]/40 space-y-2 shrink-0">
           <div className={`flex items-center gap-3 p-1.5 ${isRailCollapsed ? 'justify-center' : ''}`}>
-            <div className="w-9 h-9 rounded-full bg-violet-100 text-violet-700 border border-violet-200 flex items-center justify-center font-black text-sm shrink-0">
+            <div className="w-9 h-9 rounded-full bg-[#f8edc7] text-[#765900] border border-[#eadfb9] flex items-center justify-center font-black text-sm shrink-0">
               {studentName.charAt(0) || 'S'}
             </div>
             <div className={`min-w-0 flex-1 ${isRailCollapsed ? 'hidden' : 'block'}`}>
@@ -319,13 +320,13 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
           <button
             type="button"
             onClick={() => setQuickStartOpen(true)}
-            className={`min-h-[44px] min-w-[44px] w-full flex items-center gap-2 p-2 text-xs font-medium text-slate-600 hover:text-violet-700 hover:bg-violet-100/70 rounded-xl transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
+            className={`min-h-[44px] min-w-[44px] w-full flex items-center gap-2 p-2 text-xs font-medium text-slate-600 hover:text-[#765900] hover:bg-[#f8edc7]/70 rounded-xl transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8a6a00] ${
               isRailCollapsed ? 'justify-center' : 'px-3'
             }`}
             title="Quick Start Guide"
             aria-label="Quick Start Guide"
           >
-            <HelpCircle size={16} className="shrink-0 text-violet-600" />
+            <HelpCircle size={16} className="shrink-0 text-[#8a6a00]" />
             <span className={`${isRailCollapsed ? 'hidden' : 'inline'} truncate`}>
               Quick Start Guide
             </span>
@@ -336,7 +337,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
             type="button"
             onClick={handleSignOut}
             disabled={isSigningOut}
-            className={`min-h-[44px] min-w-[44px] w-full flex items-center gap-2 p-2 text-xs font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-violet-500 ${
+            className={`min-h-[44px] min-w-[44px] w-full flex items-center gap-2 p-2 text-xs font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8a6a00] ${
               isRailCollapsed ? 'justify-center' : 'px-3'
             }`}
             title="Log out"
@@ -352,7 +353,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
 
       {/* ── Main Content Area (Desktop adapts smoothly: 72px rail vs 256px expanded; Tablet & Mobile ml-0) ── */}
       <div
-        className={`flex-1 flex flex-col min-h-screen max-w-full overflow-x-hidden transition-all duration-300 ml-0 ${
+        className={`portal-content-shell flex-1 flex flex-col min-h-screen max-w-full overflow-x-hidden transition-all duration-300 ml-0 ${
           isRailCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64'
         }`}
       >
@@ -371,7 +372,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         />
 
         {/* Main Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 bg-[#F7F5FF] max-w-full">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-full">
           {children}
         </main>
 
@@ -380,6 +381,16 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
 
       {/* Quick Start Walkthrough Modal */}
       <QuickStartModal isOpen={quickStartOpen} onClose={() => setQuickStartOpen(false)} />
+
+      <PortalMobileNav
+        role="student"
+        onNavigate={handleNav}
+        isPathActive={isPathActive}
+        canNavigate={(path) => canOpenStudentPath(path, feeStatus === 'paid', sections)}
+        drawerOpen={drawerOpen}
+        onOpenMore={() => setDrawerOpen(true)}
+        hidden={searchOpen || quickStartOpen}
+      />
 
       {/* ── Global Search Modal ── */}
       <GlobalSearchModal
