@@ -269,9 +269,9 @@ export const NotesManagerPage: React.FC = () => {
     const targetId = noteToDelete;
     setDeletingId(targetId);
     try {
-      await deleteNote(targetId);
+      const receipt = await deleteNote(targetId);
       setNotes((prev) => prev.filter((n) => n.id !== targetId));
-      toast.success('Note deleted successfully.');
+      toast.success(receipt.storageCleanupPending ? 'Note removed. Stored file retained for safe cleanup.' : 'Note deleted successfully.');
       setDeleteModalOpen(false);
       setNoteToDelete(null);
     } catch (err: any) {
