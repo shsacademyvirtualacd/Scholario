@@ -1,3 +1,4 @@
+import {teacherIdentity} from '../../../lib/adminDirectory';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Eye,
@@ -66,32 +67,7 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
   };
 
   // Helper to resolve teacher status
-  const getTeacherStatus = (teacher: Teacher): 'active' | 'not_signed_in' | 'suspended' => {
-    const emailLower = (teacher.email || '').toLowerCase().trim();
-    const rosterEntry = roster.find(
-      (r) =>
-        r.id === teacher.id ||
-        r.profile_id === teacher.id ||
-        (r.email && r.email.toLowerCase().trim() === emailLower)
-    );
-
-    if (teacher.is_active === false || rosterEntry?.suspended === true) {
-      return 'suspended';
-    }
-
-    const matchedProfile = profiles.find(
-      (p) =>
-        p.id === teacher.id ||
-        (rosterEntry?.profile_id && p.id === rosterEntry.profile_id) ||
-        (p.email && p.email.toLowerCase().trim() === emailLower)
-    );
-
-    if (!matchedProfile || matchedProfile.onboarding_complete === false) {
-      return 'not_signed_in';
-    }
-
-    return 'active';
-  };
+  const getTeacherStatus=(teacher:Teacher)=>teacherIdentity(teacher,roster,profiles).status;
 
   // Workload calculations
   const getWorkload = (teacherId: string) => {
@@ -102,7 +78,7 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
 
     const offeringIds = teacherOfferings.map((o) => o.id);
     const classesCount = slots.filter((s) => offeringIds.includes(s.offering_id || '')).length;
-    const studentCount = enrollments.filter((e) => offeringIds.includes(e.offering_id || '')).length;
+    const studentCount = new Set(enrollments.filter(e=>offeringIds.includes(e.offering_id||'')&&profiles.some(p=>p.id===e.student_id&&p.role==='student')).map(e=>e.student_id)).size;
 
     const rawSubjects = teacherOfferings.map((o) => o.subject || o.subject_name || '');
     const hasIelts = teacherOfferings.some((o) => {
@@ -251,13 +227,13 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
                           : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 border border-red-200 dark:border-red-800'
                       }`}
                     >
-                      {status === 'active' ? (
+                      {teacher.directory_archived_at ? 'Archived' : status === 'active' ? (
                         <>
                           <UserCheck className="w-3 h-3" /> Active
                         </>
                       ) : status === 'not_signed_in' ? (
                         <>
-                          <Clock className="w-3 h-3" /> Not Signed In
+                          <Clock className="w-3 h-3" /> Setup Pending
                         </>
                       ) : (
                         <>
@@ -305,7 +281,7 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
                             <span>Open in Roster</span>
                           </Link>
 
-                          {onToggleAccess && (
+                          {onToggleAccess && !teacher.directory_archived_at && (
                             <button
                               type="button"
                               onClick={() => {
@@ -328,7 +304,7 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
                             </button>
                           )}
 
-                          {onDelete && (
+                          {onDelete && (teacher.directory_archived_at || (!teacher.user_id && !teacher.email?.trim())) && (
                             <div className="border-t border-neutral-100 dark:border-neutral-700 my-1 pt-1">
                               <button
                                 type="button"
@@ -339,7 +315,7 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
                                 className="w-full px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
-                                <span>Delete Teacher...</span>
+                                <span>{teacher.directory_archived_at?'Restore entry':'Archive entry'}</span>
                               </button>
                             </div>
                           )}
