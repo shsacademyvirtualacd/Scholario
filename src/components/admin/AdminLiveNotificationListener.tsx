@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useDashboardFloatingAlerts } from '../common/DashboardFloatingAlerts';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../features/auth/AuthContext';
 import type { LiveSession } from '../../types';
@@ -19,6 +21,10 @@ import {
  */
 export const AdminLiveNotificationListener: React.FC = () => {
   const { profile } = useAuth();
+  const { enqueue, remove } = useDashboardFloatingAlerts();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const isAdmin = profile?.role === 'admin';
 
   const knownLiveSessionIdsRef = useRef<Set<string>>(new Set());
@@ -77,7 +83,7 @@ export const AdminLiveNotificationListener: React.FC = () => {
           const newRow = payload.new as Partial<LiveSession> | undefined;
           const oldRow = payload.old as Partial<LiveSession> | undefined;
 
-          if (!newRow || !newRow.id) return;
+          if (!isMounted || !newRow || !newRow.id) return;
 
           const sessionId = newRow.id;
           const newStatus = newRow.status;
@@ -86,6 +92,7 @@ export const AdminLiveNotificationListener: React.FC = () => {
           // Only proceed if new state is 'live'
           if (newStatus !== 'live') {
             knownLiveSessionIdsRef.current.delete(sessionId);
+            remove(`admin-live:${profile?.id}:${sessionId}`);
             return;
           }
 
@@ -119,6 +126,10 @@ export const AdminLiveNotificationListener: React.FC = () => {
 
           // Mark known and fire browser notification
           knownLiveSessionIdsRef.current.add(sessionId);
+          enqueue({ id: `admin-live:${profile?.id}:${sessionId}`, kind: 'class',
+            title: liveSessionObj.subject_name ? `${liveSessionObj.subject_name} class is live` : 'A class is live',
+            body: liveSessionObj.teacher_name ? `${liveSessionObj.teacher_name} has started a class.` : 'A teacher has started a class.',
+            actionLabel: 'Open schedule', onAction: () => navigateRef.current('/admin/schedule') });
           fireAdminLiveClassNotification(liveSessionObj);
         }
       )
@@ -132,7 +143,7 @@ export const AdminLiveNotificationListener: React.FC = () => {
       isMounted = false;
       supabase.removeChannel(channel);
     };
-  }, [isAdmin]);
+  }, [isAdmin, profile?.id, enqueue, remove]);
 
   return null;
 };
