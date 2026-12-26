@@ -336,12 +336,16 @@ function Review() {
                       )
                     )
                       void run(async () => {
-                        await api('review', {
+                        const result = await api('review', {
                           ref: o.ref,
                           status,
                           created: o.created,
                         });
                         await load();
+                        if (result.entitlementPending) {
+                          setFilter('approved');
+                          warn('Order approved, but the access marker could not be saved. Retry access on this approved order; do not ask the buyer to pay again.');
+                        }
                       });
                   }}
                 >
@@ -349,9 +353,21 @@ function Review() {
                 </button>
               ))}
             {o.status === 'approved' && (
-              <button disabled={busy} onClick={() => run(() => file(o.sku))}>
-                Download PDF
-              </button>
+              <>
+                <button disabled={busy} onClick={() => run(() => file(o.sku))}>
+                  Download PDF
+                </button>
+                <button disabled={busy} onClick={() => run(async () => {
+                  const result = await api('review', {
+                    ref: o.ref, status: 'approved', created: o.created,
+                  });
+                  await load();
+                  if (result.entitlementPending)
+                    warn('Order remains approved, but access is not yet synchronized. Retry access again later.');
+                })}>
+                  Retry access
+                </button>
+              </>
             )}
             <a
               href={
