@@ -39,6 +39,7 @@ import { useMobile } from '../../hooks/useMobile';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { getAcademicConfig } from '../../lib/academicConfig';
 import { toast } from 'sonner';
+import { canSubmitTuitionProof, checkoutWhatsAppNumber, needsReplacementProof } from '../../lib/checkoutPresentation';
 
 export const StudentCheckoutPage: React.FC = () => {
   const { profile, user } = useAuth();
@@ -212,6 +213,7 @@ export const StudentCheckoutPage: React.FC = () => {
         if (xhr.status >= 200 && xhr.status < 300) {
           try {
             const data = JSON.parse(xhr.responseText);
+            if (typeof data.url !== 'string' || !data.url.trim()) throw new Error('Receipt upload was not confirmed');
             resolve({
               url: data.url,
               filename: data.filename || file.name,
@@ -293,18 +295,24 @@ export const StudentCheckoutPage: React.FC = () => {
 
   // Submit Proof Action
   const handleMarkAsSent = async () => {
-    if (!feeStatus || updating || uploadingReceipt || ['pending','paid'].includes(feeStatus.status)) return;
+    if (!feeStatus || !canSubmitTuitionProof(feeStatus.status) || updating || uploadingReceipt) return;
     if (!profile) return;
     try {
       setUpdating(true);
       setError(null);
 
+      if (!receiptFile && needsReplacementProof(feeStatus)) {
+        throw new Error('A fresh receipt is required to replace previous proof. If upload is unavailable, send it to the verification desk and ask administration to verify it; the previous receipt has been preserved.');
+      }
       let uploadedReceiptData: { url: string; filename: string; file_type: string; uploaded_at: string } | null = null;
       if (receiptFile) {
         setUploadingReceipt(true);
         setUploadProgress(10);
         try {
           uploadedReceiptData = await uploadReceiptWithProgress(receiptFile, profile.id);
+          if (needsReplacementProof(feeStatus) && uploadedReceiptData.url === feeStatus.proof_url) {
+            throw new Error('Replacement proof was not confirmed. Previous receipt remains unchanged.');
+          }
           setUploadProgress(100);
         } catch (uploadErr: any) {
           console.warn('[Checkout] In-app receipt upload warning:', uploadErr);
@@ -325,7 +333,7 @@ export const StudentCheckoutPage: React.FC = () => {
         : ' (All Subjects Package)';
       const planName = studentBoardId === 'ielts'
         ? 'IELTS Complete Preparation Program'
-        : `${boardDef.name} Grade ${formatGradeDisplay(studentGrade, studentBoardId)}${subSummary}`;
+        : `${boardDef.name} ${formatGradeDisplay(studentGrade, studentBoardId)}${subSummary}`;
 
       const receiptNote = uploadedReceiptData ? ` Receipt URL: ${uploadedReceiptData.url}` : '';
       const note = `Student submitted payment proof for PKR ${(feeConfig?.amount || 0).toLocaleString()} for ${planName}.${receiptNote}`;
@@ -335,9 +343,12 @@ export const StudentCheckoutPage: React.FC = () => {
         proof_filename: uploadedReceiptData.filename,
         proof_file_type: uploadedReceiptData.file_type,
         proof_uploaded_at: uploadedReceiptData.uploaded_at,
+        rejection_reason: null,
       } : undefined);
 
-      toast.success('Proof received! Our verification desk will review and authorize your account shortly.');
+      setReceiptFile(null);
+      setReceiptPreview(null);
+      toast.success('Proof submission recorded for verification.');
       await fetchFeeDetails();
     } catch (err: any) {
       setError(err?.message || 'Failed to submit proof. Please try again.');
@@ -347,26 +358,16 @@ export const StudentCheckoutPage: React.FC = () => {
     }
   };
 
-  // Resubmit Proof Action (for rejected status)
-  const handleResubmitProof = async () => {
-    if (!profile) return;
-    try {
-      setUpdating(true);
-      await updateFeeStatus(profile.id, 'unpaid', 'Student initiated proof resubmission.');
-      setReceiptFile(null);
-      setReceiptPreview(null);
-      toast.info('Status reset to Unpaid. Please upload your updated payment proof.');
-      await fetchFeeDetails();
-    } catch (err: any) {
-      toast.error('Could not reset status. Please contact admin.');
-    } finally {
-      setUpdating(false);
-    }
+  // Move to proof entry without downgrading an approved account or erasing history.
+  const handleResubmitProof = () => {
+    if (!canSubmitTuitionProof(feeStatus?.status)) return;
+    document.getElementById('tuition-proof-entry')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
 
   // Build WhatsApp Message Link
   const buildWhatsAppLink = () => {
-    const cleanPhone = '9230586969050';
+    const cleanPhone = checkoutWhatsAppNumber(feeConfig?.whatsapp_number);
+    if (!cleanPhone) return null;
     const boardDef = getBoardDef(studentBoardId);
     const activeSubs = (feeConfig?.subjects && feeConfig.subjects.length > 0) ? feeConfig.subjects : (profile?.subjects || []);
     const isCustom = (feeConfig?.plan_type === 'custom' || studentBoardId === 'alevel' || studentBoardId === 'olevel') && activeSubs.length > 0;
@@ -375,7 +376,7 @@ export const StudentCheckoutPage: React.FC = () => {
       : ' (All Subjects Package)';
     const className = studentBoardId === 'ielts'
       ? 'IELTS Complete Preparation Program'
-      : `${boardDef.name} (Grade ${formatGradeDisplay(studentGrade, studentBoardId)})${subSummary}`;
+      : `${boardDef.name} (${formatGradeDisplay(studentGrade, studentBoardId)})${subSummary}`;
 
     const message = `Hello, I am ${profile?.full_name || 'Student'}. I have sent the payment proof for my tuition fee (PKR ${(feeConfig?.amount || 0).toLocaleString()} /${config.billingLabel}) for ${className}. Please verify and authorize my account.`;
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
@@ -419,14 +420,16 @@ export const StudentCheckoutPage: React.FC = () => {
     return <Navigate to={currentRole === 'admin' ? '/admin' : '/teacher'} replace />;
   }
 
-  const currentStatus = feeStatus?.status || 'unpaid';
+  const currentStatus = feeStatus?.status;
+  const maySubmit = canSubmitTuitionProof(currentStatus);
+  const whatsappLink = buildWhatsAppLink();
 
   return (
     <StudentShell>
       <div className="space-y-6 max-w-5xl mx-auto">
         <SectionHeader
           title="Tuition Dues &amp; Checkout"
-          description={`View your active session dues (${config.sessionLabel}), transfer details, and verification status. Access is gated until verification completes.`}
+          description={`View your active session tuition plan (${config.sessionLabel}) and verification status.`}
         />
 
         <Link to="/student/store" className="flex items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm font-semibold text-slate-900 hover:border-amber-400">
@@ -507,15 +510,15 @@ export const StudentCheckoutPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="shrink-0 flex items-center gap-2">
-                  <a
-                    href={buildWhatsAppLink()}
+                  {whatsappLink ? <a
+                    href={whatsappLink}
                     target="_blank"
                     rel="noreferrer"
                     className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-700 text-xs font-bold text-blue-800 dark:text-blue-300 hover:bg-blue-50 flex items-center gap-1.5 cursor-pointer shadow-2xs"
                   >
                     <Share2 size={13} />
                     <span>Message Verification Desk</span>
-                  </a>
+                  </a> : <span className="text-xs">Verification desk contact unavailable. Contact administration through Scholario.</span>}
                 </div>
               </div>
             )}
@@ -565,7 +568,7 @@ export const StudentCheckoutPage: React.FC = () => {
                       Payment Verification Unsuccessful
                     </h3>
                     <p className="text-xs text-red-900/80 dark:text-red-300/80 max-w-xl leading-relaxed">
-                      Reason: <strong>{feeStatus?.rejection_reason || auditLogs.find(l => l.notes?.toLowerCase().includes('rejected'))?.notes || 'Receipt invalid or amount mismatch'}</strong>. Please upload a clear receipt screenshot or valid PDF proof.
+                      Reason: <strong>{feeStatus?.rejection_reason || auditLogs.find(l => l.notes?.toLowerCase().includes('rejected'))?.notes || 'Receipt invalid or amount mismatch'}</strong>. Please submit a fresh receipt. If upload is unavailable, contact the verification desk.
                     </p>
                   </div>
                 </div>
@@ -595,7 +598,7 @@ export const StudentCheckoutPage: React.FC = () => {
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {studentBoardId === 'ielts'
                           ? 'IELTS Preparation Masterclass'
-                          : `${getBoardDef(studentBoardId).name} • Grade ${formatGradeDisplay(studentGrade, studentBoardId)}`}
+                          : `${getBoardDef(studentBoardId).name} • ${formatGradeDisplay(studentGrade, studentBoardId)}`}
                       </p>
                     </div>
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full self-start sm:self-auto">
@@ -607,7 +610,7 @@ export const StudentCheckoutPage: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex items-baseline justify-between py-1">
                       <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                        Payable Total ({config.billingLabel})
+                        {currentStatus === 'paid' || currentStatus === 'pending' ? 'Tuition plan rate' : 'Payable total'} ({config.billingLabel})
                       </span>
                       <div className="text-right">
                         <span className="text-3xl font-black text-slate-950 dark:text-white font-mono">
@@ -641,7 +644,7 @@ export const StudentCheckoutPage: React.FC = () => {
                 </div>
 
                 {/* ─── 3. PAYMENT ACCOUNTS (EASYPAISA & JAZZCASH FROM CONFIG) ─── */}
-                <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+                {maySubmit && <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
                     <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
                       <CreditCard size={18} className="text-[#7C3AED]" />
@@ -708,13 +711,13 @@ export const StudentCheckoutPage: React.FC = () => {
                   <div className="p-3.5 rounded-2xl bg-violet-50/60 dark:bg-amber-950/20 border border-violet-200 dark:border-amber-900 text-xs text-violet-900 dark:text-amber-200 leading-relaxed">
                     💡 <strong>Important Note:</strong> Send the exact tuition amount (PKR {(feeConfig?.amount || 0).toLocaleString()}) and take a screenshot of your digital receipt to upload below.
                   </div>
-                </div>
+                </div>}
               </div>
 
               {/* Right Column (1 span): 3-Step Proof Flow & Audit Trail */}
               <div className="space-y-6">
                 {/* ─── 4. PROOF FLOW AS A 3-STEP STEPPER ─── */}
-                <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xs space-y-4">
+                {maySubmit && <div id="tuition-proof-entry" className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xs space-y-4">
                   <div className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
                     <h3 className="text-sm font-black text-slate-900 dark:text-white">
                       Verification Flow (3 Steps)
@@ -824,15 +827,16 @@ export const StudentCheckoutPage: React.FC = () => {
                         )}
 
                         {/* WhatsApp alternate backup */}
-                        <a
-                          href={buildWhatsAppLink()}
+                        {whatsappLink ? <a
+                          href={whatsappLink}
                           target="_blank"
                           rel="noreferrer"
                           className="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1 pt-1"
                         >
                           <Share2 size={11} />
                           <span>Alternate: Send proof directly on WhatsApp</span>
-                        </a>
+                        </a> : <p className="text-xs text-slate-500">Verification desk contact unavailable. Contact administration through Scholario.</p>}
+                        {needsReplacementProof(feeStatus) && <p className="text-xs text-amber-800">Previous proof is preserved. Submit a fresh receipt or contact the verification desk for assistance.</p>}
                       </div>
                     </div>
 
@@ -902,6 +906,7 @@ export const StudentCheckoutPage: React.FC = () => {
                   </div>
                 </div>
 
+                }
                 {/* ─── 5. AUDIT TRAIL / ACTIVITY ACCORDION ─── */}
                 <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xs space-y-3">
                   <button
