@@ -39,7 +39,7 @@ import { handleWrittenTestsRequest } from '../functions/_lib/writtenTestsHandler
 import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from '../functions/api/student-class-meeting';
 
-export interface Env {
+interface Env {
   NOTES_BUCKET: any;
   AVATARS_BUCKET?: any;
   CHAT_ATTACHMENTS?: any;
