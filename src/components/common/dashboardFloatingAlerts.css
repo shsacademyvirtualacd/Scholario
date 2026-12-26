@@ -23,12 +23,12 @@
 .sch-floating-alert--entering { animation: sch-floating-enter 760ms cubic-bezier(.22,1,.36,1) both; }
 .sch-floating-alert--leaving { animation: sch-floating-leave 760ms cubic-bezier(.4,0,.2,1) both; pointer-events: none; }
 @keyframes sch-floating-enter {
-  from { opacity: 0; transform: translate(-50%, 28px) scale(.98); }
+  from { opacity: 0; transform: translate(-50%, 100px) scale(.98); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 @keyframes sch-floating-leave {
   from { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  to { opacity: 0; transform: translate(-50%, 28px) scale(.98); }
+  to { opacity: 0; transform: translate(-50%, 100px) scale(.98); }
 }
 .sch-floating-alert__icon { flex: 0 0 43px; width: 43px; height: 43px; display: grid; place-items: center; border-radius: 14px; background: #fff6d8; color: #80600a; }
 .dark .sch-floating-alert__icon { background: #473b17; color: #f2c230; }
@@ -42,14 +42,14 @@
 .sch-floating-alert__timer { display: inline-block; color: #167b5e; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
 .dark .sch-floating-alert__timer { color: #75d3ab; }
 .sch-floating-alert__action { display: inline-flex; align-items: center; gap: 4px; color: #85640a; font-size: 11px; font-weight: 700; background: none; border: 0; padding: 4px 0 0; min-height: 25px; cursor: pointer; }
-.sch-floating-alert__dismiss { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 10px; background: transparent; border: 0; cursor: pointer; color: #71717a; }
+.sch-floating-alert__dismiss { display: grid; place-items: center; flex: 0 0 auto; width: auto; min-height: 36px; padding: 0 5px; font-size: 11px; font-weight: 650; border-radius: 10px; background: transparent; border: 0; cursor: pointer; color: #71717a; }
 .sch-floating-alert__dismiss:hover { background: #f3f4f6; }
 .dark .sch-floating-alert__dismiss:hover { background: #303039; }
 .sch-floating-alert button:focus-visible { outline: 2px solid #c69a13; outline-offset: 3px; }
 @media (min-width: 768px) {
   .sch-floating-alert { left: auto; right: 24px; bottom: 24px; transform: none; }
-  @keyframes sch-floating-enter { from { opacity: 0; transform: translateY(28px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  @keyframes sch-floating-leave { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(28px) scale(.98); } }
+  @keyframes sch-floating-enter { from { opacity: 0; transform: translateY(76px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes sch-floating-leave { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(76px) scale(.98); } }
 }
 @media (prefers-reduced-motion: reduce) { .sch-floating-alert--entering,.sch-floating-alert--leaving { animation: none; } .sch-floating-alert--leaving { opacity: 0; } }
 
@@ -57,3 +57,27 @@
 .sch-floating-alert__next { display: flex; align-items: center; gap: 1px; padding: 4px; min-height: 26px; border: 0; background: #fff6d8; color: #80600a; border-radius: 8px; font-size: 10px; font-weight: 700; cursor: pointer; }
 .dark .sch-floating-alert__next { background: #473b17; color: #f2c230; }
 .sch-floating-alert__controls:empty { display: none; }
+
+/* Deliberate portal motion: use a full entrance AND exit, including backdrop. */
+.portal-bell-mobile.is-entering { animation: portal-bell-rise 760ms cubic-bezier(.22,.75,.25,1) both; }
+.portal-bell-mobile.is-leaving { animation: portal-bell-fall 760ms cubic-bezier(.4,0,.35,1) both; pointer-events:none; }
+.portal-bell-desktop.is-entering { animation: portal-bell-dropdown 760ms cubic-bezier(.22,.75,.25,1) both; }
+.portal-bell-desktop.is-leaving { animation: portal-bell-dropdown-out 760ms cubic-bezier(.4,0,.35,1) both; pointer-events:none; }
+.portal-bell-backdrop.is-entering { animation: portal-bell-fade-in 760ms ease both; }
+.portal-bell-backdrop.is-leaving { animation: portal-bell-fade-out 760ms ease both; pointer-events:none; }
+@keyframes portal-bell-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes portal-bell-fall { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@keyframes portal-bell-dropdown { from { opacity:0; transform:translateY(-18px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes portal-bell-dropdown-out { from { opacity:1; transform:translateY(0) scale(1); } to { opacity:0; transform:translateY(-18px) scale(.98); } }
+@keyframes portal-bell-fade-in { from {opacity:0} to {opacity:1} }
+@keyframes portal-bell-fade-out { from {opacity:1} to {opacity:0} }
+.portal-bell-handle { width:64px; height:32px; display:grid; place-items:center; margin:0 auto; border:0; background:transparent; touch-action:none; cursor:grab; flex-shrink:0; }
+.portal-bell-handle span { width:40px; height:4px; border-radius:4px; background:#c3c4c8; }
+.portal-drawer-motion { transition:transform 760ms cubic-bezier(.22,.75,.25,1); }
+.portal-drawer-backdrop { transition:opacity 760ms ease,visibility 0s; }
+.portal-drawer-backdrop.is-open { opacity:1; visibility:visible; pointer-events:auto; }
+.portal-drawer-backdrop.is-closed { opacity:0; visibility:hidden; pointer-events:none; transition:opacity 760ms ease,visibility 0s linear 760ms; }
+@media(prefers-reduced-motion:reduce) {
+  .portal-bell-mobile.is-entering,.portal-bell-mobile.is-leaving,.portal-bell-desktop.is-entering,.portal-bell-desktop.is-leaving,.portal-bell-backdrop.is-entering,.portal-bell-backdrop.is-leaving { animation:none; }
+  .portal-drawer-motion,.portal-drawer-backdrop,.portal-drawer-backdrop.is-closed { transition:none; }
+}

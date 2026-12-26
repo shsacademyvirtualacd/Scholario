@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  X,
   Search,
   ChevronDown,
   ChevronRight,
@@ -197,10 +196,10 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
     <>
       {/* ── Backdrop Overlay (Visible on phones & tablets, hidden on desktop lg:) ── */}
       <div
-        className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-xs transition-opacity duration-280 lg:hidden ${
+        className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-xs portal-drawer-backdrop lg:hidden ${
           isOpen
-            ? 'opacity-100 pointer-events-auto visible'
-            : 'opacity-0 pointer-events-none invisible'
+            ? 'is-open'
+            : 'is-closed'
         }`}
         onClick={onClose}
         aria-hidden="true"
@@ -213,10 +212,11 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         aria-hidden={!isOpen}
+        inert={!isOpen}
         role="dialog"
         aria-modal="true"
         aria-label="Navigation drawer"
-        className={`fixed inset-y-0 left-0 z-50 w-[min(85vw,320px)] md:w-[280px] bg-white dark:bg-[#111111] border-r border-black/[0.08] dark:border-white/[0.12] rounded-r-[28px] shadow-2xl flex flex-col transition-transform duration-280 ease-[cubic-bezier(0.32,0.72,0,1)] lg:hidden ${
+        className={`fixed inset-y-0 left-0 z-50 w-[min(85vw,320px)] md:w-[280px] bg-white dark:bg-[#111111] border-r border-black/[0.08] dark:border-white/[0.12] rounded-r-[28px] shadow-2xl flex flex-col portal-drawer-motion lg:hidden ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
         style={{
@@ -233,10 +233,10 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230] transition-colors cursor-pointer shrink-0"
+            className="px-3 min-h-[44px] min-w-[44px] text-xs font-semibold flex items-center justify-center rounded-xl text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#F2C230] transition-colors cursor-pointer shrink-0"
             aria-label="Close navigation drawer"
           >
-            <X size={20} />
+            Close
           </button>
         </div>
 

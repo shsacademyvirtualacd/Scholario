@@ -14,6 +14,8 @@ import {
   Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useDashboardFloatingAlerts } from './DashboardFloatingAlerts';
+import { confirmedPushDelivery } from '../../lib/dashboardAlertRules';
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import {
@@ -41,6 +43,7 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
   className = '',
 }) => {
   const { profile, refreshProfile } = useAuth();
+  const { enqueue } = useDashboardFloatingAlerts();
 
   // ── Push Notification State ──
   const [pushSupported, setPushSupported] = useState(true);
@@ -204,14 +207,14 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
       };
 
       const { data, error } = await supabase.functions.invoke('send-push', { body: payload });
+      const delivered = confirmedPushDelivery(data);
       if (error) {
         toast.error('Push Service Notice', {
           description: error.message || 'Notification service test completed.',
         });
-      } else if (data?.success && Number(data.delivered) > 0) {
-        toast.success('Test notification sent!', {
-          description: `Dispatched to ${data.delivered ?? 0} device(s). Check your notification shade!`,
-        });
+      } else if (delivered > 0) {
+        enqueue({ id: `push-test:${profile.id}:${Date.now()}`, kind: 'notification',
+          title: 'Test notification sent', body: `Accepted by the push service for ${delivered} device(s). Check your notification shade.` });
       } else {
         toast.error('Notification delivery was not confirmed. Please retry.');
       }

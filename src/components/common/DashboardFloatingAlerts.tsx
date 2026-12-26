@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
-import { Bell, Calendar, Megaphone, ClipboardCheck, ChevronRight, X } from 'lucide-react';
+import { Bell, Calendar, Megaphone, ClipboardCheck, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
 import './dashboardFloatingAlerts.css';
 import { formatAlertCountdown, isDashboardAlertRoute } from '../../lib/dashboardAlertRules';
@@ -190,7 +190,7 @@ const AlertCard: React.FC<{ alert: DashboardAlert; closing: boolean; remove: (id
       </div>
       <div className="sch-floating-alert__controls">
       {pending > 0 && <button type="button" className="sch-floating-alert__next" aria-label={`Show next alert, ${pending} waiting`} onClick={() => next(alert.id)} disabled={closing}><ChevronRight size={17}/><span>{pending}</span></button>}
-      {!alert.sticky && <button type="button" className="sch-floating-alert__dismiss" aria-label="Dismiss alert" onClick={onDismiss} disabled={closing}><X size={17}/></button>}
+      {!alert.sticky && <button type="button" className="sch-floating-alert__dismiss" aria-label="Dismiss alert" onClick={onDismiss} disabled={closing}>Dismiss</button>}
       </div>
     </aside>
   );
