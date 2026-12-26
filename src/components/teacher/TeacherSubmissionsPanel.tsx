@@ -16,12 +16,14 @@ import { getSubmissionsForTest, gradeTestSubmission, downloadSubmissionBlob } fr
 import { MathText } from '../common/MathText';
 
 interface TeacherSubmissionsPanelProps {
+  revision?: number;
   selectedTest: TestPaper | null;
   onOpenTestViewer: (test: TestPaper) => void;
   onOpenSubmissionViewer: (sub: TestSubmission) => void;
 }
 
 export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = ({
+  revision = 0,
   selectedTest,
   onOpenTestViewer,
   onOpenSubmissionViewer,
@@ -40,11 +42,10 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
   const [loadFailed, setLoadFailed] = useState(false);
   const fetchSubmissions = async () => {
     const version = ++request.current;
-    setSubmissions([]);
-    setGradingSubId(null);
+
     setLoadFailed(false);
     if (!selectedTest?.id) return;
-    setLoading(true);
+    if (!submissions.length) setLoading(true);
     try {
       const subs = await getSubmissionsForTest(selectedTest.id, undefined, true);
       if (version !== request.current) return;
@@ -61,8 +62,8 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
           fObj[s.id] = s.teacher_feedback;
         }
       });
-      setMarksInput(mObj);
-      setFeedbackInput(fObj);
+      setMarksInput(prev => ({ ...mObj, ...prev }));
+      setFeedbackInput(prev => ({ ...fObj, ...prev }));
     } catch (err) {
       if (version === request.current) setLoadFailed(true);
     } finally {
@@ -77,7 +78,7 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
       setSubmissions([]);
     }
     return () => { request.current++; };
-  }, [selectedTest?.id]);
+  }, [selectedTest?.id, revision]);
 
   if (!selectedTest) {
     return (
@@ -120,6 +121,8 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
         teacher_feedback: feedback,
       });
 
+      request.current++;
+      setLoading(false);
       setSubmissions((prev) =>
         prev.map((s) =>
           s.id === sub.id
@@ -272,7 +275,8 @@ export const TeacherSubmissionsPanel: React.FC<TeacherSubmissionsPanelProps> = (
         </div>
 
         {/* List of Student Submissions */}
-        {loadFailed ? <div role="alert">Could not load submissions. <button type="button" onClick={fetchSubmissions}>Retry</button></div> : loading ? (
+        {loadFailed && !!submissions.length && <div role="alert">Refresh failed. Showing previous submissions. <button type="button" onClick={fetchSubmissions}>Retry</button></div>}
+        {loadFailed && !submissions.length ? <div role="alert">Could not load submissions. <button type="button" onClick={fetchSubmissions}>Retry</button></div> : loading ? (
           <div className="py-12 text-center text-xs text-[#737373] flex flex-col items-center justify-center gap-2">
             <Loader2 size={20} className="animate-spin text-[#111111]" />
             <span>Loading student answer sheets...</span>
