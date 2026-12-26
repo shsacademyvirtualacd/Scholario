@@ -54,6 +54,9 @@ export interface FbiseScheduleEntry {
   phase_label: string;
   subject: string;
   test_date: string; // YYYY-MM-DD (Asia/Karachi PKT)
+  session_date?: string | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
   start_time: string | null; // HH:MM
   end_time: string | null; // HH:MM
   duration_minutes: number | null;
