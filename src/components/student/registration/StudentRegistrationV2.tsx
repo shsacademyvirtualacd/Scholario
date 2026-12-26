@@ -56,7 +56,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
   queryBoard,
   queryGrade,
 }) => {
-  const { signOut, user, profile, refreshProfile } = useAuth();
+  const { signOut, user, profile, registrationAllowed, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const config = useMemo(() => getAcademicConfig(), []);
 
@@ -450,7 +450,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
 
   // ─── Complete Registration (PROTECTED WRITE SEQUENCE) ───
   const handleCompleteRegistration = async () => {
-    if (!user) return;
+    if (!user || !registrationAllowed) return;
     if (!step4Valid) {
       setError('Please complete all required fields and accept the policies to continue.');
       return;
