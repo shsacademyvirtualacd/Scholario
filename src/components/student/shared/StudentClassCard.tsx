@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import '../../../pages/student/student-workspace-detail.css';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Video,
@@ -222,7 +223,8 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
 
   return (
     <div
-      className={`rounded-2xl border p-4 sm:p-5 transition-all duration-200 border-l-[4px] flex flex-col justify-between gap-3.5 shadow-2xs ${
+      data-session-state={isFinished ? "ended" : isOngoing ? "live" : "upcoming"}
+      className={`sch-student-class-card rounded-2xl border p-4 sm:p-5 transition-all duration-200 border-l-[4px] flex flex-col justify-between gap-3.5 shadow-2xs ${
         isFinished
           ? 'bg-slate-50 border-slate-200 border-l-slate-300 opacity-85'
           : isOngoing
@@ -233,10 +235,11 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       }`}
     >
       {/* Header Info */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="sch-class-heading flex items-start justify-between gap-3">
+        <span className="sch-class-icon" aria-hidden="true"><Calendar size={21}/></span>
         <div className="space-y-1 min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-base sm:text-lg font-bold text-[#1E1B2E] truncate">
+            <h3 className="text-base sm:text-lg font-bold text-[#1E1B2E] break-words">
               {subject}
             </h3>
             {cleanGrade && (
@@ -251,7 +254,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs text-slate-600 truncate">
+          <div className="flex items-center gap-1.5 text-xs text-slate-600 flex-wrap">
             <span>{teacherName}</span>
             {substituteTeacher && (
               <span className="text-[10px] font-semibold text-violet-700 bg-violet-100 px-1.5 py-0.2 rounded">
@@ -286,7 +289,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       </div>
 
       {/* Class Timing */}
-      <div className="flex items-center gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800/80 text-xs text-neutral-600 dark:text-neutral-400">
+      <div className="sch-class-time flex items-center gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800/80 text-xs text-neutral-600 dark:text-neutral-400">
         <Clock size={14} className={isOngoing ? 'text-emerald-500' : 'text-neutral-400'} />
         <span className="font-semibold text-neutral-800 dark:text-neutral-200">
           {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
@@ -296,7 +299,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       </div>
 
       {/* Single State Action / Badge Slot */}
-      <div className="pt-1">
+      <div className="sch-class-action pt-1">
         {/* State 1: Finished */}
         {isFinished && (
           <div className="flex items-center justify-between p-2.5 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 text-xs">
@@ -357,7 +360,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
                   </>
                 ) : localAttendance?.status === 'pending' ? (
                   <>
-                    <Clock size={16} className="animate-spin" />
+                    <Clock size={16} />
                     <span>Attendance Claim Submitted</span>
                   </>
                 ) : (
@@ -367,6 +370,11 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
                   </>
                 )}
               </button>
+            )}
+            {effectiveLink && localAttendance && ['present', 'late', 'pending'].includes(localAttendance.status || '') && (
+              <div className="sch-class-attendance-status"><CheckCircle2 size={15}/>
+                <span>{localAttendance.status === 'pending' ? 'Attendance claim submitted for review' : 'Attendance confirmed'}</span>
+              </div>
             )}
           </div>
         )}
