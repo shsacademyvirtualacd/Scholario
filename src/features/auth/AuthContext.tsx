@@ -535,7 +535,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   async function confirmStaffRole(id: string, expected: 'teacher' | 'admin'): Promise<Profile | null> {
     // Re-read first: the administrator may already have completed promotion.
