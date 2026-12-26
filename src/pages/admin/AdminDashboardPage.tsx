@@ -1,3 +1,4 @@
+import '../dashboard-workspace.css';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -304,12 +305,12 @@ const AdminDashboardPage: React.FC = () => {
   return (
     <AdminShell>
       {hasSnapshot && failed && <p role="alert">Refresh failed. Showing earlier dashboard figures.</p>}
-      <div className="space-y-4 sm:space-y-6">
+      <div className="scholario-dashboard-workspace space-y-4 sm:space-y-6">
         {/* ── a) Page Header: Title, PKT Date, Last Updated & Refresh ── */}
         <header className="pb-3 border-b border-[var(--admin-card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-[26px] font-extrabold tracking-tight text-[var(--admin-text)] leading-tight">
-              Dashboard
+              Academy overview
             </h1>
             <p className="text-[13px] text-[var(--admin-muted)] mt-0.5 font-medium">
               {formatPKTDate(new Date(), 'full')} · PKT (UTC+5)
@@ -338,7 +339,7 @@ const AdminDashboardPage: React.FC = () => {
 
         {/* ── b) Summary Row: 4 Equal Stat Cards ── */}
         <section aria-label="Summary statistics">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
+          <div className="dashboard-admin-summary grid grid-cols-2 gap-3 sm:gap-4 items-stretch">
             {loading ? (
               [1, 2, 3, 4].map((n) => (
                 <div
@@ -353,14 +354,14 @@ const AdminDashboardPage: React.FC = () => {
                 </div>
               ))
             ) : (
-              summaryCards.map((card, idx) => {
+              [summaryCards[1], summaryCards[0], summaryCards[2], summaryCards[3]].map((card, idx) => {
                 const IconComponent = card.icon;
                 return (
                   <button
                     key={card.id}
                     type="button"
                     onClick={card.onClick}
-                    className={`admin-card p-4 flex flex-col justify-between min-h-[112px] h-auto transition-all hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-500/30 group text-left cursor-pointer overflow-hidden admin-stagger-${idx + 1}`}
+                    className={`admin-card ${card.id === 'attendance' ? 'dashboard-admin-hero' : 'dashboard-admin-metric'} p-4 flex flex-col justify-between min-h-[112px] h-auto transition-all hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-500/30 group text-left cursor-pointer overflow-hidden admin-stagger-${idx + 1}`}
                   >
                     <div className="flex items-center justify-between">
                       <div
@@ -368,6 +369,7 @@ const AdminDashboardPage: React.FC = () => {
                       >
                         <IconComponent size={16} />
                       </div>
+                      {card.id === 'attendance' && <span className="dashboard-hero-kicker">{failed ? 'Last available overview' : 'Live overview'}</span>}
                     </div>
                     <div className="min-w-0 w-full mt-3">
                       <div className="text-[28px] font-extrabold tracking-tight text-[var(--admin-text)] leading-none tabular-nums">
