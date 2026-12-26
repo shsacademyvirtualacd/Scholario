@@ -103,7 +103,10 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
           let indicatorDot = null;
 
           if (hasRecord) {
-            if (hasPresent) {
+            if (new Set(dayRecords.map(r=>r.status)).size > 1) {
+              dayStyles = 'bg-violet-100 text-violet-900 border border-violet-400';
+              indicatorDot = <span className="absolute bottom-0 text-[8px] font-bold">Mixed</span>;
+            } else if (hasPresent) {
               dayStyles = 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800';
               indicatorDot = <span className="absolute bottom-1 w-1.5 h-1.5 rounded-full bg-emerald-500" />;
             } else if (hasLate) {
