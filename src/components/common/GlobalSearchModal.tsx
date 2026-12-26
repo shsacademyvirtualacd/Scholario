@@ -27,6 +27,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { getTestsForStudent } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
 import type { Role } from '../../types';
 
@@ -356,11 +357,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               .select('id, title, subject_name')
               .ilike('title', `%${q}%`)
               .limit(6),
-            supabase
-              .from('tests')
-              .select('id, title')
-              .ilike('title', `%${q}%`)
-              .limit(6),
+            getTestsForStudent('', undefined, undefined, true).then(tests => ({
+              data: tests.filter(t => String(t.title || '').toLowerCase().includes(q)).slice(0,6),
+            })),
             supabase
               .from('announcements')
               .select('id, title')
