@@ -1,4 +1,5 @@
 import '../dashboard-workspace.css';
+import './student-workspace-detail.css';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -353,6 +354,7 @@ export const StudentDashboardPage: React.FC = () => {
           }
         />
 
+        <div className={`sch-student-overview ${activeOrNextSlot ? "sch-student-overview--hero" : ""}`}>
         {/* Next Class Hero Section */}
         {activeOrNextSlot && (
           <div className="dashboard-student-hero space-y-2">
@@ -386,7 +388,7 @@ export const StudentDashboardPage: React.FC = () => {
         )}
 
         {/* ── Compact Stat Row (3 Tiles: Attendance Rate, Streak, Term Remaining) ── */}
-        <h2 className="dashboard-section-heading">Your progress</h2>
+        <div className="sch-student-progress"><h2 className="dashboard-section-heading">Your progress</h2>
         <SectionErrorBoundary name="Student Stats">
           {loading ? (
             <StudentStatSkeleton />
@@ -457,6 +459,7 @@ export const StudentDashboardPage: React.FC = () => {
             </div>
           )}
         </SectionErrorBoundary>
+        </div></div>
 
         <Link to="/student/store?view=included" className="flex items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900 hover:border-amber-400 sm:p-5">
           <BookMarked size={24} className="shrink-0 text-amber-700" aria-hidden="true" />

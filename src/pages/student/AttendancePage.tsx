@@ -1,3 +1,4 @@
+import './student-workspace-detail.css';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
@@ -165,7 +166,7 @@ export const AttendancePage: React.FC = () => {
 
   return (
     <StudentShell>
-      <div className="space-y-6 max-w-7xl mx-auto">
+      <div className="sch-student-attendance space-y-6 max-w-7xl mx-auto">
         {/* Header */}
         <StudentPageHeader
           title="My Attendance"
@@ -173,9 +174,9 @@ export const AttendancePage: React.FC = () => {
         />
 
         {/* ── Top Summary & Metric Tiles ── */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-stretch">
+        <div className="sch-attendance-summary grid grid-cols-1 md:grid-cols-4 gap-3.5 items-stretch">
           {/* Main Attendance Progress Card */}
-          <div className="md:col-span-2 p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs flex flex-col justify-between space-y-3">
+          <div className="sch-attendance-hero md:col-span-2 p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs flex flex-col justify-between space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                 Attendance Progress

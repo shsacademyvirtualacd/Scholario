@@ -555,7 +555,7 @@ export const ProfilePage: React.FC = () => {
                   onClick={() => setIsEditing(false)}
                   className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
                 >
-                  <X size={18} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 

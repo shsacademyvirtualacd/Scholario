@@ -1,3 +1,4 @@
+import './student-workspace-detail.css';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Calendar, Video, Clock, Zap, RotateCcw } from 'lucide-react';
@@ -161,7 +162,7 @@ export const SchedulePage: React.FC = () => {
 
   return (
     <StudentShell>
-      <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="sch-student-schedule space-y-6 max-w-5xl mx-auto">
         {/* Header */}
         <StudentPageHeader
           title="Weekly Schedule"
@@ -178,7 +179,7 @@ export const SchedulePage: React.FC = () => {
         />
 
         {/* ── Sticky Single-Row Swipeable Day Strip ── */}
-        <div className="sticky top-16 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-2 bg-neutral-50/95 dark:bg-[#0E0E10]/95 backdrop-blur-md">
+        <div className="sch-week-strip sticky top-16 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-2 bg-neutral-50/95 dark:bg-[#0E0E10]/95 backdrop-blur-md">
           <div className="p-1.5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-xs flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth">
             {weekDayData.map((d) => {
               const isSelected = activeDay === d.index;
@@ -253,7 +254,7 @@ export const SchedulePage: React.FC = () => {
               }}
             />
           ) : (
-            <div className="space-y-3.5">
+            <div className="sch-student-schedule-list space-y-3.5">
               {activeSlots.map((slot) => {
                 const att = attendanceRecords.find(
                   (a) => a.slot_id === slot.id && a.session_date === activeDayDateStr
