@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useDashboardFloatingAlerts } from './DashboardFloatingAlerts';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../features/auth/AuthContext';
 import { getEnrollmentsForStudent } from '../../lib/db';
@@ -20,6 +22,10 @@ import {
  */
 export const LiveSessionNotificationListener: React.FC = () => {
   const { user, profile } = useAuth();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  const { enqueue, remove } = useDashboardFloatingAlerts();
 
   // Reference storage to avoid re-triggering across component re-renders
   const enrollmentsRef = useRef<Enrollment[]>([]);
@@ -34,6 +40,7 @@ export const LiveSessionNotificationListener: React.FC = () => {
       return;
     }
 
+    enrollmentsRef.current = [];
     let isSubscribed = true;
     getEnrollmentsForStudent(user.id)
       .then((enrs) => {
@@ -105,7 +112,7 @@ export const LiveSessionNotificationListener: React.FC = () => {
           const newRow = payload.new as Partial<LiveSession> | undefined;
           const oldRow = payload.old as Partial<LiveSession> | undefined;
 
-          if (!newRow || !newRow.id) return;
+          if (!isMounted || !newRow || !newRow.id) return;
 
           const sessionId = newRow.id;
           const newStatus = newRow.status;
@@ -115,6 +122,7 @@ export const LiveSessionNotificationListener: React.FC = () => {
           if (newStatus !== 'live') {
             // Remove from active known sessions if ended
             knownLiveSessionIdsRef.current.delete(sessionId);
+            remove(`student-live:${user.id}:${sessionId}`);
             return;
           }
 
@@ -161,6 +169,18 @@ export const LiveSessionNotificationListener: React.FC = () => {
 
           // Mark known and fire browser notification
           knownLiveSessionIdsRef.current.add(sessionId);
+          // Existing system notifications remain unchanged. In-app announcements
+          // additionally require an explicit matching enrollment, never a grade-only guess.
+          const verified = enrollmentsRef.current.some(e => {
+            const offering = e.offering;
+            if (!offering) return false;
+            if (newRow.offering_id && offering.id === newRow.offering_id) return true;
+            return !!newRow.subject_id && String(offering.subject_id || '') === String(newRow.subject_id);
+          });
+          if (verified) enqueue({ id: `student-live:${user.id}:${sessionId}`,
+            title: liveSessionObj.subject_name ? `${liveSessionObj.subject_name} class is live` : 'Your class is live',
+            body: 'Open your schedule to join the class.', kind: 'class',
+            actionLabel: 'Open schedule', onAction: () => navigateRef.current('/student/schedule') });
           fireLiveClassNotification(liveSessionObj);
         }
       )
@@ -174,7 +194,7 @@ export const LiveSessionNotificationListener: React.FC = () => {
       isMounted = false;
       supabase.removeChannel(channel);
     };
-  }, [user?.id, isStudent, profile]);
+  }, [user?.id, isStudent, profile, enqueue, remove]);
 
   // Headless global listener — renders no UI elements
   return null;

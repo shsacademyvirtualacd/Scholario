@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CheckCircle2,
   Info,
@@ -8,6 +8,8 @@ import {
   Phone,
   ExternalLink,
 } from 'lucide-react';
+import PortalModal from './PortalModal';
+import { useDashboardFloatingAlerts } from './DashboardFloatingAlerts';
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { getActiveSiteAnnouncements } from '../../lib/db';
@@ -16,22 +18,22 @@ import type { SiteAnnouncement, SiteAnnouncementType } from '../../types';
 const DISMISSED_STORAGE_KEY = 'scholario_dismissed_site_announcements';
 
 // Helper: load and save dismissed IDs with their updated_at timestamps
-function getDismissedMap(): Record<string, string> {
+function getDismissedMap(account: string): Record<string, string> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = localStorage.getItem(DISMISSED_STORAGE_KEY);
+    const raw = localStorage.getItem(`${DISMISSED_STORAGE_KEY}:${account}`) || localStorage.getItem(DISMISSED_STORAGE_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
 }
 
-function saveDismissed(id: string, updatedAt: string) {
+function saveDismissed(account: string, id: string, updatedAt: string) {
   if (typeof window === 'undefined') return;
   try {
-    const map = getDismissedMap();
+    const map = getDismissedMap(account);
     map[id] = updatedAt;
-    localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(`${DISMISSED_STORAGE_KEY}:${account}`, JSON.stringify(map));
   } catch (err) {
     console.warn('[AnnouncementBanner] Failed to save dismissal in localStorage:', err);
   }
@@ -204,95 +206,135 @@ export const AnnouncementBannerItem: React.FC<{
 };
 
 export const AnnouncementBanner: React.FC = () => {
-  const { profile } = useAuth();
-  const userRole = profile?.role || 'student';
-  const [announcements, setAnnouncements] = useState<SiteAnnouncement[]>([]);
-  const [dismissingIds, setDismissingIds] = useState<Set<string>>(new Set());
-
-  const fetchBanners = useCallback(async () => {
-    try {
-      const active = await getActiveSiteAnnouncements(userRole);
-      const dismissedMap = getDismissedMap();
-
-      // Filter out dismissed announcements unless updated_at is newer than stored dismissed time
-      const visible = active.filter((item) => {
-        if (!item.is_dismissible) return true;
-        const dismissedAt = dismissedMap[item.id];
-        if (!dismissedAt) return true;
-        const currentUpdated = new Date(item.updated_at || item.created_at).getTime();
-        const storedDismissed = new Date(dismissedAt).getTime();
-        return currentUpdated > storedDismissed;
-      });
-
-      // Show newest first, stack at most 2
-      const sorted = [...visible].sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
-      setAnnouncements(sorted.slice(0, 2));
-    } catch (err) {
-      console.warn('[AnnouncementBanner] Error fetching announcements:', err);
-    }
-  }, [userRole]);
+  const { user, profile } = useAuth();
+  const account = user?.id || profile?.id;
+  const userRole = profile?.role;
+  const { enqueue, remove } = useDashboardFloatingAlerts();
+  const [detail, setDetail] = useState<SiteAnnouncement | null>(null);
+  const [detailOwner, setDetailOwner] = useState<string | null>(null);
+  const registered = useRef(new Map<string, SiteAnnouncement>());
+  const detailRef = useRef<SiteAnnouncement | null>(null);
+  detailRef.current = detail;
 
   useEffect(() => {
-    fetchBanners();
+    if (!account || !userRole) return;
+    let active = true;
+    let revision = 0;
+    const issued = registered.current;
+    const identity = `${account}:${userRole}`;
+    const alertId = (item: SiteAnnouncement) => `site-announcement:${identity}:${item.id}:${item.updated_at || item.created_at}`;
+    const dismiss = (item: SiteAnnouncement) => {
+      if (!active || !item.is_dismissible) return;
+      saveDismissed(identity, item.id, item.updated_at || item.created_at);
+      issued.delete(alertId(item));
+      remove(alertId(item));
+      if (detailRef.current?.id === item.id) setDetail(null);
+    };
 
+    const fetchBanners = async () => {
+      const request = ++revision;
+      try {
+        const announcements = await getActiveSiteAnnouncements(userRole, true);
+        if (!active || request !== revision) return;
+        const dismissedMap = getDismissedMap(identity);
+        const visible = announcements.filter((item) => {
+          if (!item.is_active || (Array.isArray(item.audience) && !item.audience.includes(userRole as SiteAnnouncement['audience'][number]))) return false;
+          if (item.start_at && new Date(item.start_at).getTime() > Date.now()) return false;
+          if (item.end_at && new Date(item.end_at).getTime() <= Date.now()) return false;
+          if (!item.is_dismissible) return true;
+          const dismissedAt = dismissedMap[item.id];
+          return !dismissedAt || new Date(item.updated_at || item.created_at).getTime() > new Date(dismissedAt).getTime();
+        }).sort((a, b) => {
+          // Important messages precede routine announcements.
+          if (a.type === 'urgent' && b.type !== 'urgent') return -1;
+          if (b.type === 'urgent' && a.type !== 'urgent') return 1;
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        });
+        const nextIds = new Set(visible.map(alertId));
+        for (const id of issued.keys()) {
+          if (!nextIds.has(id)) {
+            issued.delete(id);
+            remove(id);
+          }
+        }
+        if (detailRef.current && !nextIds.has(alertId(detailRef.current))) setDetail(null);
+        for (const item of visible) {
+          const id = alertId(item);
+          if (issued.has(id)) continue;
+          const end = item.end_at ? new Date(item.end_at).getTime() : undefined;
+          if (end !== undefined && Number.isFinite(end) && end <= Date.now()) continue;
+          issued.set(id, item);
+          enqueue({
+            id,
+            title: item.title || TYPE_STYLES[item.type]?.label || 'Announcement',
+            body: item.message,
+            kind: 'announcement',
+            deadline: end && Number.isFinite(end) ? end : undefined,
+            deadlineLabel: 'Ends in',
+            actionLabel: 'View',
+            onAction: () => {
+              if (active) {
+                setDetailOwner(identity);
+                setDetail(item);
+              }
+            },
+            onDismiss: item.is_dismissible ? () => dismiss(item) : undefined,
+            sticky: !item.is_dismissible,
+            persistent: true,
+          });
+        }
+      } catch (err) {
+        console.warn('[AnnouncementBanner] Error fetching announcements:', err);
+      }
+    };
+
+    void fetchBanners();
     let channel: any = null;
     if (isSupabaseConfigured) {
-      // 1. Supabase Realtime subscription
       channel = supabase
         .channel('site-announcements-changes')
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'site_announcements' },
-          () => {
-            fetchBanners();
-          }
-        )
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'site_announcements' }, () => void fetchBanners())
         .subscribe();
     }
-
-    // 2. 30-second polling fallback
     const interval = setInterval(fetchBanners, 30000);
-
     return () => {
-      if (channel) {
-        supabase.removeChannel(channel);
-      }
+      active = false;
+      if (channel) supabase.removeChannel(channel);
       clearInterval(interval);
+      for (const id of issued.keys()) remove(id);
+      issued.clear();
+      setDetail(null);
     };
-  }, [fetchBanners]);
+  }, [account, userRole, enqueue, remove]);
 
-  const handleDismiss = (id: string, updatedAt: string) => {
-    setDismissingIds((prev) => new Set(prev).add(id));
-    saveDismissed(id, updatedAt);
-
-    // Allow slide-up animation to complete before removing from state
-    setTimeout(() => {
-      setAnnouncements((prev) => prev.filter((a) => a.id !== id));
-      setDismissingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    }, 300);
+  const handleDetailDismiss = () => {
+    if (!account || !userRole || !detail?.is_dismissible) return;
+    const identity = `${account}:${userRole}`;
+    const id = `site-announcement:${identity}:${detail.id}:${detail.updated_at || detail.created_at}`;
+    saveDismissed(identity, detail.id, detail.updated_at || detail.created_at);
+    registered.current.delete(id);
+    remove(id);
+    setDetail(null);
   };
 
-  if (announcements.length === 0) {
-    return null;
-  }
-
+  if (!detail || detailOwner !== `${account}:${userRole}`) return null;
+  const typeConfig = TYPE_STYLES[detail.type] || TYPE_STYLES.info;
   return (
-    <div className="w-full z-[55] space-y-1.5 px-2 sm:px-4 pt-2">
-      {announcements.map((ann) => (
-        <AnnouncementBannerItem
-          key={ann.id}
-          announcement={ann}
-          onDismiss={handleDismiss}
-          isDismissing={dismissingIds.has(ann.id)}
-        />
-      ))}
-    </div>
+    <PortalModal
+      open
+      title={detail.title || typeConfig.label}
+      subtitle={typeConfig.label}
+      onClose={() => setDetail(null)}
+      footer={detail.is_dismissible ? (
+        <button type="button" className="rounded-xl px-4 py-3 font-semibold text-sm text-white bg-violet-700" onClick={handleDetailDismiss}>
+          Dismiss announcement
+        </button>
+      ) : undefined}
+    >
+      <div className="space-y-3 whitespace-pre-wrap break-words text-sm text-slate-700">
+        <FormattedMessage text={detail.message} />
+      </div>
+    </PortalModal>
   );
 };
 
