@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PortalModal from '../common/PortalModal';
+import { useDashboardFloatingAlerts } from '../common/DashboardFloatingAlerts';
 import {
   X,
   Bot,
@@ -20,6 +21,7 @@ import {
   getActiveDashboardAnnouncements,
   dismissDashboardAnnouncement,
   DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT,
+  DEFAULT_TEACHER_ONBOARDING_ANNOUNCEMENT,
 } from '../../lib/announcementService';
 import type { Announcement } from '../../types';
 
@@ -75,71 +77,146 @@ const STUDENT_GUIDE_STEPS = [
   },
 ];
 
+// Dismissed for this tab session only. The explicit checkbox remains the
+// existing permanent, database-backed dismissal.
+const sessionNoticeDismissals = new Set<string>();
+
+function isGuideNotice(role: string, notice?: Announcement) {
+  return role === 'student' && !!notice && (
+    notice.id === DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT.id ||
+    notice.title?.toLowerCase().includes('quick start') ||
+    notice.title?.toLowerCase().includes('guide')
+  );
+}
+
+function isOnboardingNotice(role: string, notice?: Announcement) {
+  return isGuideNotice(role, notice) || (role === 'teacher' &&
+    notice?.id === DEFAULT_TEACHER_ONBOARDING_ANNOUNCEMENT.id);
+}
+
 export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role }) => {
   const { user, profile } = useAuth();
+  const userId = user?.id || profile?.id;
+  const identity = userId ? `${userId}:${role}` : '';
   const navigate = useNavigate();
+  const { enqueue, remove } = useDashboardFloatingAlerts();
+  const [owner, setOwner] = useState('');
   const [queue, setQueue] = useState<Announcement[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isOpen, setIsOpen] = useState(false);
-  const [dontShowAgain, setDontShowAgain] = useState(false); // Unchecked by default as required
+  const [openNoticeId, setOpenNoticeId] = useState<string | null>(null);
+  const [manualGuide, setManualGuide] = useState(false);
+  const [dontShowAgain, setDontShowAgain] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [guideStep, setGuideStep] = useState(0);
+  const noticeKey = useCallback((notice: Announcement) =>
+    `dashboard-notice:${identity}:${notice.id}:${notice.updated_at || notice.created_at}`, [identity]);
 
   useEffect(() => {
     let isMounted = true;
-    const userId = user?.id || profile?.id;
-
-    getActiveDashboardAnnouncements(role, userId)
-      .then((announcements) => {
-        if (!isMounted) return;
-        if (announcements && announcements.length > 0) {
-          setQueue(announcements);
-          setCurrentIndex(0);
-          setGuideStep(0);
-          // Show modal after dashboard initial render settles
-          const timer = setTimeout(() => {
-            if (isMounted) setIsOpen(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setOwner(identity);
+    setQueue([]);
+    setCurrentIndex(0);
+    setOpenNoticeId(null);
+    setManualGuide(false);
+    setGuideStep(0);
+    setDontShowAgain(false);
+    if (userId) {
+      getActiveDashboardAnnouncements(role, userId)
+        .then((announcements) => {
+          if (!isMounted) return;
+          const visible = announcements.filter((notice) =>
+            isOnboardingNotice(role, notice) || !sessionNoticeDismissals.has(noticeKey(notice))
+          );
+          timer = setTimeout(() => {
+            if (isMounted) setQueue(visible);
           }, 500);
-          return () => clearTimeout(timer);
-        }
-      })
-      .catch((err) => {
-        console.warn('[DashboardNoticeModal] Error loading active announcements:', err);
-      });
+        })
+        .catch((err) => {
+          console.warn('[DashboardNoticeModal] Error loading active announcements:', err);
+        });
+    }
 
-    // Support manual trigger from "Help" menu item
     const handleManualOpen = () => {
-      setQueue([DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT]);
-      setCurrentIndex(0);
+      if (role !== 'student' || !userId) return;
+      setManualGuide(true);
       setGuideStep(0);
       setDontShowAgain(false);
-      setIsOpen(true);
     };
-
     window.addEventListener('open-student-guide', handleManualOpen);
 
     return () => {
       isMounted = false;
+      if (timer) clearTimeout(timer);
       window.removeEventListener('open-student-guide', handleManualOpen);
     };
-  }, [role, user?.id, profile?.id]);
+  }, [role, userId, identity, noticeKey]);
 
-  if (!isOpen || queue.length === 0 || currentIndex >= queue.length) {
-    return null;
-  }
-
-  const currentAnnouncement = queue[currentIndex];
+  const queuedNotice = queue[currentIndex];
+  const currentAnnouncement = manualGuide ? DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT : queuedNotice;
+  const currentKey = currentAnnouncement && noticeKey(currentAnnouncement);
   const totalCount = queue.length;
-  const isLast = currentIndex === totalCount - 1;
+  const isLast = manualGuide || currentIndex >= totalCount - 1;
+  const isStudentGuide = isGuideNotice(role, currentAnnouncement);
 
-  const isStudentGuide =
-    role === 'student' &&
-    (currentAnnouncement.id === DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT.id ||
-      (currentAnnouncement.title && currentAnnouncement.title.toLowerCase().includes('quick start')) ||
-      (currentAnnouncement.title && currentAnnouncement.title.toLowerCase().includes('guide')));
+  useEffect(() => {
+    if (!queuedNotice || !identity || owner !== identity || manualGuide || isOnboardingNotice(role, queuedNotice)) return;
+    const id = noticeKey(queuedNotice);
+    if (openNoticeId === id) return;
+    if (sessionNoticeDismissals.has(id)) {
+      setCurrentIndex((prev) => prev + 1);
+      return;
+    }
+    const end = queuedNotice.ends_at ? new Date(queuedNotice.ends_at).getTime() : undefined;
+    if (end !== undefined && Number.isFinite(end) && end <= Date.now()) {
+      setCurrentIndex((prev) => prev + 1);
+      return;
+    }
+    let active = true;
+    enqueue({
+      id,
+      title: queuedNotice.title || 'Dashboard notice',
+      body: queuedNotice.body.replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*#`_]/g, ''),
+      kind: 'announcement',
+      deadline: end && Number.isFinite(end) ? end : undefined,
+      actionLabel: 'View',
+      persistent: true,
+      onAction: () => {
+        if (!active) return;
+        setOpenNoticeId(id);
+        setDontShowAgain(false);
+        remove(id);
+      },
+      onDismiss: () => {
+        if (!active) return;
+        sessionNoticeDismissals.add(id);
+        setCurrentIndex((prev) => prev + 1);
+        setGuideStep(0);
+        setDontShowAgain(false);
+      },
+    });
+    // A genuinely expired notice must not hold up the following messages.
+    let expiry: ReturnType<typeof setTimeout> | undefined;
+    const expireAtDeadline = () => {
+      if (!active || end === undefined || !Number.isFinite(end)) return;
+      if (Date.now() >= end) {
+        remove(id);
+        setCurrentIndex((prev) => prev + 1);
+      } else {
+        expiry = setTimeout(expireAtDeadline, Math.min(end - Date.now(), 2147483647));
+      }
+    };
+    expireAtDeadline();
+    return () => {
+      active = false;
+      if (expiry) clearTimeout(expiry);
+      remove(id);
+    };
+  }, [queuedNotice, identity, owner, role, manualGuide, openNoticeId, noticeKey, enqueue, remove]);
+
+  if (!identity || owner !== identity || !currentAnnouncement || (!isOnboardingNotice(role, currentAnnouncement) && openNoticeId !== currentKey)) return null;
 
   const handleDismissAndAdvance = async (permanent: boolean) => {
-    const userId = user?.id || profile?.id;
     if (permanent && userId && currentAnnouncement?.id) {
       try {
         setIsSubmitting(true);
@@ -150,14 +227,15 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
         setIsSubmitting(false);
       }
     }
-
-    if (!isLast) {
-      setCurrentIndex((prev) => prev + 1);
-      setGuideStep(0);
-      setDontShowAgain(false);
+    if (manualGuide) {
+      setManualGuide(false);
     } else {
-      setIsOpen(false);
+      if (!isOnboardingNotice(role, currentAnnouncement) && currentKey) sessionNoticeDismissals.add(currentKey);
+      setCurrentIndex((prev) => prev + 1);
+      setOpenNoticeId(null);
     }
+    setGuideStep(0);
+    setDontShowAgain(false);
   };
 
   const handleActionClick = async () => {
