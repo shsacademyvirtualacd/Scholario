@@ -258,7 +258,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
 
       {/* ── Desktop Persistent Sidebar (>=1024px, 72px rail when collapsed, 256px when expanded) ── */}
       <aside
-        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 bg-white border-r border-[#dedbd4] flex-col transition-all duration-300 ${
+        className={`portal-desktop-sidebar hidden lg:flex fixed inset-y-0 left-0 z-40 bg-white border-r border-[#dedbd4] flex-col transition-all duration-300 ${
           isRailCollapsed ? 'w-[72px]' : 'w-64'
         }`}
       >
@@ -328,7 +328,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
                           disabled={disabled}
                           title={label}
                           aria-label={label}
-                          className={`w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8a6a00] ${
+                          aria-current={isActive ? 'page' : undefined}
+                          className={`portal-desktop-nav-item w-full flex items-center rounded-xl font-semibold transition-all relative group cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8a6a00] ${
                             isRailCollapsed
                               ? 'min-h-[44px] justify-center p-2.5 text-xs'
                               : 'min-h-[44px] justify-between px-3 py-2.5 text-xs'
@@ -381,7 +382,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
 
       {/* ── Main Layout Container (Desktop adapts smoothly: 72px rail vs 256px expanded; Tablet & Mobile ml-0) ── */}
       <div
-        className={`portal-content-shell flex-1 flex flex-col min-h-screen max-w-full overflow-x-hidden transition-all duration-300 ml-0 ${
+        className={`portal-content-shell flex-1 flex flex-col min-h-screen min-w-0 max-w-full overflow-x-clip transition-all duration-300 ml-0 ${
           isRailCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64'
         }`}
       >
@@ -400,7 +401,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children }) => {
         />
 
         {/* Content Area */}
-        <main className="flex-1 p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6 overflow-y-auto overflow-x-hidden admin-page max-w-full">
+        <main className={`portal-page-content ${location.pathname === '/admin' || location.pathname.startsWith('/admin/profile') ? '' : 'portal-inner-page'} flex-1 p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-6 admin-page max-w-full`}>
           {children}
         </main>
 
