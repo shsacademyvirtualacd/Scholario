@@ -126,7 +126,7 @@ export const SlotCard: React.FC<SlotCardProps> = ({
             {isLiveNow && !isCancelled && (
               <span className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950 px-1.5 py-0.5 rounded-md animate-pulse">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Live</span>
+                <span title="Within the scheduled class time">Now</span>
               </span>
             )}
             {isCancelled ? (
@@ -209,7 +209,7 @@ export const SlotCard: React.FC<SlotCardProps> = ({
             {isLiveNow && !isCancelled && (
               <span className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950 px-1.5 py-0.5 rounded-md animate-pulse">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Live</span>
+                <span title="Within the scheduled class time">Now</span>
               </span>
             )}
 
