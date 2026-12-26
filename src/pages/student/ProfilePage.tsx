@@ -1,4 +1,6 @@
 import '../../profile-page.css';
+import { Bell, LockKeyhole, Eye } from 'lucide-react';
+import { ProfileWorkspaceDisclosure, ProfileWorkspaceLinks } from '../../components/common/ProfileWorkspace';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   User,
@@ -47,6 +49,11 @@ import { validatePakistaniPhoneNumber } from '../../lib/phoneValidation';
 import { getAcademicConfig } from '../../lib/academicConfig';
 
 export const ProfilePage: React.FC = () => {
+  const { profile } = useAuth();
+  return <ProfilePageContent key={profile?.id || 'no-profile'} />;
+};
+
+const ProfilePageContent: React.FC = () => {
   const { profile, user, refreshProfile, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const handleProfileSignOut = async () => {
@@ -77,6 +84,7 @@ export const ProfilePage: React.FC = () => {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [feeStatus, setFeeStatus] = useState<any | null>(null);
   const [feeStatusUnavailable, setFeeStatusUnavailable] = useState(false);
+  const [enrollmentsUnavailable, setEnrollmentsUnavailable] = useState(false);
   const [detailsOwner, setDetailsOwner] = useState('');
   const detailsGeneration = useRef(0);
   const [feeConfig, setFeeConfig] = useState<any | null>(null);
@@ -111,6 +119,7 @@ export const ProfilePage: React.FC = () => {
       setEnrollments([]);
       setFeeStatus(null);
       setFeeStatusUnavailable(false);
+      setEnrollmentsUnavailable(false);
       setStudentId('');
       setFeeConfig(null);
       setFullName(profile.full_name || '');
@@ -126,12 +135,15 @@ export const ProfilePage: React.FC = () => {
       if (generation !== detailsGeneration.current) return;
       const enrolls = enrollmentResult.status === 'fulfilled' ? enrollmentResult.value || [] : [];
       setEnrollments(enrolls);
+      setEnrollmentsUnavailable(enrollmentResult.status === 'rejected');
       setFeeStatus(statusResult.status === 'fulfilled' ? statusResult.value : null);
       setFeeStatusUnavailable(statusResult.status === 'rejected');
       setStudentId(identityResult.status === 'fulfilled' ? identityResult.value : '');
 
+      const actualGrade = enrolls[0]?.offering?.class?.grade || profile.class?.grade;
+      if (!actualGrade && !profile.class_id) return;
       const resolvedFee = await resolveGradeFeeConfig(
-        enrolls[0]?.offering?.class?.grade || profile.class?.grade || '10',
+        actualGrade || '',
         profile.class_id, (profile.board_id as any) || 'fbise', undefined, owner
       );
       if (generation === detailsGeneration.current) setFeeConfig(resolvedFee);
@@ -202,7 +214,7 @@ export const ProfilePage: React.FC = () => {
   const rawGrade =
     profile?.class?.display_name ||
     enrollments[0]?.offering?.class?.display_name ||
-    (profile?.class?.grade ? `Grade ${profile.class.grade}` : 'Grade 10');
+    (profile?.class?.grade ? `Grade ${profile.class.grade}` : 'Not recorded');
 
   // Fix "Grade Grade 10" or "Class Class" duplication
   const cleanGradeLabel = rawGrade
@@ -258,13 +270,14 @@ export const ProfilePage: React.FC = () => {
           </div>
         ) : (
           /* ─── Responsive Layout: Mobile single col, Desktop 2 cols (Sticky Identity left, details right) ─── */
-          <div className="sch-profile-grid grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div className="sch-profile-grid">
             {/* ─── Left Column: Sticky Identity Card ─── */}
-            <div className="sch-profile-identity lg:col-span-1 lg:sticky lg:top-20 space-y-4">
+            <div className="sch-profile-main">
               <div className="sch-profile-hero bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 text-center shadow-xs relative">
-                <div className="sch-profile-hero-line" aria-hidden="true" />
+                <h2 className="profile-workspace-card-title">Account</h2>
 
                 {/* Avatar with upload support */}
+                <div className="profile-workspace-identity-row">
                 <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
                   <ProfileAvatar
                     avatarUrl={profile?.avatar_url}
@@ -291,9 +304,11 @@ export const ProfilePage: React.FC = () => {
                   )}
                 </div>
 
+
+                </div>
                 {/* Details List & Student ID Copy */}
                 <div className="sch-profile-contact mt-5 pt-5 border-t border-slate-100 dark:border-slate-800 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 space-y-3">
-                  {!studentId && <p role="status">Student ID unavailable. Refresh or contact administration.</p>}
+                  {!studentId && <p role="status">Student ID unavailable. <button type="button" className="font-bold underline" onClick={()=>void loadProfileDetails()}>Try again</button> or contact administration.</p>}
                   {studentId && (
                     <div className="sch-profile-contact-row flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-2">
@@ -318,20 +333,21 @@ export const ProfilePage: React.FC = () => {
                   <div className="flex items-center gap-2.5">
                     <Mail size={15} className="text-slate-400 shrink-0" />
                     <span className="truncate">
-                      {email || (
-                        <span className="text-amber-600 dark:text-amber-400 italic font-normal">
-                          Add email via account settings
-                        </span>
-                      )}
+                      {email || 'No email registered'}
                     </span>
                   </div>
 
+                  <div className="flex items-center gap-2.5">
+                    <Calendar size={15} className="text-slate-400 shrink-0" />
+                    <span>Member since {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'}) : 'Not recorded'}</span>
+                  </div>
                   <div className="flex items-center gap-2.5">
                     <Phone size={15} className="text-slate-400 shrink-0" />
                     <span className="font-mono">{phone || 'No WhatsApp phone linked'}</span>
                   </div>
                 </div>
 
+<div className="profile-workspace-actions">
                 {/* Edit Button */}
                 <button
                   type="button"
@@ -341,12 +357,17 @@ export const ProfilePage: React.FC = () => {
                   <Edit3 size={13} />
                   <span>Edit Personal Info</span>
                 </button>
+              <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
+                <LogOut size={17} aria-hidden="true" />
+                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+              </button>
               </div>
-            </div>
+              </div>
+            
 
             {/* ─── Right Column: Details Sections ─── */}
-            <div className="sch-profile-settings lg:col-span-2 space-y-6">
-              <h2 className="sch-profile-group-title">Account</h2>
+            <div className="sch-profile-settings">
+              
               {/* ════ 1. PERSONAL DETAILS SECTION ════ */}
               <div id="profile-personal-details" className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
@@ -385,18 +406,18 @@ export const ProfilePage: React.FC = () => {
 
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
-                      Google Account
+                      Account email
                     </span>
                     <span className="text-sm font-bold text-slate-900 dark:text-white mt-1 block truncate">
-                      {email || 'Linked Google Account'}
+                      {email || 'Not registered'}
                     </span>
                   </div>
                 </div>
               </div>
 
               {/* ════ 1B. SIGN-IN & SECURITY SECTION ════ */}
-              <AccountSecurityCard />
-              <h2 className="sch-profile-group-title">Workspace &amp; preferences</h2>
+              
+              
 
               {/* ════ 2. COURSE REGISTRATION SECTION ════ */}
               <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
@@ -451,7 +472,7 @@ export const ProfilePage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     {feeStatus?.status === 'paid' ? (
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
-                        Paid &amp; Active
+                        Paid
                       </span>
                     ) : feeStatus?.status === 'pending' ? (
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
@@ -480,7 +501,7 @@ export const ProfilePage: React.FC = () => {
                   <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
                     <span className="text-slate-400">Tuition Fee</span>
                     <span className="font-bold text-slate-900 dark:text-white">
-                      PKR {(feeConfig?.amount || 3000).toLocaleString()} /{config.billingLabel}
+                      {feeConfig && Number.isFinite(feeConfig.amount) ? `PKR ${feeConfig.amount.toLocaleString()} /${config.billingLabel}` : 'Not available'}
                     </span>
                   </div>
 
@@ -512,10 +533,10 @@ export const ProfilePage: React.FC = () => {
                   {/* Enrolled Subjects as Full Pills (No Truncation) */}
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                     <span className="text-slate-400 block font-semibold">
-                      Registered Subjects ({enrolledSubjectsList.length}):
+                      {enrollmentsUnavailable ? 'Registered subjects unavailable' : `Registered Subjects (${enrolledSubjectsList.length}):`}
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {enrolledSubjectsList.map((sub, idx) => (
+                      {!enrollmentsUnavailable && enrolledSubjectsList.map((sub, idx) => (
                         <span
                           key={idx}
                           className="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100"
@@ -528,17 +549,18 @@ export const ProfilePage: React.FC = () => {
                 </div>
               </div>
 
-              {/* ════ 4. NOTIFICATIONS & PRIVACY ════ */}
-              <PushNotificationSettings />
-              <ChatPrivacySettingCard />
-
-              {/* ════ 5. DATA RIGHTS & ERASURE ════ */}
-              <StudentDataRightsCard />
-              <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
-                <LogOut size={17} aria-hidden="true" />
-                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
-              </button>
             </div>
+            </div>
+            <aside className="sch-profile-workspace">
+              <section className="profile-workspace-card">
+                <h2>Workspace &amp; preferences</h2>
+                <ProfileWorkspaceDisclosure icon={Bell} title="Notifications" detail="Manage reminders and test notifications"><PushNotificationSettings /></ProfileWorkspaceDisclosure>
+                <ProfileWorkspaceDisclosure icon={Eye} title="Chat privacy" detail="Visibility and online status"><ChatPrivacySettingCard /></ProfileWorkspaceDisclosure>
+                <ProfileWorkspaceDisclosure icon={LockKeyhole} title="Sign-in &amp; security" detail="Password and account access"><AccountSecurityCard /></ProfileWorkspaceDisclosure>
+                <ProfileWorkspaceDisclosure icon={ShieldCheck} title="Data rights &amp; privacy" detail="Export your data or request account deletion"><StudentDataRightsCard /></ProfileWorkspaceDisclosure>
+              </section>
+              <ProfileWorkspaceLinks role="student"/>
+            </aside>
           </div>
         )}
 
