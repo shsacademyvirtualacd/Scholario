@@ -4155,7 +4155,7 @@ export const DEFAULT_SITE_ANNOUNCEMENT: SiteAnnouncement = {
 /**
  * Fetch active site-wide banner announcements matching the current user role and current time.
  */
-export async function getActiveSiteAnnouncements(userRole?: string): Promise<SiteAnnouncement[]> {
+export async function getActiveSiteAnnouncements(userRole?: string, strict = false): Promise<SiteAnnouncement[]> {
   try {
     const nowIso = new Date().toISOString();
     const query = (supabase as any)
@@ -4168,6 +4168,7 @@ export async function getActiveSiteAnnouncements(userRole?: string): Promise<Sit
     const { data, error } = await query;
     if (error) {
       console.warn('[db:getActiveSiteAnnouncements] Query warning (table may be freshly created):', error.message);
+      if (strict) throw error;
       const defValid = DEFAULT_SITE_ANNOUNCEMENT.is_active &&
         (!userRole || DEFAULT_SITE_ANNOUNCEMENT.audience.includes(userRole as any));
       return defValid ? [DEFAULT_SITE_ANNOUNCEMENT] : [];
@@ -4184,7 +4185,7 @@ export async function getActiveSiteAnnouncements(userRole?: string): Promise<Sit
       return true;
     });
 
-    if (rows.length === 0 && (!data || data.length === 0)) {
+    if (!strict && rows.length === 0 && (!data || data.length === 0)) {
       const defValid = !userRole || DEFAULT_SITE_ANNOUNCEMENT.audience.includes(userRole as any);
       if (defValid) return [DEFAULT_SITE_ANNOUNCEMENT];
     }
@@ -4192,6 +4193,7 @@ export async function getActiveSiteAnnouncements(userRole?: string): Promise<Sit
     return rows;
   } catch (err) {
     console.warn('[db:getActiveSiteAnnouncements] Failed to fetch site announcements:', err);
+    if (strict) throw err;
     return [DEFAULT_SITE_ANNOUNCEMENT];
   }
 }
