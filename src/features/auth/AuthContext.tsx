@@ -5,6 +5,7 @@ import type { Profile } from '../../types';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { toast } from 'sonner';
 import { studentNeedsOnboarding } from './studentOnboarding';
+import { staffClaimConfirmed } from './staffAccess';
 import { pageCache } from '../../lib/pageCache';
 
 type NormalizedRole = 'admin' | 'teacher' | 'student';
@@ -53,6 +54,8 @@ interface AuthContextValue {
   isBillingSuspended?: boolean;
   /** True for a student whose one-time onboarding is not done */
   needsOnboarding: boolean;
+  /** Student enrollment is allowed only after a successful roster verification. */
+  registrationAllowed: boolean;
   /** Active fee status for students ('unpaid', 'pending', 'paid') */
   feeStatus: 'unpaid' | 'pending' | 'paid' | null;
   /** Human readable auth error */
@@ -90,6 +93,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [suspended, setSuspended] = useState(false);
   const [isBillingSuspended, setIsBillingSuspended] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [registrationAllowed, setRegistrationAllowed] = useState(false);
 
   // Guard against provisionProfile running twice for the same user ID
   const processingRef = useRef<Set<string>>(new Set());
@@ -143,7 +147,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (error) {
       console.error('[Auth] fetchProfile error:', error.message, error.code);
       setAuthError('Unable to load your profile data. Please try again later.');
-      return null;
+      throw error;
     }
     const prof = (data as any) ?? null;
     if (prof && (!prof.subjects || !prof.plan_type) && typeof window !== 'undefined') {
@@ -166,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // ── Real Auth: roster-gated profile provisioning ─────────────────────
   const provisionProfile = async (newSession: Session) => {
     const userId = newSession.user.id;
-    const email  = newSession.user.email ?? '';
+    const email  = (newSession.user.email ?? '').trim().toLowerCase();
 
     // Prevent double-run for the same auth event
     if (processingRef.current.has(userId)) {
@@ -176,6 +180,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     processingRef.current.add(userId);
 
     setLoading(true);
+    setRegistrationAllowed(false);
+    setAuthError(null);
     console.log('[Auth] provisionProfile started for', email, '(uid:', userId, ')');
 
     try {
@@ -203,14 +209,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         // Check roster verification + authoritative role + ensure profile_id is linked
-        const { data: rosterEntry } = await (supabase as any)
+        const { data: rosterEntry, error: existingRosterError } = await (supabase as any)
           .from('roster')
           .select('id, role, suspended, fee_suspended, profile_id')
-          .ilike('email', email)
+          .eq('email', email)
           .maybeSingle();
+        if(existingRosterError) throw existingRosterError;
 
         if (!rosterEntry) {
           console.warn('[Auth] ❌ User profile exists, but email is NOT in roster:', email);
+          setRegistrationAllowed(normalizeRole(resolvedProfile.role)==='student');
+          if (normalizeRole(resolvedProfile.role)==='teacher') setAuthError('Staff account link could not be verified. Ask the administrator to check your teacher account.');
           setRosterRejected(true);
           setProfile(null);
           setFeeStatus(null);
@@ -221,8 +230,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const rosterRole = normalizeRole(rosterEntry.role);
         let effectiveRole = normalizeRole(resolvedProfile.role) || rosterRole || 'student';
 
-        // If admin promoted this account to teacher/admin in roster, keep profiles.role in sync
-        if ((rosterRole === 'teacher' || rosterRole === 'admin') && effectiveRole === 'student') {
+        // Verify the prepared teacher identity instead of relinking through
+        // the legacy placeholder-migration trigger.
+        if (rosterRole === 'teacher') {
+          if(rosterEntry.suspended){setSuspended(true);setRosterRejected(true);setProfile(null);setFeeStatus(null);return;}
+          const staff=await confirmStaffRole(userId,'teacher');
+          if(!staff)return;
+          setSuspended(false);setRosterRejected(false);setProfile(staff);clearStaffBilling();return;
+        }
+        if(effectiveRole==='teacher'){
+          setAuthError('Staff roster role could not be verified. Ask the administrator to check your account.');
+          setRosterRejected(true);setProfile(null);setFeeStatus(null);return;
+        }
+        if (rosterRole === 'admin' && effectiveRole === 'student') {
           if (!rosterEntry.suspended) {
             const staff = await confirmStaffRole(userId, rosterRole);
             if (!staff) return;
@@ -273,6 +293,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setRosterRejected(false);
         if (effectiveRole !== 'student') clearStaffBilling();
         setProfile(resolvedProfile);
+        setRegistrationAllowed(effectiveRole === 'student');
         if (effectiveRole === 'student') {
           const { data: feeData, error: feeReadError } = await (supabase as any)
             .from('fee_statuses')
@@ -310,6 +331,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!rosterEntry) {
         console.warn('[Auth] ❌ Email NOT found in roster:', email);
         setAuthError('Your email is not listed on the institutional roster. Contact administration.');
+        setRegistrationAllowed(true);
         setRosterRejected(true);
         // Do NOT call signOut here so the user can fill the registration form
         setProfile(null);
@@ -334,6 +356,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('[Auth] ❌ Access has been suspended (first login) for:', email);
         setAuthError('Your account has been suspended. Please contact administration.');
         setSuspended(true);
+        setRegistrationAllowed(false);
         setRosterRejected(true);
         setProfile(null);
         setFeeStatus(null);
@@ -353,6 +376,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         newSession.user.user_metadata?.full_name ||
         email;
 
+      if (role === 'teacher') {
+        const staff=await confirmStaffRole(userId,'teacher');
+        if(!staff)return;
+        setSuspended(false);setRosterRejected(false);setProfile(staff);clearStaffBilling();return;
+      }
       if (role !== 'student') {
         console.log('[Auth] Step 4: Claiming/promoting pre-provisioned roster profile for role:', role);
         const { data: claimedProfile, error: claimError } = await (supabase as any)
@@ -441,7 +469,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       let finalProfile = await fetchProfile(userId);
       if (finalProfile) {
         const finalRole = normalizeRole(finalProfile.role) || role;
-        if ((role === 'teacher' || role === 'admin') && finalRole === 'student') {
+        if (role === 'admin' && finalRole === 'student') {
           const staff = await confirmStaffRole(userId, role);
           if (!staff) return;
           finalProfile = staff;
@@ -449,6 +477,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           finalProfile = { ...finalProfile, role: finalRole };
         }
         setProfile(finalProfile);
+        setRegistrationAllowed(normalizeRole(finalProfile.role) === 'student');
         if (normalizeRole(finalProfile.role) === 'student') {
           const { data: feeData, error: feeReadError } = await (supabase as any)
             .from('fee_statuses')
@@ -464,6 +493,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       console.log('[Auth] ✅ provisionProfile complete — profile:', JSON.stringify(finalProfile));
 
+    } catch (err) {
+      console.error('[Auth] Profile verification failed:',err);
+      setRegistrationAllowed(false);setProfile(null);setFeeStatus(null);setRosterRejected(true);
+      setAuthError('Could not verify your institutional account. Please retry or contact administration.');
     } finally {
       processingRef.current.delete(userId);
       setLoading(false);
@@ -538,105 +571,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function confirmStaffRole(id: string, expected: 'teacher' | 'admin'): Promise<Profile | null> {
-    // Re-read first: the administrator may already have completed promotion.
-    let staff = await fetchProfile(id);
-    if (normalizeRole(staff?.role) !== expected) {
-      await (supabase as any).rpc('claim_my_roster_profile');
-      staff = await fetchProfile(id);
-    }
-    if (staff && normalizeRole(staff.role) === expected) {
-      clearStaffBilling();
-      return { ...staff, role: expected };
-    }
-    cachedProfileRef.current = null;
-    setProfile(null);
-    setFeeStatus(null);
-    setIsBillingSuspended(false);
-    setRosterRejected(true);
-    const message = 'Staff access could not be verified. Ask the administrator to check your linked profile.';
-    setAuthError(message);
-    toast.error(message);
-    return null;
+    try {
+      let staff: Profile | null;
+      if(expected==='teacher'){
+        const {data,error}=await (supabase as any).rpc('claim_prepared_teacher_account');
+        if(error || !staffClaimConfirmed(data,id)) throw new Error('Teacher account needs administrator confirmation.');
+        staff=await fetchProfile(id);
+      }else{
+        staff=await fetchProfile(id);
+        if(normalizeRole(staff?.role)!==expected){
+          const {error}=await (supabase as any).rpc('claim_my_roster_profile');
+          if(error)throw error;
+          staff=await fetchProfile(id);
+        }
+      }
+      if(staff?.id===id&&normalizeRole(staff.role)===expected){
+        setRegistrationAllowed(false);clearStaffBilling();setAuthError(null);
+        return {...staff,role:expected};
+      }
+    }catch(err){console.warn('[Auth] Staff verification not confirmed:',err);}
+    cachedProfileRef.current=null;
+    setRegistrationAllowed(false);setProfile(null);setFeeStatus(null);
+    setIsBillingSuspended(false);setRosterRejected(true);
+    const message='Staff access is not verified yet. Ask the administrator to confirm your teacher account. Do not register as a student.';
+    setAuthError(message);toast.error(message);return null;
   }
 
   // ── refreshProfile ────────────────────────────────────────────────────────
   const refreshProfile = async () => {
-    const currentUserId = user?.id || session?.user?.id;
-    const emailAddress  = user?.email || session?.user?.email || '';
-    if (!currentUserId) return;
-
-    const updated = await fetchProfile(currentUserId);
-    if (updated) {
-      let resolved: Profile = {
-        ...updated,
-        role: normalizeRole(updated.role) ?? updated.role,
-      };
-
-      // Admins bypass the roster check and fee gate
-      if (normalizeRole(resolved.role) === 'admin') {
-        setProfile(resolved);
-        setFeeStatus('paid');
-        setSuspended(false);
-        setIsBillingSuspended(false);
-        setRosterRejected(false);
-        return;
-      }
-
-      // Check roster status + authoritative role
-      const { data: rosterEntry } = await (supabase as any)
-        .from('roster')
-        .select('role, suspended, fee_suspended')
-        .ilike('email', emailAddress)
-        .maybeSingle();
-
-      const rosterRole = normalizeRole(rosterEntry?.role);
-      let effectiveRole = normalizeRole(resolved.role) || rosterRole || 'student';
-
-      if ((rosterRole === 'teacher' || rosterRole === 'admin') && effectiveRole === 'student') {
-        if (!rosterEntry.suspended) {
-          const staff = await confirmStaffRole(currentUserId, rosterRole);
-          if (!staff) return;
-          effectiveRole = rosterRole;
-          resolved = staff;
-        }
-      }
-
-      const isFeeBlocked = effectiveRole === 'student' && Boolean(rosterEntry?.fee_suspended);
-      if (!rosterEntry || rosterEntry.suspended || isFeeBlocked) {
-        console.warn('[Auth] refreshProfile — User not in roster or suspended.');
-        if (rosterEntry?.suspended) {
-          setSuspended(true);
-        }
-        if (isFeeBlocked) {
-          setIsBillingSuspended(true);
-          cachedProfileRef.current = resolved;
-        }
-        setProfile(null);
-        setFeeStatus(null);
-        setRosterRejected(true);
-        return;
-      }
-
-      setSuspended(false);
-      setIsBillingSuspended(false);
-      setRosterRejected(false);
-      if (effectiveRole !== 'student') clearStaffBilling();
-      setProfile(resolved);
-      if (effectiveRole === 'student') {
-        const { data: feeData, error: feeReadError } = await (supabase as any)
-          .from('fee_statuses')
-          .select('status')
-          .eq('student_id', currentUserId)
-          .maybeSingle();
-        setFeeStatus(feeReadError ? null : (feeData?.status ?? 'unpaid'));
-      } else {
-        setFeeStatus('paid');
-      }
+    const {data,error}=await supabase.auth.getSession();
+    if(error||!data.session?.user){
+      setRegistrationAllowed(false);setProfile(null);setFeeStatus(null);
+      setAuthError('Unable to verify your session. Please sign in again.');return;
     }
+    await provisionProfile(data.session);
   };
 
   // ── signInWithGoogle ──────────────────────────────────────────────────────
   const signInWithGoogle = async (): Promise<void> => {
+    setRegistrationAllowed(false);
     setRosterRejected(false);
     setSuspended(false);
     setIsBillingSuspended(false);
@@ -664,6 +637,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ── signInWithEmail ───────────────────────────────────────────────────────
   const signInWithEmail = async (email: string, password: string) => {
+    setRegistrationAllowed(false);
     setRosterRejected(false);
     setSuspended(false);
     setIsBillingSuspended(false);
@@ -682,6 +656,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ── signUpWithEmail ───────────────────────────────────────────────────────
   const signUpWithEmail = async (email: string, password: string, fullName: string) => {
+    setRegistrationAllowed(false);
     setRosterRejected(false);
     setSuspended(false);
     setAuthError(null);
@@ -714,12 +689,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .maybeSingle();
 
         if (!existingProf) {
-          const { data: rosterRow } = await (supabase as any)
+          const { data: rosterRow, error: signUpRosterError } = await (supabase as any)
             .from('roster')
             .select('role')
-            .ilike('email', normalizedEmail)
+            .eq('email', normalizedEmail)
             .maybeSingle();
+          if(signUpRosterError) throw signUpRosterError;
           const initialRole = normalizeRole(rosterRow?.role) || 'student';
+          if(initialRole !== 'student') return {data,error:null,isExistingUser:false};
           await (supabase as any).from('profiles').insert({
             id: data.user.id,
             role: initialRole,
@@ -758,6 +735,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // ── signOut ───────────────────────────────────────────────────────────────
   const signOut = async () => {
+    setRegistrationAllowed(false);
     setRosterRejected(false);
     setSuspended(false);
     setIsBillingSuspended(false);
@@ -868,6 +846,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       suspended,
       isBillingSuspended,
       needsOnboarding,
+      registrationAllowed,
       feeStatus,
       authError,
       signInWithGoogle,
