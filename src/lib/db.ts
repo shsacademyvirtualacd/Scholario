@@ -1385,7 +1385,7 @@ export async function getEnrollmentsForStudent(studentId: string): Promise<Enrol
 // =============================================================================
 
 /** Get all attendance records in the database with rich joins */
-export async function getAllAttendance(): Promise<Attendance[]> {
+export async function getAllAttendance(strict = false): Promise<Attendance[]> {
   try {
     const { data, error } = await supabase
       .from('attendance')
@@ -1399,6 +1399,7 @@ export async function getAllAttendance(): Promise<Attendance[]> {
       return r;
     });
   } catch (err) {
+    if (strict) throw err;
     console.warn('[getAllAttendance] error fetching attendance:', err);
     return [];
   }
@@ -1843,7 +1844,7 @@ export async function getOverallAttendanceStats(): Promise<{
 }> {
   try {
     const [allAtt, allProfiles] = await Promise.all([
-      getAllAttendance(),
+      getAllAttendance(true),
       getAllStudents().catch(() => [] as Profile[]),
     ]);
 
@@ -1927,14 +1928,7 @@ export async function getOverallAttendanceStats(): Promise<{
     };
   } catch (err) {
     console.error('[getOverallAttendanceStats] error:', err);
-    return {
-      attendanceRate: 100,
-      totalRecords: 0,
-      presentCount: 0,
-      absentCount: 0,
-      lateCount: 0,
-      lowAttendanceStudents: [],
-    };
+    throw err;
   }
 }
 
@@ -2981,6 +2975,10 @@ export async function getDashboardCounts(): Promise<{
     supabase.from('roster').select('id', { count: 'exact', head: true }).eq('role', 'admin'),
     supabase.from('announcements').select('id', { count: 'exact', head: true })
   ]);
+  for (const result of [studentsRes, teachersRes, offeringsRes, adminProfilesRes, adminRosterRes, announcementsRes]) {
+    if (result.error) throw result.error;
+    if (result.count == null) throw new Error('Dashboard count unavailable');
+  }
   return {
     students: studentsRes.count ?? 0,
     teachers: teachersRes.count ?? 0,
