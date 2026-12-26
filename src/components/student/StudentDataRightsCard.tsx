@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import './studentDataRights.css';
-import { ShieldCheck, Download, Trash2, Mail, ExternalLink, Loader2, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
+import { ShieldCheck, Download, Trash2, Mail, ExternalLink, Loader2, AlertTriangle, Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import PortalModal from '../common/PortalModal';
@@ -13,11 +13,9 @@ export const StudentDataRightsCard: React.FC = () => {
   const [deleteReason, setDeleteReason] = useState('');
   const [parentEmailInput, setParentEmailInput] = useState('');
   const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteCompleted, setDeleteCompleted] = useState(false);
 
   const studentName = profile?.full_name || 'Student';
-  const studentEmail = session?.user?.email || profile?.phone || 'student@scholario.pk';
+  const studentEmail = session?.user?.email || 'Not available';
   const studentId = profile?.id || session?.user?.id || 'N/A';
 
   // ── Handle Data Export ──────────────────────────────────────────────
@@ -31,7 +29,7 @@ export const StudentDataRightsCard: React.FC = () => {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ user_id: studentId }),
+        body: JSON.stringify({}),
       });
 
       if (!res.ok) {
@@ -39,6 +37,7 @@ export const StudentDataRightsCard: React.FC = () => {
       }
 
       const data = await res.json();
+      if (data.success !== true || data.student_profile?.id !== session?.user?.id) throw new Error('Academic export not confirmed.');
       
       // Create downloadable JSON file
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -53,68 +52,9 @@ export const StudentDataRightsCard: React.FC = () => {
 
       toast.success('Your academic data file has been generated and downloaded.');
     } catch (err: any) {
-      console.warn('Data export fallback warning:', err);
-      // Fallback: construct local client export
-      const localData = {
-        institution: 'SHS Virtual Academy',
-        exported_at: new Date().toISOString(),
-        student_profile: {
-          name: studentName,
-          email: studentEmail,
-          phone: profile?.phone,
-          board: profile?.board_id,
-          class: profile?.class,
-          enrolled_subjects: profile?.subjects || [],
-        },
-        compliance_notice: 'Partial profile summary only; not a full certified academic record.',
-        support_email: 'shs.academy.virtual@gmail.com',
-      };
-      const blob = new Blob([JSON.stringify(localData, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `scholario_data_export_${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      toast.info('Downloaded your profile summary. Full academic records are available by requesting the official record.');
+      toast.error('Academic records could not be downloaded. Try again or request a record by email.');
     } finally {
       setExporting(false);
-    }
-  };
-
-  // ── Handle Account Deletion Request ─────────────────────────────────
-  const handleSubmitDeletionRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsDeleting(true);
-    try {
-      const token = session?.access_token;
-      const res = await fetch('/api/account/request-deletion', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          user_id: studentId,
-          parent_email: parentEmailInput.trim() || undefined,
-          reason: deleteReason.trim() || 'Voluntary student account deletion request',
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error('Server returned error while registering deletion request.');
-      }
-
-      setDeleteCompleted(true);
-      toast.success('Account deletion request submitted. Parent & administration notified.');
-    } catch (err: any) {
-      console.error('Account deletion error:', err);
-      toast.error(err.message || 'Could not submit deletion request automatically. Please email administration.');
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -127,7 +67,7 @@ export const StudentDataRightsCard: React.FC = () => {
   const mailtoDeletionRequest = `mailto:shs.academy.virtual@gmail.com?subject=${encodeURIComponent(
     `Permanent Account & Data Deletion Request - ${studentName} (#${studentId.slice(0, 8)})`
   )}&body=${encodeURIComponent(
-    `Dear SHS Virtual Academy Data Protection Officer,\n\nI hereby formally request the permanent deletion of my Scholario LMS account and associated student data in accordance with the Scholario Privacy Policy.\n\nStudent Name: ${studentName}\nRegistered Email: ${studentEmail}\nStudent ID: ${studentId}\nParent/Guardian Contact: ${parentEmailInput || 'Not specified'}\nReason for Deletion: ${deleteReason || 'Course completed / No longer enrolled'}\n\nI understand that my uploaded exam attachments and chat media in secure cloud storage will be purged, and access to study materials will be revoked.\n\nSincerely,\n${studentName}`
+    `Dear SHS Virtual Academy Data Protection Officer,\n\nI hereby formally request the permanent deletion of my Scholario LMS account and associated student data in accordance with the Scholario Privacy Policy.\n\nStudent Name: ${studentName}\nRegistered Email: ${studentEmail}\nStudent ID: ${studentId}\nParent/Guardian Contact: ${parentEmailInput || 'Not specified'}\nReason for Deletion: ${deleteReason || 'Course completed / No longer enrolled'}\n\nI understand that administration must review the request and explain any required retention before deleting account data.\n\nSincerely,\n${studentName}`
   )}`;
 
   return (
@@ -199,7 +139,7 @@ export const StudentDataRightsCard: React.FC = () => {
               <h4 className="text-xs font-bold text-red-950">Account deletion</h4>
             </div>
             <p className="text-[11px] text-red-900/80 leading-relaxed">
-              Request a review of permanent account and data deletion. Your access is not removed by opening this form.
+              Prepare a request for administrative review. This does not delete your data or revoke access.
             </p>
           </div>
 
@@ -207,7 +147,7 @@ export const StudentDataRightsCard: React.FC = () => {
             type="button"
             onClick={() => {
               setShowDeleteModal(true);
-              setDeleteCompleted(false);
+              setDeleteConfirmationText('');
             }}
             className="sch-data-rights__delete"
           >
@@ -227,10 +167,8 @@ export const StudentDataRightsCard: React.FC = () => {
       <PortalModal
         open={showDeleteModal}
         onClose={() => {
-          if (!isDeleting) setShowDeleteModal(false);
+          setShowDeleteModal(false);
         }}
-        disableBackdropClose={isDeleting}
-        disableEscapeClose={isDeleting}
         raw
         ariaLabel="Student Account Deletion Request"
       >
@@ -252,33 +190,11 @@ export const StudentDataRightsCard: React.FC = () => {
               </div>
             </div>
 
-            {deleteCompleted ? (
-              <div className="py-4 space-y-4 text-center">
-                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                  <CheckCircle2 size={24} />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-[#111111]">Deletion Request Logged</h4>
-                  <p className="text-xs text-[#525252] mt-1 max-w-sm mx-auto leading-relaxed">
-                    Your request has been queued. Chat attachments and test drafts have been designated for removal. An email notification has been dispatched to <strong>shs.academy.virtual@gmail.com</strong> for administrative validation.
-                  </p>
-                </div>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteModal(false)}
-                    className="px-5 py-2.5 rounded-xl bg-[#111111] text-white text-xs font-bold"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmitDeletionRequest} className="space-y-3.5">
+            <form onSubmit={(e)=>e.preventDefault()} className="space-y-3.5">
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed space-y-1">
                   <span className="font-bold block">Account Deletion Notice:</span>
                   <p className="text-[11px]">
-                    Submitting this request initiates the permanent purge protocol for your student account, test evaluations, and study history.
+                    Automatic requests are not available yet. You can prepare an email to administration for review. Nothing will be deleted or sent until you take the next step.
                   </p>
                 </div>
 
@@ -309,7 +225,7 @@ export const StudentDataRightsCard: React.FC = () => {
                 </div>
 
                 <div className="p-3 bg-[#FAFAFA] border border-[#E5E5E5] rounded-xl text-[11px] text-[#737373] space-y-1">
-                  <span className="font-bold text-[#111111] block">What gets deleted?</span>
+                  <span className="font-bold text-[#111111] block">What administration will review</span>
                   <ul className="list-disc pl-4 space-y-0.5">
                     <li>Chat attachments & voice note audio recordings</li>
                     <li>Uploaded test answer sheets</li>
@@ -333,7 +249,6 @@ export const StudentDataRightsCard: React.FC = () => {
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    disabled={isDeleting}
                     onClick={() => {
                       setShowDeleteModal(false);
                       setDeleteConfirmationText('');
@@ -343,36 +258,17 @@ export const StudentDataRightsCard: React.FC = () => {
                     Cancel
                   </button>
 
-                  <a
-                    href={mailtoDeletionRequest}
-                    className="px-3.5 py-2.5 rounded-xl border border-red-300 text-red-700 bg-red-50 text-xs font-bold flex items-center gap-1.5"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Mail size={13} />
-                    <span>Email Admin Directly</span>
-                  </a>
-
-                  <button
-                    type="submit"
-                    disabled={isDeleting || deleteConfirmationText !== 'DELETE'}
-                    className="px-4 py-2.5 rounded-xl bg-red-600 text-white hover:bg-red-700 text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                  >
-                    {isDeleting ? (
-                      <>
-                        <Loader2 size={13} className="animate-spin" />
-                        <span>Submitting…</span>
-                      </>
-                    ) : (
-                      <>
-                        <Trash2 size={13} />
-                        <span>Confirm Request</span>
-                      </>
-                    )}
-                  </button>
+                  {deleteConfirmationText === 'DELETE' ? (
+                    <a href={mailtoDeletionRequest} className="px-4 py-2.5 rounded-xl bg-[#111111] text-white text-xs font-bold flex items-center gap-1.5">
+                      <Mail size={13}/> Open email draft
+                    </a>
+                  ) : (
+                    <button type="button" disabled className="px-4 py-2.5 rounded-xl bg-[#111111] text-white text-xs font-bold opacity-40">
+                      Open email draft
+                    </button>
+                  )}
                 </div>
               </form>
-            )}
         </div>
       </PortalModal>
     </div>
