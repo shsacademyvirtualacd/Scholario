@@ -1,7 +1,9 @@
 import './teacher-workspace.css';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Video, Clock, CheckCircle2, Zap } from 'lucide-react';
+import { Video, Clock, CheckCircle2, Zap, Link2, ClipboardCheck } from 'lucide-react';
+import { ScheduleDayPanel, ScheduleSummary, ScheduleShortcut, ScheduleHint } from '../../components/common/ScheduleWorkspace';
+import { workspaceScheduleDays, formatWorkspaceDate } from '../../lib/workspaceSchedule';
 import TeacherShell from '../../components/teacher/TeacherShell';
 import StatusPill from '../../components/ui/StatusPill';
 import { getSlotsForTeacher } from '../../lib/db';
@@ -28,7 +30,7 @@ const DAYS_OF_WEEK = [
 ];
 
 export const TeacherSchedulePage: React.FC = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { profile } = useAuth();
   const isMobile = useMobile();
   const teacherId = profile?.id || 't1';
@@ -113,6 +115,11 @@ export const TeacherSchedulePage: React.FC = () => {
     .filter(slot => slot.day_of_week === activeDay)
     .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
 
+  const calendarDays = workspaceScheduleDays(pktnow, scheduleSlots, 'next-occurrence');
+  const selectedDate = calendarDays.find(d=>d.index===activeDay) || calendarDays[0];
+  const selectDay = (day:number) => { setActiveDay(day); setSearchParams({day:String(day)}); };
+  const nextDate = getClosestDateForDayOfWeek(activeDay, pktnow);
+
   // PKT-aware next-class banner state
   const bannerState = classWidgetState(scheduleSlots, pktnow);
 
@@ -121,10 +128,9 @@ export const TeacherSchedulePage: React.FC = () => {
   return (
     <TeacherShell>
       {/* Page Header */}
-      <header className="teacher-hero">
-        <p className="teacher-kicker">Teacher workspace · Timetable</p>
-        <h1>Teaching Schedule</h1>
-        <p>Review weekly classes, room assignments and session times (PKT).</p>
+      <header className="workspace-schedule-header">
+        <div><h1>Teaching schedule</h1><p>Upcoming weekly classes and room links · Pakistan time (PKT)</p></div>
+        <button type="button" className="workspace-today" onClick={()=>selectDay(pktnow.dayIndex)}>Today</button>
       </header>
 
       <NotificationPermissionBanner role="teacher" />
@@ -165,8 +171,8 @@ export const TeacherSchedulePage: React.FC = () => {
           </button>
         </div>
       ) : (
-        <>
-
+        <div className="workspace-schedule workspace-schedule-grid">
+          <section className="workspace-schedule-main">
       {/* Next Class Banner — 4-state smart display */}
       {bannerState.type !== 'end-of-day' && (
         <div className={`bg-[#FFFDF0] dark:bg-amber-950/20 border border-amber-300 dark:border-amber-700/50 rounded-2xl p-4 flex ${isMobile ? 'flex-col gap-4' : 'flex-row items-center justify-between gap-4'} shadow-sm mb-6`}>
@@ -182,7 +188,7 @@ export const TeacherSchedulePage: React.FC = () => {
               {bannerState.type === 'ongoing' ? (
                 <>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    In Session: {getSlotSubject(bannerState.activeSlot)}
+                    Scheduled now: {getSlotSubject(bannerState.activeSlot)}
                   </h3>
                   <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5 font-bold">
                     {Math.floor(bannerState.minsRemaining / 60) > 0
@@ -212,23 +218,20 @@ export const TeacherSchedulePage: React.FC = () => {
           }`}>
             <Clock size={13} className={bannerState.type === 'ongoing' ? 'text-white' : 'text-amber-400 dark:text-slate-950'} />
             {bannerState.type === 'ongoing'
-              ? 'Live Now'
+              ? 'Scheduled now'
               : `Starts ${formatCountdown(bannerState.minsUntil)}`}
           </div>
         </div>
       )}
 
-      <div className="teacher-days" role="group" aria-label="Teaching schedule day">
-        {DAYS_OF_WEEK.map((day) => (
-          <button type="button" key={day.index} onClick={() => setActiveDay(day.index)}
-            aria-pressed={activeDay === day.index}>
-            {day.label}
-          </button>
-        ))}
-      </div>
-
+      <section className="workspace-astra-panel" id="teaching-class-links">
+        <ScheduleDayPanel days={calendarDays} activeDay={activeDay} select={selectDay} loading={false}/>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 py-3">
+          <h2>{formatWorkspaceDate(nextDate,{year:undefined})} classes</h2>
+          <span className="text-xs text-neutral-500 font-semibold">{selectedDate.count} scheduled</span>
+        </div>
       {/* Slots List */}
-      <div className="space-y-4">
+      <div className="workspace-session-list workspace-fade-in" key={activeSessionDate}>
         {filteredSlots.length === 0 ? (
           <div className="teacher-empty text-center flex flex-col items-center justify-center">
             <CheckCircle2 size={32} className="text-slate-400 dark:text-neutral-500 mb-2" />
@@ -244,7 +247,7 @@ export const TeacherSchedulePage: React.FC = () => {
             return (
               <div
                 key={slot.id}
-                className={`border rounded-xl p-4 flex flex-col gap-3 transition-all duration-200 border-l-[4px] hover:shadow-sm ${
+                className={`workspace-teaching-session border rounded-xl p-4 flex flex-col gap-3 transition-all duration-200 border-l-[4px] hover:shadow-sm ${
                   isCancelled
                     ? 'opacity-60 bg-gray-50 dark:bg-neutral-900/60 border-gray-200 dark:border-neutral-800 border-l-gray-400 dark:border-l-neutral-600'
                     : theme.card
@@ -284,7 +287,8 @@ export const TeacherSchedulePage: React.FC = () => {
 
                 {/* Per-session Live Link Editor */}
                 {!isCancelled && (
-                  <div className="pt-2 border-t border-slate-200 dark:border-neutral-800">
+                  <div className="workspace-live-link">
+                    <p className="text-xs font-extrabold text-slate-700 flex items-center gap-2 mb-2"><Link2 size={14}/> Meeting link · {formatWorkspaceDate(activeSessionDate,{year:undefined})}</p>
                     <LiveLinkEditor
                       slot={slot}
                       sessionDate={activeSessionDate}
@@ -297,7 +301,19 @@ export const TeacherSchedulePage: React.FC = () => {
           })
         )}
       </div>
-      </>
+      </section>
+          </section>
+          <aside className="workspace-schedule-aside">
+            <ScheduleSummary day={selectedDate} loading={false} cancelled={filteredSlots.filter(s=>s.is_cancelled).length}/>
+            <section className="workspace-astra-panel">
+              <h2>Manage classes</h2>
+              <ScheduleShortcut icon={Link2} title="Class links" detail="Set or edit the meeting rooms for this date" onClick={()=>document.getElementById('teaching-class-links')?.scrollIntoView({block:'start'})}/>
+              <ScheduleShortcut icon={ClipboardCheck} title="Student attendance" detail="Open your assigned class records" to="/teacher/attendance"/>
+              <ScheduleShortcut icon={Clock} title="My timecard" detail="Your own work sessions and clock-in" to="/teacher/timecard"/>
+            </section>
+            <ScheduleHint title="Separate meeting rooms">Use the link editor on the appropriate session card. Each class and date keeps its own room.</ScheduleHint>
+          </aside>
+        </div>
       )}
     </TeacherShell>
   );
