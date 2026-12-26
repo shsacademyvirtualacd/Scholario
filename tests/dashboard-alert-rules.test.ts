@@ -32,3 +32,16 @@ test('push confirmation accepts both deployed response contracts and never false
       {success:true,delivered:'1'}, {success:true,delivered:NaN}, {success:true,sent:-1}])
     assert.equal(confirmedPushDelivery(invalid),0);
 });
+
+test('all internal shells omit the repeated policy strip but retain policy navigation', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { PortalPolicyFooter } = await import('../src/components/common/PortalPolicyFooter');
+  assert.equal(renderToStaticMarkup(React.createElement(PortalPolicyFooter)), '');
+  const { readFileSync } = await import('node:fs');
+  for (const [role, shell] of [['admin','AdminShell'], ['student','StudentShell'], ['teacher','TeacherShell']]) {
+    const source = readFileSync(`src/components/${role}/${shell}.tsx`, 'utf8');
+    assert.match(source, /label: 'Policies', path: '\/dashboard\/policies'/);
+  }
+  assert.match(readFileSync('src/components/layout/Footer.tsx','utf8'), /View All Policies/);
+});
