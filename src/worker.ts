@@ -40,6 +40,7 @@ import { handleWrittenTestsRequest, scopeFor, paperDeadline, withinPublishedSess
 import { readWrittenExamSchedules, withinWrittenSchedule } from '../functions/_lib/writtenScheduleAccess';
 import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from '../functions/api/student-class-meeting';
+import { handleStudentDataRights } from '../functions/api/student-data-rights';
 
 export interface Env {
   NOTES_BUCKET: any;
@@ -161,6 +162,9 @@ export default {
       return Response.json({ publicKey }, { headers });
     }
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request, env);
+    if (normalizedPath === '/api/account/export-data' || normalizedPath === '/api/account/request-deletion') {
+      return handleStudentDataRights(request, env, normalizedPath.endsWith('export-data') ? 'export' : 'deletion');
+    }
     if (normalizedPath === '/api/student-class-meeting') return handleStudentClassMeeting(request, env);
 
     if (normalizedPath === '/api/admin/manual-student') return handleManualStudent(request, env, 'create');
