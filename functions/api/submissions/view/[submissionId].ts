@@ -1,6 +1,6 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../../env';
-import { getAuthenticatedSupabaseClient } from '../../../_lib/supabaseAuth';
+import { resolveStandardActor, readOrdinarySubmission, standardAccessError } from '../../../_lib/standardTestAccess';
 import { submissionFileReviewKey } from '../../../../src/lib/submissionReview';
 
 export async function onRequestGet(context: EventContext<Env, any, any>): Promise<Response> {
@@ -10,20 +10,13 @@ export async function onRequestGet(context: EventContext<Env, any, any>): Promis
     return new Response('Submission ID missing', { status: 400 });
   }
 
-  const auth = getAuthenticatedSupabaseClient(request, env);
-  if (!auth) {
-    return new Response('Unauthorized', { status: 401 });
-  }
-  const { supabase } = auth;
-
-  const { data: submission, error } = await (supabase as any)
-    .from('test_submissions')
-    .select('id, file_path, file_type, submitted_at')
-    .eq('id', submissionId)
-    .single();
-
-  if (error || !submission || !submission.file_path) {
-    return new Response('Submission not found', { status: 404 });
+  let submission,actor;
+  try{
+    actor=await resolveStandardActor(request,env);
+    submission=await readOrdinarySubmission(actor,submissionId);
+  }catch(err){return standardAccessError(err);}
+  if(!submission.file_path||!String(submission.file_path).startsWith('submissions/')||String(submission.file_path).split('/').some((part:string)=>part==='.'||part==='..')){
+    return new Response('Submission not found',{status:404,headers:{'Cache-Control':'no-store'}});
   }
 
   const expected = new URL(request.url).searchParams.get('review');
@@ -38,6 +31,22 @@ export async function onRequestGet(context: EventContext<Env, any, any>): Promis
   const object = await env.NOTES_BUCKET.get(submission.file_path);
   if (!object) {
     return new Response('Submission file not found in storage', { status: 404 });
+  }
+
+  const metadata=object.customMetadata;
+  if((metadata?.studentId&&metadata.studentId!==submission.student_id)||
+    (metadata?.testId&&metadata.testId!==submission.test_id)) {
+    return new Response('Submission file unavailable',{status:404,headers:{'Cache-Control':'no-store'}});
+  }
+
+  // Legacy R2 answer paths pre-date the student-prefixed key layout. The
+  // verified submission row is authoritative; require an unambiguous pointer
+  // if old storage has no identity metadata.
+  if(!metadata?.studentId||!metadata?.testId){
+    const result=await actor.db.from('test_submissions').select('id').eq('file_path',submission.file_path);
+    if(result.error||!Array.isArray(result.data)||result.data.length!==1||result.data[0].id!==submissionId){
+      return new Response('Submission file unavailable',{status:404,headers:{'Cache-Control':'no-store'}});
+    }
   }
 
   const headers = new Headers();
