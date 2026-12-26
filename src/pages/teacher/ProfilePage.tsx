@@ -67,9 +67,14 @@ export const ProfilePage: React.FC = () => {
     }
   }, [profile, user]);
 
-  const handleCopy = (text: string, type: 'email' | 'date') => {
+  const handleCopy = async (text: string, type: 'email' | 'date') => {
     if (!text) return;
-    navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast.error('Could not copy. Select and copy the displayed text manually.');
+      return;
+    }
     if (type === 'email') {
       setCopiedEmail(true);
       toast.success('Email copied to clipboard');
