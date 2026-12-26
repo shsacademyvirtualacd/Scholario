@@ -193,7 +193,7 @@ export function getPKTTodayString(): string {
 }
 
 export function getSessionTimingState(session: TestSession): 'upcoming' | 'live' | 'ended' {
-  if (session.status === 'live') return 'live';
+
   if (session.status === 'closed') return 'ended';
 
   const now = new Date();
@@ -411,14 +411,14 @@ export async function getTestSessionsForStudent(params: {
   let { data, error } = await (supabase as any)
     .from('test_sessions')
     .select('*')
-    .in('status', ['published', 'live'])
+    .in('status', ['published', 'live', 'closed'])
     .order('session_date', { ascending: true })
     .order('start_time', { ascending: true });
   if (error && isMissingOptionalColumnError(error)) {
     const fallback = await (supabase as any)
       .from('test_sessions')
       .select('*')
-      .in('status', ['published', 'live'])
+      .in('status', ['published', 'live', 'closed'])
       .order('starts_at', { ascending: true });
     data = fallback.data;
     error = fallback.error;
@@ -432,7 +432,7 @@ export async function getTestSessionsForStudent(params: {
   return (data || [])
     .map(normalizeRow)
     .filter((row: TestSession) => {
-      if (row.status !== 'published' && row.status !== 'live') return false;
+      if (row.status !== 'published' && row.status !== 'live' && row.status !== 'closed') return false;
 
       const rowStreamKey = normalizeStream(row.stream);
       if (rowStreamKey !== 'general' && rowStreamKey !== studentStreamKey) {
@@ -700,7 +700,7 @@ export async function getStudentSubmissionStatusMap(
     .from('test_submissions')
     .select('*')
     .eq('student_id', studentId);
-  if (error) return map;
+  if (error) throw error;
   (data || []).forEach((s: any) => {
     if (s?.test_id) map.set(s.test_id, s as TestSubmission);
   });

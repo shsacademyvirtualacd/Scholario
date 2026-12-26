@@ -1,3 +1,4 @@
+import {downloadHeaders} from '../../../_lib/download';
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../../env';
 import { getAuthenticatedSupabaseClient } from '../../../_lib/supabaseAuth';
@@ -39,15 +40,7 @@ export async function onRequestGet(context: EventContext<Env, any, any>): Promis
     return new Response('Test file not found in storage', { status: 404 });
   }
 
-  const cleanTitle = (test.title || 'test_paper').replace(/[^a-zA-Z0-9_\-\.]/g, '_');
-  const ext = test.file_type === 'pdf' ? 'pdf' : 'jpg';
-
-  const headers = new Headers();
-  object.writeHttpMetadata(headers as any);
-  headers.set('Content-Disposition', `attachment; filename="${cleanTitle}.${ext}"`);
-  headers.set('Content-Type', test.file_type === 'pdf' ? 'application/pdf' : 'image/jpeg');
-  headers.set('Content-Length', `${object.size}`);
-
+  const headers=downloadHeaders(test.file_path,test.title,object.size);
   return new Response(object.body as any, {
     status: 200,
     headers: headers as any,

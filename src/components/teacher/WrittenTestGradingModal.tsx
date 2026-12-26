@@ -343,7 +343,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 Permanent Academic Record (Storage Retention Policy Completed)
               </p>
               <p className="text-[11px] text-neutral-600 mt-0.5">
-                Temporary student handwritten answer sheet photos have been securely purged. Scores, answers, item analysis, and teacher remarks are permanently preserved.
+                This submission is closed for grading. Photo access is restricted.
               </p>
             </div>
           </div>

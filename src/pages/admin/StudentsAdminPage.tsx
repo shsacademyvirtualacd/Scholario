@@ -62,7 +62,7 @@ export const StudentsAdminPage: React.FC = () => {
         getAllStudents(),
         getAllEnrollments(),
         getAllOfferings(),
-        getAllAttendance(),
+        getAllAttendance(true),
       ]);
       setStudents(stList);
       setEnrollments(enList);
@@ -103,8 +103,13 @@ export const StudentsAdminPage: React.FC = () => {
     table: 'attendance',
     debounceMs: 1000,
     onAny: async () => {
-      const attList = await getAllAttendance();
-      setAttendanceRecords(attList);
+      try {
+        const attList = await getAllAttendance(true);
+        setAttendanceRecords(attList);
+        setLoadError(null);
+      } catch {
+        setLoadError('Attendance refresh failed. Last verified records retained. Retry to update the report.');
+      }
     },
   });
 

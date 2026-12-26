@@ -113,10 +113,10 @@ export const AdminAnnouncementsPage: React.FC = () => {
     setFormSeverity(ann.severity || 'normal');
     setFormIsActive(ann.is_active ?? true);
     setFormStartsAt(
-      ann.starts_at ? new Date(ann.starts_at).toISOString().slice(0, 16) : ''
+      ann.starts_at ? new Date(Date.parse(ann.starts_at)+5*3600000).toISOString().slice(0, 16) : ''
     );
     setFormEndsAt(
-      ann.ends_at ? new Date(ann.ends_at).toISOString().slice(0, 16) : ''
+      ann.ends_at ? new Date(Date.parse(ann.ends_at)+5*3600000).toISOString().slice(0, 16) : ''
     );
     setPreviewTab('write');
     setIsEditModalOpen(true);
@@ -142,8 +142,8 @@ export const AdminAnnouncementsPage: React.FC = () => {
         action_url: formActionUrl.trim() || null,
         severity: formSeverity,
         is_active: formIsActive,
-        starts_at: formStartsAt ? new Date(formStartsAt).toISOString() : new Date().toISOString(),
-        ends_at: formEndsAt ? new Date(formEndsAt).toISOString() : null,
+        starts_at: formStartsAt ? new Date(formStartsAt+'+05:00').toISOString() : new Date().toISOString(),
+        ends_at: formEndsAt ? new Date(formEndsAt+'+05:00').toISOString() : null,
         created_by: profile?.id || null,
       };
 

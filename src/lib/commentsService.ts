@@ -187,30 +187,32 @@ export async function fetchApprovedComments(): Promise<ShsComment[]> {
   return Array.isArray(data) ? data.map(normalizeRow) : [];
 }
 
-/** Signed-in member's own submitted comments so pending/hidden status is transparent. */
+/** Signed-in member's own submitted comments, preserving rows beyond the database cap. */
 export async function fetchMyComments(userId: string): Promise<ShsComment[]> {
   requireSupabase();
   if (!userId) return [];
-  let { data, error } = await (supabase as any)
-    .from('shs_comments')
-    .select('*')
-    .or(`user_id.eq.${userId},created_by.eq.${userId}`)
-    .order('created_at', { ascending: false });
-
-  if (error && /created_by|42703|PGRST204/i.test(String(error.message || error.code || ''))) {
-    const fallback = await (supabase as any)
-      .from('shs_comments')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false });
-    data = fallback.data;
-    error = fallback.error;
+  const seen = new Map<string, ShsComment>();
+  let cursor: string | undefined;
+  let hasCreatedBy = true;
+  for (;;) {
+    let query = (supabase as any).from('shs_comments').select('*');
+    query = hasCreatedBy ? query.or(`user_id.eq.${userId},created_by.eq.${userId}`) : query.eq('user_id', userId);
+    query = query.order('id', { ascending: true }).limit(200);
+    if (cursor) query = query.gt('id', cursor);
+    const { data, error } = await query;
+    if (error && hasCreatedBy && !cursor && /created_by|42703|PGRST204/i.test(String(error.message || error.code || ''))) {
+      hasCreatedBy = false;
+      continue;
+    }
+    if (error) throw new Error(formatCommentError(error, 'Failed to load your submitted comments.'));
+    const rows = Array.isArray(data) ? data : [];
+    if (!rows.length) break;
+    const next = String(rows[rows.length - 1].id || '');
+    if (!next || next === cursor) throw new Error('Comment history pagination did not advance.');
+    rows.forEach((row: any) => { const normalized = normalizeRow(row); seen.set(normalized.id, normalized); });
+    cursor = next;
   }
-
-  if (error) {
-    throw new Error(formatCommentError(error, 'Failed to load your submitted comments.'));
-  }
-  return Array.isArray(data) ? data.map(normalizeRow) : [];
+  return Array.from(seen.values()).sort((a,b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
 }
 
 /** Admin fetch of all comments across all moderation statuses. */

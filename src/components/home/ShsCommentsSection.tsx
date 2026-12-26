@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   MessageSquareQuote,
@@ -51,11 +51,24 @@ const STATUS_BADGE_STYLES: Record<ShsCommentStatus, string> = {
   hidden: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
-export const ShsCommentsSection: React.FC<ShsCommentsSectionProps> = ({ standalone = false }) => {
+// Key the private history and drafts to the authenticated account. A switched account
+// must not inherit the previous member's submitted/pending comments.
+export const ShsCommentsSection: React.FC<ShsCommentsSectionProps> = props => {
+  const { session, profile } = useAuth();
+  const owner = session?.user?.id || profile?.id || '';
+  return <ShsCommentsContent key={`${owner}:${profile?.role || ''}`} {...props} />;
+};
+const ShsCommentsContent: React.FC<ShsCommentsSectionProps> = ({ standalone = false }) => {
   const { session, profile } = useAuth();
 
   const [comments, setComments] = useState<ShsComment[]>([]);
   const [myComments, setMyComments] = useState<ShsComment[]>([]);
+  const [ownError, setOwnError] = useState<string | null>(null);
+  const [ownPage, setOwnPage] = useState(0);
+  const loadGeneration = useRef(0);
+  const pageSize = 5;
+  const ownPageCount = Math.max(1, Math.ceil(myComments.length / pageSize));
+  const visibleOwnPage = Math.min(ownPage, ownPageCount - 1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,30 +109,26 @@ export const ShsCommentsSection: React.FC<ShsCommentsSectionProps> = ({ standalo
   }, [profile, userRole]);
 
   const loadComments = useCallback(async () => {
+    const generation = ++loadGeneration.current;
     setLoading(true);
     setError(null);
-    try {
-      const approved = await fetchApprovedComments();
-      setComments(approved);
-      if (canMemberPost && userId) {
-        try {
-          const own = await fetchMyComments(userId);
-          setMyComments(own);
-        } catch {
-          // Keep approved comments visible even if own-comments query fails
-        }
-      } else {
-        setMyComments([]);
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Unable to load SHS comments right now.');
-    } finally {
-      setLoading(false);
-    }
+    setOwnError(null);
+    // Public and member history are independent; either may be unavailable.
+    const approvedPromise = fetchApprovedComments().then(
+      approved => { if (generation === loadGeneration.current) setComments(approved); },
+      err => { if (generation === loadGeneration.current) setError(err?.message || 'Unable to load SHS comments right now.'); }
+    );
+    const ownPromise = canMemberPost && userId ? fetchMyComments(userId).then(
+      own => { if (generation === loadGeneration.current) setMyComments(own); },
+      () => { if (generation === loadGeneration.current) setOwnError('Your comment history could not be refreshed. Latest moderation status is unavailable.'); }
+    ) : Promise.resolve();
+    await Promise.all([approvedPromise, ownPromise]);
+    if (generation === loadGeneration.current) setLoading(false);
   }, [canMemberPost, userId]);
 
   useEffect(() => {
     void loadComments();
+    return () => { loadGeneration.current++; };
   }, [loadComments]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -153,6 +162,8 @@ export const ShsCommentsSection: React.FC<ShsCommentsSectionProps> = ({ standalo
         'Your comment was saved and submitted for admin review. It will appear publicly once approved.'
       );
       setMyComments((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+      setOwnPage(0);
+      void loadComments();
       toast.success('Comment submitted for admin review.');
     } catch (err: any) {
       const msg = err?.message || 'Could not submit your comment. Please try again.';
@@ -450,13 +461,19 @@ export const ShsCommentsSection: React.FC<ShsCommentsSectionProps> = ({ standalo
               </form>
 
               {/* Own Submitted Comments Status List */}
+              {ownError && (
+                <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <p>{ownError}</p>
+                  <button type="button" onClick={() => void loadComments()} disabled={loading} className="mt-2 font-bold underline">Retry history</button>
+                </div>
+              )}
               {myComments.length > 0 && (
                 <div className="pt-5 border-t border-[#F0ECFA] space-y-3">
                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#6D28D9]">
                     Your Submitted Comments ({myComments.length})
                   </h4>
                   <div className="space-y-2.5">
-                    {myComments.slice(0, 5).map((item) => (
+                    {myComments.slice(visibleOwnPage * pageSize, (visibleOwnPage + 1) * pageSize).map((item) => (
                       <div
                         key={item.id}
                         className="rounded-xl border border-[#EDE9FE] bg-[#FAF9FF] p-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5"
@@ -480,6 +497,13 @@ export const ShsCommentsSection: React.FC<ShsCommentsSectionProps> = ({ standalo
                       </div>
                     ))}
                   </div>
+                  {ownPageCount > 1 && (
+                    <nav aria-label="Submitted comments pages" className="flex items-center justify-between gap-2 text-xs">
+                      <button type="button" disabled={visibleOwnPage === 0} onClick={() => setOwnPage(p => Math.max(0, p - 1))} className="rounded-lg border border-violet-200 px-3 py-2 font-bold disabled:opacity-50">Previous</button>
+                      <span>Page {visibleOwnPage + 1} of {ownPageCount}</span>
+                      <button type="button" disabled={visibleOwnPage + 1 >= ownPageCount} onClick={() => setOwnPage(p => Math.min(ownPageCount - 1, p + 1))} className="rounded-lg border border-violet-200 px-3 py-2 font-bold disabled:opacity-50">Next</button>
+                    </nav>
+                  )}
                 </div>
               )}
             </div>
