@@ -433,7 +433,7 @@ export const AdminTestsPage: React.FC = () => {
         </div>
 
         {/* ── SUBSECTION TABS: TEST SESSIONS vs CLASS TESTS vs STUDENT RESULTS ── */}
-        <div className="flex items-center gap-1.5 p-1 bg-violet-50 border border-violet-200/80 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
+        <div className="portal-test-tabs flex items-center gap-1.5 p-1 bg-violet-50 border border-violet-200/80 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
           <button
             id="admin-tab-test-sessions"
             onClick={() => setActiveTab('test-sessions')}
