@@ -592,7 +592,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
                     onClick={() => setShowDetails(false)}
                     className="text-white/60 hover:text-white p-1 cursor-pointer"
                   >
-                    <X size={14} />
+                    <span className="sch-close-label">Close</span>
                   </button>
                 </div>
                 <div className="space-y-1.5 text-white/80">

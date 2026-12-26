@@ -2167,7 +2167,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         className="chat-icon-btn w-7 h-7 rounded-lg hover:bg-black/5 dark:hover:bg-zinc-800 flex items-center justify-center text-[#54656F] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white ml-0.5 outline-none select-none"
                         title="Close search"
                       >
-                        <X size={16} />
+                        <span className="sch-close-label">Close</span>
                       </button>
                     </div>
                   </div>
