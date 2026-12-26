@@ -9,7 +9,7 @@ interface SectionHeaderProps {
 
 export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, description, subtitle, actions }) => {
   return (
-    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+    <div className="portal-page-header flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
       <div>
         <h1 className="text-2xl font-extrabold text-[#111111] tracking-tight">{title}</h1>
         {(description || subtitle) && (
@@ -17,7 +17,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({ title, description
         )}
       </div>
       {actions && (
-        <div className="flex items-center gap-3">
+        <div className="portal-page-header-actions flex items-center gap-3">
           {actions}
         </div>
       )}
