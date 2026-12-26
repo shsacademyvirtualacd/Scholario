@@ -19,6 +19,11 @@ export interface ClassReminderState {
  * Scoped independently per class instance so Class A timers never interfere with Class B.
  */
 const activeReminders = new Map<string, ClassReminderState>();
+let reminderSyncGeneration = 0;
+
+function sameReminderTime(a: ClassSlot, b: ClassSlot) {
+  return a.start_time === b.start_time && a.end_time === b.end_time;
+}
 
 /**
  * Triggers the browser notification for a teacher class reminder.
@@ -89,39 +94,32 @@ export function fireTeacherReminderNotification(
 /**
  * Checks if a class link has already been posted for a slot on a given date.
  */
-export async function checkIsLinkPosted(slotId: string, sessionDate: string): Promise<boolean> {
+export async function checkIsLinkPosted(slotId: string, sessionDate: string): Promise<boolean | null> {
   const scheduleId = `${slotId}_${sessionDate}`;
-  const existing = activeReminders.get(scheduleId);
-  if (existing?.isPosted) return true;
+  if (activeReminders.get(scheduleId)?.isPosted) return true;
 
   try {
-    // 1. Check class_session_links table
-    const { data: sessionLink } = await (supabase as any)
+    const { data: links, error: linkError } = await (supabase as any)
       .from('class_session_links')
       .select('link_url')
       .eq('slot_id', slotId)
-      .eq('session_date', sessionDate)
-      .maybeSingle();
+      .eq('session_date', sessionDate);
+    if ((links || []).some((link: any) => String(link.link_url || '').trim())) return true;
 
-    if (sessionLink?.link_url && sessionLink.link_url.trim().length > 0) {
-      return true;
-    }
-
-    // 2. Check live_sessions table by slot_id (clean UUID matching)
-    const { data: liveSession } = await (supabase as any)
+    // Recurring slot IDs can have old ended live-session rows. Only today's
+    // actual live row can stop reminders for this class instance.
+    const { data: liveRows, error: liveError } = await (supabase as any)
       .from('live_sessions')
       .select('status, class_link')
       .eq('slot_id', slotId)
-      .maybeSingle();
-
-    if (liveSession?.status === 'live' || (liveSession?.class_link && liveSession.class_link.trim().length > 0)) {
-      return true;
-    }
+      .eq('session_date', sessionDate)
+      .eq('status', 'live');
+    if ((liveRows || []).some((row: any) => row.status === 'live')) return true;
+    return linkError || liveError ? null : false;
   } catch (err) {
     console.warn('[TeacherReminderService] Error checking link posted status:', err);
+    return null;
   }
-
-  return false;
 }
 
 /**
@@ -159,6 +157,7 @@ export function clearSlotReminder(scheduleId: string): void {
  * Clears all active reminders on unmount or logout.
  */
 export function clearAllTeacherReminders(): void {
+  reminderSyncGeneration++;
   activeReminders.forEach((state) => {
     if (state.timeoutId) clearTimeout(state.timeoutId);
     if (state.intervalId) clearInterval(state.intervalId);
@@ -177,14 +176,15 @@ export function scheduleClassSlotReminder(
   sessionDate: string,
   isPosted: boolean
 ): void {
-  if (!slot?.id || slot.is_cancelled) return;
-
+  if (!slot?.id) return;
   const scheduleId = `${slot.id}_${sessionDate}`;
-
-  // Clear any pre-existing timer for this slot before setting up a new one
-  if (activeReminders.has(scheduleId)) {
-    clearSlotReminder(scheduleId);
-  }
+  if (slot.is_cancelled || (slot as any).is_deleted) { clearSlotReminder(scheduleId); return; }
+  const existing = activeReminders.get(scheduleId);
+  if (existing?.isPosted) return;
+  if (existing && isPosted) { stopClassReminder(scheduleId); return; }
+  if (existing && sameReminderTime(existing.slot, slot)) return;
+  // Refresh only a changed class instance; a no-op sync must not restart a timer.
+  if (existing) clearSlotReminder(scheduleId);
 
   if (isPosted) {
     activeReminders.set(scheduleId, {
@@ -231,14 +231,19 @@ export function scheduleClassSlotReminder(
     if (state.intervalId) clearInterval(state.intervalId);
 
     // Repeat every 2 minutes (120,000 ms)
+    let checking = false;
     state.intervalId = setInterval(async () => {
+      if (checking || activeReminders.get(scheduleId) !== state) return;
       // 1. Check if posted in memory or database
       if (state.isPosted) {
         stopClassReminder(scheduleId);
         return;
       }
 
-      const nowPosted = await checkIsLinkPosted(slot.id, sessionDate);
+      checking = true;
+      let nowPosted: boolean | null;
+      try { nowPosted = await checkIsLinkPosted(slot.id, sessionDate); } finally { checking = false; }
+      if (activeReminders.get(scheduleId) !== state || state.isPosted) return;
       if (nowPosted) {
         stopClassReminder(scheduleId);
         return;
@@ -246,10 +251,11 @@ export function scheduleClassSlotReminder(
 
       // 2. Check if date rolled over
       const nowPkt = getPKTNow();
-      if (nowPkt.dateString !== sessionDate) {
-        stopClassReminder(scheduleId);
+      if (nowPkt.dateString !== sessionDate || nowPkt.totalMins - endMins > 120) {
+        clearSlotReminder(scheduleId);
         return;
       }
+      if (nowPosted === null) return;
 
       // 3. Fire repeat reminder
       state.lastFiredAt = Date.now();
@@ -268,15 +274,18 @@ export function scheduleClassSlotReminder(
       }
 
       const nowPosted = await checkIsLinkPosted(slot.id, sessionDate);
+      if (activeReminders.get(scheduleId) !== state || state.isPosted) return;
       if (nowPosted) {
         stopClassReminder(scheduleId);
         return;
       }
-
-      // Fire first notification exactly at 30 minutes before start
-      state.firstFired = true;
-      state.lastFiredAt = Date.now();
-      fireTeacherReminderNotification(slot, scheduleId, 'first');
+      if (getPKTNow().dateString !== sessionDate) { clearSlotReminder(scheduleId); return; }
+      // If link status cannot be verified, postpone to the repeat interval.
+      if (nowPosted === false) {
+        state.firstFired = true;
+        state.lastFiredAt = Date.now();
+        fireTeacherReminderNotification(slot, scheduleId, 'first');
+      }
 
       // Then start 2-minute repeat interval
       startRepeatingInterval();
@@ -308,61 +317,38 @@ export async function syncTeacherClassReminders(
   teacherId: string,
   slots: ClassSlot[]
 ): Promise<void> {
-  if (!teacherId || !slots || slots.length === 0) {
-    return;
-  }
-
+  if (!teacherId || !Array.isArray(slots)) return;
+  const generation = ++reminderSyncGeneration;
   const pkt = getPKTNow();
   const todayDate = pkt.dateString;
-  const todayDayIndex = pkt.dayIndex;
+  const todaySlots = slots.filter(s => !s.is_cancelled && !(s as any).is_deleted && s.day_of_week === pkt.dayIndex);
+  const currentKeys = new Set(todaySlots.map(s => `${s.id}_${todayDate}`));
+  Array.from(activeReminders.keys()).forEach(key => {
+    if (!currentKeys.has(key)) clearSlotReminder(key);
+  });
+  if (!todaySlots.length) return;
 
-  // Filter slots for today
-  const todaySlots = slots.filter(
-    (s) => !s.is_cancelled && s.day_of_week === todayDayIndex
-  );
-
-  if (todaySlots.length === 0) {
+  const slotIds = todaySlots.map(s => s.id);
+  const postedSlotSet = new Set<string>();
+  try {
+    const [sessionLinks, liveSessions] = await Promise.all([
+      (supabase as any).from('class_session_links').select('slot_id, link_url')
+        .in('slot_id', slotIds).eq('session_date', todayDate),
+      (supabase as any).from('live_sessions').select('slot_id, status')
+        .in('slot_id', slotIds).eq('session_date', todayDate).eq('status', 'live'),
+    ]);
+    if (generation !== reminderSyncGeneration) return;
+    // An outage is not evidence a teacher failed to post links. Existing timers
+    // stay active and check again; do not create a burst of false notifications.
+    if (sessionLinks.error || liveSessions.error) return;
+    for (const link of sessionLinks.data || []) if (String(link.link_url || '').trim()) postedSlotSet.add(link.slot_id);
+    for (const row of liveSessions.data || []) if (row.status === 'live' && row.slot_id) postedSlotSet.add(row.slot_id);
+  } catch (err) {
+    console.warn('[TeacherReminderService] Error fetching today links:', err);
     return;
   }
 
-  // Fetch all existing posted links for today to initialize state
-  const slotIds = todaySlots.map((s) => s.id);
-  const postedSlotSet = new Set<string>();
-
-  try {
-    // Check class_session_links
-    const { data: sessionLinks } = await (supabase as any)
-      .from('class_session_links')
-      .select('slot_id, link_url')
-      .in('slot_id', slotIds)
-      .eq('session_date', todayDate);
-
-    (sessionLinks || []).forEach((link: any) => {
-      if (link.link_url && link.link_url.trim().length > 0) {
-        postedSlotSet.add(link.slot_id);
-      }
-    });
-
-    // Check live_sessions using slot_id array (clean UUID matching)
-    const { data: liveSessions } = await (supabase as any)
-      .from('live_sessions')
-      .select('id, slot_id, status, class_link')
-      .in('slot_id', slotIds);
-
-    (liveSessions || []).forEach((ls: any) => {
-      if (ls.status === 'live' || (ls.class_link && ls.class_link.trim().length > 0)) {
-        if (ls.slot_id) postedSlotSet.add(ls.slot_id);
-      }
-    });
-  } catch (err) {
-    console.warn('[TeacherReminderService] Error fetching today links:', err);
-  }
-
-  // Schedule each slot independently
-  todaySlots.forEach((slot) => {
-    const isPosted = postedSlotSet.has(slot.id);
-    scheduleClassSlotReminder(slot, todayDate, isPosted);
-  });
+  todaySlots.forEach(slot => scheduleClassSlotReminder(slot, todayDate, postedSlotSet.has(slot.id)));
 
   // ── 10-Minute Pre-Class Checks for Overlapping Classes & Missing Links ─────
   // Group today's slots by start_time to find concurrent/overlapping classes
@@ -376,6 +362,7 @@ export async function syncTeacherClassReminders(
   });
 
   slotsByTime.forEach(async (groupSlots, startTime) => {
+    if (generation !== reminderSyncGeneration) return;
     const startMins = timeStrToMins(startTime);
     const minsUntilStart = startMins - pkt.totalMins;
 
@@ -421,7 +408,7 @@ export async function syncTeacherClassReminders(
             console.warn('[TeacherReminderService] insert overlap notif error:', e);
           }
 
-          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          if (generation === reminderSyncGeneration && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
             try {
               new Notification(overlapTitle, {
                 body: overlapMessage,
@@ -437,6 +424,7 @@ export async function syncTeacherClassReminders(
 
       // 2. Reminder 10 minutes before if any session still has no link:
       for (const slot of groupSlots) {
+        if (generation !== reminderSyncGeneration) return;
         if (!postedSlotSet.has(slot.id)) {
           const subj = getSlotSubject(slot);
           const noLinkDedupeKey = `teacher_nolink_10m_${slot.id}_${todayDate}`;
@@ -463,7 +451,7 @@ export async function syncTeacherClassReminders(
               console.warn('[TeacherReminderService] insert no-link notif error:', e);
             }
 
-            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            if (generation === reminderSyncGeneration && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
               try {
                 new Notification(noLinkTitle, {
                   body: noLinkMessage,

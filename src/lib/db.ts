@@ -2162,8 +2162,11 @@ function triggerDownload(blob: Blob, note: any) {
   URL.revokeObjectURL(objectUrl);
 }
 
-/** All roles: get all notes for a set of offering IDs */
-export async function getNotesForOfferings(offeringIds: string[]): Promise<Note[]> {
+/** All roles: get all notes for a set of offering IDs.
+ * The student notes screen requests strict mode to distinguish a verified empty
+ * list from an unavailable database without changing existing callers.
+ */
+export async function getNotesForOfferings(offeringIds: string[], strict = false): Promise<Note[]> {
   if (!offeringIds || !Array.isArray(offeringIds) || offeringIds.length === 0) return [];
   try {
     const { data, error } = await supabase
@@ -2171,12 +2174,10 @@ export async function getNotesForOfferings(offeringIds: string[]): Promise<Note[
       .select('*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))')
       .in('offering_id', offeringIds)
       .order('created_at', { ascending: false });
-    if (error) {
-      console.warn('[getNotesForOfferings] error:', error);
-      return [];
-    }
-    return enrichNotesUrls(data || []);
+    if (error) throw error;
+    return await enrichNotesUrls(data || []);
   } catch (err) {
+    if (strict) throw err;
     console.warn('[getNotesForOfferings] exception:', err);
     return [];
   }
