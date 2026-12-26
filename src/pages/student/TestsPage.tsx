@@ -488,6 +488,7 @@ const StudentTestsContent: React.FC = () => {
             studentStream={effectiveStudentStream}
             studentSubjects={enrolledSubjects}
             onOpenLinkedTest={openLinkedPaper}
+            onSelectArea={area => setSectionTab(area === 'schedule' ? 'fbise-schedule' : 'tests')}
           />
         ) : sectionTab === 'fbise-schedule' ? (
           <FbiseScheduleStudentPanel
