@@ -87,7 +87,7 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
     try {
       const [fetchedLogs, fetchedTeachers] = await Promise.all([
         getStaffAttendanceLogs({ limit: 500 }),
-        getAllTeachers().catch(() => [] as Teacher[]),
+        getAllTeachers(),
       ]);
 
       setLogs(fetchedLogs);
@@ -111,7 +111,7 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
   // Teacher map
   const teacherMap = useMemo(() => {
     const map = new Map<string, Teacher>();
-    teachers.forEach((t) => map.set(t.id, t));
+    teachers.forEach((t) => { if (t.user_id) map.set(t.user_id, t); });
     return map;
   }, [teachers]);
 
@@ -494,7 +494,7 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
                 >
                   <option value="all">All Teachers ({teachers.length})</option>
                   {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
+                    <option key={t.id} value={t.user_id ?? t.id}>
                       {t.full_name}
                     </option>
                   ))}
@@ -616,7 +616,7 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
             >
               <option value="all">All Teachers ({teachers.length})</option>
               {teachers.map((t) => (
-                <option key={t.id} value={t.id}>
+                <option key={t.id} value={t.user_id ?? t.id}>
                   {t.full_name}
                 </option>
               ))}
