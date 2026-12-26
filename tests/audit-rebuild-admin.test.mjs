@@ -28,18 +28,39 @@ async function bundled(path) {
 const db=await bundled('src/lib/db.ts');
 const archive=await bundled('src/lib/unlinkedTeacherProfileArchive.ts');
 const fixture=(student,slot)=>({student_id:student,slot_id:slot,session_date:'2026-12-28',status:'present',marked_by:'teacher'});
-test('bulk attendance validates all slots, refuses partial/failed write, correct teacher marker',async()=>{
+test('bulk attendance requires transactional server receipts with correct actor and no client-supplied marker',async()=>{
  const rows=[fixture('a','x'),fixture('b','y')];queryCalls=[];
- queryResult=(table,calls)=>table==='class_slots'?{data:{id:'slot',day_of_week:0,offering_id:'off',is_cancelled:calls.some(x=>x[0]==='eq'&&x[1][1]==='y')},error:null}:{data:rows,error:null};
- await assert.rejects(db.upsertAttendanceBatch(rows));
- assert.equal(queryCalls.filter(x=>x[1]==='upsert').length,0);
- queryResult=(table)=>table==='class_slots'?{data:{day_of_week:0,offering_id:'off'},error:null}:{error:Error('write failed')};
+ queryResult=()=>({error:Error('write failed')});
  await assert.rejects(db.upsertAttendanceBatch(rows),/write failed/);
- assert.equal(queryCalls.filter(x=>x[1]==='upsert').length,1);
- queryResult=(table)=>table==='class_slots'?{data:{day_of_week:0,offering_id:'off'},error:null}:{data:[rows[0]],error:null};
+ assert.equal(queryCalls.filter(x=>x[1]==='sch_record_attendance_batch').length,1);
+ const confirmed=rows.map((r,i)=>({...r,id:'saved-'+i,marked_at:'2026-12-28T10:00:00Z'}));
+ queryResult=()=>({data:[confirmed[0]],error:null});
  await assert.rejects(db.upsertAttendanceBatch(rows),/incomplete/);
- queryResult=(table)=>table==='class_slots'?{data:{day_of_week:0,offering_id:'off'},error:null}:{data:rows,error:null};
- await db.upsertAttendanceBatch(rows);assert.equal(queryCalls.filter(x=>x[1]==='upsert').at(-1)[2][0][0].marked_by,'teacher');
+ queryResult=()=>({data:confirmed.map(r=>({...r,marked_by:'admin'})),error:null});
+ await assert.rejects(db.upsertAttendanceBatch(rows),/incomplete/);
+ queryResult=()=>({data:confirmed,error:null});
+ await db.upsertAttendanceBatch(rows);
+ assert.equal(queryCalls.at(-1)[1],'sch_record_attendance_batch');
+ assert.ok(queryCalls.at(-1)[2].p_records.every(r=>!('marked_by' in r)&&!('marked_at' in r)));
+ const initial=queryCalls.length;
+ await assert.rejects(db.upsertAttendanceBatch([rows[0],rows[0]]),/Duplicate/);
+ assert.equal(queryCalls.length,initial);
+});
+test('student attendance requires persisted exact claim and final record overrides pending',async()=>{
+ const record={id:'confirmed-claim',student_id:'student',slot_id:'slot',session_date:'2026-12-28',status:'pending',marked_by:'student',marked_at:'2026-12-28T10:00:00Z'};
+ queryResult=()=>({error:Error('RLS rejected')});
+ await assert.rejects(db.markStudentSelfAttendance('student','slot','2026-12-28'),/RLS rejected/);
+ queryResult=()=>({data:{...record,student_id:'other'},error:null});
+ await assert.rejects(db.markStudentSelfAttendance('student','slot','2026-12-28'),/not confirmed/);
+ queryResult=()=>({data:record,error:null});
+ assert.equal((await db.markStudentSelfAttendance('student','slot','2026-12-28')).id,record.id);
+ assert.deepEqual(queryCalls.at(-1),['rpc','sch_claim_attendance',{p_slot_id:'slot',p_session_date:'2026-12-28'}]);
+ const final={...record,id:'final',status:'present',marked_by:'teacher'};
+ const second={...record,id:'other-claim',slot_id:'other-slot'};
+ assert.deepEqual(db.mergeAttendanceClaims([final],[record,second,second]),[final,second]);
+ for (const file of ['src/components/student/ClassSlotCard.tsx','src/components/student/MultiClassLiveCard.tsx','src/components/student/shared/StudentClassCard.tsx']){
+   const src=fs.readFileSync(file,'utf8');assert.doesNotMatch(src,/fallbackRec/);assert.match(src,/toast.error/);
+ }
 });
 test('bulk schedule and notifications reject partial confirmations',async()=>{
  queryResult=(table,calls)=>table==='class_slots'?{data:[{id:'a'}],error:null}:calls.some(x=>x[0]==='eq'&&x[1][0]==='user_id')?{error:Error('write error')}:{error:null};
