@@ -70,9 +70,14 @@ export const ProfilePage: React.FC = () => {
     getDashboardCounts().then(setCounts).catch(console.error);
   }, []);
 
-  const handleCopy = (text: string, type: 'email' | 'phone') => {
+  const handleCopy = async (text: string, type: 'email' | 'phone') => {
     if (!text) return;
-    navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast.error('Could not copy. Select and copy the displayed text manually.');
+      return;
+    }
     if (type === 'email') {
       setCopiedEmail(true);
       toast.success('Email copied to clipboard');
@@ -279,7 +284,7 @@ export const ProfilePage: React.FC = () => {
 
                 {/* Phone row with copy */}
                 <div
-                  onClick={() => handleCopy(phone || '+92 300 0000000', 'phone')}
+                  onClick={() => handleCopy(phone, 'phone')}
                   className="flex items-center justify-between p-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-900/60 border border-neutral-200/80 dark:border-neutral-800/80 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 transition-colors cursor-pointer group"
                   title="Click to copy phone"
                 >

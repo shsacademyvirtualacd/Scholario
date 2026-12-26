@@ -42,6 +42,7 @@ export const AttendanceAdminPage: React.FC = () => {
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [teacherRatings, setTeacherRatings] = useState<TeacherAttendanceRating[]>([]);
   const [loading, setLoading] = useState(true);
+  const [attendanceError, setAttendanceError] = useState<string | null>(null);
   const [stats, setStats] = useState<{
     attendanceRate: number;
     totalRecords: number;
@@ -106,17 +107,18 @@ export const AttendanceAdminPage: React.FC = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [tList, oList, sList, stList, eList, attList, overallStats, ratingsList] = await Promise.all([
+      const [tList, oList, sList, stList, eList, attList, ratingsList] = await Promise.all([
         getAllTeachers(),
         getAllOfferings(),
         getAllSlots(),
         getAllStudents(),
         getAllEnrollments(),
-        getAllAttendance(),
-        getOverallAttendanceStats(),
+        getAllAttendance(true),
         getAllTeacherAttendanceRatings(),
       ]);
 
+      const overallStats = await getOverallAttendanceStats(attList, stList);
+      setAttendanceError(null);
       setTeachers(tList);
       setOfferings(oList);
       setSlots(sList);
@@ -135,6 +137,7 @@ export const AttendanceAdminPage: React.FC = () => {
         }
       }
     } catch (err) {
+      setAttendanceError('Attendance could not be verified. Refresh to retry.');
       console.error('Failed loading admin attendance data:', err);
       toast.error('Failed to load attendance records');
     } finally {
@@ -151,12 +154,15 @@ export const AttendanceAdminPage: React.FC = () => {
     table: 'attendance',
     debounceMs: 1500,
     onAny: async () => {
-      const [attList, overallStats] = await Promise.all([
-        getAllAttendance(),
-        getOverallAttendanceStats(),
-      ]);
-      setAttendanceRecords(attList);
-      setStats(overallStats);
+      try {
+        const attList = await getAllAttendance(true);
+        const overallStats = await getOverallAttendanceStats(attList, students);
+        setAttendanceRecords(attList);
+        setStats(overallStats);
+        setAttendanceError(null);
+      } catch {
+        setAttendanceError('Attendance refresh failed. Last verified records are retained; refresh to retry.');
+      }
     }
   });
 
@@ -424,6 +430,7 @@ export const AttendanceAdminPage: React.FC = () => {
         </div>
       </div>
 
+      {attendanceError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{attendanceError}</p>}
       {/* Metrics Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {/* Attendance Rate */}
