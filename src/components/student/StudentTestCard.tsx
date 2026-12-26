@@ -43,6 +43,7 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
 
   // Calendar labels are Pakistan-local; submission access uses the exact instant.
   const {deadlineMs,diffDays,isOverdue,isDueToday,isDueSoon}=getTestDeadlineState(test.due_date);
+  const paperUnavailable = test.paper_access === 'closed' || (test.scheduled === true && isOverdue);
 
   const isSubmitted = Boolean(submission);
   const isGraded = submission?.status === 'graded';
@@ -55,6 +56,7 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
 
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if(paperUnavailable)return;
     setDownloading(true);
     try {
       await downloadTestBlob(test);
@@ -73,7 +75,7 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
 
   const handleView = (e: React.MouseEvent) => {
     e.stopPropagation();
-    onView(test);
+    if(!paperUnavailable)onView(test);
   };
 
   const titleClean = formatTitleCase(test.title);
@@ -174,11 +176,12 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
           <button
             type="button"
             onClick={handleView}
+            disabled={paperUnavailable}
             className="min-h-[44px] min-w-[44px] px-2.5 py-1 text-xs font-semibold rounded-lg text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center gap-1 transition-colors cursor-pointer"
             title="Preview paper"
           >
             <Eye size={13} />
-            <span>Paper</span>
+            <span>{paperUnavailable?'Paper closed':'Paper'}</span>
           </button>
 
           <ChevronRight
