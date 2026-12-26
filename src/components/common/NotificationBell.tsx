@@ -224,6 +224,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     }
     handleClose();
 
+    if (profile?.role==='teacher' && (notif.type==='class_started' || notif.type==='teacher_reminder' || notif.type==='admin_live_alert' || notif.url?.startsWith('/admin/schedule'))) {
+      navigate('/teacher/schedule');return;
+    }
     if (notif.url) {
       if (notif.url.startsWith('http://') || notif.url.startsWith('https://')) {
         window.open(notif.url, '_blank');
