@@ -10,7 +10,7 @@ import TestSessionsSection from '../../components/tests/TestSessionsSection';
 import FbiseScheduleTeacherPanel from '../../components/tests/FbiseScheduleTeacherPanel';
 import { TeacherIELTSWritingGrading } from '../../components/ielts/TeacherIELTSWritingGrading';
 import {
-  getTestsForTeacher,
+  getAllTests,
   getOfferingsForTeacher,
   getTeacherAssignedScope,
   isSubjectAuthorizedForTeacher,
@@ -22,6 +22,11 @@ import { FIXED_TEST_GRADE_CHIPS, normalizeGradeKey } from '../../lib/taxonomy';
 import type { TestPaper, TestSubmission, ClassOffering } from '../../types';
 
 export const TeacherTestsPage: React.FC = () => {
+  const { profile } = useAuth();
+  return <TeacherTestsPageContent key={profile?.id || 'no-teacher'} />;
+};
+
+const TeacherTestsPageContent: React.FC = () => {
   const { user, profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -68,34 +73,43 @@ export const TeacherTestsPage: React.FC = () => {
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
 
+  const [revision, setRevision] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const request = React.useRef(0);
   const fetchData = async () => {
+    const version = ++request.current;
     try {
       setLoading(true);
       const teacherId = profile?.id;
+      if (!teacherId) { setTests([]); setOfferings([]); setTeacherScope(null); setSelectedTestId(null); return; }
       const teacherEmail = user?.email || (profile as any)?.email;
       const teacherName = profile?.full_name;
 
-      const [teacherTests, teacherOfferings, scope] = await Promise.all([
-        getTestsForTeacher(teacherId, teacherEmail, teacherName),
+      const [allTests, teacherOfferings, scope] = await Promise.all([
+        getAllTests(true),
         getOfferingsForTeacher(teacherId).catch(() => []),
-        getTeacherAssignedScope(teacherId, teacherEmail, teacherName).catch(() => null),
+        getTeacherAssignedScope(teacherId, teacherEmail, teacherName, true),
       ]);
 
+      if (version !== request.current) return;
+      const teacherTests = allTests.filter(t => scope.isAssigned &&
+        isSubjectAuthorizedForTeacher(t.subject, scope, t.board || undefined, t.grade || undefined));
+      setLoadFailed(false);
       setTests(teacherTests);
       setOfferings(teacherOfferings);
       setTeacherScope(scope);
-      if (!selectedTestId && teacherTests.length > 0) {
-        setSelectedTestId(teacherTests[0].id);
-      }
+      setSelectedTestId(previous=>teacherTests.some(t=>t.id===previous)?previous:teacherTests[0]?.id??null);
     } catch (err) {
+      if (version === request.current) setLoadFailed(true);
       console.error('Error fetching tests for teacher:', err);
     } finally {
-      setLoading(false);
+      if (version === request.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    void fetchData();
+    return () => { request.current++; };
   }, [profile?.id, user?.email, profile?.full_name]);
 
   useRealtimeTable({
@@ -107,7 +121,7 @@ export const TeacherTestsPage: React.FC = () => {
   useRealtimeTable({
     table: 'test_submissions',
     debounceMs: 1500,
-    onAny: () => fetchData(),
+    onAny: () => { setRevision(n => n + 1); void fetchData(); },
   });
 
   // Extract distinct subjects from available tests
@@ -347,7 +361,8 @@ export const TeacherTestsPage: React.FC = () => {
                 </h3>
               </div>
 
-              {loading && tests.length === 0 ? (
+              {loadFailed && <div role="alert">Could not refresh tests. Existing data may be outdated. <button type="button" onClick={() => void fetchData()}>Retry</button></div>}
+              {loadFailed && !tests.length ? null : loading && tests.length === 0 ? (
                 <div className="space-y-3 animate-pulse">
                   {[1, 2, 3].map((n) => (
                     <div key={n} className="bg-white dark:bg-neutral-900 rounded-2xl border border-[#E5E5E5] dark:border-neutral-800 p-5 h-36" />
@@ -383,8 +398,8 @@ export const TeacherTestsPage: React.FC = () => {
 
             {/* Right Column: Submissions & Grading (7 Cols) */}
             <div className="lg:col-span-6 xl:col-span-7 sticky top-4">
-              <TeacherSubmissionsPanel key={selectedTest?.id || 'empty'}
-                selectedTest={selectedTest}
+              <TeacherSubmissionsPanel revision={revision} key={selectedTest?.id || 'empty'}
+                selectedTest={loadFailed ? null : selectedTest}
                 onOpenTestViewer={(t) => setViewingTest(t)}
                 onOpenSubmissionViewer={(s) => setViewingSubmission(s)}
               />
