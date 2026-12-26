@@ -13,7 +13,7 @@ import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { 
   getAllRoster, addRosterEntry, updateRosterEntry, saveStudentRosterAcademics,
   deleteRosterEntry, getAllOfferings, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus, requireRosterStudentProfile, clearPaidStudentFeeLock,
-  notifyTeacherOverlappingClasses
+  setTeacherDirectoryArchive, notifyTeacherOverlappingClasses
 } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
 import { listUnlinkedTeacherProfileArchives, setUnlinkedTeacherProfileArchive } from '../../lib/unlinkedTeacherProfileArchive';
@@ -535,6 +535,7 @@ export const RosterManagerPage: React.FC = () => {
 
   const triggerDelete = (entry: RosterEntry) => {
     if(entry.unlinked_teacher_profile && !archiveAvailable) {toast.error('Archive status unavailable. Refresh before changing it.');return;}
+    if(!entry.unlinked_teacher_profile&&!entry.unlinked_teacher_directory&&(entry.profile_id||entry.class_ids?.length||entry.fee_suspended||entry.awaiting_termination)){toast.error('Linked or previously used accounts cannot be permanently removed here. Suspend access instead; history is retained.');return;}
     if (entry.role === 'admin') {
       toast.error('Protected administrator accounts cannot be deleted.');
       return;
@@ -556,6 +557,13 @@ export const RosterManagerPage: React.FC = () => {
 
     setDeleteSubmitting(true);
     try {
+      if(entryToDelete.unlinked_teacher_directory){
+        await setTeacherDirectoryArchive(entryToDelete.id,true);
+        setRoster(prev=>prev.filter(r=>r.id!==entryToDelete.id));
+        setDeleteModalOpen(false);setEntryToDelete(null);setDeleteConfirmNameInput('');setDetailEntry(null);
+        toast.success('Unlinked teacher directory entry archived. Account records retained.');
+        return;
+      }
       if(entryToDelete.unlinked_teacher_profile) {
         if(!entryToDelete.profile_id || !archiveAvailable) throw new Error('Profile archive status unavailable.');
         const profileId=entryToDelete.profile_id;
@@ -566,17 +574,14 @@ export const RosterManagerPage: React.FC = () => {
         await refreshProfileArchives();
         return;
       }
-      await deleteRosterEntry(entryToDelete.id);
-      setRoster(prev => prev.filter(r => r.id !== entryToDelete.id && r.profile_id !== entryToDelete.id));
-      
-      const offeringsData = await getAllOfferings().catch(() => []);
-      setOfferings(offeringsData);
+      await deleteRosterEntry(entryToDelete,deleteConfirmNameInput);
+      setRoster(prev => prev.filter(r => r.id !== entryToDelete.id));
 
       if (detailEntry?.id === entryToDelete.id) {
         setDetailEntry(null);
       }
 
-      toast.success(`${entryToDelete.full_name} was completely removed.`);
+      toast.success(`Unused roster entry for ${entryToDelete.full_name} was removed.`);
       setDeleteModalOpen(false);
       setEntryToDelete(null);
       setDeleteConfirmNameInput('');
@@ -1334,7 +1339,7 @@ export const RosterManagerPage: React.FC = () => {
                                 onClick={() => triggerDelete(entry)}
                                 className="w-full text-left px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2"
                               >
-                                <Trash2 size={13} /> {entry.unlinked_teacher_profile ? (entry.profile_id && profileArchiveMap[entry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : 'Delete Account...'}
+                                <Trash2 size={13} /> {entry.unlinked_teacher_profile ? (entry.profile_id && profileArchiveMap[entry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : entry.unlinked_teacher_directory?'Archive unlinked entry':'Remove unused roster entry…'}
                               </button>
                             </div>
                           )}
@@ -1612,7 +1617,7 @@ export const RosterManagerPage: React.FC = () => {
                                       onClick={() => triggerDelete(entry)}
                                       className="w-full text-left px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2 cursor-pointer"
                                     >
-                                      <Trash2 size={13} /> {entry.unlinked_teacher_profile ? (entry.profile_id && profileArchiveMap[entry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : 'Delete Account...'}
+                                      <Trash2 size={13} /> {entry.unlinked_teacher_profile ? (entry.profile_id && profileArchiveMap[entry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : entry.unlinked_teacher_directory?'Archive unlinked entry':'Remove unused roster entry…'}
                                     </button>
                                   </div>
                                 </div>
@@ -1806,7 +1811,7 @@ export const RosterManagerPage: React.FC = () => {
                     onClick={() => triggerDelete(detailEntry)}
                     className="w-full min-h-[44px] p-2.5 mt-2 rounded-xl text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60 border border-red-200 dark:border-red-800 flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <Trash2 size={14} /> {detailEntry.unlinked_teacher_profile ? (detailEntry.profile_id && profileArchiveMap[detailEntry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : 'Permanently Delete Account...'}
+                    <Trash2 size={14} /> {detailEntry.unlinked_teacher_profile ? (detailEntry.profile_id && profileArchiveMap[detailEntry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : detailEntry.unlinked_teacher_directory?'Archive unlinked entry':'Remove unused roster entry…'}
                   </button>
                 </div>
               )}
@@ -2313,16 +2318,16 @@ export const RosterManagerPage: React.FC = () => {
               </div>
               <div>
                 <h3 className="text-base font-black text-zinc-900 dark:text-neutral-100">
-                  {entryToDelete.unlinked_teacher_profile ? (entryToDelete.profile_id && profileArchiveMap[entryToDelete.profile_id] ? 'Restore directory entry' : 'Archive unlinked teacher entry') : `Delete ${entryToDelete.role === 'teacher' ? 'Faculty' : 'Student'} Account`}
+                  {entryToDelete.unlinked_teacher_profile ? (entryToDelete.profile_id && profileArchiveMap[entryToDelete.profile_id] ? 'Restore directory entry' : 'Archive unlinked teacher entry') : entryToDelete.unlinked_teacher_directory?'Archive unlinked teacher entry':'Remove unused roster entry'}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-neutral-400">
-                  {entryToDelete.unlinked_teacher_profile?'Reversible directory change only':'Permanent cascading removal'}
+                  {entryToDelete.unlinked_teacher_profile||entryToDelete.unlinked_teacher_directory?'Reversible directory change only':'Unused placeholder only'}
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-zinc-600 dark:text-neutral-300 leading-relaxed">
-              {entryToDelete.unlinked_teacher_profile ? 'Only the directory entry changes. No account, attendance, payment, profile or history is deleted.' : <>This action will permanently delete <strong>{entryToDelete.full_name}</strong> ({entryToDelete.email}). Existing data may be affected.</>}
+              {entryToDelete.unlinked_teacher_profile||entryToDelete.unlinked_teacher_directory ? 'Only the directory entry changes. No account, attendance, payment, profile or history is deleted.' : <>Remove the unused roster placeholder for <strong>{entryToDelete.full_name}</strong> ({entryToDelete.email}). Linked accounts or existing history block removal. No authentication, grades or payment history will be deleted.</>}
             </p>
 
             <div className="p-3 bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-xl space-y-2">
@@ -2360,7 +2365,7 @@ export const RosterManagerPage: React.FC = () => {
                 className="min-h-[44px] flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {deleteSubmitting ? <Clock size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                {entryToDelete.unlinked_teacher_profile ? 'Confirm directory change' : 'Confirm Delete'}
+                {entryToDelete.unlinked_teacher_profile||entryToDelete.unlinked_teacher_directory ? 'Confirm directory change' : 'Confirm removal'}
               </button>
             </div>
           </div>
