@@ -7,12 +7,15 @@ const ids={admin:'10000000-0000-4000-8000-000000000001',student:'10000000-0000-4
 const teacherRow='20000000-0000-4000-8000-000000000003';
 const classId='30000000-0000-4000-8000-000000000001';
 const offering={id:'fixture-offering',class_id:classId,class:{id:classId,board_id:'fbise',grade:'11'},subject:{name:'Physics'},stream_id:'fixture-stream',stream:{name:'Pre-Engineering'},teacher_id:teacherRow};
-const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_schedule_entries:[],fbise_schedule_entries:[],test_submissions:[]};
-let fakeRole='admin',rejectStorage=false,rejectGrade=false,replaceOnGrade=null;
+const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role,...(role==='student'?{class_id:classId,board_id:'fbise',stream:'Pre-Engineering',plan_type:'all'}:{})})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_schedule_entries:[],fbise_schedule_entries:[],test_submissions:[]};
+let fakeRole='admin',rejectStorage=false,rejectGrade=false,replaceOnGrade=null,entitled=true,afterPut=null;
+const privatePdfs=new Map();
 globalThis.fetch=async()=>{throw Error('External network prohibited during fixture initialization');};
 const copies=value=>structuredClone(value);
 function dbClient(){
   return {auth:{getUser:async token=>({data:{user:ids[token]?{id:ids[token]}:null},error:ids[token]?null:{message:'invalid fixture token'}}),getSession:async()=>({data:{session:{access_token:fakeRole}}})},
+    rpc:async(name,args)=>{assert.equal(name,'sch_student_section_allowed');assert.equal(args.section,'tests');return {data:entitled,error:null};},
+    storage:{from(bucketName){assert.equal(bucketName,'test-papers');return {download:async path=>({data:privatePdfs.get(path)||null,error:privatePdfs.has(path)?null:{message:'not found'}})};}},
     from(table){
       assert.ok(table in tables,'Unexpected local table '+table);
       let mode='read',payload=null,filters=[],head=false;
@@ -49,7 +52,7 @@ const worker=(await bundled('src/worker.ts')).default;
 const client=await bundled('src/lib/writtenTestService.ts');
 const stored=new Map();
 const bucket={
- async put(key,bytes,metadata){if(rejectStorage)return null;stored.set(key,{body:new Uint8Array(bytes),customMetadata:metadata.customMetadata,httpMetadata:metadata.httpMetadata,uploaded:new Date()});return {key};},
+ async put(key,bytes,metadata){if(rejectStorage)return null;stored.set(key,{body:new Uint8Array(bytes),size:bytes.byteLength,customMetadata:metadata.customMetadata,httpMetadata:metadata.httpMetadata,writeHttpMetadata(h){if(metadata.httpMetadata?.contentType)h.set('Content-Type',metadata.httpMetadata.contentType);},uploaded:new Date()});if(afterPut)afterPut(key);return {key};},
  async get(key){return stored.get(key)||null;},async head(key){return stored.get(key)||null;},async delete(key){stored.delete(key);}
 };
 const env={SUPABASE_URL:'https://isolated.invalid',SUPABASE_ANON_KEY:'fixture-anon',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',NOTES_BUCKET:bucket};
@@ -130,6 +133,7 @@ test('imported schedule controls actual question GET, photo upload and original 
 
 test('ordinary grading rejects stale file versions and racing replacements, then accepts exact fresh review',async()=>{
  const student=ids.student,id='fixture-pdf-'+randomUUID(),test_id='fixture-test-'+randomUUID();
+ tables.tests.push({id:test_id,title:'Ordinary grading fixture',board:'fbise',board_id:'fbise',grade:'11',subject:'Physics',stream:'Pre-Engineering',teacher_id:teacherRow,file_type:'pdf',file_path:'tests/'+test_id+'_paper.pdf',status:null,published_at:new Date().toISOString(),total_marks:10,due_date:future()});
  const original={id,test_id,student_id:student,status:'submitted',file_type:'pdf',file_path:'submissions/'+student+'/old.pdf',submitted_at:new Date(Date.now()-3000).toISOString(),graded_at:null,marks_obtained:null};
  tables.test_submissions.push({...original});
  const row=tables.test_submissions.at(-1);
@@ -160,4 +164,125 @@ test('ordinary grading rejects stale file versions and racing replacements, then
  assert.equal(row.marks_obtained,8);
  assert.equal(row.status,'graded');
  assert.equal((await grade(freshReview)).status,409);
+});
+
+function ordinaryRequest(path,role='student',init={}){
+ return worker.fetch(new Request('https://scholario-fixture.invalid'+path,{...init,headers:{...(role?{Authorization:'Bearer '+role}:{}),...init.headers}}),env,{waitUntil(){}});
+}
+function ordinaryPaper(id,extra={}){
+ return {id,title:'Synthetic ordinary paper',board:'fbise',board_id:'fbise',grade:'11',subject:'Physics',stream:'Pre-Engineering',
+  teacher_id:teacherRow,file_type:'pdf',file_path:'tests/'+id+'_paper.pdf',file_url:'/api/tests/view/'+id,status:null,published_at:new Date().toISOString(),
+  created_at:new Date().toISOString(),total_marks:10,due_date:future(),instructions:'Synthetic question instructions',
+  answer_key_path:'tests/'+id+'/answer-key.pdf',answer_key_url:'PRIVATE-ANSWER-KEY',...extra};
+}
+const submitOrdinary=(id,role='student')=>{
+ const form=new FormData();form.set('file',new File(['%PDF-1.7\nfixture'],'sheet.pdf',{type:'application/pdf'}));
+ form.set('test_id',id);form.set('student_name','FORGED NAME');form.set('student_email','forged@invalid.test');
+ return ordinaryRequest('/api/submissions/upload',role,{method:'POST',body:form});
+};
+const paperList=async(role='student')=>{
+ const response=await ordinaryRequest('/api/student-class-tests',role);
+ assert.equal(response.status,200);return (await response.json()).tests;
+};
+test('ordinary endpoints retain legacy class papers, deny unauthenticated, unentitled and unrelated access',async()=>{
+ const id='legacy-regular-'+randomUUID();
+ const paper=ordinaryPaper(id);
+ tables.tests.push(paper);
+ const data=new TextEncoder().encode('%PDF-1.7 synthetic legacy file');
+ await bucket.put(paper.file_path,data,{customMetadata:{testId:id},httpMetadata:{contentType:'application/pdf'}});
+ assert.equal((await ordinaryRequest('/api/student-class-tests',null)).status,401);
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id,null)).status,401);
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id,'other')).status,403);
+ entitled=false;assert.equal((await ordinaryRequest('/api/student-class-tests')).status,403);
+ assert.equal((await ordinaryRequest('/api/tests/dl/'+id)).status,403);
+ assert.equal((await submitOrdinary(id)).status,403);entitled=true;
+ const view=await ordinaryRequest('/api/tests/view/'+id);
+ assert.equal(view.status,200);
+ assert.equal(view.headers.get('cache-control'),'private, no-store');
+ assert.equal(await view.text(),new TextDecoder().decode(data));
+ const found=(await paperList()).find(t=>t.id===id);
+ assert.equal(found.paper_access,'open');assert.equal(found.can_submit,true);
+ assert.equal('answer_key_path' in found,false);assert.equal('answer_key_url' in found,false);
+ assert.equal('file_path' in found,false);
+ // Existing all-subject class profile remains eligible even without an enrollment row.
+ const enrollment=tables.enrollments.shift();
+ try {
+   assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,200);
+   const profile=tables.profiles.find(p=>p.id===ids.student);profile.plan_type=null;
+   assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,403);
+   profile.plan_type='custom';profile.subjects=['Chemistry'];
+   assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,403);
+   profile.subjects=['Physics'];
+   assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,200);
+   profile.plan_type='all';profile.subjects=[];
+ } finally {tables.enrollments.push(enrollment);}
+ const wrong=ordinaryPaper('wrong-course-'+randomUUID(),{subject:'Chemistry'});tables.tests.push(wrong);
+ assert.equal((await ordinaryRequest('/api/tests/view/'+wrong.id)).status,403);
+ assert.equal((await submitOrdinary(wrong.id)).status,403);
+ assert.equal((await paperList()).some(t=>t.id===wrong.id),false);
+ paper.due_date=new Date(Date.now()-10).toISOString();
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,200); // ordinary homework review
+ assert.equal((await submitOrdinary(id)).status,409);
+ assert.equal((await paperList()).find(t=>t.id===id).can_submit,false);
+});
+test('ordinary imported exam: Save Ready/early/closed denied, exact live private PDF opens, submission and assigned teacher grading succeed',async()=>{
+ const scheduleId=randomUUID(),id='schedule-'+scheduleId,path=scheduleId+'/fixture.pdf';
+ const starts=new Date(Date.now()-1000).toISOString(),ends=future();
+ const paper=ordinaryPaper(id,{schedule_entry_id:scheduleId,file_path:'test-papers/'+path,stream:'all',status:'published'});
+ const row={id:scheduleId,linked_test_id:id,board_id:'fbise',grade:'11',subject:'Physics',stream:'Pre-Engineering',teacher_id:teacherRow,teacher_user_id:ids.teacher,
+  paper_file_path:path,status:'published',setup_status:'ready',starts_at:starts,ends_at:ends};
+ tables.tests.push(paper);tables.test_schedule_entries.push(row);
+ tables.test_sessions.push({id:'legacy-cannot-bypass',test_id:id,board:'fbise',grade:'11',subject:'Physics',stream:'all',status:'published',starts_at:starts,ends_at:ends});
+ privatePdfs.set(path,new Blob(['%PDF-1.7 fixture private'],{type:'application/pdf'}));
+ for(const route of ['view','dl'])assert.equal((await ordinaryRequest('/api/tests/'+route+'/'+id)).status,409);
+ assert.equal((await paperList()).some(t=>t.id===id),false);
+ const before=tables.test_submissions.length,storageBefore=stored.size;
+ assert.equal((await submitOrdinary(id)).status,409);
+ assert.equal(tables.test_submissions.length,before);assert.equal(stored.size,storageBefore);
+ row.status='live';row.setup_status='live';row.starts_at=new Date(Date.now()+60000).toISOString();
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,409);
+ assert.equal((await submitOrdinary(id)).status,409);
+ row.starts_at=starts;row.stream='Medical';
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,409);
+ row.stream='Pre-Engineering';
+ const view=await ordinaryRequest('/api/tests/view/'+id),download=await ordinaryRequest('/api/tests/dl/'+id);
+ assert.equal(view.status,200);assert.equal(download.status,200);
+ assert.equal(await view.text(),'%PDF-1.7 fixture private');assert.equal(await download.text(),'%PDF-1.7 fixture private');
+ assert.match(download.headers.get('content-disposition'),/^attachment/);
+ assert.equal((await paperList()).find(t=>t.id===id).paper_access,'open');
+ row.paper_file_path=scheduleId+'/other.pdf';
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,503);
+ row.paper_file_path=path;
+ // A schedule-specific assignee can review independently from their ordinary
+ // offering, and the former offering teacher cannot bypass explicit assignment.
+ row.teacher_id='other-teacher-row';row.teacher_user_id=ids.other;
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id,'teacher')).status,403);
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id,'other')).status,200);
+ row.teacher_id=teacherRow;row.teacher_user_id=ids.teacher;
+ afterPut=()=>{row.status='closed';row.setup_status='closed';afterPut=null;};
+ assert.equal((await submitOrdinary(id)).status,409);
+ assert.equal(tables.test_submissions.length,before);assert.equal(stored.size,storageBefore);
+ row.status='live';row.setup_status='live';
+ const response=await submitOrdinary(id);assert.equal(response.status,200);
+ const saved=(await response.json()).submission;
+ assert.equal(saved.student_id,ids.student);assert.equal(saved.student_name,'Synthetic student');
+ assert.notEqual(saved.student_email,'forged@invalid.test');
+ assert.ok(stored.has(saved.file_path));
+ row.status='closed';row.setup_status='closed';
+ assert.equal((await ordinaryRequest('/api/tests/view/'+id)).status,409);
+ assert.equal((await submitOrdinary(id)).status,409);
+ const history=(await paperList()).find(t=>t.id===id);
+ assert.equal(history.paper_access,'closed');assert.equal(history.file_url,'');assert.equal(history.instructions,null);
+ assert.equal(history.history_only,true);assert.equal(history.can_submit,false);
+ assert.equal((await ordinaryRequest('/api/submissions/view/'+saved.id,'student')).status,200);
+ assert.equal((await ordinaryRequest('/api/submissions/dl/'+saved.id,'other')).status,403);
+ assert.equal((await ordinaryRequest('/api/submissions/dl/'+saved.id,'teacher')).status,200);
+ const review=Object.fromEntries(['id','test_id','student_id','file_path','file_type','submitted_at','status','graded_at'].map(k=>[k,saved[k]??null]));
+ const body=JSON.stringify({submission_id:saved.id,review,marks_obtained:8,max_marks:10});
+ const grade=(role)=>ordinaryRequest('/api/submissions/grade',role,{method:'POST',headers:{'Content-Type':'application/json'},body});
+ assert.equal((await grade('other')).status,403);
+ // Fixture database nulls mirror Postgres nullable graded_at.
+ tables.test_submissions.find(s=>s.id===saved.id).graded_at=null;
+ const graded=await grade('teacher');assert.equal(graded.status,200);
+ assert.equal((await graded.json()).submission.marks_obtained,8);
 });

@@ -1,18 +1,15 @@
-import { importedExamBounds, importedExamLinkSeconds, isImportedExamOpen } from '../../lib/importedExamWindow';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { isImportedExamOpen } from '../../lib/importedExamWindow';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Calendar,
   Clock,
-  Download,
   ExternalLink,
-  Eye,
   FileText,
   Loader2,
   Play,
   RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import PortalModal from '../common/PortalModal';
 import { getPKTTodayString, isValidOptionalUrl } from '../../lib/testSessionService';
 import {
   FBISE_GRADE_CHIP_STYLE,
@@ -20,14 +17,12 @@ import {
   FBISE_PHASE_LABELS,
   FBISE_SESSION_CHIP_STYLE,
   FBISE_STREAM_CHIP_STYLE,
-  extractPdfFilenameFromPath,
   formatRelativeCountdownPKT,
   formatScheduleDateChip,
   formatScheduleTimeRangePKT,
   formatStreamLabel,
   getFbiseEntryCountdownPKT,
   getNormalizedEntryPhase,
-  getTestPaperSignedUrl,
   listFbiseEntriesForStudent,
   normalizeFbiseGrade,
   resolveStudentNormalizedStream,
@@ -65,8 +60,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
   const [error, setError] = useState<string | null>(null);
   const [phaseFilter, setPhaseFilter] = useState<'all' | FbisePhase>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [pdfActionId, setPdfActionId] = useState<string | null>(null);
-  const [previewPdf, setPreviewPdf] = useState<{ title: string; url: string; fileName: string; entryId: string; expiresAt: number } | null>(null);
+  const request=useRef(0),inFlight=useRef(false);
 
   const normalizedGrade = normalizeFbiseGrade(studentGrade);
   const gradeLabel = normalizedGrade ? `Grade ${normalizedGrade}` : 'your grade';
@@ -75,74 +69,36 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
     [studentStream, studentSubjects]
   );
 
-  const loadSchedule = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadSchedule = useCallback(async (quiet=false) => {
+    if(inFlight.current) return;
+    inFlight.current=true;
+    const version=++request.current;
+    if(!quiet)setLoading(true);
     try {
-      const rows = await listFbiseEntriesForStudent({
-        boardId: studentBoardId,
-        grade: studentGrade,
-        stream: effectiveStream,
-        subjects: studentSubjects,
-      });
-      setEntries(rows);
-    } catch (err: any) {
-      setError(err?.message || 'Could not load your test schedule.');
-    } finally {
-      setLoading(false);
+      const rows=await listFbiseEntriesForStudent({boardId:studentBoardId,grade:studentGrade,stream:effectiveStream,subjects:studentSubjects});
+      if(version!==request.current)return;
+      setEntries(rows);setError(null);
+    }catch(err:any){
+      if(version===request.current){setError(err?.message||'Could not load your test schedule.');}
+    }finally{
+      if(version===request.current){inFlight.current=false;setLoading(false);}
     }
-  }, [studentBoardId, studentGrade, effectiveStream, studentSubjects]);
+  },[studentBoardId,studentGrade,effectiveStream,studentSubjects]);
 
-  useEffect(() => {
+  useEffect(()=>{
+    request.current++;inFlight.current=false;setEntries([]);setError(null);
     void loadSchedule();
-  }, [loadSchedule]);
+    const onVisible=()=>{if(document.visibilityState==='visible')void loadSchedule(true);};
+    const refresh=window.setInterval(onVisible,30000);
+    document.addEventListener('visibilitychange',onVisible);
+    window.addEventListener('focus',onVisible);
+    return()=>{request.current++;inFlight.current=false;window.clearInterval(refresh);document.removeEventListener('visibilitychange',onVisible);window.removeEventListener('focus',onVisible);};
+  },[loadSchedule]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
-
-  useEffect(() => {
-    if (previewPdf && (nowMs >= previewPdf.expiresAt || !isImportedExamOpen(entries.find(e => e.id === previewPdf.entryId), nowMs))) setPreviewPdf(null);
-  }, [previewPdf, entries, nowMs]);
-
-  const handleOpenPdf = async (entry: FbiseScheduleEntry, mode: 'view' | 'download') => {
-    if (!entry.paper_file_path) return;
-    const expiresIn = importedExamLinkSeconds(entry);
-    if (!expiresIn) { toast.error('The scheduled test is not open.'); return; }
-
-    const actionKey = `${entry.id}:${mode}`;
-    setPdfActionId(actionKey);
-    try {
-      const fileName = extractPdfFilenameFromPath(entry.paper_file_path);
-      const signedUrl = await getTestPaperSignedUrl(entry.paper_file_path, {
-        expiresIn,
-        download: mode === 'download' ? fileName : false,
-      });
-      if (!isImportedExamOpen(entry)) { toast.error('The scheduled test has closed.'); return; }
-      if (mode === 'view') {
-        setPreviewPdf({
-          title: `${entry.subject} — Test Paper`,
-          url: signedUrl,
-          fileName,
-          entryId: entry.id,
-          expiresAt: Math.min(Date.now()+expiresIn*1000, importedExamBounds(entry)!.end),
-        });
-      } else {
-        const a = document.createElement('a');
-        a.href = signedUrl;
-        a.download = fileName;
-        a.rel = 'noopener noreferrer';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      }
-    } catch (err: any) {
-      toast.error(err?.message || 'Could not open PDF right now.');
-    } finally {
-      setPdfActionId(null);
-    }
-  };
 
   const filtered = useMemo(() => {
     const sorted = sortScheduleEntriesAscending(entries);
@@ -373,8 +329,9 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                           </p>
                         )}
 
+                        {hasLivePdf&&!entry.linked_test_id&&<p className="text-xs text-amber-800">This PDF is not configured as a Class Test. Ask your administrator to complete setup before opening or submitting.</p>}
                         {/* Actions (44px tap targets) — test paper & PDF only visible after Publish Live */}
-                        {(hasLiveLinkedTest || hasLiveLink || hasLivePdf || hasMaterial) && (
+                        {(hasLiveLinkedTest || hasLiveLink || hasMaterial) && (
                           <div className="flex flex-wrap gap-2 pt-1">
                             {hasLiveLinkedTest && (
                               <button
@@ -383,38 +340,8 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
                                 className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 cursor-pointer"
                               >
                                 <Play className="w-4 h-4" />
-                                Start Test
+                                {hasLivePdf?'Open & submit':'Start Test'}
                               </button>
-                            )}
-                            {hasLivePdf && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={pdfActionId === `${entry.id}:view`}
-                                  onClick={() => void handleOpenPdf(entry, 'view')}
-                                  className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
-                                >
-                                  {pdfActionId === `${entry.id}:view` ? (
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                  ) : (
-                                    <Eye className="w-4 h-4" />
-                                  )}
-                                  View
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={pdfActionId === `${entry.id}:download`}
-                                  onClick={() => void handleOpenPdf(entry, 'download')}
-                                  className="min-h-[44px] flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-white text-emerald-700 border border-emerald-200 text-xs font-bold hover:bg-emerald-50 disabled:opacity-60 cursor-pointer"
-                                >
-                                  {pdfActionId === `${entry.id}:download` ? (
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                  ) : (
-                                    <Download className="w-4 h-4" />
-                                  )}
-                                  Download
-                                </button>
-                              </>
                             )}
                             {hasLiveLink && (
                               <a
@@ -452,47 +379,7 @@ export const FbiseScheduleStudentPanel: React.FC<FbiseScheduleStudentPanelProps>
         </div>
       )}
 
-      {/* Signed PDF Preview Modal */}
-      <PortalModal
-        open={Boolean(previewPdf)}
-        onClose={() => setPreviewPdf(null)}
-        title={previewPdf?.title || 'Test Paper'}
-        subtitle="Link expires in 1 hour"
-        maxWidthClass="sm:max-w-4xl"
-        bodyClassName="p-0 flex-1 min-h-[60vh] bg-slate-100"
-        footer={
-          previewPdf ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <a
-                href={previewPdf.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl border border-violet-200 bg-white text-violet-700 text-xs font-bold hover:bg-violet-50"
-              >
-                <ExternalLink className="w-4 h-4" />
-                Open in tab
-              </a>
-              <a
-                href={previewPdf.url}
-                download={previewPdf.fileName}
-                rel="noopener noreferrer"
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700"
-              >
-                <Download className="w-4 h-4" />
-                Download
-              </a>
-            </div>
-          ) : undefined
-        }
-      >
-        {previewPdf && (
-          <iframe
-            src={previewPdf.url}
-            title={previewPdf.title}
-            className="w-full h-[70vh] border-0 bg-white"
-          />
-        )}
-      </PortalModal>
+
     </div>
   );
 };

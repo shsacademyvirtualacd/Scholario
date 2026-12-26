@@ -243,6 +243,11 @@ export interface TestPaper {
   board_id?: string | null;
   published_at?: string;
   created_at: string;
+  // Authenticated student projection; absent on staff-facing database rows.
+  paper_access?: 'open' | 'closed';
+  can_submit?: boolean;
+  scheduled?: boolean;
+  history_only?: boolean;
   // joined
   offering?: ClassOffering;
   teacher?: Teacher;

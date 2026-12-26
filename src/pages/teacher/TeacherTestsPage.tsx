@@ -92,8 +92,10 @@ const TeacherTestsPageContent: React.FC = () => {
       ]);
 
       if (version !== request.current) return;
-      const teacherTests = allTests.filter(t => scope.isAssigned &&
-        isSubjectAuthorizedForTeacher(t.subject, scope, t.board || undefined, t.grade || undefined));
+      // The database has already intersected staff role, assigned class/subject,
+      // and any explicit schedule assignment. Re-filtering on the independent
+      // grade/subject matrix incorrectly hid an explicitly assigned examiner's paper.
+      const teacherTests = allTests;
       setLoadFailed(false);
       setTests(teacherTests);
       setOfferings(teacherOfferings);

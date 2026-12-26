@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { importedExamBounds } from '../../lib/importedExamWindow';
 import {
   FileText,
   Link2,
@@ -12,6 +13,9 @@ import PortalModal from '../common/PortalModal';
 import ConfirmModal from '../common/ConfirmModal';
 import {
   FBISE_PHASE_LABELS,
+  canTeacherPrepareEntry,
+  ConfirmedScheduleRejection,
+  normalizeBoardForMatch, normalizeFbiseStreamForMatch, normalizeSubjectForMatch, validateScheduleTiming,
   deleteTestPaperPdf,
   extractPdfFilenameFromPath,
   formatFileSize,
@@ -24,6 +28,7 @@ import {
   validateTestPaperPdf,
   type FbiseEntryStatus,
   type FbiseScheduleEntry,
+  type FbiseScheduleSettings,
   type FbiseSetupStatus,
 } from '../../lib/fbiseScheduleImportService';
 import type { TestPaper } from '../../types';
@@ -34,6 +39,8 @@ export interface TestSetupModalProps {
   open: boolean;
   entry: FbiseScheduleEntry | null;
   actorUserId: string;
+  actorCanPublish?: boolean;
+  teacherSettings?: FbiseScheduleSettings | null;
   availableTests: TestPaper[];
   onClose: () => void;
   onSaved: () => void | Promise<void>;
@@ -54,6 +61,8 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   open,
   entry,
   actorUserId,
+  actorCanPublish = false,
+  teacherSettings = null,
   availableTests,
   onClose,
   onSaved,
@@ -71,6 +80,9 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savingMode, setSavingMode] = useState<'ready' | 'live' | null>(null);
+  const [nowMs,setNowMs]=useState(Date.now());
+  const busy=useRef(false);
+  useEffect(()=>{if(!open)return;setNowMs(Date.now());const id=window.setInterval(()=>setNowMs(Date.now()),1000);return()=>window.clearInterval(id);},[open]);
 
   const [confirmReplaceAction, setConfirmReplaceAction] = useState<{
     title: string;
@@ -89,6 +101,25 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
       ),
     [entry]
   );
+
+  const bounds=entry?importedExamBounds(entry):null;
+  const sourceLocked=Boolean(!entry||isAlreadyLive||entry.status==='closed'||entry.setup_status==='completed'||!bounds||nowMs>bounds.end);
+  const canSaveReady=Boolean(entry&&!sourceLocked&&((actorCanPublish&&bounds&&nowMs<bounds.start)||canTeacherPrepareEntry(entry,teacherSettings,nowMs)));
+  const canPublish=Boolean(actorCanPublish&&!sourceLocked&&bounds&&bounds.start<=nowMs&&nowMs<=bounds.end);
+  const matchingTests=useMemo(()=>{
+    if(!entry)return [];
+    const close=importedExamBounds(entry)?.end;
+    return availableTests.filter(t=>{
+      const dueValue=String(t.due_date??'');
+      const due=Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(dueValue)?dueValue+'T23:59:59.999+05:00':dueValue);
+      if(close==null||!Number.isFinite(due)||due<close)return false;
+      const board=normalizeBoardForMatch(t.board||t.board_id);
+      const entryStream=normalizeFbiseStreamForMatch(entry.stream),testStream=normalizeFbiseStreamForMatch(t.stream);
+      return board===normalizeBoardForMatch(entry.board_id)&&normalizeFbiseGrade(t.grade)===normalizeFbiseGrade(entry.grade)&&
+        normalizeSubjectForMatch(t.subject)===normalizeSubjectForMatch(entry.subject)&&
+        (!testStream||testStream===entryStream)&&!String(t.id).startsWith('schedule-');
+    });
+  },[entry,availableTests]);
 
   useEffect(() => {
     if (!open || !entry) return;
@@ -134,7 +165,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   };
 
   const handleTabSwitch = (nextTab: SourceTab) => {
-    if (nextTab === activeTab) return;
+    if (sourceLocked || nextTab === activeTab) return;
     if (isAlreadyLive && activeTab === 'pdf' && (existingPdfPath || entry?.paper_file_path)) {
       setConfirmReplaceAction({
         title: 'Replace live PDF?',
@@ -161,7 +192,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   };
 
   const handleFilePicked = (file: File | undefined | null) => {
-    if (!file) return;
+    if (!file || sourceLocked) return;
     const check = validateTestPaperPdf(file);
     if (!check.ok) {
       setFormError(check.error);
@@ -183,6 +214,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   };
 
   const handleRemovePdf = () => {
+    if(sourceLocked)return;
     const doRemove = () => {
       setSelectedPdfFile(null);
       setExistingPdfPath(null);
@@ -221,8 +253,15 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   };
 
   const handleSave = async (mode: 'ready' | 'live') => {
-    if (!entry) return;
+    if (!entry || busy.current) return;
     setFormError(null);
+    const now=Date.now(), exactBounds=importedExamBounds(entry);
+    const locked=isAlreadyLive||entry.status==='closed'||entry.setup_status==='completed'||!exactBounds||now>exactBounds.end;
+    const permitted=mode==='live'?actorCanPublish&&exactBounds&&now>=exactBounds.start&&now<=exactBounds.end:(actorCanPublish&&exactBounds&&now<exactBounds.start)||canTeacherPrepareEntry(entry,teacherSettings,now);
+    if(locked||!permitted){setFormError('Setup or publication is outside the allowed window, or this paper is already live or closed. Refresh.');return;}
+    if(!entry.updated_at){setFormError('Missing schedule revision. Refresh the schedule.');return;}
+    const issues=validateScheduleTiming(entry,activeTab==='pdf');
+    if(issues.length){setFormError('Update schedule first: '+issues.join(', '));return;}
 
     const hasExistingPaper = activeTab === 'existing' && Boolean(linkedTestId);
     const hasPdf = activeTab === 'pdf' && Boolean(selectedPdfFile || existingPdfPath);
@@ -232,6 +271,8 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
       setFormError('Add a paper, PDF or link');
       return;
     }
+
+    if(activeTab==='existing'&&!matchingTests.some(t=>t.id===linkedTestId)){setFormError('Choose a paper matching this board, class, subject and stream whose submission deadline covers the entire scheduled window.');return;}
 
     if (activeTab === 'pdf' && selectedPdfFile) {
       const check = validateTestPaperPdf(selectedPdfFile);
@@ -251,10 +292,12 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
       return;
     }
 
+    busy.current=true;
     setSaving(true);
     setSavingMode(mode);
+    let newlyUploadedPath:string|null=null;
+    let committed=false;
     try {
-      const originalPdfPath = entry.paper_file_path || null;
       let nextPdfPath: string | null = null;
       let nextPdfUrl: string | null = null;
 
@@ -263,6 +306,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
           const uploaded = await uploadTestPaperPdf(entry.id, selectedPdfFile, (pct) => {
             setUploadProgress(pct);
           });
+          newlyUploadedPath = uploaded.path;
           nextPdfPath = uploaded.path;
           nextPdfUrl = uploaded.url;
         } else if (existingPdfPath) {
@@ -277,6 +321,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
       await updateFbiseEntry(
         entry.id,
         {
+          source_mode: activeTab,
           linked_test_id: activeTab === 'existing' ? linkedTestId : null,
           test_url: activeTab === 'link' ? testUrl.trim() : null,
           paper_file_path: nextPdfPath,
@@ -286,26 +331,30 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
           setup_status,
           status,
         },
-        actorUserId
+        actorUserId,
+        entry.updated_at
       );
+      committed=true;
 
-      // Remove old PDF object only after the database row update succeeds
-      if (originalPdfPath && originalPdfPath !== nextPdfPath) {
-        try {
-          await deleteTestPaperPdf(originalPdfPath);
-        } catch {
-          // Non-blocking cleanup failure
-        }
-      }
-
+      // Never delete the original PDF automatically: a concurrent reader or
+      // another historical record may still need it. The new reference is confirmed.
       toast.success(
         mode === 'live' ? 'Published. Students can open the test during its scheduled time.' : 'Test setup saved as Ready.'
       );
       onClose();
       await onSaved();
     } catch (err: any) {
+      // Confirmed transaction rejection can clean the unique new key only;
+      // storage RLS verifies ownership/unreferenced status. Ambiguous transport
+      // or response mismatches must retain the new object to avoid data loss.
+      if(!committed&&newlyUploadedPath&&err instanceof ConfirmedScheduleRejection){
+        try{await deleteTestPaperPdf(newlyUploadedPath);}catch{toast.error('Unreferenced new PDF retained for safe cleanup.');}
+      }else if(!committed&&newlyUploadedPath){
+        toast.error('Save receipt uncertain. New PDF retained; refresh before retrying.');
+      }
       setFormError(err?.message || 'Could not save test setup.');
     } finally {
+      busy.current=false;
       setSaving(false);
       setSavingMode(null);
     }
@@ -349,16 +398,16 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !canSaveReady}
                 onClick={() => void handleSave('ready')}
                 className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-4 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs sm:text-sm font-bold hover:bg-violet-100 disabled:opacity-60 cursor-pointer"
               >
                 {saving && savingMode === 'ready' && <Loader2 className="w-4 h-4 animate-spin" />}
                 Save Ready
               </button>
-              <button
+              {actorCanPublish && <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !canPublish}
                 onClick={() => void handleSave('live')}
                 className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-violet-600 text-white text-xs sm:text-sm font-bold hover:bg-violet-700 disabled:opacity-60 cursor-pointer"
               >
@@ -368,10 +417,12 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
                   <Send className="w-4 h-4" />
                 )}
                 Publish Live
-              </button>
+              </button>}
             </div>
             <p className="text-[11px] text-slate-500 text-center">
               Save Ready = hidden from students; Publish Live = accessible during the scheduled time
+              {!actorCanPublish && ' (administrator only).'}
+              {sourceLocked ? ' This paper is locked to protect existing submissions.' : !canSaveReady && ' Teacher setup window is closed.'}
             </p>
           </div>
         }
@@ -399,7 +450,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  disabled={saving}
+                  disabled={saving || sourceLocked}
                   onClick={() => handleTabSwitch(tab.id)}
                   className={`min-h-[44px] px-2 rounded-lg text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     active
@@ -421,7 +472,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
               </label>
               <select
                 value={linkedTestId}
-                disabled={saving}
+                disabled={saving || sourceLocked}
                 onChange={(e) => {
                   setLinkedTestId(e.target.value);
                   setFormError(null);
@@ -429,7 +480,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
                 className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 py-2 text-sm bg-white text-slate-900"
               >
                 <option value="">Select a paper…</option>
-                {availableTests.map((t) => (
+                {matchingTests.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.title} — {t.subject} (Grade {t.grade})
                   </option>
@@ -457,7 +508,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
               {!selectedPdfFile && !existingPdfPath ? (
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || sourceLocked}
                   onClick={() => fileInputRef.current?.click()}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -501,7 +552,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={saving}
+                      disabled={saving || sourceLocked}
                       onClick={handleRemovePdf}
                       className="min-h-[44px] px-3 rounded-xl border border-rose-200 bg-white text-rose-700 text-xs font-bold hover:bg-rose-50 inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
@@ -527,7 +578,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      disabled={saving}
+                      disabled={saving || sourceLocked}
                       onClick={() => fileInputRef.current?.click()}
                       className="min-h-[44px] px-3 rounded-xl border border-violet-200 bg-white text-violet-700 text-xs font-semibold hover:bg-violet-50 cursor-pointer"
                     >
@@ -558,7 +609,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
               </label>
               <input
                 type="url"
-                disabled={saving}
+                disabled={saving || sourceLocked}
                 value={testUrl}
                 onChange={(e) => {
                   setTestUrl(e.target.value);
@@ -591,7 +642,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
             </label>
             <input
               type="url"
-              disabled={saving}
+              disabled={saving || sourceLocked}
               value={materialUrl}
               onChange={(e) => {
                 setMaterialUrl(e.target.value);
@@ -608,7 +659,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
             </label>
             <textarea
               rows={3}
-              disabled={saving}
+              disabled={saving || sourceLocked}
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
               placeholder="Time limit, submission instructions, permitted tools…"

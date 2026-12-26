@@ -500,7 +500,7 @@ export const AdminTestsPage: React.FC = () => {
         {activeTab === 'test-sessions' ? (
           <TestSessionsSection role="admin" currentUserId={profile?.id} />
         ) : activeTab === 'fbise-schedule' ? (
-          <FbiseScheduleAdminPanel currentUserId={profile?.id || ''} availableTests={tests} />
+          <FbiseScheduleAdminPanel currentUserId={profile?.id || ''} availableTests={[...tests, ...writtenTests.filter(t=>t.status==='published'&&t.is_proctored&&!tests.some(p=>p.id===t.id)).map(t=>({id:t.id,title:t.title,subject:t.subject,grade:t.grade,stream:t.stream,board:t.board,board_id:t.board_id,created_at:t.created_at,total_marks:t.total_marks,due_date:t.due_date,file_url:'',file_type:'pdf' as const}))]} />
         ) : activeTab === 'student-results' ? (
           <StudentResultsView isTeacher={false} />
         ) : (

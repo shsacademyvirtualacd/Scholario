@@ -72,14 +72,8 @@ interface FbiseScheduleAdminPanelProps {
 }
 
 function getDraftRowIssue(row: ParsedScheduleDraftRow): string | null {
-  const missing: string[] = [];
-  if (!String(row.test_date || '').trim()) missing.push('date');
-  if (!String(row.subject || '').trim()) missing.push('subject');
-  const normGrade = normalizeFbiseGrade(row.grade);
-  if (!normGrade || !['9', '10', '11', '12'].includes(normGrade)) missing.push('grade (9–12)');
-  if (!String(row.session_name ?? '').trim()) missing.push('session');
-  if (missing.length === 0) return null;
-  return `Missing ${missing.join(', ')}`;
+  const issue=validateDraftRowsForSave([{...row,included:true}])[0];
+  return issue?'Check '+issue.missing.join(', '):null;
 }
 
 function formatBatchTimestampPKT(iso?: string | null): string {
@@ -163,6 +157,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
     label: string;
     type: 'entry' | 'batch';
     rowCount?: number;
+    updatedAt:string;
   } | null>(null);
 
   const loadData = useCallback(async () => {
@@ -376,11 +371,11 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         uploadedBy: currentUserId,
       });
       const savedTotal = result.insertedCount;
-      const duplicateTotal = result.updatedCount + result.skippedDuplicates;
+      const duplicateTotal = result.skippedDuplicates;
       const actionVerb = publishImmediately ? 'published' : 'saved as draft';
       if (duplicateTotal > 0) {
         toast.success(
-          `${savedTotal} row(s) ${actionVerb}, ${duplicateTotal} duplicate(s) skipped/updated.`
+          `${savedTotal} row(s) ${actionVerb}, ${duplicateTotal} duplicate(s) skipped; existing rows preserved.`
         );
       } else {
         toast.success(`${savedTotal} row(s) ${actionVerb}.`);
@@ -546,14 +541,14 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
 
   const handleSaveSettings = async () => {
     const parsedDays = Number(windowDaysDraft);
-    if (!Number.isFinite(parsedDays) || parsedDays < 0 || parsedDays > 60) {
+    if (!windowDaysDraft.trim() || !Number.isInteger(parsedDays) || parsedDays < 0 || parsedDays > 60) {
       toast.error('Teacher setup window must be between 0 and 60 days.');
       return;
     }
     setSavingSettings(true);
     try {
       const saved = await saveFbiseScheduleSettings({
-        window_days_before: Math.round(parsedDays),
+        window_days_before: parsedDays,
         allow_sunday_override: allowSundayDraft,
       });
       setSettings(saved);
@@ -574,15 +569,6 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
       toast.error('Grade, subject, and test date are required.');
       return;
     }
-    if (editingEntry.test_url && !isValidOptionalUrl(editingEntry.test_url)) {
-      toast.error('Test URL must start with http:// or https://');
-      return;
-    }
-    if (editingEntry.material_url && !isValidOptionalUrl(editingEntry.material_url)) {
-      toast.error('Material URL must start with http:// or https://');
-      return;
-    }
-
     setSavingEntry(true);
     try {
       const payload = {
@@ -598,20 +584,18 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         test_date: editingEntry.test_date,
         start_time: editingEntry.start_time || null,
         end_time: editingEntry.end_time || null,
-        duration_minutes: editingEntry.duration_minutes ? Number(editingEntry.duration_minutes) : null,
-        total_marks: editingEntry.total_marks ? Number(editingEntry.total_marks) : null,
+        duration_minutes: editingEntry.duration_minutes != null ? Number(editingEntry.duration_minutes) : null,
+        total_marks: editingEntry.total_marks != null ? Number(editingEntry.total_marks) : null,
         syllabus: editingEntry.syllabus?.trim() || null,
         instructions: editingEntry.instructions?.trim() || null,
         teacher_id: editingEntry.teacher_id || null,
         teacher_user_id: editingEntry.teacher_user_id || null,
         teacher_name: editingEntry.teacher_name?.trim() || null,
-        test_url: editingEntry.test_url?.trim() || null,
-        material_url: editingEntry.material_url?.trim() || null,
         result_summary: editingEntry.result_summary?.trim() || null,
         status: (editingEntry.status || 'draft') as FbiseEntryStatus,
       };
       if (editingEntry.id) {
-        await updateFbiseEntry(editingEntry.id, payload, currentUserId);
+        await updateFbiseEntry(editingEntry.id, payload, currentUserId, editingEntry.updated_at || '');
         toast.success('Schedule entry updated.');
       } else {
         await createFbiseEntry(payload, currentUserId);
@@ -630,10 +614,10 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
     if (!deleteTarget) return;
     try {
       if (deleteTarget.type === 'entry') {
-        await deleteFbiseEntry(deleteTarget.id);
+        await deleteFbiseEntry(deleteTarget.id,deleteTarget.updatedAt);
         toast.success('Schedule entry deleted.');
       } else {
-        const res = await deleteFbiseBatch(deleteTarget.id);
+        const res = await deleteFbiseBatch(deleteTarget.id,deleteTarget.updatedAt);
         toast.success(`Removed batch and ${res.deletedRowsCount} row(s).`);
       }
       setDeleteTarget(null);
@@ -1061,6 +1045,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                             }
                             className="min-h-[44px] rounded-xl border border-violet-200 bg-white px-2.5 text-xs"
                           >
+                            <option value="">Choose grade</option>
                             {FBISE_GRADES.map((g) => (
                               <option key={g} value={g}>
                                 Grade {g}
@@ -1097,7 +1082,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                           </select>
                           <input
                             type="number"
-                            value={row.total_marks ?? ''}
+                            value={row.total_marks!=null&&Number.isFinite(row.total_marks)?row.total_marks:''}
                             onChange={(e) =>
                               updateDraftRow(row.tempId, {
                                 total_marks: e.target.value ? Number(e.target.value) : null,
@@ -1106,6 +1091,11 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                             placeholder="Marks"
                             className="min-h-[44px] rounded-xl border border-violet-200 bg-white px-2.5 text-xs"
                           />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-xs">Starts (PKT)<input type="time" value={row.start_time} onChange={e=>updateDraftRow(row.tempId,{start_time:e.target.value})} className="block w-full min-h-[44px] border rounded-lg px-1"/></label>
+                          <label className="text-xs">Ends (PKT)<input type="time" value={row.end_time} onChange={e=>updateDraftRow(row.tempId,{end_time:e.target.value})} className="block w-full min-h-[44px] border rounded-lg px-1"/></label>
+                          <label className="text-xs">Duration (min)<input type="number" min={1} step={1} value={row.duration_minutes!=null&&Number.isFinite(row.duration_minutes)?row.duration_minutes:''} onChange={e=>updateDraftRow(row.tempId,{duration_minutes:e.target.value===''?null:Number(e.target.value)})} className="block w-full min-h-[44px] border rounded-lg px-1"/></label>
                         </div>
                         <select
                           value={row.teacher_id || ''}
@@ -1191,7 +1181,12 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                           />
                         </td>
                         <td className="p-2 whitespace-nowrap text-[11px] text-slate-600">
-                          {formatScheduleTimeRangePKT(row.start_time, row.end_time)}
+                          <div className="grid grid-cols-2 gap-1 min-w-[226px]">
+                            <input type="time" aria-label="Starts (PKT)" value={row.start_time} onChange={e=>updateDraftRow(row.tempId,{start_time:e.target.value})} className="border rounded-md px-1 py-1"/>
+                            <input type="time" aria-label="Ends (PKT)" value={row.end_time} onChange={e=>updateDraftRow(row.tempId,{end_time:e.target.value})} className="border rounded-md px-1 py-1"/>
+                            <input type="number" min={1} step={1} aria-label="Total marks" placeholder="Marks" value={row.total_marks!=null&&Number.isFinite(row.total_marks)?row.total_marks:''} onChange={e=>updateDraftRow(row.tempId,{total_marks:e.target.value===''?null:Number(e.target.value)})} className="border rounded-md px-1 py-1 w-24"/>
+                            <input type="number" min={1} step={1} aria-label="Duration minutes" placeholder="Minutes" value={row.duration_minutes!=null&&Number.isFinite(row.duration_minutes)?row.duration_minutes:''} onChange={e=>updateDraftRow(row.tempId,{duration_minutes:e.target.value===''?null:Number(e.target.value)})} className="border rounded-md px-1 py-1 w-24"/>
+                          </div>
                         </td>
                         <td className="p-2">
                           <select
@@ -1201,6 +1196,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                             }
                             className="rounded-lg border border-violet-200 px-1.5 py-1 text-xs"
                           >
+                            <option value="">Choose grade</option>
                             {FBISE_GRADES.map((g) => (
                               <option key={g} value={g}>
                                 {g}
@@ -1559,6 +1555,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                                   id: entry.id,
                                   label: `${entry.subject} (Grade ${entry.grade})`,
                                   type: 'entry',
+                                  updatedAt:entry.updated_at,
                                 })
                               }
                               aria-label="Delete entry"
@@ -1627,6 +1624,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                           label: `batch "${b.file_name}"`,
                           type: 'batch',
                           rowCount: linkedCount,
+                          updatedAt:b.updated_at,
                         })
                       }
                       className="min-h-[44px] px-3.5 rounded-xl bg-white border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-50 cursor-pointer"
@@ -1796,7 +1794,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                 >
                   <option value="draft">Draft</option>
                   <option value="published">Published</option>
-                  <option value="live">Live</option>
+                  {editingEntry.status==='live'&&<option value="live" disabled>Live (use setup to publish)</option>}
                   <option value="closed">Closed</option>
                 </select>
               </div>
@@ -1825,7 +1823,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Total Marks</label>
                 <input
                   type="number"
-                  value={editingEntry.total_marks ?? ''}
+                  value={editingEntry.total_marks!=null&&Number.isFinite(editingEntry.total_marks)?editingEntry.total_marks:''}
                   onChange={(e) =>
                     setEditingEntry({
                       ...editingEntry,
@@ -1834,6 +1832,10 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                   }
                   className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 text-sm"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Duration (minutes)</label>
+                <input type="number" min={1} step={1} value={editingEntry.duration_minutes!=null&&Number.isFinite(editingEntry.duration_minutes)?editingEntry.duration_minutes:''} onChange={e=>setEditingEntry({...editingEntry,duration_minutes:e.target.value===''?null:Number(e.target.value)})} className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 text-sm bg-white" />
               </div>
             </div>
 
@@ -1847,28 +1849,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Test Link (https://)</label>
-                <input
-                  type="url"
-                  value={editingEntry.test_url || ''}
-                  onChange={(e) => setEditingEntry({ ...editingEntry, test_url: e.target.value })}
-                  className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Material Link (https://)</label>
-                <input
-                  type="url"
-                  value={editingEntry.material_url || ''}
-                  onChange={(e) =>
-                    setEditingEntry({ ...editingEntry, material_url: e.target.value })
-                  }
-                  className="w-full min-h-[44px] rounded-xl border border-violet-200 px-3 text-sm"
-                />
-              </div>
-            </div>
+            <p className="text-xs text-slate-600">Manage the exam paper, external test link, and material link using Add/Update Test; use Publish Live there only at the scheduled time.</p>
           </form>
         )}
       </PortalModal>
@@ -1877,6 +1858,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         open={Boolean(setupEntry)}
         entry={setupEntry}
         actorUserId={currentUserId}
+        actorCanPublish={isAdminRole}
         availableTests={availableTests}
         onClose={() => setSetupEntry(null)}
         onSaved={loadData}

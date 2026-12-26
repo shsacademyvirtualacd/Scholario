@@ -10,6 +10,7 @@ import { onRequestPost as sageTranscribePostHandler, onRequestOptions as sageTra
 import { onRequestPost as sageTtsPostHandler, onRequestOptions as sageTtsOptionsHandler } from '../functions/api/sage/tts';
 import { onRequestPost as testUploadHandler } from '../functions/api/tests/upload';
 import { onRequestGet as testViewHandler } from '../functions/api/tests/view/[testId]';
+import { onRequestGet as studentClassTestsHandler } from '../functions/api/student-class-tests';
 import { onRequestGet as testDlHandler } from '../functions/api/tests/dl/[testId]';
 import { onRequestDelete as testDelHandler } from '../functions/api/tests/del/[testId]';
 import { onRequestPost as submissionUploadHandler } from '../functions/api/submissions/upload';
@@ -468,6 +469,10 @@ export default {
     }
 
     // ── Test Endpoints ────────────────────────────────
+    if (url.pathname === '/api/student-class-tests' && request.method === 'GET') {
+      return await studentClassTestsHandler({request,env,params:{},waitUntil:ctx.waitUntil?ctx.waitUntil.bind(ctx):()=>{},next:()=>Promise.resolve(new Response('')),data:{}} as any);
+    }
+
     if (url.pathname === '/api/tests/upload' && request.method === 'POST') {
       try {
         return await testUploadHandler({

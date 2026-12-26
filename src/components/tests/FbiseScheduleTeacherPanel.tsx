@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { importedExamBounds, isImportedExamOpen } from '../../lib/importedExamWindow';
 import {
   CheckCircle2,
   Calendar,
@@ -11,6 +12,7 @@ import { getPKTTodayString } from '../../lib/testSessionService';
 import TestSetupModal from './TestSetupModal';
 import {
   FBISE_GRADE_CHIP_STYLE,
+  canTeacherPrepareEntry, getFbiseScheduleSettings, getTeacherWindowOpenDatePKT,
   FBISE_PHASE_CHIP_STYLE,
   FBISE_PHASE_LABELS,
   FBISE_SESSION_CHIP_STYLE,
@@ -25,6 +27,7 @@ import {
   normalizeSubjectForMatch,
   sortScheduleEntriesAscending,
   type FbiseScheduleEntry,
+  type FbiseScheduleSettings,
 } from '../../lib/fbiseScheduleImportService';
 import type { TeacherAssignedScope } from '../../lib/db';
 import type { ClassOffering, TestPaper } from '../../types';
@@ -50,6 +53,10 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
   const [gradeFilter, setGradeFilter] = useState<string>('all');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [activeTask, setActiveTask] = useState<FbiseScheduleEntry | null>(null);
+  const [settings,setSettings]=useState<FbiseScheduleSettings|null>(null);
+  const [nowMs,setNowMs]=useState(Date.now());
+  const request=useRef(0);
+  useEffect(()=>{const id=window.setInterval(()=>setNowMs(Date.now()),1000);return()=>window.clearInterval(id);},[]);
 
   const scopeGradesAndSubjects = useMemo(() => {
     const gradeSet = new Set<string>();
@@ -96,25 +103,31 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
   }, [teacherOfferings, teacherScope, availableTests]);
 
   const loadTasks = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const rows = await listFbiseEntriesForTeacher(
-        teacherUserId,
-        teacherRecordId,
-        scopeGradesAndSubjects
-      );
-      setEntries(rows);
-    } catch (err: any) {
-      setError(err?.message || 'Could not load your test schedule.');
-    } finally {
-      setLoading(false);
-    }
-  }, [teacherUserId, teacherRecordId, scopeGradesAndSubjects]);
+    const version=++request.current;
+    setLoading(true);setError(null);setSettings(null);
+    try{
+      const [rows,config]=await Promise.allSettled([
+        listFbiseEntriesForTeacher(teacherUserId,teacherRecordId,scopeGradesAndSubjects),
+        getFbiseScheduleSettings()
+      ]);
+      if(version!==request.current)return;
+      if(rows.status==='rejected')throw rows.reason;
+      setEntries(rows.value);
+      if(config.status==='fulfilled')setSettings(config.value);
+      else setError('Teacher setup settings unavailable. Refresh before adding papers.');
+    }catch(err:any){if(version===request.current)setError(err?.message||'Could not load your test schedule.');}
+    finally{if(version===request.current)setLoading(false);}
+  },[teacherUserId,teacherRecordId,scopeGradesAndSubjects]);
 
-  useEffect(() => {
-    void loadTasks();
-  }, [loadTasks]);
+  useEffect(()=>{
+    setEntries([]);setActiveTask(null);void loadTasks();
+    return()=>{request.current++;};
+  },[loadTasks]);
+
+  const isAssigned=(entry:FbiseScheduleEntry)=>Boolean(
+    entry.teacher_user_id===teacherUserId||entry.teacher_id===teacherUserId||
+    (teacherRecordId&&entry.teacher_id===teacherRecordId)
+  );
 
   const filterChoices = useMemo(() => {
     const grades = new Set<string>();
@@ -150,8 +163,9 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
       ? `Grade ${scopeGradesAndSubjects.grades[0]}`
       : 'your grades';
 
+  const todayKey=getPKTTodayString();
   const sections = useMemo(() => {
-    const todayPKT = getPKTTodayString();
+    const todayPKT = todayKey;
     const todayMs = new Date(`${todayPKT}T00:00:00+05:00`).getTime();
     const past: FbiseScheduleEntry[] = [];
     const today: FbiseScheduleEntry[] = [];
@@ -182,13 +196,12 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
       { key: 'this_week', title: 'This week (Upcoming)', items: thisWeek },
       { key: 'later', title: 'Later (Upcoming)', items: later },
     ];
-  }, [filtered]);
+  }, [filtered,todayKey]);
 
   const openSetupModal = (entry: FbiseScheduleEntry) => {
+    if(!isAssigned(entry)||!canTeacherPrepareEntry(entry,settings))return;
     setActiveTask(entry);
   };
-
-  const nowMs = Date.now();
 
   return (
     <div className="space-y-4 w-full max-w-full overflow-x-hidden">
@@ -321,7 +334,9 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                     const hasTest = Boolean(
                       entry.linked_test_id || entry.test_url || entry.paper_file_path
                     );
-                    const isLiveSetup = entry.status === 'live' || entry.setup_status === 'live';
+                    const isLiveSetup = isImportedExamOpen(entry, nowMs);
+                    const expired=entry.status==='closed'||entry.setup_status==='completed'||Boolean(importedExamBounds(entry)&&nowMs>importedExamBounds(entry)!.end);
+                    const canPrepare=isAssigned(entry)&&canTeacherPrepareEntry(entry,settings,nowMs);
                     const countdown = formatRelativeCountdownPKT(entry, nowMs);
                     const normalizedPhase = getNormalizedEntryPhase(entry);
                     const phaseStyle = FBISE_PHASE_CHIP_STYLE[normalizedPhase] || FBISE_PHASE_CHIP_STYLE.custom;
@@ -407,7 +422,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                                 }`}
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                {isLiveSetup ? 'Live for students' : 'Ready (hidden)'}
+                                {expired?'Closed':isLiveSetup ? 'Live for students' : 'Ready (hidden)'}
                               </span>
                             ) : (
                               <span className="text-rose-700 font-semibold">Needs test setup</span>
@@ -416,10 +431,12 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                           <button
                             type="button"
                             onClick={() => openSetupModal(entry)}
+                            disabled={!canPrepare}
+                            title={!isAssigned(entry)?'Only the assigned teacher can prepare this test':settings?'Setup opens '+getTeacherWindowOpenDatePKT(entry.test_date,settings.window_days_before)+' PKT; closes at test start':'Settings unavailable'}
                             className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700 transition cursor-pointer"
                           >
                             <PlusCircle className="w-4 h-4" />
-                            {hasTest ? 'Update Test' : 'Add Test'}
+                            {!isAssigned(entry)?'Not assigned':!canPrepare?'Setup unavailable':hasTest ? 'Update Test' : 'Add Test'}
                           </button>
                         </div>
                       </article>
@@ -436,6 +453,8 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
         open={Boolean(activeTask)}
         entry={activeTask}
         actorUserId={teacherUserId}
+        actorCanPublish={false}
+        teacherSettings={settings}
         availableTests={availableTests}
         onClose={() => setActiveTask(null)}
         onSaved={loadTasks}

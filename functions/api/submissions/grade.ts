@@ -1,22 +1,17 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../env';
-import { getAuthenticatedSupabaseClient } from '../../_lib/supabaseAuth';
+import { resolveStandardActor, readOrdinarySubmission, readStandardPaper, standardAccessError } from '../../_lib/standardTestAccess';
 import { captureSubmissionReview, submissionFileReviewKey } from '../../../src/lib/submissionReview';
 
 const json = (body: Record<string,unknown>, status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 
 export async function onRequestPost(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env } = context;
-  const auth = getAuthenticatedSupabaseClient(request, env);
-  if (!auth) return json({error:'Unauthorized'},401);
-  const {supabase, token}=auth;
-  const db=supabase as any;
-  const {data:account,error:authError}=await db.auth.getUser(token);
-  const userId=account?.user?.id;
-  if(authError||!userId) return json({error:'Please sign in again.'},401);
-  const {data:profile,error:roleError}=await db.from('profiles').select('role').eq('id',userId).maybeSingle();
-  if(roleError) return json({error:'Could not verify grading permissions.'},503);
-  if(!['teacher','admin','super_admin'].includes(String(profile?.role??'').toLowerCase())) return json({error:'Teacher or administrator required.'},403);
+  let actor;
+  try {actor=await resolveStandardActor(request,env);}
+  catch(err){return standardAccessError(err);}
+  const {db,userId}=actor;
+  if(!['teacher','admin','super_admin'].includes(actor.role)) return json({error:'Teacher or administrator required.'},403);
 
   let body:any;
   try {body=await request.json();} catch {return json({error:'Invalid grading request.'},400);}
@@ -26,6 +21,14 @@ export async function onRequestPost(context: EventContext<Env, any, any>): Promi
   const marks=body.marks_obtained,max=body.max_marks;
   if(typeof marks!=='number'||!Number.isFinite(marks)||marks<0||
      typeof max!=='number'||!Number.isFinite(max)||max<=0||marks>max) return json({error:'Invalid marks.'},400);
+
+  let actualPaper,actualSubmission;
+  try{
+    actualSubmission=await readOrdinarySubmission(actor,review.id);
+    actualPaper=(await readStandardPaper(actor,actualSubmission.test_id)).paper;
+  }catch(err){return standardAccessError(err);}
+  if(actualSubmission.test_id!==review.test_id||actualSubmission.student_id!==review.student_id||
+     Number(actualPaper.total_marks)!==max) return json({error:'Review or permitted mark range changed. Refresh and review again.'},409);
 
   const updateData={marks_obtained:marks,max_marks:max,teacher_feedback:body.teacher_feedback||null,
     status:'graded',graded_at:new Date().toISOString(),graded_by:userId};

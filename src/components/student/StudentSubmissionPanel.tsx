@@ -1,3 +1,4 @@
+import {parseTestDeadline} from '../../lib/testDeadline';
 import React, { useState } from 'react';
 import {
   Upload,
@@ -74,9 +75,11 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
   const isSubmitted = Boolean(submission) && !showReupload;
 
   // Due date checks
-  const deadline = (raw: string) => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T23:59:59.999+05:00' : raw);
+  const deadline = parseTestDeadline;
   const dueDate = new Date(deadline(selectedTest.due_date));
   const isPastDue = !Number.isFinite(dueDate.getTime()) || Date.now() > dueDate.getTime();
+  const paperUnavailable = selectedTest.paper_access === 'closed' || (selectedTest.scheduled === true && isPastDue);
+  const submissionUnavailable = paperUnavailable || selectedTest.can_submit === false || isPastDue;
   const isSubmittedLate =
     Boolean(submission?.submitted_at) &&
     new Date(submission!.submitted_at).getTime() > dueDate.getTime();
@@ -99,7 +102,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
     e.preventDefault();
     if (!file || !selectedTest || uploading || isGraded) return;
     if (!submissionHistoryVerified) { setError('Unable to verify submission history. Refresh and retry.'); return; }
-    if (isPastDue || Date.now() > dueDate.getTime()) { setError('Submission window closed.'); return; }
+    if (submissionUnavailable || Date.now() > dueDate.getTime()) { setError('Submission window closed.'); return; }
 
     setUploading(true);
     setProgress(0);
@@ -220,16 +223,17 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
       <div>
         <button
           type="button"
-          onClick={() => onOpenTestViewer(selectedTest)}
+          onClick={() => { if(!paperUnavailable) onOpenTestViewer(selectedTest); }}
+          disabled={paperUnavailable}
           className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-900 dark:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Eye size={16} />
-          <span>Open Question Paper</span>
+          <span>{paperUnavailable ? 'Question paper is closed' : 'Open Question Paper'}</span>
         </button>
       </div>
 
       {/* Teacher Instructions */}
-      {selectedTest.instructions && (
+      {!paperUnavailable && selectedTest.instructions && (
         <div className="p-3.5 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40 rounded-2xl text-xs space-y-1">
           <span className="font-bold text-amber-900 dark:text-amber-300 block">
             Teacher Instructions:
@@ -241,7 +245,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
       )}
 
       {/* Unsubmitted Overdue Note */}
-      {!isSubmitted && isPastDue && (
+      {!isSubmitted && submissionUnavailable && (
         <div className="p-3.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-2xl text-xs text-rose-800 dark:text-rose-300 flex items-center gap-2.5">
           <AlertTriangle size={16} className="text-rose-600 shrink-0" />
           <span>
@@ -321,7 +325,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
             </div>
 
             {/* Re-upload button (Respecting existing rule: allowed if !isGraded) */}
-            {submissionHistoryVerified && !isGraded && !isPastDue && (
+            {submissionHistoryVerified && !isGraded && !submissionUnavailable && (
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
@@ -337,6 +341,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
         ) : (
           /* Upload Form */
           <form onSubmit={handleUploadSubmission} className="space-y-4">
+            {submissionUnavailable && <p role="alert" className="text-xs text-amber-700">The submission window is not open. Existing answer sheets remain available in history.</p>}
             {!submissionHistoryVerified && <p role="alert" className="text-xs text-amber-700">Verifying submission history. Uploads are unavailable until verified.</p>}
             {error && (
               <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-xs text-rose-700 dark:text-rose-300 rounded-xl flex items-start gap-2">
@@ -364,7 +369,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 type="file"
                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
                 onChange={handleFileChange}
-                disabled={!submissionHistoryVerified || uploading || isPastDue || isGraded}
+                disabled={!submissionHistoryVerified || uploading || submissionUnavailable || isGraded}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
               />
 
@@ -415,7 +420,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 )}
                 <button
                   type="submit"
-                  disabled={!submissionHistoryVerified || uploading || isPastDue || isGraded}
+                  disabled={!submissionHistoryVerified || uploading || submissionUnavailable || isGraded}
                   className="min-h-[44px] min-w-[44px] w-full py-2.5 px-5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs disabled:opacity-50"
                 >
                   {uploading ? (
