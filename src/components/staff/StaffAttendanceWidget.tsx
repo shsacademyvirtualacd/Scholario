@@ -45,6 +45,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
   const [todayLogs, setTodayLogs] = useState<StaffAttendanceLog[]>([]);
   const [recentLogs, setRecentLogs] = useState<StaffAttendanceLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [inventoryError, setInventoryError] = useState(false);
   const [punchLoading, setPunchLoading] = useState(false);
   const [punchNote, setPunchNote] = useState('');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -90,8 +91,10 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
       const tLogs = fetchedLogs.filter((l) => l.clock_in_at.startsWith(todayStr));
       setTodayLogs(tLogs);
       setRecentLogs(fetchedLogs);
+      setInventoryError(false);
     } catch (err) {
       console.warn('[StaffAttendanceWidget] Load error:', err);
+      setInventoryError(true);
     } finally {
       setLoading(false);
     }
@@ -121,7 +124,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
 
   // Handle Clock In
   const handleClockIn = async () => {
-    if (!staffId) return;
+    if (!staffId || loading || inventoryError || punchLoading) return;
     setPunchLoading(true);
     try {
       const newLog = await clockInStaff({
@@ -146,7 +149,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
 
   // Handle Clock Out
   const handleClockOut = async () => {
-    if (!activeLog) return;
+    if (!activeLog || loading || inventoryError || punchLoading) return;
     setPunchLoading(true);
     try {
       const updatedLog = await clockOutStaff({
@@ -190,6 +193,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
 
   return (
     <div className="space-y-6">
+      {inventoryError && <div role="alert" className="rounded-xl border p-3 text-sm">Attendance could not be verified. No punches will be saved until the server connection is restored. <button className="underline" onClick={() => void loadData()}>Retry</button></div>}
       {/* ── Main Punch & Shift Card ── */}
       <div className="teacher-card rounded-2xl shadow-xs overflow-hidden">
         {/* Card Header Strip */}
@@ -264,7 +268,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
                   type="button"
                   id="staff-clock-out-btn"
                   onClick={handleClockOut}
-                  disabled={punchLoading}
+                  disabled={punchLoading || inventoryError || loading}
                   className="w-full max-w-sm h-14 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-sm shadow-sm hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
                 >
                   <Square size={16} fill="currentColor" />
@@ -275,7 +279,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
                   type="button"
                   id="staff-clock-in-btn"
                   onClick={handleClockIn}
-                  disabled={punchLoading}
+                  disabled={punchLoading || inventoryError || loading}
                   className="w-full max-w-sm h-14 rounded-xl bg-[#F4C430] hover:bg-[#E5B520] text-[#111111] font-black text-sm shadow-sm hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
                 >
                   <Play size={18} fill="#111111" />

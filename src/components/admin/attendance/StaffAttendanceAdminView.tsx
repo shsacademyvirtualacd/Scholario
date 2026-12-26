@@ -27,6 +27,7 @@ import {
   formatDurationHuman,
 } from '../../../lib/staffAttendanceService';
 import { getAllTeachers } from '../../../lib/db';
+import { useAuth } from '../../../features/auth/AuthContext';
 import type {
   StaffShift,
   StaffAttendanceLog,
@@ -34,9 +35,10 @@ import type {
   StaffShiftSegment,
   ShiftType,
 } from '../../../types/staffAttendance';
-import type { Profile, Teacher } from '../../../types/database';
+import type { Profile } from '../../../types/database';
 
 export const StaffAttendanceAdminView: React.FC = () => {
+  const { profile } = useAuth();
   const [shifts, setShifts] = useState<StaffShift[]>([]);
   const [logs, setLogs] = useState<StaffAttendanceLog[]>([]);
   const [staffProfiles, setStaffProfiles] = useState<Profile[]>([]);
@@ -71,12 +73,12 @@ export const StaffAttendanceAdminView: React.FC = () => {
       const [fetchedShifts, fetchedLogs, teachers] = await Promise.all([
         getStaffShifts(),
         getStaffAttendanceLogs({ limit: 300 }),
-        getAllTeachers().catch(() => [] as Teacher[]),
+        getAllTeachers(),
       ]);
 
       // Map teachers to Profiles for staff roster
-      const profilesList: Profile[] = teachers.map((t) => ({
-        id: t.id,
+      const profilesList: Profile[] = teachers.filter(t => t.user_id && t.is_active && !t.directory_archived_at).map((t) => ({
+        id: t.user_id!,
         full_name: t.full_name,
         phone: t.phone || null,
         avatar_url: t.avatar_url,
@@ -88,18 +90,8 @@ export const StaffAttendanceAdminView: React.FC = () => {
       const staffMap = new Map<string, Profile>();
       profilesList.forEach((p) => staffMap.set(p.id, p));
 
-      // Add default mock administrator if none
-      if (!staffMap.has('admin')) {
-        staffMap.set('admin', {
-          id: 'admin',
-          full_name: 'Principal Administrator',
-          phone: null,
-          avatar_url: null,
-          role: 'admin',
-          created_at: new Date().toISOString(),
-        });
-      }
-
+      // Only real linked staff profiles are valid attendance targets.
+      if (profile?.role === 'admin') staffMap.set(profile.id, profile);
       setStaffProfiles(Array.from(staffMap.values()));
       setShifts(fetchedShifts);
       setLogs(fetchedLogs);
@@ -268,7 +260,7 @@ export const StaffAttendanceAdminView: React.FC = () => {
   const handleDeleteShift = async (shiftId: string) => {
     if (!confirm('Are you sure you want to remove this shift schedule?')) return;
     try {
-      await deleteStaffShift(shiftId);
+      if (!await deleteStaffShift(shiftId)) throw new Error("Delete was not confirmed");
       toast.success('Shift deleted');
       await fetchData();
     } catch (err: any) {
