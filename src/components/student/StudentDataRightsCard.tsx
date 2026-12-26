@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import './studentDataRights.css';
 import { ShieldCheck, Download, Trash2, Mail, ExternalLink, Loader2, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -65,7 +66,7 @@ export const StudentDataRightsCard: React.FC = () => {
           class: profile?.class,
           enrolled_subjects: profile?.subjects || [],
         },
-        compliance_notice: 'Official student record exported under Scholario Privacy Policy.',
+        compliance_notice: 'Partial profile summary only; not a full certified academic record.',
         support_email: 'shs.academy.virtual@gmail.com',
       };
       const blob = new Blob([JSON.stringify(localData, null, 2)], { type: 'application/json' });
@@ -78,7 +79,7 @@ export const StudentDataRightsCard: React.FC = () => {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
 
-      toast.success('Downloaded academic profile summary.');
+      toast.info('Downloaded your profile summary. Full academic records are available by requesting the official record.');
     } finally {
       setExporting(false);
     }
@@ -130,58 +131,41 @@ export const StudentDataRightsCard: React.FC = () => {
   )}`;
 
   return (
-    <div className="bg-white border border-[#E5E5E5] rounded-2xl p-5 shadow-sm space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#F5F5F5] pb-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-amber-50 text-[#D4A017] flex items-center justify-center">
-            <Lock size={16} />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-[#111111]">Data Rights & Account Privacy</h3>
-            <p className="text-[11px] text-[#737373]">
-              Manage your academic data export, review privacy terms, or submit an account deletion request.
-            </p>
-          </div>
+    <div className="sch-data-rights">
+      <header className="sch-data-rights__header">
+        <span className="sch-data-rights__icon"><Lock size={22} aria-hidden="true" /></span>
+        <div className="sch-data-rights__heading">
+          <span>Your account</span>
+          <h3>Data &amp; privacy</h3>
+          <p>Control your records and review your privacy options.</p>
         </div>
-        <Link
-          to="/privacy"
-          target="_blank"
-          className="text-xs font-bold text-[#D4A017] hover:underline flex items-center gap-1"
-        >
-          <span>Privacy Policy</span>
-          <ExternalLink size={12} />
-        </Link>
-      </div>
-
-      {/* Minor Protection Notice */}
-      <div className="p-3.5 rounded-xl bg-[#FAFAFA] border border-[#E5E5E5] flex items-start gap-2.5 text-xs text-[#525252]">
-        <ShieldCheck size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-        <p className="leading-relaxed">
-          <strong>Minors' Data Protection:</strong> Scholario strictly complies with educational data minimization principles. We do not sell student data, use advertising trackers, or retain exam papers longer than required for academic evaluation.
-        </p>
-      </div>
+      </header>
+      <details className="sch-data-rights__protection">
+        <summary><ShieldCheck size={20} aria-hidden="true"/><span>Student data protection</span><span className="sch-data-rights__learn">Learn more</span></summary>
+        <p>Scholario follows educational data minimization principles. Review the privacy policy for how student information and examination records are handled.</p>
+        <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy policy <ExternalLink size={12}/></Link>
+      </details>
 
       {/* Action Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="sch-data-rights__grid">
         {/* Request My Data */}
-        <div className="p-4 rounded-xl border border-[#E5E5E5] hover:border-[#D4D4D4] bg-white flex flex-col justify-between space-y-3">
+        <div className="sch-data-rights__action">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Download size={16} className="text-[#111111]" />
-              <h4 className="text-xs font-bold text-[#111111]">Export Academic Data</h4>
+            <div className="sch-data-rights__action-title">
+              <span className="sch-data-rights__action-icon"><Download size={18}/></span>
+              <h4 className="text-xs font-bold text-[#111111]">Your academic records</h4>
             </div>
             <p className="text-[11px] text-[#737373] leading-relaxed">
-              Download a machine-readable JSON copy of your enrolled courses, test marks, and attendance records.
+              Download your available data in JSON, or request an official academic record by email.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
+          <div className="sch-data-rights__buttons">
             <button
               type="button"
               disabled={exporting}
               onClick={handleExportData}
-              className="flex-1 px-3 py-2 rounded-xl bg-[#111111] text-white hover:bg-black text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 interactive"
+              className="sch-data-rights__primary"
             >
               {exporting ? (
                 <>
@@ -191,14 +175,14 @@ export const StudentDataRightsCard: React.FC = () => {
               ) : (
                 <>
                   <Download size={13} />
-                  <span>Download File</span>
+                  <span>Download data</span>
                 </>
               )}
             </button>
 
             <a
               href={mailtoDataRequest}
-              className="px-3 py-2 rounded-xl border border-[#E5E5E5] hover:bg-[#FAFAFA] text-xs font-bold text-[#525252] flex items-center gap-1"
+              className="sch-data-rights__secondary"
               title="Email Admin for Certified Record"
             >
               <Mail size={13} />
@@ -208,14 +192,14 @@ export const StudentDataRightsCard: React.FC = () => {
         </div>
 
         {/* Delete Account */}
-        <div className="p-4 rounded-xl border border-red-200 bg-red-50/20 flex flex-col justify-between space-y-3">
+        <div className="sch-data-rights__action sch-data-rights__danger">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Trash2 size={16} className="text-red-600" />
-              <h4 className="text-xs font-bold text-red-950">Delete My Account</h4>
+            <div className="sch-data-rights__action-title">
+              <span className="sch-data-rights__action-icon"><Trash2 size={18}/></span>
+              <h4 className="text-xs font-bold text-red-950">Account deletion</h4>
             </div>
             <p className="text-[11px] text-red-900/80 leading-relaxed">
-              Submit a formal request to purge your account, revoke course access, and delete uploaded files from our cloud storage.
+              Request a review of permanent account and data deletion. Your access is not removed by opening this form.
             </p>
           </div>
 
@@ -225,25 +209,19 @@ export const StudentDataRightsCard: React.FC = () => {
               setShowDeleteModal(true);
               setDeleteCompleted(false);
             }}
-            className="w-full px-3 py-2 rounded-xl bg-white border border-red-300 text-red-700 hover:bg-red-50 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs interactive"
+            className="sch-data-rights__delete"
           >
             <Trash2 size={13} />
-            <span>Request Account Deletion</span>
+            <span>Review deletion request</span>
           </button>
         </div>
       </div>
 
-      {/* Legal Links Bar */}
-      <div className="pt-2 border-t border-[#F5F5F5] flex flex-wrap items-center justify-between gap-2 text-xs text-[#737373]">
-        <span className="text-[11px]">Academic Session 2026–2027 • SHS Virtual Academy</span>
-        <div className="flex items-center gap-3 font-semibold">
-          <Link to="/privacy" target="_blank" className="hover:text-[#111111]">Privacy Policy</Link>
-          <span>•</span>
-          <Link to="/terms" target="_blank" className="hover:text-[#111111]">Terms of Service</Link>
-          <span>•</span>
-          <Link to="/refund" target="_blank" className="hover:text-[#111111]">Refund Policy</Link>
-        </div>
-      </div>
+      <nav className="sch-data-rights__legal" aria-label="Account policies">
+        <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy policy</Link>
+        <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms</Link>
+        <Link to="/refund" target="_blank" rel="noopener noreferrer">Refund policy</Link>
+      </nav>
 
       {/* ── Deletion Modal ────────────────────────────────────────────── */}
       <PortalModal
