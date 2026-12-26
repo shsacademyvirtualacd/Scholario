@@ -13,3 +13,12 @@ export const isDashboardAlertRoute = (pathname: string, role: string) => {
     && (pathname === `/${prefix}` || pathname.startsWith(`/${prefix}/`))
     && !pathname.startsWith('/student/onboarding');
 };
+
+// Old and current Edge deployments use different names for the same count.
+export function confirmedPushDelivery(data: unknown): number {
+  if (!data || typeof data !== 'object') return 0;
+  const row = data as { success?: unknown; delivered?: unknown; sent?: unknown };
+  if (row.success !== true) return 0;
+  const count = row.delivered ?? row.sent;
+  return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0;
+}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Bell, Calendar, BookMarked, AlertCircle, Shield, X, CheckCheck } from 'lucide-react';
+import { Bell, Calendar, BookMarked, AlertCircle, Shield, CheckCheck } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { toast } from 'sonner';
@@ -34,6 +34,17 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   // Internal state fallback for uncontrolled usage
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalOpen;
+  // Retain the panel throughout its exit so closing does not abruptly unmount it.
+  const [retained, setRetained] = useState(isOpen);
+  const visible = isOpen || retained;
+  const touchStartY = useRef<number | null>(null);
+  useEffect(() => {
+    if (isOpen) { setRetained(true); return; }
+    if (!retained) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => setRetained(false), reduced ? 0 : 760);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, retained]);
 
   const handleToggle = useCallback(() => {
     if (controlledOnToggle) {
@@ -426,12 +437,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       </button>
 
       {/* ── Portaled Dropdown / Bottom Sheet ── */}
-      {isOpen &&
+      {visible &&
         createPortal(
           <>
             {/* Light Dim Backdrop */}
             <div
-              className="fixed inset-0 z-[9998] bg-black/35 backdrop-blur-xs transition-opacity duration-150"
+              className={`fixed inset-0 z-[9998] bg-black/35 backdrop-blur-xs portal-bell-backdrop ${isOpen ? "is-entering" : "is-leaving"}`}
               onClick={handleClose}
               aria-hidden="true"
             />
@@ -442,6 +453,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Notifications"
+                aria-hidden={!isOpen}
+                inert={!isOpen}
                 style={{
                   position: 'fixed',
                   top: `${dropdownPos.top}px`,
@@ -449,7 +462,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                   width: `${dropdownPos.width}px`,
                   maxHeight: `${dropdownPos.maxHeight}px`,
                 }}
-                className="z-[9999] bg-white dark:bg-[#141416] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-top-2 duration-180"
+                className={`z-[9999] bg-white dark:bg-[#141416] border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden portal-bell-desktop ${isOpen ? "is-entering" : "is-leaving"}`}
               >
                 {/* Pinned Card Header */}
                 <div className="p-3.5 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between shrink-0 bg-neutral-50/90 dark:bg-neutral-900/90 backdrop-blur-sm">
@@ -501,13 +514,20 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Notifications"
-                className="fixed inset-x-0 bottom-0 z-[9999] bg-white dark:bg-[#141416] rounded-t-[28px] border-t border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col max-h-[80vh] animate-in slide-in-from-bottom duration-250 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                aria-hidden={!isOpen}
+                inert={!isOpen}
+                className={`fixed inset-x-0 bottom-0 z-[9999] bg-white dark:bg-[#141416] rounded-t-[28px] border-t border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col max-h-[80vh] portal-bell-mobile pb-[calc(1rem+env(safe-area-inset-bottom))] ${isOpen ? "is-entering" : "is-leaving"}`}
               >
                 {/* Drag handle */}
-                <div
-                  className="w-10 h-1 bg-neutral-300 dark:bg-neutral-700 rounded-full mx-auto mt-3 mb-1 shrink-0 cursor-grab"
-                  onClick={handleClose}
-                />
+                <button type="button" aria-label="Swipe down or tap to close notifications"
+                  className="portal-bell-handle"
+                  onTouchStart={e => { touchStartY.current = e.touches[0].clientY; }}
+                  onTouchEnd={e => {
+                    if (touchStartY.current !== null && e.changedTouches[0].clientY - touchStartY.current > 45) handleClose();
+                    touchStartY.current = null;
+                  }}
+                  onTouchCancel={() => { touchStartY.current = null; }}
+                  onClick={handleClose}><span /></button>
 
                 {/* Mobile Sheet Header */}
                 <div className="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800 flex items-center justify-between shrink-0">
@@ -535,10 +555,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                     <button
                       type="button"
                       onClick={handleClose}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                      className="min-h-11 px-3 rounded-xl text-xs font-semibold text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
                       aria-label="Close notifications"
                     >
-                      <X size={18} />
+                      Close
                     </button>
                   </div>
                 </div>

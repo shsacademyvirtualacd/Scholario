@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, BellOff, CheckCircle2, AlertTriangle, Send, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
+import { useDashboardFloatingAlerts } from './DashboardFloatingAlerts';
+import { confirmedPushDelivery } from '../../lib/dashboardAlertRules';
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase } from '../../lib/supabase';
 import {
@@ -15,6 +17,7 @@ import {
 
 export const PushNotificationSettings: React.FC = () => {
   const { profile } = useAuth();
+  const { enqueue } = useDashboardFloatingAlerts();
   const [supported, setSupported] = useState(true);
   const [permission, setPermission] = useState<NotificationPermission>('default');
   const [isSubscribed, setIsSubscribed] = useState(false);
@@ -204,10 +207,11 @@ export const PushNotificationSettings: React.FC = () => {
         return;
       }
 
-      if (data?.success && Number(data.delivered) > 0) {
-        toast.success('Test notification sent!', {
-          description: `Dispatched to ${data.delivered ?? 0} device(s). Check your notification shade/lock screen!`,
-        });
+      const delivered = confirmedPushDelivery(data);
+      if (delivered > 0) {
+        enqueue({ id: `push-test:${profile.id}:${Date.now()}`, kind: 'notification',
+          title: 'Test notification sent', body: `Accepted by the push service for ${delivered} device(s). Check your notification shade.` });
+
       } else {
         const errMsg = data?.error || 'Server did not return a success confirmation';
         const statusLabel = data?.status ? ` (HTTP ${data.status})` : '';
