@@ -83,7 +83,7 @@ const LoginPage: React.FC = () => {
         if (rosterRejected) {
           setLocalError({
             type: 'roster',
-            message: 'Email not found on institutional roster',
+            message: authError || 'Email not found on institutional roster',
             email: user?.email || session?.user?.email || ''
           });
           return;
@@ -106,14 +106,14 @@ const LoginPage: React.FC = () => {
       }
       navigate(dest, { replace: true });
     }
-  }, [session, profile, from, navigate, authLoading, needsOnboarding, rosterRejected, user]);
+  }, [session, profile, from, navigate, authLoading, needsOnboarding, rosterRejected, user, authError]);
 
   // Sync authError / rosterRejected when updated from context
   useEffect(() => {
     if (rosterRejected) {
       setLocalError({
         type: 'roster',
-        message: 'Your Google email is not yet registered on the SHS institutional roster.',
+        message: authError || 'Your email is not yet registered on the SHS institutional roster.',
         email: user?.email || session?.user?.email || ''
       });
       setSigningIn(false);
