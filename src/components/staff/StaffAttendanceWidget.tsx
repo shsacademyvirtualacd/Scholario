@@ -192,12 +192,12 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
   }, [activeShift, selectedSegmentIndex]);
 
   return (
-    <div className="space-y-6">
+    <div className="staff-timecard space-y-4 sm:space-y-5">
       {inventoryError && <div role="alert" className="rounded-xl border p-3 text-sm">Attendance could not be verified. No punches will be saved until the server connection is restored. <button className="underline" onClick={() => void loadData()}>Retry</button></div>}
       {/* ── Main Punch & Shift Card ── */}
-      <div className="teacher-card rounded-2xl shadow-xs overflow-hidden">
+      <div className="teacher-card staff-timecard-main rounded-2xl shadow-xs overflow-hidden">
         {/* Card Header Strip */}
-        <div className="px-5 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--teacher-card-border)] flex flex-wrap items-center justify-between gap-3">
+        <div className="staff-timecard-header px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--teacher-card-border)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#111111] text-[#F4C430] flex items-center justify-center font-bold shadow-xs shrink-0">
               <Clock size={20} />
@@ -233,19 +233,24 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
           </button>
         </div>
 
-        <div className="p-4 sm:p-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
+        <div className="staff-timecard-content p-3 sm:p-5">
+          <div className="staff-timecard-layout grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-start">
             {/* Left: Punch Button & Live Ticker */}
-            <div className="lg:col-span-6 flex flex-col items-center justify-center text-center p-5 sm:p-6 rounded-2xl border border-[var(--teacher-card-border)] bg-black/[0.02] dark:bg-white/[0.03]">
+            <div className="staff-timecard-punch lg:col-span-6 flex flex-col items-center justify-center text-center p-4 sm:p-5 rounded-2xl border border-[var(--teacher-card-border)] bg-black/[0.02] dark:bg-white/[0.03]">
               {/* Presence Pill */}
-              <div className="mb-4">
-                {isClockedIn ? (
-                  <div className="status-pill-neutral text-[13px] font-bold px-3 py-1 rounded-full inline-flex items-center gap-2">
+              <div className="staff-timecard-presence mb-3">
+                {loading || inventoryError ? (
+                  <div className="staff-punch-status status-pill-neutral text-xs font-bold px-3 py-1 rounded-full inline-flex items-center gap-2" role="status">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                    <span>{loading ? 'CHECKING TIME CARD' : 'CONNECTION UNVERIFIED'}</span>
+                  </div>
+                ) : isClockedIn ? (
+                  <div className="staff-punch-status status-pill-neutral text-[13px] font-bold px-3 py-1 rounded-full inline-flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block"></span>
                     <span>ONLINE • CURRENTLY CLOCKED IN</span>
                   </div>
                 ) : (
-                  <div className="status-pill-neutral text-[13px] font-semibold px-3 py-1 rounded-full inline-flex items-center gap-2">
+                  <div className="staff-punch-status status-pill-neutral text-[13px] font-semibold px-3 py-1 rounded-full inline-flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-neutral-400"></span>
                     <span>OFF DUTY • CLOCKED OUT</span>
                   </div>
@@ -253,12 +258,12 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
               </div>
 
               {/* Timer (40px tabular numbers) */}
-              <div className="mb-5 sm:mb-6">
-                <div className="text-[40px] font-mono font-extrabold tracking-tight tabular-nums text-[var(--teacher-text)]">
-                  {isClockedIn ? formatDurationTimer(elapsedSeconds) : '00:00:00'}
+              <div className="mb-4">
+                <div className="staff-timecard-timer text-[40px] font-mono font-extrabold tracking-tight tabular-nums text-[var(--teacher-text)]">
+                  {loading || inventoryError ? '– – : – – : – –' : isClockedIn ? formatDurationTimer(elapsedSeconds) : '00:00:00'}
                 </div>
                 <p className="text-[14px] text-[var(--teacher-muted)] font-medium mt-1">
-                  {isClockedIn ? 'Active shift duration in progress' : 'Clock in to start your work session'}
+                  {loading ? 'Checking your latest session' : inventoryError ? 'Refresh before clocking in or out' : isClockedIn ? 'Active shift duration in progress' : 'Clock in to start your work session'}
                 </p>
               </div>
 
@@ -293,8 +298,9 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
                   type="text"
                   value={punchNote}
                   onChange={(e) => setPunchNote(e.target.value)}
+                  aria-label="Optional note for this punch"
                   placeholder="Optional note for this punch..."
-                  className="w-full h-12 text-xs sm:text-sm px-3.5 bg-white dark:bg-zinc-800 border border-[var(--teacher-card-border)] rounded-xl text-[var(--teacher-text)] placeholder:text-[var(--teacher-muted)] focus:outline-hidden focus:border-[#F4C430]"
+                  className="staff-timecard-note w-full h-12 text-xs sm:text-sm px-3.5 bg-white dark:bg-zinc-800 border border-[var(--teacher-card-border)] rounded-xl text-[var(--teacher-text)] placeholder:text-[var(--teacher-muted)] focus:outline-hidden focus:border-[#F4C430]"
                 />
               </div>
 
@@ -317,7 +323,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
             </div>
 
             {/* Right: Broken / Split Shift Segments & Daily Summary */}
-            <div className="lg:col-span-6 space-y-4 sm:space-y-5">
+            <div className="staff-timecard-details lg:col-span-6 min-w-0 space-y-3 sm:space-y-4">
               {/* Broken / Split Shift Segments */}
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -412,12 +418,12 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div className="p-3.5 status-pill-warning rounded-xl text-[14px] flex items-start gap-2.5">
+                  <div className="staff-shift-empty p-3.5 status-pill-warning rounded-xl text-[14px] flex items-start gap-2.5">
                     <AlertTriangle size={16} className="shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-bold">No custom shift assigned today.</p>
+                      <p className="font-bold">{loading ? 'Checking assigned shifts…' : inventoryError ? 'Shift assignment unverified' : 'No custom shift assigned today.'}</p>
                       <p className="text-xs opacity-90 mt-0.5">
-                        Default regular shift (09:00 – 17:00) applies automatically.
+                        {loading ? 'Your latest shift details will appear here.' : inventoryError ? 'Refresh to check your current shift.' : 'Default regular shift (09:00 – 17:00) applies automatically.'}
                       </p>
                     </div>
                   </div>
@@ -425,17 +431,17 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
               </div>
 
               {/* Day's Cumulative Hours Strip: Equal tiles side-by-side with 24px bold values and 13px muted labels */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="staff-timecard-stats grid grid-cols-2 gap-3">
                 <div className="teacher-card p-3.5 sm:p-4 rounded-xl">
                   <div className="text-[13px] text-[var(--teacher-muted)] font-semibold">Total Hours Worked Today</div>
                   <div className="text-[24px] font-extrabold text-[var(--teacher-text)] mt-0.5">
-                    {formatDurationHuman(todayTotalSeconds)}
+                    {loading || inventoryError ? '—' : formatDurationHuman(todayTotalSeconds)}
                   </div>
                 </div>
                 <div className="teacher-card p-3.5 sm:p-4 rounded-xl">
                   <div className="text-[13px] text-[var(--teacher-muted)] font-semibold">Today's Punches</div>
                   <div className="text-[24px] font-extrabold text-[var(--teacher-text)] mt-0.5">
-                    {todayLogs.length} <span className="text-sm font-semibold text-[var(--teacher-muted)]">{todayLogs.length === 1 ? 'cycle' : 'cycles'}</span>
+                    {loading || inventoryError ? '—' : <>{todayLogs.length} <span className="text-sm font-semibold text-[var(--teacher-muted)]">{todayLogs.length === 1 ? 'cycle' : 'cycles'}</span></>}
                   </div>
                 </div>
               </div>
@@ -458,7 +464,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
 
       {/* ── Personal Attendance History ── */}
       {standalone && (
-        <div className="teacher-card rounded-2xl shadow-xs overflow-hidden">
+        <div className="teacher-card staff-timecard-history rounded-2xl shadow-xs overflow-hidden">
           <div className="px-5 sm:px-6 py-3.5 sm:py-4 border-b border-[var(--teacher-card-border)] flex items-center justify-between">
             <h4 className="text-sm font-black text-[var(--teacher-text)] flex items-center gap-2">
               <Calendar size={15} />
@@ -470,8 +476,8 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
           {/* Mobile Stacked Cards (<640px) */}
           <div className="block sm:hidden divide-y divide-[var(--teacher-card-border)]">
             {recentLogs.length === 0 ? (
-              <div className="text-center py-8 text-[var(--teacher-muted)] text-xs">
-                No attendance punches recorded yet.
+              <div className="staff-history-empty text-center py-5 text-[var(--teacher-muted)] text-xs">
+                {loading ? 'Checking recent punches…' : inventoryError ? 'Recent punches could not be verified.' : 'No attendance punches recorded yet.'}
               </div>
             ) : (
               recentLogs.map((log) => {
@@ -561,8 +567,8 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
               <tbody className="divide-y divide-[var(--teacher-card-border)]">
                 {recentLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-8 text-[var(--teacher-muted)]">
-                      No attendance punches recorded yet.
+                    <td colSpan={7} className="staff-history-empty text-center py-5 text-[var(--teacher-muted)]">
+                      {loading ? 'Checking recent punches…' : inventoryError ? 'Recent punches could not be verified.' : 'No attendance punches recorded yet.'}
                     </td>
                   </tr>
                 ) : (
