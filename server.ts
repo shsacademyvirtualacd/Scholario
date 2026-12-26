@@ -31,6 +31,7 @@ import { handleManualStudent } from './functions/api/admin/manual-student';
 import { handleWrittenTestsRequest } from './functions/_lib/writtenTestsHandler';
 import { handleStudentSections } from './functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from './functions/api/student-class-meeting';
+import { onRequestDelete as deleteNoteHandler } from './functions/api/notes/del/[noteId]';
 const { Pool } = pg;
 
 const rawDbUrl = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
@@ -2689,13 +2690,17 @@ Transcribe what the person said verbatim.
   // ── Notes Delete ────────────────────────────────────
   app.delete('/api/notes/del/:noteId', async (req, res) => {
     const { noteId } = req.params;
-    fileStorage.delete(noteId);
-    try {
-      await (supabaseServer as any).from('notes').delete().eq('id', noteId);
-    } catch (delErr) {
-      console.warn('[server.ts] Note delete warning:', delErr);
-    }
-    return res.json({ success: true });
+    const authorization = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    const result = await deleteNoteHandler({
+      request: new Request('https://local.scholario.invalid/api/notes/del/' + encodeURIComponent(noteId), {
+        method: 'DELETE', headers: { Authorization: authorization },
+      }),
+      env: { SUPABASE_URL: validSupabaseUrl, SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY },
+      params: { noteId },
+    } as any);
+    const receipt = await result.json() as { success?: boolean; id?: string };
+    if (result.ok && receipt.success === true && receipt.id === noteId) fileStorage.delete(noteId);
+    return res.status(result.status).json(receipt);
   });
 
   // ── Helper to verify Teacher or Admin Role ─────────

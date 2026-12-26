@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { build } from 'esbuild';
+import { randomUUID } from 'node:crypto';
+
+const ids={admin:'10000000-0000-4000-8000-000000000001',student:'10000000-0000-4000-8000-000000000002',teacher:'10000000-0000-4000-8000-000000000003',other:'10000000-0000-4000-8000-000000000004'};
+const teacherRow='20000000-0000-4000-8000-000000000003';
+const classId='30000000-0000-4000-8000-000000000001';
+const offering={id:'fixture-offering',class_id:classId,class:{id:classId,board_id:'fbise',grade:'11'},subject:{name:'Physics'},stream_id:'fixture-stream',stream:{name:'Pre-Engineering'},teacher_id:teacherRow};
+const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_submissions:[]};
+let fakeRole='admin',rejectStorage=false,rejectGrade=false;
+globalThis.fetch=async()=>{throw Error('External network prohibited during fixture initialization');};
+const copies=value=>structuredClone(value);
+function dbClient(){
+  return {auth:{getUser:async token=>({data:{user:ids[token]?{id:ids[token]}:null},error:ids[token]?null:{message:'invalid fixture token'}}),getSession:async()=>({data:{session:{access_token:fakeRole}}})},
+    from(table){
+      assert.ok(table in tables,'Unexpected local table '+table);
+      let mode='read',payload=null,filters=[],head=false;
+      const evaluate=()=>{
+        const rows=tables[table];
+        const match=row=>filters.every(f=>f(row));
+        let results=rows.filter(match);
+        if(mode==='upsert'){let existing=rows.find(r=>r.id===payload.id);if(existing)Object.assign(existing,copies(payload));else rows.push(existing=copies(payload));results=[existing];}
+        else if(mode==='insert'){if(rows.some(r=>r.id===payload.id))return {data:null,error:{message:'duplicate'}};rows.push(copies(payload));results=[rows.at(-1)];}
+        else if(mode==='update'){if(rejectGrade&&table==='test_submissions')return {data:null,error:{message:'fixture write failed'}};for(const row of results)Object.assign(row,copies(payload));}
+        return {data:copies(results),error:null,count:head?results.length:null};
+      };
+      const convert=single=>{const res=evaluate();if(res.error)return res;if(single==='maybe'&&res.data.length===0)return {...res,data:null};if(res.data.length!==1)return {data:null,error:{message:'not one row'}};return {...res,data:res.data[0]};};
+      const q={select(_x,opts){head=opts?.head||false;return q;},eq(k,v){filters.push(r=>r[k]===v);return q;},in(k,v){filters.push(r=>v.includes(r[k]));return q;},is(k,v){filters.push(r=>r[k]===v);return q;},order(){return q;},insert(v){mode='insert';payload=v;return q;},upsert(v){mode='upsert';payload=v;return q;},update(v){mode='update';payload=v;return q;},single:async()=>convert('one'),maybeSingle:async()=>convert('maybe'),then:(ok,err)=>Promise.resolve().then(evaluate).then(ok,err)};
+      return q;
+    }};
+}
+globalThis.__examDbFactory=(url,key)=>{assert.equal(url,'https://isolated.invalid');assert.ok(['fixture-anon','fixture-service'].includes(key));return dbClient();};
+globalThis.__examBrowserDb=dbClient();
+const plugin={name:'isolated-exam-db',setup(b){
+  b.onResolve({filter:/^@supabase\/supabase-js$/},()=>({path:'server',namespace:'exam-fixture'}));
+  b.onResolve({filter:/^\.\/supabase$/},()=>({path:'browser',namespace:'exam-fixture'}));
+  b.onLoad({filter:/.*/,namespace:'exam-fixture'},({path})=>({loader:'js',contents:path==='server'?'export const createClient=globalThis.__examDbFactory;':'export const supabase=globalThis.__examBrowserDb; export const isSupabaseConfigured=true; export const supabaseUrl="https://isolated.invalid"; export const supabaseAnonKey="fixture-anon";'}));
+}};
+async function bundled(path){
+ const r=await build({entryPoints:[path],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent',banner:{js:"import { createRequire } from 'node:module'; const require=createRequire(process.cwd()+'/package.json');"},plugins:[plugin]});
+ return import('data:text/javascript;base64,'+Buffer.from(r.outputFiles[0].text).toString('base64'));
+}
+const worker=(await bundled('src/worker.ts')).default;
+const client=await bundled('src/lib/writtenTestService.ts');
+const stored=new Map();
+const bucket={
+ async put(key,bytes,metadata){if(rejectStorage)return null;stored.set(key,{body:new Uint8Array(bytes),customMetadata:metadata.customMetadata,httpMetadata:metadata.httpMetadata,uploaded:new Date()});return {key};},
+ async get(key){return stored.get(key)||null;},async head(key){return stored.get(key)||null;},async delete(key){stored.delete(key);}
+};
+const env={SUPABASE_URL:'https://isolated.invalid',SUPABASE_ANON_KEY:'fixture-anon',SUPABASE_SERVICE_ROLE_KEY:'fixture-service',NOTES_BUCKET:bucket};
+let requests=[];
+globalThis.fetch=async(input,init)=>{
+ const raw=typeof input==='string'?input:input.url;
+ assert.ok(raw.startsWith('/api/'),'No external network permitted in rehearsal: '+raw);
+ const req=new Request('https://scholario-fixture.invalid'+raw,init);
+ requests.push({method:req.method,path:new URL(req.url).pathname,role:fakeRole});
+ return worker.fetch(req,env,{waitUntil(){}});
+};
+const future=()=>new Date(Date.now()+30*60*1000).toISOString();
+test('isolated full written exam: admin publishes, student uploads and reloads, teacher grades, student reloads and keeps original',async()=>{
+ const paper={id:'fixture-exam-'+randomUUID(),title:'Synthetic rehearsal only',subject:'Physics',grade:'11',stream:'Pre-Engineering',board:'fbise',due_date:future(),duration_minutes:30,total_marks:4,pass_marks:2,type:'short_question',questions:[{id:'q1',type:'short_question',question:'Explain acceleration',marks:4}],instructions:'Mock exam',status:'draft'};
+ assert.equal((await client.saveWrittenTest(paper,'admin')).status,'draft');
+ fakeRole='student';assert.equal((await client.getWrittenTests()).length,0);
+ fakeRole='admin';assert.equal((await client.publishWrittenTest(paper.id,'admin')).status,'published');
+ tables.test_sessions.push({id:'fixture-session',test_id:paper.id,board:'fbise',grade:'11',subject:'Physics',stream:'Pre-Engineering',status:'published',starts_at:new Date(Date.now()-1000).toISOString(),ends_at:future()});
+ fakeRole='student';const visible=(await client.getWrittenTests()).find(x=>x.id===paper.id);assert.equal(visible.questions.length,1);
+ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ2QAAAAASUVORK5CYII=','base64');
+ const uploaded=await client.uploadExamQuestionPhoto(paper.id,ids.student,'q1',new Blob([image],{type:'image/png'}));assert.ok(stored.has(uploaded.r2_key));
+ rejectStorage=true;await assert.rejects(client.uploadExamQuestionPhoto(paper.id,ids.student,'q1',new Blob([image],{type:'image/png'})),/Photo upload failed/);rejectStorage=false;
+ assert.equal(stored.size,1);assert.deepEqual(stored.get(uploaded.r2_key).body,new Uint8Array(image));
+ const sub={id:'fixture-sub-'+randomUUID(),test_id:paper.id,student_id:ids.student,answers:[{question_id:'q1',r2_key:uploaded.r2_key}],time_spent_seconds:42};
+ assert.equal((await client.submitWrittenTest(sub)).id,sub.id);
+ assert.equal((await client.getWrittenSubmissions())[0].id,sub.id);
+ assert.equal((await client.submitWrittenTest(sub)).id,sub.id);assert.equal(tables.test_submissions.length,1);
+ fakeRole='other';assert.equal((await client.getWrittenSubmissions()).length,0);
+ await assert.rejects(client.gradeWrittenSubmission({submission_id:sub.id,per_question_grades:[{question_id:'q1',marks_awarded:3}],graded_by:ids.other,graded_by_name:'Mock unrelated'}));
+ fakeRole='teacher';const found=(await client.getWrittenSubmissions())[0];assert.equal(found.id,sub.id);assert.equal(found.status,'submitted');
+ const originalBytes=await client.readAnswerPhoto(found.answers[0].photo_url,sub.id,new AbortController().signal);
+ assert.deepEqual(new Uint8Array(await originalBytes.arrayBuffer()),new Uint8Array(image));
+ const payload={submission_id:sub.id,per_question_grades:[{question_id:'q1',marks_awarded:3,remarks:'Good'}],teacher_feedback:'Mock feedback',graded_by:ids.teacher,graded_by_name:'Mock teacher'};
+ rejectGrade=true;await assert.rejects(client.gradeWrittenSubmission(payload),/Grade unconfirmed/);rejectGrade=false;
+ assert.equal(tables.test_submissions[0].status,'submitted');assert.ok(stored.has(uploaded.r2_key));
+ assert.equal((await client.gradeWrittenSubmission(payload)).status,'graded');
+ fakeRole='student';const fresh=(await client.getWrittenSubmissions())[0];assert.equal(fresh.status,'graded');assert.equal(fresh.final_score,3);assert.equal(fresh.answers[0].r2_key,uploaded.r2_key);assert.equal(fresh.teacher_feedback,'Mock feedback');
+ assert.equal(tables.test_submissions.length,1);assert.equal(stored.size,1);
+ console.log('Actual Worker + client service isolated rehearsal passed:',requests.length,'requests; no network or production records.');
+});
