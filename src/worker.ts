@@ -35,7 +35,7 @@ import {
   onRequestPost as syncNotesPostHandler,
   onRequestOptions as syncNotesOptionsHandler,
 } from '../functions/api/knowledge-base/sync-notes';
-import { handleWrittenTestsRequest } from '../functions/_lib/writtenTestsHandler';
+import { handleWrittenTestsRequest, scopeFor, paperDeadline, withinPublishedSession } from '../functions/_lib/writtenTestsHandler';
 import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from '../functions/api/student-class-meeting';
 
@@ -77,7 +77,8 @@ async function writtenPhoto(request: Request, env: Env, url: URL) {
   if (!auth.startsWith('Bearer ')) return fail(401);
   const base = env.SUPABASE_URL || env.VITE_SUPABASE_URL || env.VITE_DATABASE_URL;
   const anon = env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || env.VITE_DATABASE_ANON_KEY;
-  if (!base || !anon || !env.NOTES_BUCKET) return fail(503);
+  const serviceKey=env.SUPABASE_SERVICE_ROLE_KEY||env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
+  if (!base || !anon || !serviceKey || !env.NOTES_BUCKET) return fail(503);
   const db = createClient(base, anon, {global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:{user}} = await db.auth.getUser(auth.slice(7));
   if (!user) return fail(401);
@@ -92,8 +93,15 @@ async function writtenPhoto(request: Request, env: Env, url: URL) {
     const question = String(form.get('question_id') || '');
     if (!testId || !question || !(photo instanceof File) || !photo.size || photo.size > 10485760) return fail(400);
     if (!['image/jpeg','image/png','image/webp'].includes(photo.type)) return fail(415);
-    const {data:test} = await db.from('tests').select('id').eq('id',testId).maybeSingle();
-    if (!test) return fail(403);
+    const elevated = createClient(base,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:test,error}=await elevated.from('tests').select('*').eq('id',testId).maybeSingle();
+    const allowed=await scopeFor({db:elevated,userId:user.id,isAdmin:false,role:'student'});
+    if(error||!test||!allowed(test)||!['short_question_proctored','long_question_proctored'].includes(test.file_type)) return fail(403);
+    const sessions=await elevated.from('test_sessions').select('*').eq('test_id',testId);
+    if(sessions.error||!Array.isArray(sessions.data))return fail(503);
+    if(!(Date.now()<=paperDeadline(test.due_date))||!withinPublishedSession(sessions.data,test,Date.now()))return fail(409);
+    const paperMeta=JSON.parse(test.instructions||'{}');
+    if(!paperMeta.questions?.some((q:any)=>String(q.id)===question)) return fail(403);
     const id = crypto.randomUUID();
     const key = 'written-answers/' + id;
     const stored = await env.NOTES_BUCKET.put(key, await photo.arrayBuffer(), {
@@ -113,9 +121,11 @@ async function writtenPhoto(request: Request, env: Env, url: URL) {
     if (Date.now() - item.uploaded.getTime() > 86400000) return fail(404);
   } else {
     if (!submissionId || (meta.owner !== user.id && !['teacher','admin'].includes(profile.role))) return fail(403);
-    const {data:row} = await db.from('test_submissions').select('*')
+    const elevated = createClient(base,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:row} = await elevated.from('test_submissions').select('*')
       .eq('id',submissionId).eq('student_id',meta.owner).eq('test_id',meta.testId).maybeSingle();
     if (!row || row.status === 'graded') return fail(403);
+    if(profile.role==='teacher'){const allowed=await scopeFor({db:elevated,userId:user.id,isAdmin:false,role:'teacher'}); const {data:paper}=await elevated.from('tests').select('*').eq('id',row.test_id).maybeSingle();if(!paper||!allowed(paper))return fail(403);}
     const submitted = Date.parse(row.submitted_at);
     const windowMs = row.auto_extended === true ? 172800000 : 86400000;
     if (!Number.isFinite(submitted) || Date.now() - submitted > windowMs) return fail(404);
@@ -169,7 +179,7 @@ export default {
     }
 
     // ── Written Proctored Tests (/api/written-tests*) ──
-    if (normalizedPath === '/api/written-tests' || normalizedPath.startsWith('/api/written-tests/')) {
+    if (normalizedPath.startsWith('/api/written-submissions') || normalizedPath === '/api/written-tests' || normalizedPath.startsWith('/api/written-tests/')) {
       return await handleWrittenTestsRequest(request, env, normalizedPath);
     }
 
