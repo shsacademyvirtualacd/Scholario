@@ -2,6 +2,8 @@ import { isImportedExamOpen } from '../../lib/importedExamWindow';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Calendar,
+  ClipboardCheck,
+  GraduationCap,
   Clock,
   Plus,
   Search,
@@ -10,27 +12,24 @@ import {
   ExternalLink,
   FileText,
   Users,
-  CheckCircle2,
   AlertCircle,
   Loader2,
-  X,
   BookOpen,
   Link as LinkIcon,
   Award,
-  RefreshCw,
   Copy,
-  Radio,
   Filter,
   LayoutGrid,
   Table2,
   Eye,
   Lock,
-  Send,
   Globe,
-  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import PortalModal from '../common/PortalModal';
+import { ScheduleShortcut } from '../common/ScheduleWorkspace';
+import { sessionDateInScope, type SessionDateScope } from '../../lib/testSessionWorkspace';
+import './test-session-workspace.css';
 import {
   getAllTestSessions,
   getTestSessionsForTeacher,
@@ -91,6 +90,7 @@ interface TestSessionsSectionProps {
   studentStream?: string | null;
   studentSubjects?: string[] | null;
   onOpenLinkedTest?: (testId: string) => void;
+  onSelectArea?: (area: 'schedule' | 'papers' | 'results') => void;
 }
 
 const STATUS_BADGE: Record<TestSessionStatus, string> = {
@@ -109,7 +109,7 @@ const VISIBILITY_LABEL: Record<TestSessionVisibility, string> = {
 const GROUP_META: Record<SessionLifecycleGroup, { title: string; subtitle: string; badge: string }> = {
   live: {
     title: 'Live Now',
-    subtitle: 'Sessions currently open or marked live (Asia/Karachi PKT)',
+    subtitle: 'Scheduled window in progress (Pakistan time)',
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   upcoming: {
@@ -168,6 +168,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   studentStream,
   studentSubjects,
   onOpenLinkedTest,
+  onSelectArea,
 }) => {
   const [sessions, setSessions] = useState<TestSession[]>([]);
   const [studentSubsMap, setStudentSubsMap] = useState<Map<string, TestSubmission>>(new Map());
@@ -190,6 +191,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const [teacherFilter, setTeacherFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | TestSessionStatus>('all');
   const [dateFilter, setDateFilter] = useState<string>('');
+  const [dateScope, setDateScope] = useState<SessionDateScope>('all');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
 
   // Create / Edit Modal
@@ -412,7 +414,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   useEffect(()=>{setSessions([]);setStudentSubsMap(new Map());setDetailSession(null);},[role,currentUserId]);
   useEffect(() => {
     void loadSessions();
-    const visible=()=>{if(role==='student'&&document.visibilityState==='visible')void loadSessions(true);};
+    const visible=()=>{if(document.visibilityState==='visible')void loadSessions(true);};
     const timer=role==='student'?window.setInterval(visible,30000):null;
     document.addEventListener('visibilitychange',visible);
     return()=>{loadVersion.current++;if(timer!==null)clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
@@ -476,6 +478,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       if (subjectFilter !== 'all' && s.subject.toLowerCase() !== subjectFilter.toLowerCase()) return false;
       if (teacherFilter !== 'all' && (s.teacher_name || '').toLowerCase() !== teacherFilter.toLowerCase()) return false;
       if (dateFilter && s.session_date !== dateFilter) return false;
+      if (!sessionDateInScope(s.session_date, dateScope, nowMs)) return false;
       if (q) {
         const hay = `${s.title} ${s.subject} ${s.grade} ${s.board_id} ${s.stream || ''} ${s.teacher_name || ''} ${s.instructions || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -491,6 +494,8 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     subjectFilter,
     teacherFilter,
     dateFilter,
+    dateScope,
+    nowMs,
     searchTerm,
   ]);
 
@@ -501,29 +506,19 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       draft: [],
       completed: [],
     };
+    void nowMs;
     filteredSessions.forEach((s) => {
       groups[getSessionLifecycleGroup(s)].push(s);
     });
     return groups;
-  }, [filteredSessions]);
+  }, [filteredSessions, nowMs]);
 
-  const stats = useMemo(() => {
-    let live = 0;
-    let upcoming = 0;
-    let completed = 0;
-    let draft = 0;
-    let submitted = 0;
-    void nowMs;
-    sessions.forEach((s) => {
-      const g = getSessionLifecycleGroup(s);
-      if (g === 'live') live++;
-      else if (g === 'upcoming') upcoming++;
-      else if (g === 'draft') draft++;
-      else completed++;
-      if (role === 'student' && s.test_id && studentSubsMap.has(s.test_id)) submitted++;
-    });
-    return { live, upcoming, completed, draft, submitted };
-  }, [sessions, role, studentSubsMap, nowMs]);
+  const stats = {
+    live: groupedSessions.live.length,
+    upcoming: groupedSessions.upcoming.length,
+    completed: groupedSessions.completed.length,
+    draft: groupedSessions.draft.length,
+  };
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -534,8 +529,9 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     if (teacherFilter !== 'all') count++;
     if (statusFilter !== 'all') count++;
     if (dateFilter) count++;
+    if (dateScope !== 'all') count++;
     return count;
-  }, [boardFilter, gradeFilter, streamFilter, subjectFilter, teacherFilter, statusFilter, dateFilter]);
+  }, [boardFilter, gradeFilter, streamFilter, subjectFilter, teacherFilter, statusFilter, dateFilter, dateScope]);
 
   const resetFilters = () => {
     setSearchTerm('');
@@ -546,6 +542,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     setTeacherFilter('all');
     setStatusFilter('all');
     setDateFilter('');
+    setDateScope('all');
   };
 
   // Modal openers
@@ -754,9 +751,16 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     return (
       <article
         key={session.id}
-        className="rounded-2xl bg-white border border-[#E4DDF8] hover:border-[#C4B5FD] p-4 shadow-[0_2px_10px_rgba(124,58,237,0.05)] hover:shadow-[0_8px_22px_rgba(124,58,237,0.09)] transition-all flex flex-col justify-between gap-3.5"
+        className="test-workspace-session" data-session-group={group}
       >
         <div className="space-y-2.5">
+          <div className="test-workspace-title">
+            <span className="test-workspace-subject-icon"><BookOpen size={21} /></span>
+            <div className="min-w-0">
+              <button type="button" onClick={() => openDetail(session, 'overview')} className="test-workspace-session-name">{session.title || session.subject}</button>
+              <p>{session.subject} · {formatGradeDisplay(session.grade)} · {boardLabel(session.board_id)}</p>
+            </div>
+          </div>
           {/* Top Badges */}
           <div className="flex items-start justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -774,9 +778,6 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                   {phaseMeta.phaseLabel}
                 </span>
               )}
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EDE9FE] text-[#6D28D9]">
-                {boardLabel(session.board_id)} · {formatGradeDisplay(session.grade)}
-              </span>
               {session.stream && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F7F5FF] text-[#4C4766] border border-[#E4DDF8]">
                   {session.stream}
@@ -790,7 +791,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center justify-end gap-1.5 min-w-0">
               <span
                 className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border ${
                   group === 'live'
@@ -814,20 +815,6 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 </span>
               )}
             </div>
-          </div>
-
-          {/* Title & Subject */}
-          <div>
-            <button
-              type="button"
-              onClick={() => openDetail(session, 'overview')}
-              className="text-left text-base font-extrabold text-[#1E1B2E] hover:text-[#6D28D9] transition-colors leading-snug cursor-pointer"
-            >
-              {session.subject || session.title}
-            </button>
-            {session.title && session.title !== session.subject && (
-              <p className="text-xs font-semibold text-[#6D28D9] mt-0.5">{session.title}</p>
-            )}
           </div>
 
           {/* Schedule & Teacher Meta */}
@@ -869,7 +856,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 onClick={e=>{if(!resourceAllowed(session)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold transition-colors"
+                className="test-workspace-join inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
               >
                 <ExternalLink size={12} />
                 <span>{role === 'student' ? 'Join / Open Test' : 'Test Link'}</span>
@@ -881,7 +868,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 onClick={e=>{if(!resourceAllowed(session)){e.preventDefault();toast.error('The scheduled test is not open.');}}}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] text-xs font-bold transition-colors"
+                className="test-workspace-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
               >
                 <BookOpen size={12} />
                 <span>Materials</span>
@@ -903,11 +890,11 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             <button
               type="button"
               onClick={() => openDetail(session, 'overview')}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F7F5FF] hover:bg-[#EDE9FE] text-[#4C1D95] text-[11px] font-bold transition-colors cursor-pointer"
+              className="test-workspace-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer"
               title="View details"
             >
               <Eye size={12} />
-              <span>Details</span>
+              <span>{role === 'student' ? 'Details' : 'Manage'}</span>
             </button>
             {role !== 'student' && !isScheduleRow(session) && (
               <>
@@ -956,53 +943,17 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   };
 
   return (
-    <div className="space-y-5">
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">Live Now</p>
-            <p className="text-2xl font-black text-emerald-600 mt-0.5">{stats.live}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
-            <Radio size={18} />
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">Upcoming</p>
-            <p className="text-2xl font-black text-[#6D28D9] mt-0.5">{stats.upcoming}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-[#EDE9FE] border border-[#DDD6FE] flex items-center justify-center text-[#6D28D9]">
-            <Calendar size={18} />
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">Completed</p>
-            <p className="text-2xl font-black text-[#1E1B2E] mt-0.5">{stats.completed}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] flex items-center justify-center text-[#4C4766]">
-            <CheckCircle2 size={18} />
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B6584]">
-              {role === 'student' ? 'Submitted' : 'Drafts'}
-            </p>
-            <p className="text-2xl font-black text-[#1E1B2E] mt-0.5">
-              {role === 'student' ? stats.submitted : stats.draft}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8] flex items-center justify-center text-[#7C3AED]">
-            {role === 'student' ? <Send size={18} /> : <FileText size={18} />}
-          </div>
-        </div>
+    <div className="test-workspace">
+      <div className="test-workspace-grid">
+      <div className="test-workspace-main">
+      <div className="test-workspace-heading">
+        <div><h2>Test sessions</h2><p>All dates and times in PKT</p></div>
+        <label className="test-workspace-period"><Calendar size={16} /><select aria-label="Filter session date range" value={dateScope} onChange={e => {setDateScope(e.target.value as SessionDateScope);setDateFilter('');}}>
+          <option value="all">All dates</option><option value="today">Today</option><option value="week">This week</option>
+        </select></label>
       </div>
-
       {/* Search, Filter & Primary Action Toolbar */}
-      <div className="rounded-2xl bg-white border border-[#E4DDF8] p-3.5 sm:p-4 shadow-2xs space-y-3">
+      <div className="test-workspace-toolbar space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
           <div className="relative flex-1 min-w-0">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B6584]" />
@@ -1034,7 +985,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               )}
             </button>
 
-            <div className="hidden md:flex items-center p-1 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8]">
+            <div className="flex items-center p-1 rounded-xl bg-[#F7F5FF] border border-[#E4DDF8]">
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
@@ -1059,21 +1010,11 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => void loadSessions()}
-              className="min-h-[42px] w-[42px] rounded-xl bg-[#F7F5FF] hover:bg-[#EDE9FE] border border-[#E4DDF8] text-[#4C1D95] inline-flex items-center justify-center transition-colors cursor-pointer"
-              title="Refresh test sessions"
-              aria-label="Refresh test sessions"
-            >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            </button>
-
             {role === 'admin' && (
               <button
                 type="button"
                 onClick={openCreateModal}
-                className="min-h-[42px] px-4 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                className="test-workspace-primary"
               >
                 <Plus size={15} />
                 <span>New Session</span>
@@ -1159,7 +1100,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             <input
               type="date"
               value={dateFilter}
-              onChange={(e) => setDateFilter(e.target.value)}
+              onChange={(e) => {setDateFilter(e.target.value);setDateScope('all');}}
               className="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F7F5FF] border border-[#E4DDF8] text-[#1E1B2E]"
             />
 
@@ -1169,8 +1110,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 onClick={resetFilters}
                 className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-[#6D28D9] hover:bg-[#EDE9FE] border border-[#DDD6FE] cursor-pointer"
               >
-                <RotateCcw size={12} />
-                <span>Reset</span>
+                <span>Clear filters</span>
               </button>
             )}
           </div>
@@ -1186,6 +1126,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
               {missingTable ? 'Database migration required' : 'Could not load test sessions'}
             </p>
             <p className="text-xs text-rose-700 leading-relaxed break-words">{errorMsg}</p>
+            <button type="button" className="text-xs font-bold underline" onClick={() => void loadSessions()}>Try again</button>
           </div>
         </div>
       )}
@@ -1231,9 +1172,9 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
           ) : null}
         </div>
       ) : viewMode === 'table' ? (
-        <div className="hidden md:block rounded-2xl bg-white border border-[#E4DDF8] overflow-hidden shadow-2xs">
+        <div className="rounded-2xl bg-white border border-[#E4DDF8] overflow-hidden shadow-2xs min-w-0">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full min-w-[660px] text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F7F5FF] border-b border-[#E4DDF8] text-[#4C4766] uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-4 font-bold">Session</th>
@@ -1349,7 +1290,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                   </div>
                   <p className="text-[11px] text-[#6B6584]">{meta.subtitle}</p>
                 </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 gap-3.5">
                   {list.map(renderSessionCard)}
                 </div>
               </section>
@@ -1358,6 +1299,32 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
         </div>
       )}
 
+      </div>
+      <aside className="test-workspace-aside">
+        <section className="workspace-astra-panel">
+          <h2>{role === 'student' ? 'Your test sessions' : 'Session activity'}</h2>
+          <p className="test-workspace-summary-caption">{errorMsg ? 'Last loaded data may be incomplete.' : 'Counts match the selected filters.'}</p>
+          <dl className="workspace-summary-list" aria-live="polite">
+            <div><dt>In progress</dt><dd>{loading || errorMsg ? '—' : stats.live}</dd></div>
+            <div><dt>Upcoming</dt><dd>{loading || errorMsg ? '—' : stats.upcoming}</dd></div>
+            <div><dt>Completed &amp; closed</dt><dd>{loading || errorMsg ? '—' : stats.completed}</dd></div>
+            {role !== 'student' && <div><dt>Drafts</dt><dd>{loading || errorMsg ? '—' : stats.draft}</dd></div>}
+          </dl>
+        </section>
+        <section className="workspace-astra-panel">
+          <h2>{role === 'student' ? 'Study tools' : 'Test management'}</h2>
+          {role === 'student' ? <>
+            <ScheduleShortcut icon={BookOpen} title="Class notes" detail="Prepare for your paper" to="/student/notes"/>
+            {onSelectArea && <ScheduleShortcut icon={ClipboardCheck} title="Class tests" detail="Papers and submission history" onClick={()=>onSelectArea('papers')}/>}
+          </> : <>
+            {onSelectArea && <ScheduleShortcut icon={GraduationCap} title="Student results" detail="Review and grade submissions" onClick={()=>onSelectArea('results')}/>}
+            {onSelectArea && <ScheduleShortcut icon={ClipboardCheck} title="Class tests" detail="Review assessment papers" onClick={()=>onSelectArea('papers')}/>}
+            {role === 'admin' && <ScheduleShortcut icon={Plus} title="Schedule session" detail="Create a new test session" onClick={openCreateModal}/>}
+          </>}
+          {onSelectArea && <ScheduleShortcut icon={Calendar} title={role === 'student' ? 'FBISE schedule' : 'Session resources'} detail={role === 'student' ? 'Find upcoming papers' : 'Manage scheduled papers and resources'} onClick={()=>onSelectArea('schedule')}/>}
+        </section>
+      </aside>
+      </div>
       {/* ─── Session Detail Modal (Role-Based) ─── */}
       <PortalModal
         open={Boolean(detailSession)}
@@ -1391,7 +1358,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 className="p-2 rounded-xl bg-white hover:bg-[#EDE9FE] text-[#4C1D95] border border-[#DDD6FE] cursor-pointer shrink-0"
                 aria-label="Close details"
               >
-                <X size={16} />
+                <span className="text-xs font-bold">Close</span>
               </button>
             </div>
 
@@ -1653,7 +1620,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
                 onClick={() => setModalOpen(false)}
                 className="p-2 rounded-xl bg-white hover:bg-[#EDE9FE] text-[#4C1D95] border border-[#DDD6FE] cursor-pointer"
               >
-                <X size={16} />
+                <span className="text-xs font-bold">Close</span>
               </button>
             </div>
 
