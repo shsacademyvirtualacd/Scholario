@@ -1,5 +1,5 @@
-import { importedExamPublished, isImportedExamOpen } from '../../lib/importedExamWindow';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { isImportedExamOpen } from '../../lib/importedExamWindow';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Calendar,
   Clock,
@@ -219,6 +219,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     Map<string, { phase: FbisePhase; phaseLabel: string }>
   >(new Map());
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const loadVersion=useRef(0);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), role==='student'?5000:60000);
@@ -228,7 +229,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const isScheduleRow = (session: TestSession) => session.id.startsWith('schedule:');
 
   const mapScheduleEntryToSession = (entry: FbiseScheduleEntry): TestSession => {
-    const showResources = role !== 'student' || importedExamPublished(entry);
+    const showResources = role !== 'student' || isImportedExamOpen(entry);
     const rawStatus = String(entry.status || 'published').trim().toLowerCase();
     const status: TestSessionStatus =
       rawStatus === 'live'
@@ -238,8 +239,8 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
         : rawStatus === 'draft'
         ? 'draft'
         : 'published';
-    const startTime = (entry.start_time || '16:00').slice(0, 5);
-    const endTime = (entry.end_time || '17:30').slice(0, 5);
+    const startTime = (entry.start_time || '').slice(0, 5);
+    const endTime = (entry.end_time || '').slice(0, 5);
     const normalizedPhase = getNormalizedEntryPhase(entry);
     const phaseLabel = entry.phase_label || FBISE_PHASE_LABELS[normalizedPhase] || 'Scheduled';
     return {
@@ -252,15 +253,15 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
       stream: entry.stream || null,
       subject: entry.subject || 'Subject',
       session_date: String(entry.test_date || getPKTTodayString()).slice(0, 10),
-      start_time: `${startTime}:00`,
-      end_time: `${endTime}:00`,
+      start_time: startTime ? `${startTime}:00` : '',
+      end_time: endTime ? `${endTime}:00` : '',
       duration_minutes: entry.duration_minutes ?? computeDurationMinutes(startTime, endTime),
       teacher_id: entry.teacher_id || null,
       teacher_name: entry.teacher_name || null,
       test_id: showResources ? entry.linked_test_id || null : null,
       test_link: showResources ? entry.test_url || null : null,
       material_link: showResources ? entry.material_url || null : null,
-      instructions: [...new Set([entry.syllabus, entry.instructions].filter(Boolean))].join('\n') || null,
+      instructions: [...new Set([entry.syllabus, showResources?entry.instructions:null].filter(Boolean))].join('\n') || null,
       visibility: 'board_grade',
       status,
       created_by: entry.created_by || null,
@@ -280,16 +281,17 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     return map;
   };
 
-  const loadSessions = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    setMissingTable(false);
+  const loadSessions = useCallback(async (quiet=false) => {
+    const version=++loadVersion.current;
+    if(!quiet)setLoading(true);
     try {
       if (role === 'admin') {
         const [data, publishedSchedule] = await Promise.all([
           getAllTestSessions(),
-          listPublishedFbiseEntries().catch(() => [] as FbiseScheduleEntry[]),
+          listPublishedFbiseEntries(),
         ]);
+        if(version!==loadVersion.current)return;
+        setErrorMsg(null);setMissingTable(false);
         const needsSetup = new Set<string>();
         const mappedSchedule = publishedSchedule.map((entry) => {
           const hasTeacher = Boolean(
@@ -348,7 +350,9 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             streams: Array.from(streamSet),
             subjects: Array.from(subjectSet),
           }
-        ).catch(() => [] as FbiseScheduleEntry[]);
+        );
+        if(version!==loadVersion.current)return;
+        setErrorMsg(null);setMissingTable(false);
         setScheduleNeedsSetupIds(new Set());
         setSchedulePhaseMap(buildSchedulePhaseMap(scheduleRows));
         setSessions([...data, ...scheduleRows.map(mapScheduleEntryToSession)]);
@@ -368,15 +372,18 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
             grade: studentGrade,
             stream: effectiveStudentStream,
             subjects: studentSubjects,
-          }).catch(() => [] as FbiseScheduleEntry[]),
+          }),
           currentUserId ? getStudentSubmissionStatusMap(currentUserId) : Promise.resolve(new Map()),
         ]);
+        if(version!==loadVersion.current)return;
+        setErrorMsg(null);setMissingTable(false);
         setScheduleNeedsSetupIds(new Set());
         setSchedulePhaseMap(buildSchedulePhaseMap(scheduleRows));
         setSessions([...data, ...scheduleRows.map(mapScheduleEntryToSession)]);
         setStudentSubsMap(subMap);
       }
     } catch (err: any) {
+      if(version!==loadVersion.current)return;
       console.error('[TestSessionsSection] load error:', err);
       if (isMissingTestSessionsTableError(err)) {
         setMissingTable(true);
@@ -387,7 +394,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
         setErrorMsg(err?.message || 'Could not load test sessions.');
       }
     } finally {
-      setLoading(false);
+      if(version===loadVersion.current)setLoading(false);
     }
   }, [
     role,
@@ -402,9 +409,14 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
     studentSubjects,
   ]);
 
+  useEffect(()=>{setSessions([]);setStudentSubsMap(new Map());setDetailSession(null);},[role,currentUserId]);
   useEffect(() => {
     void loadSessions();
-  }, [loadSessions]);
+    const visible=()=>{if(role==='student'&&document.visibilityState==='visible')void loadSessions(true);};
+    const timer=role==='student'?window.setInterval(visible,30000):null;
+    document.addEventListener('visibilitychange',visible);
+    return()=>{loadVersion.current++;if(timer!==null)clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
+  }, [loadSessions,role]);
 
   // Load reference data for Admin & Teacher (teacher uses tests dropdown to attach papers)
   useEffect(() => {
@@ -719,7 +731,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
   const computedDuration = computeDurationMinutes(form.start_time, form.end_time);
   const groupOrder: SessionLifecycleGroup[] = role === 'student' ? ['live', 'upcoming', 'completed'] : ['live', 'upcoming', 'draft', 'completed'];
 
-  const resourceAllowed = (session:TestSession,now=Date.now()) => role!=='student' || !isScheduleRow(session) || isImportedExamOpen(session.imported_access,now);
+  const resourceAllowed = (session:TestSession,now=Date.now()) => role!=='student' || !isScheduleRow(session) || (!errorMsg&&isImportedExamOpen(session.imported_access,now));
   const renderSessionCard = (session: TestSession) => {
     const canOpenResources=resourceAllowed(session,nowMs);
     const group = getSessionLifecycleGroup(session);
@@ -1184,7 +1196,7 @@ export const TestSessionsSection: React.FC<TestSessionsSectionProps> = ({
           <Loader2 size={24} className="animate-spin text-[#7C3AED]" />
           <p className="text-xs font-semibold text-[#6B6584]">Loading test sessions…</p>
         </div>
-      ) : filteredSessions.length === 0 ? (
+      ) : filteredSessions.length === 0 && errorMsg ? null : filteredSessions.length === 0 ? (
         <div className="rounded-2xl bg-white border border-dashed border-[#C4B5FD] py-14 px-6 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-[#EDE9FE] text-[#7C3AED] mx-auto flex items-center justify-center">
             <Calendar size={22} />
