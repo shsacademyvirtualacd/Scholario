@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ExternalLink, Download, Loader2 } from 'lucide-react';
+import { ExternalLink, Download, Loader2 } from 'lucide-react';
 import type { Note } from '../../types';
 import { downloadNoteBlob } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
@@ -131,9 +131,10 @@ export const NoteViewerModal: React.FC<NoteViewerModalProps> = ({ note, onClose 
 
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-lg hover:bg-[#E5E5E5] flex items-center justify-center text-[#525252] hover:text-[#111111] transition-colors interactive"
+              type="button"
+              className="min-h-[44px] px-3 rounded-lg hover:bg-[#E5E5E5] flex items-center justify-center text-[#525252] text-xs font-bold hover:text-[#111111] transition-colors interactive"
             >
-              <X size={18} />
+              Close
             </button>
           </div>
         </div>
