@@ -67,10 +67,10 @@ export const NoteCard: React.FC<NoteCardProps> = ({ note, onView }) => {
 
   return (
     <div
-      className="bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-amber-400/50 dark:hover:border-amber-400/40 hover:shadow-md transition-all duration-200 shadow-2xs group"
+      className="portal-document-card bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-amber-400/50 dark:hover:border-amber-400/40 hover:shadow-md transition-all duration-200 shadow-2xs group"
       style={{ borderLeft: `4px solid ${subjectColor}` }}
     >
-      <div className="space-y-2.5">
+      <div className="portal-document-copy space-y-2.5">
         {/* Top Badges: Subject & Format */}
         <div className="flex items-start justify-between gap-2">
           <span
@@ -112,7 +112,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({ note, onView }) => {
       </div>
 
       {/* Footer: Date & Preview / Download Buttons */}
-      <div className="flex items-center justify-between pt-3 mt-4 border-t border-neutral-100 dark:border-neutral-800 gap-2">
+      <div className="portal-document-actions flex items-center justify-between pt-3 mt-4 border-t border-neutral-100 dark:border-neutral-800 gap-2">
         <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
           {formatStandardDate(note.created_at)}
         </span>
