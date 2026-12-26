@@ -1,7 +1,9 @@
+import '../../profile-page.css';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   User,
   Phone,
+  LogOut,
   Mail,
   Book,
   Edit3,
@@ -45,7 +47,19 @@ import { validatePakistaniPhoneNumber } from '../../lib/phoneValidation';
 import { getAcademicConfig } from '../../lib/academicConfig';
 
 export const ProfilePage: React.FC = () => {
-  const { profile, user, refreshProfile } = useAuth();
+  const { profile, user, refreshProfile, signOut } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+  const handleProfileSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } catch {
+      toast.error('Unable to sign out. Please try again.');
+    } finally {
+      setSigningOut(false);
+    }
+  };
   const navigate = useNavigate();
   const isMobile = useMobile();
   const config = useMemo(() => getAcademicConfig(), []);
@@ -220,12 +234,12 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <StudentShell>
-      <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="sch-profile space-y-6 max-w-5xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <SectionHeader
             title="My Profile"
-            description="Manage your verified student credentials, enrolled courses, and academy subscriptions."
+            description="Manage your account, enrolled courses and preferences."
           />
           <button
             type="button"
@@ -244,14 +258,14 @@ export const ProfilePage: React.FC = () => {
           </div>
         ) : (
           /* ─── Responsive Layout: Mobile single col, Desktop 2 cols (Sticky Identity left, details right) ─── */
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <div className="sch-profile-grid grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             {/* ─── Left Column: Sticky Identity Card ─── */}
-            <div className="lg:col-span-1 lg:sticky lg:top-20 space-y-4">
-              <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 text-center shadow-xs relative overflow-hidden">
-                <div className="absolute top-0 inset-x-0 h-2 bg-[#7C3AED]" />
+            <div className="sch-profile-identity lg:col-span-1 lg:sticky lg:top-20 space-y-4">
+              <div className="sch-profile-hero bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 text-center shadow-xs relative">
+                <div className="sch-profile-hero-line" aria-hidden="true" />
 
                 {/* Avatar with upload support */}
-                <div className="mt-2 mb-4 flex justify-center">
+                <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
                   <ProfileAvatar
                     avatarUrl={profile?.avatar_url}
                     name={fullName}
@@ -261,16 +275,16 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
 
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                <h2 className="sch-profile-name text-base sm:text-lg font-black text-slate-900 dark:text-white">
                   {fullName || 'Student'}
                 </h2>
 
                 <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
-                  <span className="inline-block bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                  <span className="sch-profile-badge inline-block bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                     Student Account
                   </span>
                   {studentId && (
-                    <span className="inline-flex items-center gap-1 bg-violet-50 dark:bg-amber-950/40 border border-violet-200 dark:border-amber-800 text-violet-900 dark:text-amber-200 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
+                    <span className="sch-profile-badge inline-flex items-center gap-1 bg-violet-50 dark:bg-amber-950/40 border border-violet-200 dark:border-amber-800 text-violet-900 dark:text-amber-200 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
                       <Hash size={10} className="text-amber-600" />
                       <span>#{studentId}</span>
                     </span>
@@ -278,10 +292,10 @@ export const ProfilePage: React.FC = () => {
                 </div>
 
                 {/* Details List & Student ID Copy */}
-                <div className="mt-5 pt-5 border-t border-slate-100 dark:border-slate-800 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 space-y-3">
+                <div className="sch-profile-contact mt-5 pt-5 border-t border-slate-100 dark:border-slate-800 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 space-y-3">
                   {!studentId && <p role="status">Student ID unavailable. Refresh or contact administration.</p>}
                   {studentId && (
-                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="sch-profile-contact-row flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-2">
                         <Hash size={14} className="text-amber-600 shrink-0" />
                         <div>
@@ -322,7 +336,7 @@ export const ProfilePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsEditing(true)}
-                  className="mt-5 w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[40px]"
+                  className="sch-profile-edit mt-5 w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[40px]"
                 >
                   <Edit3 size={13} />
                   <span>Edit Personal Info</span>
@@ -331,9 +345,10 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             {/* ─── Right Column: Details Sections ─── */}
-            <div className="lg:col-span-2 space-y-6">
+            <div className="sch-profile-settings lg:col-span-2 space-y-6">
+              <h2 className="sch-profile-group-title">Account</h2>
               {/* ════ 1. PERSONAL DETAILS SECTION ════ */}
-              <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+              <div id="profile-personal-details" className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3">
                   <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
                     <User size={16} className="text-[#7C3AED]" />
@@ -381,6 +396,7 @@ export const ProfilePage: React.FC = () => {
 
               {/* ════ 1B. SIGN-IN & SECURITY SECTION ════ */}
               <AccountSecurityCard />
+              <h2 className="sch-profile-group-title">Workspace &amp; preferences</h2>
 
               {/* ════ 2. COURSE REGISTRATION SECTION ════ */}
               <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
@@ -518,6 +534,10 @@ export const ProfilePage: React.FC = () => {
 
               {/* ════ 5. DATA RIGHTS & ERASURE ════ */}
               <StudentDataRightsCard />
+              <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
+                <LogOut size={17} aria-hidden="true" />
+                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+              </button>
             </div>
           </div>
         )}
