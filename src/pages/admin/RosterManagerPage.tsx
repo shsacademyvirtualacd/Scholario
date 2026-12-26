@@ -12,7 +12,7 @@ import SectionHeader from '../../components/ui/SectionHeader';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { 
   getAllRoster, addRosterEntry, updateRosterEntry, saveStudentRosterAcademics,
-  deleteRosterEntry, getAllOfferings, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus,
+  deleteRosterEntry, getAllOfferings, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus, requireRosterStudentProfile, clearPaidStudentFeeLock,
   notifyTeacherOverlappingClasses
 } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
@@ -43,7 +43,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   showPayment = true,
   isSuspended,
   isActive = false,
-  feeStatusVal = 'unpaid',
+  feeStatusVal = 'unknown',
   isPendingPayment = false,
   size = 'md',
 }) => {
@@ -75,6 +75,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       </span>
     );
   }
+
+  if(feeStatusVal==='unknown'||feeStatusVal==='unrecorded') return <span className={paddingClass+' text-zinc-500'}>{feeStatusVal==='unknown'?'Status unavailable':'No fee record'}</span>;
 
   if (isActive && feeStatusVal === 'paid') {
     return (
@@ -118,6 +120,9 @@ export const RosterManagerPage: React.FC = () => {
   const [classesMap, setClassesMap] = useState<Record<string, any>>({});
   const [streamsMap, setStreamsMap] = useState<Record<string, any>>({});
   const [feeMap, setFeeMap] = useState<Record<string, any>>({});
+  const [feeDataVerified,setFeeDataVerified]=useState(false);
+  const enrichmentSequence=useRef(0);
+  const feeStatusFor=(entry:RosterEntry)=>feeDataVerified&&entry.profile_id&&profilesMap[entry.profile_id]?.role==='student'?(feeMap[entry.profile_id]?.status||'unrecorded'):'unknown';
   const [classesList, setClassesList] = useState<any[]>([]);
   const [streamsList, setStreamsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -196,14 +201,18 @@ export const RosterManagerPage: React.FC = () => {
   }, [activeMenuId]);
 
   const fetchEnrichmentData = async () => {
+    const seq=++enrichmentSequence.current;
+    setFeeDataVerified(false);
     try {
       const [profilesRes, classesRes, streamsRes, feesRes] = await Promise.all([
         readCompleteDirectory<any>((from,to)=>supabase.from('profiles').select('*',{count:'exact'}).order('id').range(from,to)).then(data=>({data,error:null})),
         supabase.from('classes').select('*'),
         supabase.from('streams').select('*'),
-        supabase.from('fee_statuses').select('*')
+        readCompleteDirectory<any>((from,to)=>supabase.from('fee_statuses').select('*',{count:'exact'}).order('student_id').range(from,to)).then(data=>({data,error:null}))
       ]);
 
+      if(seq!==enrichmentSequence.current)return;
+      if(classesRes.error||streamsRes.error||feesRes.error||profilesRes.error)throw new Error('Roster details unavailable.');
       const cList = (classesRes.data as any[] || []);
       const sList = (streamsRes.data as any[] || []);
 
@@ -229,7 +238,9 @@ export const RosterManagerPage: React.FC = () => {
         if (f.student_id) fMap[f.student_id] = f;
       });
       setFeeMap(fMap);
+      setFeeDataVerified(true);
     } catch (e) {
+      if(seq===enrichmentSequence.current)setFeeDataVerified(false);
       console.error('Failed to fetch enrichment maps:', e);
     }
   };
@@ -277,8 +288,8 @@ export const RosterManagerPage: React.FC = () => {
 
   useRealtimeTable({
     table: 'fee_statuses',
-    onInsert: async () => { await fetchEnrichmentData(); },
-    onUpdate: async () => { await fetchEnrichmentData(); },
+    onAny: fetchEnrichmentData,
+    debounceMs: 200,
   });
 
   useRealtimeTable({
@@ -456,7 +467,7 @@ export const RosterManagerPage: React.FC = () => {
     setProcessingIds(prev => ({ ...prev, [entry.id]: true }));
     try {
       const nextSuspendedState = !entry.suspended;
-      await toggleRosterAccess(entry.id, nextSuspendedState);
+      await toggleRosterAccess(entry.id, nextSuspendedState,entry);
       setRoster(prev => prev.map(r => r.id === entry.id ? { ...r, suspended: nextSuspendedState } : r));
       if (detailEntry?.id === entry.id) {
         setDetailEntry(prev => prev ? { ...prev, suspended: nextSuspendedState } : null);
@@ -474,7 +485,7 @@ export const RosterManagerPage: React.FC = () => {
     setProcessingIds(prev => ({ ...prev, [entry.id]: true }));
     try {
       const nextFeeSuspendedState = !entry.fee_suspended;
-      await toggleFeeSuspension(entry.id, nextFeeSuspendedState);
+      await toggleFeeSuspension(entry.id, nextFeeSuspendedState,entry);
       setRoster(prev => prev.map(r => r.id === entry.id ? { 
         ...r, 
         fee_suspended: nextFeeSuspendedState,
@@ -497,63 +508,29 @@ export const RosterManagerPage: React.FC = () => {
     newStatus: 'unpaid' | 'pending' | 'paid',
     customNote?: string
   ) => {
-    setProcessingIds(prev => ({ ...prev, [entry.id]: true }));
-    try {
-      const matchedProfile = (entry.profile_id && profilesMap[entry.profile_id]) ||
-        profilesMap[entry.id] ||
-        (entry.email ? Object.values(profilesMap).find((p: any) => (p.email || '').toLowerCase() === (entry.email || '').toLowerCase()) : null);
-
-      const studentProfileId = matchedProfile?.id || entry.profile_id || entry.id;
-
-      if (!matchedProfile && !profilesMap[studentProfileId]) {
-        const { data: existingProf } = await (supabase as any)
-          .from('profiles')
-          .select('id')
-          .eq('id', studentProfileId)
-          .maybeSingle();
-
-        if (!existingProf) {
-          await (supabase as any)
-            .from('profiles')
-            .upsert({
-              id: studentProfileId,
-              full_name: entry.full_name || 'Student',
-              role: 'student',
-              onboarding_complete: true
-            }, { onConflict: 'id' });
-        }
+    const expected=feeStatusFor(entry);
+    if(expected==='unknown'){toast.error('Fee status unavailable. Refresh before changing payment.');return;}
+    setProcessingIds(prev=>({...prev,[entry.id]:true}));
+    try{
+      const studentId=await requireRosterStudentProfile(entry);
+      const result=await updateFeeStatus(studentId,newStatus,customNote||`Admin override: Set to ${newStatus.toUpperCase()} from Roster Manager.`,undefined,expected==='unrecorded'?null:expected);
+      let warning=result.auditNoteSaved?'':'Payment saved, but the optional audit note could not be recorded.';
+      if(newStatus==='paid'){
+        try{
+          await clearPaidStudentFeeLock(studentId);
+          setRoster(prev=>prev.map(r=>r.id===entry.id?{...r,fee_suspended:false,awaiting_termination:false}:r));
+          setDetailEntry(prev=>prev?.id===entry.id?{...prev,fee_suspended:false,awaiting_termination:false}:prev);
+        }catch(err){warning+=' Payment saved, but fee lock release was not confirmed. Refresh roster.';}
       }
-
-      const note = customNote || `Admin override: Set to ${newStatus.toUpperCase()} from Roster Manager.`;
-      await updateFeeStatus(studentProfileId, newStatus, note);
-
-      if (newStatus === 'paid' && (entry.fee_suspended || entry.awaiting_termination)) {
-        await toggleFeeSuspension(entry.id, false);
-        setRoster(prev => prev.map(r => r.id === entry.id ? { ...r, fee_suspended: false, awaiting_termination: false } : r));
-      }
-
       await fetchEnrichmentData();
-      toast.success(`Access for ${entry.full_name} set to ${newStatus.toUpperCase()}.`);
-    } catch (err: any) {
-      console.error('handleSetStudentFeeStatus error:', err);
-      toast.error(err.message || 'Failed to update access status.');
-    } finally {
-      setProcessingIds(prev => ({ ...prev, [entry.id]: false }));
-    }
+      if(warning)toast.error(warning.trim());
+      else toast.success(`Access for ${entry.full_name} set to ${newStatus.toUpperCase()}.`);
+    }catch(err:any){toast.error(err.message||'Failed to update access status.');}
+    finally{setProcessingIds(prev=>({...prev,[entry.id]:false}));}
   };
-
-  const handleApprovePayment = async (profileId: string, entryId: string) => {
-    setProcessingIds(prev => ({ ...prev, [entryId]: true }));
-    try {
-      await updateFeeStatus(profileId, 'paid', 'Payment approved by administrator from Roster Manager.');
-      await fetchEnrichmentData();
-      toast.success('Payment approved successfully.');
-    } catch (err: any) {
-      console.error('Approve payment error:', err);
-      toast.error(err.message || 'Failed to approve payment.');
-    } finally {
-      setProcessingIds(prev => ({ ...prev, [entryId]: false }));
-    }
+  const handleApprovePayment = async (entry:RosterEntry) => {
+    if(feeStatusFor(entry)!=='pending'){toast.error('Payment is no longer awaiting review. Refresh.');return;}
+    await handleSetStudentFeeStatus(entry,'paid','Payment approved by administrator from Roster Manager.');
   };
 
   const triggerDelete = (entry: RosterEntry) => {
@@ -803,14 +780,14 @@ export const RosterManagerPage: React.FC = () => {
     setEditStudentStreamId(streamId);
 
     const profileIdForFee = p?.id || entry.profile_id || entry.id;
-    const currentFeeStatus = (profileIdForFee && feeMap[profileIdForFee]?.status) || 'unpaid';
-    setEditStudentFeeStatus(currentFeeStatus as 'unpaid' | 'pending' | 'paid');
+    const currentFeeStatus = feeStatusFor(entry);
+    setEditStudentFeeStatus((['unknown','unrecorded'].includes(currentFeeStatus)?'unpaid':currentFeeStatus) as 'unpaid' | 'pending' | 'paid');
 
     const chosen = p?.plan_type==='custom' && Array.isArray(p.subjects) ? p.subjects : [];
     setEditStudentEnrollmentMode(chosen.length?'custom':'all');
     setEditStudentSubjects(chosen);
     originalAcademic.current=JSON.stringify([boardVal,classId,streamId,chosen.length?'custom':'all',[...chosen].sort()]);
-    originalFee.current=feeMap[profileIdForFee]?.status || '';
+    originalFee.current=['unknown','unrecorded'].includes(currentFeeStatus)?'':currentFeeStatus;
     setEditStudentError(null);
     setEditStudentModalOpen(true);
   };
@@ -854,7 +831,7 @@ export const RosterManagerPage: React.FC = () => {
     try {
       const { data: entry, error: entryError } = await (supabase as any).from('roster')
         .select('id,profile_id,role,full_name').eq('id',editStudentEntry.id).single();
-      if(entryError || entry?.role !== 'student' || !entry.profile_id) throw new Error('Student roster/profile link could not be verified.');
+      if(entryError || entry?.role !== 'student' || !entry.profile_id || entry.profile_id!==editStudentEntry.profile_id) throw new Error('Student roster/profile link could not be verified.');
       const { data: profile, error: profileError } = await (supabase as any).from('profiles')
         .select('id,role,full_name').eq('id',entry.profile_id).single();
       if(profileError || profile?.role !== 'student') throw new Error('Student profile could not be verified.');
@@ -874,8 +851,14 @@ export const RosterManagerPage: React.FC = () => {
         }
       }
       if(originalFee.current && originalFee.current!==editStudentFeeStatus) {
-        await updateFeeStatus(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.');
-        if(editStudentFeeStatus==='paid' && (editStudentEntry.fee_suspended || editStudentEntry.awaiting_termination)) await toggleFeeSuspension(entry.id,false);
+        if(!feeDataVerified)throw new Error('Fee status unavailable. Refresh before changing payment.');
+        await requireRosterStudentProfile(editStudentEntry);
+        const result=await updateFeeStatus(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',undefined,originalFee.current);
+        originalFee.current=editStudentFeeStatus;
+        if(editStudentFeeStatus==='paid'){
+          try{await clearPaidStudentFeeLock(profile.id);}catch{toast.error('Payment saved; fee lock release could not be verified. Review roster.');}
+        }
+        if(!result.auditNoteSaved)toast.error('Payment saved; optional audit note was not confirmed.');
       } else if(!originalFee.current && editStudentFeeStatus!=='unpaid') {
         throw new Error('Payment status unavailable. Refresh before changing it.');
       }
@@ -930,7 +913,7 @@ export const RosterManagerPage: React.FC = () => {
           }
         } else if (activeSection === 'students') {
           const profileIdForFee = matchedProfile?.id || entry.profile_id || entry.id;
-          const feeStatusVal = profileIdForFee ? (feeMap[profileIdForFee]?.status || 'unpaid') : 'unpaid';
+          const feeStatusVal = feeStatusFor(entry);
           
           if (statusFilter === 'active' && (isSuspended || feeStatusVal !== 'paid')) return false;
           if (statusFilter === 'suspended' && !isSuspended) return false;
@@ -955,7 +938,7 @@ export const RosterManagerPage: React.FC = () => {
 
       return true;
     });
-  }, [roster, activeSection, statusFilter, searchTerm, profilesMap, feeMap, offerings, profileArchiveMap]);
+  }, [roster, activeSection, statusFilter, searchTerm, profilesMap, feeMap, offerings, profileArchiveMap,feeDataVerified]);
 
   // Board offerings for teacher provisioning
   const regularBoards = useMemo(() => {
@@ -1025,6 +1008,7 @@ export const RosterManagerPage: React.FC = () => {
         description="Directory of platform administrators, enrolled students, and faculty members. Tap any row to inspect details or manage access."
       />
 
+      {!feeDataVerified && <div role="status" className="p-3 mb-3 rounded-xl bg-amber-50 text-amber-800 text-sm">Fee status not verified. Payment changes are paused. <button type="button" className="underline" onClick={fetchEnrichmentData}>Refresh</button></div>}
       {/* ── UNIFIED SEGMENTED TAB BAR WITH COUNTS ── */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-5">
         <div className="inline-flex items-center p-1 bg-zinc-100 dark:bg-neutral-800 rounded-2xl border border-zinc-200 dark:border-neutral-700 max-w-full overflow-x-auto no-scrollbar">
@@ -1181,7 +1165,7 @@ export const RosterManagerPage: React.FC = () => {
               const isStudent = entry.role === 'student';
 
               const profileIdForFee = isStudent ? (matchedProfile?.id || entry.profile_id || entry.id) : undefined;
-              const feeStatusVal = isStudent && profileIdForFee ? (feeMap[profileIdForFee]?.status || 'unpaid') : undefined;
+              const feeStatusVal = isStudent ? feeStatusFor(entry) : undefined;
               const isPendingAccount = isStudent ? (!hasProfile || !isOnboardingComplete) : false;
               const isPendingPayment = isStudent ? (!isPendingAccount && feeStatusVal !== 'paid') : false;
               const isActive = isStudent ? (!isPendingAccount && !isPendingPayment && !isSuspended) : !isSuspended;
@@ -1324,7 +1308,7 @@ export const RosterManagerPage: React.FC = () => {
                                 <button
                                   onClick={() => {
                                     setActiveMenuId(null);
-                                    handleApprovePayment(profileIdForFee, entry.id);
+                                    handleApprovePayment(entry);
                                   }}
                                   className="w-full text-left px-3 py-2 text-xs font-semibold text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center gap-2"
                                 >
@@ -1411,7 +1395,7 @@ export const RosterManagerPage: React.FC = () => {
                   const isStudent = entry.role === 'student';
 
                   const profileIdForFee = isStudent ? (matchedProfile?.id || entry.profile_id || entry.id) : undefined;
-                  const feeStatusVal = isStudent && profileIdForFee ? (feeMap[profileIdForFee]?.status || 'unpaid') : undefined;
+                  const feeStatusVal = isStudent ? feeStatusFor(entry) : undefined;
                   const isPendingAccount = isStudent ? (!hasProfile || !isOnboardingComplete) : false;
                   const isPendingPayment = isStudent ? (!isPendingAccount && feeStatusVal !== 'paid') : false;
                   const isActive = isStudent ? (!isPendingAccount && !isPendingPayment && !isSuspended) : !isSuspended;
@@ -1589,7 +1573,7 @@ export const RosterManagerPage: React.FC = () => {
                                         <button
                                           onClick={() => {
                                             setActiveMenuId(null);
-                                            handleApprovePayment(profileIdForFee, entry.id);
+                                            handleApprovePayment(entry);
                                           }}
                                           disabled={processingIds[entry.id]}
                                           className="w-full text-left px-3 py-2 text-xs font-semibold text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center gap-2 cursor-pointer"
@@ -1694,7 +1678,7 @@ export const RosterManagerPage: React.FC = () => {
                     showPayment={detailEntry.role === 'student'}
                     isSuspended={detailEntry.suspended === true}
                     isActive={!detailEntry.suspended}
-                    feeStatusVal={feeMap[detailEntry.profile_id || detailEntry.id]?.status}
+                    feeStatusVal={feeStatusFor(detailEntry)}
                     isPendingPayment={feeMap[detailEntry.profile_id || detailEntry.id]?.status === 'unpaid'}
                     size="md"
                   />
@@ -1736,7 +1720,7 @@ export const RosterManagerPage: React.FC = () => {
                     <div className="flex justify-between text-xs">
                       <span className="text-zinc-500">Fee Status:</span>
                       <span className="font-bold uppercase text-purple-700 dark:text-purple-400">
-                        {feeMap[detailEntry.profile_id || detailEntry.id]?.status || 'unpaid'}
+                        {feeStatusFor(detailEntry)==='unknown'?'Unavailable':feeStatusFor(detailEntry)==='unrecorded'?'No fee record':feeStatusFor(detailEntry)}
                       </span>
                     </div>
                   </div>
@@ -2253,6 +2237,7 @@ export const RosterManagerPage: React.FC = () => {
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
+                      disabled={!originalFee.current||!feeDataVerified}
                       onClick={() => setEditStudentFeeStatus('unpaid')}
                       className={`min-h-[44px] p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                         editStudentFeeStatus === 'unpaid'
@@ -2266,6 +2251,7 @@ export const RosterManagerPage: React.FC = () => {
 
                     <button
                       type="button"
+                      disabled={!originalFee.current||!feeDataVerified}
                       onClick={() => setEditStudentFeeStatus('pending')}
                       className={`min-h-[44px] p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                         editStudentFeeStatus === 'pending'
@@ -2279,6 +2265,7 @@ export const RosterManagerPage: React.FC = () => {
 
                     <button
                       type="button"
+                      disabled={!originalFee.current||!feeDataVerified}
                       onClick={() => setEditStudentFeeStatus('paid')}
                       className={`min-h-[44px] p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                         editStudentFeeStatus === 'paid'

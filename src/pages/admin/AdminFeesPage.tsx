@@ -209,16 +209,18 @@ export const AdminFeesPage: React.FC = () => {
     loadData();
   }, []);
 
-  // Keep pending list live: refresh whenever any fee_statuses row changes
+  // Do not replace the last verified review list with an empty list on failure.
   useRealtimeTable({
     table: 'fee_statuses',
-    onInsert: async () => {
-      const fresh = await getPendingFeeStatuses().catch(() => []);
-      setPendingList(fresh);
-    },
-    onUpdate: async () => {
-      const fresh = await getPendingFeeStatuses().catch(() => []);
-      setPendingList(fresh);
+    debounceMs: 200,
+    onAny: async () => {
+      try{
+        const fresh=await getPendingFeeStatuses();
+        setPendingList(fresh);
+        setQueryErrors(prev=>({...prev,pending:undefined}));
+      }catch(err:any){
+        setQueryErrors(prev=>({...prev,pending:{message:err?.message||'Payment review list unavailable. Refresh before changing payment.'}}));
+      }
     },
   });
 
@@ -311,13 +313,14 @@ export const AdminFeesPage: React.FC = () => {
     }
   };
 
-  const handleApprovePayment = async (studentId: string) => {
+  const handleApprovePayment = async (studentId: string, suppliedNote?:string) => {
     setApprovingIds(prev => ({ ...prev, [studentId]: true }));
     try {
       setError(null);
-      const note = auditNotes[studentId]?.trim() || 'Payment verified manually by Administrator via WhatsApp screenshot reference.';
-      await updateFeeStatus(studentId, 'paid', note);
-      try { await clearPaidStudentFeeLock(studentId); showNotification('Student marked as PAID successfully.'); }
+      const note = suppliedNote?.trim() || auditNotes[studentId]?.trim() || 'Payment verified manually by Administrator via WhatsApp screenshot reference.';
+      if(queryErrors.pending)throw new Error('Payment review list unavailable. Refresh before approving.');
+      const result=await updateFeeStatus(studentId,'paid',note,undefined,'pending');
+      try { await clearPaidStudentFeeLock(studentId); if(result.auditNoteSaved)showNotification('Student marked as PAID successfully.'); else setError('Payment saved; optional audit note could not be recorded.'); }
       catch (err) { setError(err instanceof Error ? err.message : 'Payment saved; fee lock release could not be verified. Review roster.'); }
       
       // Update local state
@@ -522,7 +525,7 @@ export const AdminFeesPage: React.FC = () => {
                         item={item}
                         onApprove={async (sId, note) => {
                           if (note) handleAuditNoteChange(sId, note);
-                          await handleApprovePayment(sId);
+                          await handleApprovePayment(sId,note);
                         }}
                         onReject={handleRejectPayment}
                         onOpenReceiptViewer={(data) => setReceiptModalData(data)}
