@@ -55,7 +55,7 @@ export const AttendancePage: React.FC = () => {
 
     const cached = pageCache.get<Attendance[]>('student_attendance', studentId);
     if (cached && mounted) {
-      setRecords(cached);
+      setRecords(cached.filter(r=>!r.id.startsWith('att-')));
       setLoading(false);
     }
 
@@ -86,9 +86,11 @@ export const AttendancePage: React.FC = () => {
     },
   });
 
+  useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:()=>{if(studentId)getAttendanceForStudent(studentId).then(data=>{setRecords(data);pageCache.set('student_attendance',data,studentId);}).catch(console.error);}});
+
   const streakMetrics = computeAttendanceStreak(records);
 
-  const totalClasses = records.length;
+  const totalClasses = records.filter(r=>r.status!=='pending').length;
   const presentCount = records.filter(
     (r) => r.status === 'present' || r.status === 'late'
   ).length;
@@ -113,7 +115,7 @@ export const AttendancePage: React.FC = () => {
   // Per-subject attendance rate breakdown
   const subjectRates = useMemo(() => {
     const map = new Map<string, { total: number; attended: number }>();
-    records.forEach((r) => {
+    records.filter(r=>r.status!=='pending').forEach((r) => {
       const subj =
         r.subject ||
         (r.slot?.offering as any)?.subject_name ||
