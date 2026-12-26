@@ -126,3 +126,19 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard-admin-hero, .dashboard-teacher-hero, .dashboard-student-hero { animation: none !important; }
 }
+
+/* Desktop workstation: the overview uses one horizontal metric band instead
+   of an expanded phone stack. Narrow laptop windows keep the readable grid. */
+@media(min-width:1280px) {
+ .dashboard-admin-summary { grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr)); gap:16px; }
+ .dashboard-admin-summary .dashboard-admin-hero {grid-column:auto; min-height:154px}
+ .dashboard-admin-summary .dashboard-admin-metric {min-height:154px;padding:18px;}
+ .scholario-dashboard-workspace {padding:20px;max-width:1560px;margin-inline:auto;}
+ .scholario-dashboard-workspace h1 {font-size:2.05rem;}
+}
+#teacher-attendance-section {border-radius:23px;box-shadow:0 3px 14px #171c2608;}
+#teacher-attendance-section > div:first-child {background:#171c26;color:white;--admin-text:white;--admin-muted:#cbd1db;--admin-card-border:#434852;}
+#teacher-attendance-section > div:first-child button {color:white;}
+.dashboard-quick-action {transition:transform 180ms ease,box-shadow 180ms ease;}
+.dashboard-quick-action:hover {transform:translateY(-2px);box-shadow:0 5px 14px #171c260e;}
+@media(prefers-reduced-motion:reduce){.dashboard-quick-action:hover {transform:none;}}
