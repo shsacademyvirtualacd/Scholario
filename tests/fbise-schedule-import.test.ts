@@ -732,7 +732,7 @@ test('PortalModal and TestSetupModal enforce portal, mobile sheet, tabs, helper 
   assert.match(setupSrc, /Choose a paper you already uploaded/);
   assert.match(setupSrc, /Upload a PDF, max 10 MB/);
   assert.match(setupSrc, /Students will see this link at test time/);
-  assert.match(setupSrc, /Save Ready = hidden from students, Publish Live = visible now/);
+  assert.match(setupSrc, /Save Ready = hidden from students; Publish Live = accessible during the scheduled time/);
   assert.match(setupSrc, /Add a paper, PDF or link/);
   assert.match(setupSrc, /Enter a valid https:\/\/ link/);
   assert.doesNotMatch(setupSrc, /dark:/);
@@ -747,7 +747,9 @@ test('PortalModal and TestSetupModal enforce portal, mobile sheet, tabs, helper 
 
   const studentSrc = read('src/components/tests/FbiseScheduleStudentPanel.tsx');
   assert.match(studentSrc, /getTestPaperSignedUrl/);
-  assert.match(studentSrc, /expiresIn:\s*3600/);
+  assert.match(studentSrc, /const expiresIn = importedExamLinkSeconds\(entry\)/);
+  assert.match(studentSrc, /isImportedExamOpen\(entry, nowMs\)/);
+  assert.doesNotMatch(studentSrc, /expiresIn:\s*3600/);
   assert.match(studentSrc, /isPublishedLive && entry\.paper_file_path/);
   assert.match(studentSrc, /View/);
   assert.match(studentSrc, /Download/);

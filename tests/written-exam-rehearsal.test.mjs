@@ -7,7 +7,7 @@ const ids={admin:'10000000-0000-4000-8000-000000000001',student:'10000000-0000-4
 const teacherRow='20000000-0000-4000-8000-000000000003';
 const classId='30000000-0000-4000-8000-000000000001';
 const offering={id:'fixture-offering',class_id:classId,class:{id:classId,board_id:'fbise',grade:'11'},subject:{name:'Physics'},stream_id:'fixture-stream',stream:{name:'Pre-Engineering'},teacher_id:teacherRow};
-const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_submissions:[]};
+const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_schedule_entries:[],fbise_schedule_entries:[],test_submissions:[]};
 let fakeRole='admin',rejectStorage=false,rejectGrade=false;
 globalThis.fetch=async()=>{throw Error('External network prohibited during fixture initialization');};
 const copies=value=>structuredClone(value);
@@ -85,4 +85,26 @@ test('isolated full written exam: admin publishes, student uploads and reloads, 
  fakeRole='student';const fresh=(await client.getWrittenSubmissions())[0];assert.equal(fresh.status,'graded');assert.equal(fresh.final_score,3);assert.equal(fresh.answers[0].r2_key,uploaded.r2_key);assert.equal(fresh.teacher_feedback,'Mock feedback');
  assert.equal(tables.test_submissions.length,1);assert.equal(stored.size,1);
  console.log('Actual Worker + client service isolated rehearsal passed:',requests.length,'requests; no network or production records.');
+});
+
+test('imported schedule controls actual question GET, photo upload and original submission even when a legacy session is open',async()=>{
+ const paper={id:'fixture-imported-'+randomUUID(),title:'Synthetic imported only',subject:'Physics',grade:'11',stream:'Pre-Engineering',board:'fbise',due_date:future(),duration_minutes:30,total_marks:4,pass_marks:2,type:'short_question',questions:[{id:'q2',type:'short_question',question:'Explain velocity',marks:4}],instructions:'Mock imported exam',status:'published'};
+ fakeRole='admin';await client.saveWrittenTest(paper,'admin');
+ const row={id:randomUUID(),linked_test_id:paper.id,test_id:null,board_id:'fbise',grade:'11',subject:'Physics',stream:'Pre-Engineering',status:'published',setup_status:'ready',starts_at:new Date(Date.now()-5000).toISOString(),ends_at:future()};
+ tables.test_schedule_entries.push(row);
+ tables.test_sessions.push({id:'legacy-imported',test_id:paper.id,board:'fbise',grade:'11',subject:'Physics',stream:'Pre-Engineering',status:'published',starts_at:new Date(Date.now()-1000).toISOString(),ends_at:future()});
+ const img=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ2QAAAAASUVORK5CYII=','base64');
+ const upload=()=>client.uploadExamQuestionPhoto(paper.id,ids.student,'q2',new Blob([img],{type:'image/png'}));
+ const questions=async()=>(await client.getWrittenTests()).find(x=>x.id===paper.id)?.questions.length;
+ fakeRole='student';assert.equal(await questions(),0);await assert.rejects(upload());
+ row.status='live';row.setup_status='live';row.starts_at=new Date(Date.now()+10000).toISOString();
+ assert.equal(await questions(),0);await assert.rejects(upload());
+ row.starts_at=new Date(Date.now()-1000).toISOString();row.grade='10';assert.equal(await questions(),0);await assert.rejects(upload());
+ row.grade='11';assert.equal(await questions(),1);const photo=await upload();
+ const sub={id:'imported-sub-'+randomUUID(),test_id:paper.id,student_id:ids.student,answers:[{question_id:'q2',r2_key:photo.r2_key}],time_spent_seconds:42};
+ const before=tables.test_submissions.length;
+ row.status='closed';assert.equal(await questions(),0);await assert.rejects(client.submitWrittenTest(sub));assert.equal(tables.test_submissions.length,before);
+ row.status='live';row.ends_at=new Date(Date.now()-100).toISOString();assert.equal(await questions(),0);await assert.rejects(client.submitWrittenTest(sub));
+ row.ends_at=future();assert.equal((await client.submitWrittenTest(sub)).id,sub.id);assert.equal(tables.test_submissions.length,before+1);
+ row.status='closed';assert.equal((await client.submitWrittenTest(sub)).id,sub.id);assert.equal(tables.test_submissions.length,before+1);
 });
