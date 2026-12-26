@@ -2,6 +2,10 @@ import '../dashboard-workspace.css';
 import './student-workspace-detail.css';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { upcomingDashboardExams } from "../../lib/dashboardHomePresentation";
+import { getEnrolledSubjectsForStudent } from "../../lib/taxonomy";
+import { formatPKTDate, formatPKTTime } from "../../utils/pktUtils";
+import type { FbiseScheduleEntry } from "../../lib/fbiseScheduleImportService";
 import {
   BookMarked,
   CheckCircle2,
@@ -57,7 +61,7 @@ import {
 
 // ─── Compact Collapsible Pomodoro Timer ──────────────────────────────
 const FocusTimerCard: React.FC = () => {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(true);
   const FOCUS_SECS = 25 * 60;
   const BREAK_SECS = 5 * 60;
 
@@ -222,6 +226,23 @@ export const StudentDashboardPage: React.FC = () => {
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [recentNotes, setRecentNotes] = useState<Note[]>([]);
   const [pktnow, setPktnow] = useState(getPKTNow);
+  const [examSchedule, setExamSchedule] = useState<{ owner: string; rows: FbiseScheduleEntry[]; error: boolean } | null>(null);
+  const grade = profile?.class?.grade || (profile as any)?.grade || '';
+  const board = profile?.board_id || profile?.board?.id || profile?.class?.board_id || '';
+  const stream = profile?.stream_obj?.name || profile?.stream || '';
+  const subjectsKey = JSON.stringify(getEnrolledSubjectsForStudent(profile, offerings));
+  useEffect(() => {
+    if (!studentId || !grade || !board || loading) return;
+    let alive = true;
+    setExamSchedule(null);
+    import('../../lib/fbiseScheduleImportService').then(m =>
+      m.listFbiseEntriesForStudent({ boardId: board, grade, stream, subjects: JSON.parse(subjectsKey) })
+    ).then(rows => { if (alive) setExamSchedule({ owner: studentId, rows, error: false }); })
+      .catch(() => { if (alive) setExamSchedule({ owner: studentId, rows: [], error: true }); });
+    return () => { alive = false; };
+  }, [studentId, grade, board, stream, subjectsKey, loading]);
+  const visibleSchedule = examSchedule?.owner === studentId ? examSchedule : null;
+  const upcomingExams = upcomingDashboardExams(visibleSchedule?.rows || []);
 
   // Sync clock every 30 seconds
   useEffect(() => {
@@ -335,13 +356,13 @@ export const StudentDashboardPage: React.FC = () => {
         {/* ── Page Header & Greeting ── */}
         <StudentPageHeader
           title={`Good ${
-            new Date().getHours() < 12
+            pktnow.hour < 12
               ? 'morning'
-              : new Date().getHours() < 17
+              : pktnow.hour < 17
               ? 'afternoon'
               : 'evening'
-          }, ${studentFirstName} 👋`}
-          description="Here's your live study schedule, attendance progress, and learning resources for today."
+          }, ${studentFirstName}`}
+          description={[grade ? `Grade ${String(grade).replace(/^grade\s+/i, '')}` : 'Student workspace', formatPKTDate(new Date(), 'full') + ' · PKT'].join(' · ')}
           action={
             <button
               type="button"
@@ -357,11 +378,11 @@ export const StudentDashboardPage: React.FC = () => {
         <div className={`sch-student-overview ${activeOrNextSlot ? "sch-student-overview--hero" : ""}`}>
         {/* Next Class Hero Section */}
         {activeOrNextSlot && (
-          <div className="dashboard-student-hero space-y-2">
+          <div className="dashboard-student-hero dashboard-illustrated-class space-y-2">
             <div className="flex items-center justify-between">
               <span className="dashboard-hero-kicker">
                 {widgetState.type === 'ongoing'
-                  ? '● Live Right Now'
+                  ? '● Scheduled session now'
                   : activeOrNextSlot.day_of_week === pktnow.dayIndex
                   ? 'Up Next Today'
                   : 'Up Next'}
@@ -388,37 +409,32 @@ export const StudentDashboardPage: React.FC = () => {
         )}
 
         {/* ── Compact Stat Row (3 Tiles: Attendance Rate, Streak, Term Remaining) ── */}
-        <div className="sch-student-progress"><h2 className="dashboard-section-heading">Your progress</h2>
+        <div className="sch-student-progress"><h2 className="dashboard-section-heading">My attendance & progress</h2>
         <SectionErrorBoundary name="Student Stats">
           {loading ? (
             <StudentStatSkeleton />
           ) : (
             <div className="dashboard-student-metrics grid grid-cols-2 sm:grid-cols-3 gap-3.5">
               {/* Attendance Rate */}
-              <div
+              <button type="button"
                 onClick={() => navigate('/student/attendance')}
-                className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 hover:border-amber-400/50 transition-all cursor-pointer shadow-2xs group"
+                className="dashboard-attendance-ring-card p-4 sm:p-5 rounded-2xl bg-white border border-neutral-200/90 text-left hover:border-amber-400/50 transition-all cursor-pointer shadow-2xs group"
               >
                 <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400 mb-2">
                   <span className="text-xs font-bold uppercase tracking-wider">Attendance</span>
                   <ClipboardCheck size={16} className="text-amber-500" />
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-black text-neutral-900 dark:text-white">
-                    {totalClassesHeld === 0 ? '—' : `${attendanceRate}%`}
-                  </span>
-                  <span className="text-xs text-neutral-500 dark:text-neutral-400">
-                    ({totalClassesAttended} of {totalClassesHeld} held)
-                  </span>
+                <div className="dashboard-ring-layout">
+                  <div className="dashboard-attendance-ring" style={{'--ring-value': `${totalClassesHeld ? attendanceRate : 0}%`} as React.CSSProperties}>
+                    <div><strong>{totalClassesHeld ? `${attendanceRate}%` : '—'}</strong><span>Overall</span></div>
+                  </div>
+                  <div className="dashboard-ring-labels">
+                    <span><i className="is-present" /> Attended <b>{totalClassesAttended}</b></span>
+                    <span><i className="is-neutral" /> Classes held <b>{totalClassesHeld}</b></span>
+                    <span>{totalClassesHeld ? attendanceRate >= 75 ? 'On track for 75% target' : 'Below 75% goal' : 'No classes marked yet'}</span>
+                  </div>
                 </div>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
-                  {totalClassesHeld === 0
-                    ? 'No classes marked yet'
-                    : attendanceRate >= 75
-                    ? 'On track for 75% target'
-                    : 'Below 75% goal'}
-                </p>
-              </div>
+              </button>
 
               {/* Day Streak */}
               <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs">
@@ -479,7 +495,7 @@ export const StudentDashboardPage: React.FC = () => {
               <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2">
                 <div>
                   <h2 className="text-base font-bold text-neutral-900 dark:text-white">
-                    Today's Classes
+                    Today's schedule
                   </h2>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
                     All lectures scheduled for today in Pakistan Standard Time (PKT).
@@ -547,7 +563,19 @@ export const StudentDashboardPage: React.FC = () => {
 
           {/* Right Column: Collapsible Focus Timer + Attendance Summary + Notes (if available) */}
           <div className="space-y-6">
-            {/* Focus Timer */}
+            <section className="dashboard-content-card" aria-label="Upcoming scheduled tests">
+              <div className="dashboard-card-heading"><h2>Upcoming tests</h2><Link to="/student/tests?tab=fbise-schedule">View schedule <ChevronRight size={14}/></Link></div>
+              {visibleSchedule?.error ? <p className="dashboard-card-message" role="status">Test schedule could not be verified. Open the testing centre to retry.</p> :
+                !grade || !board ? <p className="dashboard-card-message">Your class details are not yet configured.</p> :
+                !visibleSchedule ? <p className="dashboard-card-message" role="status">Checking your scheduled tests…</p> :
+                upcomingExams.length === 0 ? <p className="dashboard-card-message">No upcoming published schedule entries. Check the testing centre for other assessments.</p> :
+                <div className="dashboard-list-rows">{upcomingExams.map(exam => <Link key={exam.id} to="/student/tests?tab=fbise-schedule" className="dashboard-list-row">
+                  <span className="dashboard-list-icon theme-blue"><ClipboardCheck size={20}/></span>
+                  <span className="dashboard-list-copy"><b>{exam.subject}</b><small>{formatPKTDate(exam.start)} · {formatPKTTime(exam.start)} PKT</small></span>
+                  <span className="dashboard-list-trailing">{exam.isLive ? 'Live' : <ChevronRight size={16}/>}</span>
+                </Link>)}</div>}
+            </section>
+            {/* Focus timer keeps its original state/actions. */}
             <FocusTimerCard />
 
             {/* Compact Attendance Summary (Recent 5 Sessions) */}

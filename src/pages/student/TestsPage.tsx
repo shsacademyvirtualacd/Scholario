@@ -435,7 +435,7 @@ const StudentTestsContent: React.FC = () => {
         />
 
         {/* Primary Section Switcher: Class Tests vs Test Sessions */}
-        <div className="flex items-center gap-1.5 p-1.5 bg-violet-50 border border-violet-200 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
+        <div className="portal-test-tabs flex items-center gap-1.5 p-1.5 bg-violet-50 border border-violet-200 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
           <button
             type="button"
             id="student-tab-test-sessions"
