@@ -94,14 +94,14 @@ export const AdminNoteCard: React.FC<AdminNoteCardProps> = ({
 
   return (
     <div
-      className={`relative bg-white dark:bg-[#18181B] border border-[#E5E5E5] dark:border-[#27272A] rounded-xl p-4 flex flex-col justify-between transition-all duration-300 ${
+      className={`portal-document-card relative bg-white dark:bg-[#18181B] border border-[#E5E5E5] dark:border-[#27272A] rounded-xl p-4 flex flex-col justify-between transition-all duration-300 ${
         deleting
           ? 'opacity-40 scale-95 pointer-events-none'
           : 'hover:border-[#D4D4D4] dark:hover:border-[#3F3F46] hover:shadow-md'
       }`}
       style={{ borderLeft: `4px solid ${subjectColor}` }}
     >
-      <div>
+      <div className="portal-document-copy">
         {/* Badges & Format */}
         <div className="flex items-start justify-between gap-2 mb-2.5">
           <span
@@ -137,7 +137,7 @@ export const AdminNoteCard: React.FC<AdminNoteCardProps> = ({
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center justify-between pt-3 mt-4 border-t border-[#F5F5F5] dark:border-[#27272A]">
+      <div className="portal-document-actions flex items-center justify-between pt-3 mt-4 border-t border-[#F5F5F5] dark:border-[#27272A]">
         <span className="text-[10px] text-[#A3A3A3] dark:text-[#71717A] font-medium">{formatDate(note.created_at)}</span>
 
         <div className="flex items-center gap-1">

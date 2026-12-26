@@ -1,6 +1,8 @@
 import '../dashboard-workspace.css';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { attendanceWeek } from '../../lib/dashboardHomePresentation';
+import { getPKTNow, getSlotSubject, timeStrToMins, formatTime12h } from '../../lib/scheduleUtils';
 import {
   Users,
   GraduationCap,
@@ -12,6 +14,7 @@ import {
   AlertTriangle,
   ExternalLink,
   ShieldCheck,
+  Calendar, ClipboardCheck, UserPlus, FileCheck2, Coins, ChevronRight,
 } from 'lucide-react';
 import AdminShell from '../../components/admin/AdminShell';
 import TeacherAttendanceOverviewCard from '../../components/admin/attendance/TeacherAttendanceOverviewCard';
@@ -21,9 +24,9 @@ import {
   getAllOfferings,
   getAllSlots,
   getAllEnrollments,
-  getOverallAttendanceStats,
+  getOverallAttendanceStats, getAllAttendance,
 } from '../../lib/db';
-import type { Teacher, ClassOffering, ClassSlot, Enrollment, Profile } from '../../types';
+import type { Teacher, ClassOffering, ClassSlot, Enrollment, Profile, Attendance } from '../../types';
 import { NotificationPermissionBanner } from '../../components/student/NotificationPermissionBanner';
 import {
   formatPKTDate,
@@ -70,6 +73,9 @@ const AdminDashboardPage: React.FC = () => {
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
   const [staleSessionCount, setStaleSessionCount] = useState<number>(0);
+  const [attendanceRows, setAttendanceRows] = useState<Attendance[]>([]);
+  const [clock, setClock] = useState(getPKTNow);
+  useEffect(() => { const timer = setInterval(() => setClock(getPKTNow()), 60000); return () => clearInterval(timer); }, []);
 
   // Teacher Workload table state
   const [workloadSearch, setWorkloadSearch] = useState('');
@@ -82,10 +88,11 @@ const AdminDashboardPage: React.FC = () => {
     else setLoading(true);
 
     try {
-      const [c, t, o, s, e, att] = await Promise.all([
+      const [c, t, o, s, e, verifiedRows] = await Promise.all([
         getDashboardCounts(), getAllTeachers(), getAllOfferings(), getAllSlots(),
-        getAllEnrollments(), getOverallAttendanceStats(),
+        getAllEnrollments(), getAllAttendance(true),
       ]);
+      const att = await getOverallAttendanceStats(verifiedRows);
       setFailed(false);
 
       setCounts(c);
@@ -94,6 +101,7 @@ const AdminDashboardPage: React.FC = () => {
       setSlots(s);
       setEnrollments(e);
       setAttendanceStats(att);
+      setAttendanceRows(verifiedRows);
       setLastUpdated(new Date());setHasSnapshot(true);
       if (isManual) {
         setRefreshTrigger((prev) => prev + 1);
@@ -288,6 +296,18 @@ const AdminDashboardPage: React.FC = () => {
     return [...attendanceStats.lowAttendanceStudents].sort((a, b) => a.rate - b.rate);
   }, [attendanceStats.lowAttendanceStudents]);
 
+  const weeklyAttendance = attendanceWeek(attendanceRows);
+  const todayRemainingSlots = slots.filter(slot => !slot.is_cancelled && slot.day_of_week === clock.dayIndex &&
+    !!slot.start_time && !!slot.end_time && timeStrToMins(slot.end_time) > clock.totalMins)
+    .sort((a,b) => timeStrToMins(a.start_time) - timeStrToMins(b.start_time));
+  const scheduledNow = todayRemainingSlots.filter(slot => timeStrToMins(slot.start_time) <= clock.totalMins);
+  const reviewActions = [
+    { title: 'Fee vouchers', text: 'Payment proof review', path: '/admin/fees', Icon: Coins, theme: 'theme-gold', count: null },
+    { title: 'Student admissions', text: 'Manage student roster', path: '/admin/roster', Icon: UserPlus, theme: 'theme-blue', count: null },
+    { title: 'Visibility requests', text: 'Chat privacy review', path: '/admin/visibility-requests', Icon: ShieldCheck, theme: 'theme-violet', count: null },
+    { title: 'Attendance sessions', text: 'Timecards requiring review', path: null, section: 'teacher-attendance-section', Icon: ClipboardCheck, theme: 'theme-gold', count: staleSessionCount },
+    { title: 'Low attendance', text: 'Students below 75%', path: null, section: 'low-attendance-watchlist', Icon: AlertTriangle, theme: 'theme-rose', count: sortedLowAttendance.length },
+  ];
   // ─── Needs Attention Checklist ───────────────────────────────────────────────
   const hasUrgentAttention = staleSessionCount > 0 || sortedLowAttendance.length > 0;
 
@@ -354,22 +374,22 @@ const AdminDashboardPage: React.FC = () => {
                 </div>
               ))
             ) : (
-              [summaryCards[1], summaryCards[0], summaryCards[2], summaryCards[3]].map((card, idx) => {
+              [summaryCards[0], summaryCards[2], { id: 'scheduled', label: 'Scheduled now', value: String(scheduledNow.length), subtext: 'Timetable windows, not link status', icon: Calendar, onClick: () => navigate('/admin/schedule') }, summaryCards[1]].map((card, idx) => {
                 const IconComponent = card.icon;
                 return (
                   <button
                     key={card.id}
                     type="button"
                     onClick={card.onClick}
-                    className={`admin-card ${card.id === 'attendance' ? 'dashboard-admin-hero' : 'dashboard-admin-metric'} p-4 flex flex-col justify-between min-h-[112px] h-auto transition-all hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-500/30 group text-left cursor-pointer overflow-hidden admin-stagger-${idx + 1}`}
+                    className={`admin-card dashboard-admin-metric p-4 flex flex-col justify-between min-h-[112px] h-auto transition-all hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-amber-500/30 group text-left cursor-pointer overflow-hidden admin-stagger-${idx + 1}`}
                   >
                     <div className="flex items-center justify-between">
                       <div
-                        className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-[rgba(242,194,48,0.16)] text-[#8A6A00] dark:text-[#F2C230] group-hover:scale-105 transition-transform"
+                        className={`dashboard-list-icon ${card.id === 'students' ? 'theme-blue' : card.id === 'teachers' ? 'theme-violet' : card.id === 'scheduled' ? 'theme-green' : 'theme-gold'} group-hover:scale-105 transition-transform`}
                       >
                         <IconComponent size={16} />
                       </div>
-                      {card.id === 'attendance' && <span className="dashboard-hero-kicker">{failed ? 'Last available overview' : 'Live overview'}</span>}
+                      <span className="dashboard-metric-label">{card.label}</span>
                     </div>
                     <div className="min-w-0 w-full mt-3">
                       <div className="text-[28px] font-extrabold tracking-tight text-[var(--admin-text)] leading-none tabular-nums">
@@ -386,9 +406,7 @@ const AdminDashboardPage: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="text-sm font-semibold text-[var(--admin-text)] mt-1.5 leading-snug line-clamp-2 break-words" style={{ overflowWrap: 'anywhere' }}>
-                        {card.label}
-                      </div>
+
                       <div className="text-xs text-[var(--admin-muted)] mt-0.5 leading-tight line-clamp-2 break-words" style={{ overflowWrap: 'anywhere' }}>
                         {card.subtext}
                       </div>
@@ -434,6 +452,51 @@ const AdminDashboardPage: React.FC = () => {
             </div>
           </section>
         )}
+
+        <div className="dashboard-admin-insights">
+          <section className="dashboard-content-card" aria-label="Recorded student attendance last seven days">
+            <div className="dashboard-card-heading"><h2>Student attendance</h2><span className="dashboard-soft-label">Last 7 days · PKT</span></div>
+            <div className="dashboard-chart">
+              {weeklyAttendance.map((day, i) => <div key={day.date} className="dashboard-chart-day">
+                <strong>{day.rate === null ? '—' : `${day.rate}%`}</strong>
+                <div className="dashboard-chart-track" title={day.rate === null ? 'No recorded classes' : `${day.attended} of ${day.total} attended`}>
+                  {day.rate !== null && <div className={`dashboard-chart-bar ${i===6 ? 'is-today':''}`} style={{height: `${day.rate}%`}}/>}
+                </div>
+                <span>{new Intl.DateTimeFormat('en-US',{weekday:'short',timeZone:'Asia/Karachi'}).format(new Date(day.date+'T12:00:00+05:00'))}</span>
+                <small>{day.total ? `${day.attended}/${day.total}` : 'No data'}</small>
+              </div>)}
+            </div>
+            <p className="dashboard-card-message">Based on actual recorded present, late and absent attendance; blank days have no records.</p>
+          </section>
+          <section className="dashboard-content-card" aria-label="Needs review">
+            <div className="dashboard-card-heading"><h2>Needs review</h2></div>
+            <div className="dashboard-list-rows">{reviewActions.map(({title,text,path,section,Icon,theme,count}) => (
+              <button key={title} type="button" className="dashboard-list-row" onClick={() => path ? navigate(path) : section && scrollToSection(section)}>
+                <span className={`dashboard-list-icon ${theme}`}><Icon size={19}/></span>
+                <span className="dashboard-list-copy"><b>{title}</b><small>{text}</small></span>
+                <span className="dashboard-list-trailing">{count === null ? <ChevronRight size={16}/> : <span className="dashboard-count-pill">{failed ? '—' : count}</span>}</span>
+              </button>
+            ))}</div>
+          </section>
+          <section className="dashboard-content-card" aria-label="Today's class schedule">
+            <div className="dashboard-card-heading"><h2>Today's classes</h2><Link to="/admin/schedule">Schedule <ChevronRight size={14}/></Link></div>
+            {todayRemainingSlots.length === 0 ? <p className="dashboard-card-message">No more classes are scheduled today.</p> :
+              <div className="dashboard-list-rows">{todayRemainingSlots.slice(0,3).map(slot => <Link key={slot.id} to="/admin/schedule" className="dashboard-list-row">
+                <span className="dashboard-list-icon theme-blue"><Calendar size={19}/></span>
+                <span className="dashboard-list-copy"><b>{getSlotSubject(slot)}</b><small>{formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)} PKT</small></span>
+                <span className={`dashboard-soft-label ${scheduledNow.some(s=>s.id===slot.id) ? 'is-current':''}`}>{scheduledNow.some(s=>s.id===slot.id) ? 'In window' : 'Upcoming'}</span>
+              </Link>)}</div>}
+          </section>
+          <section className="dashboard-content-card" aria-label="Quick actions">
+            <div className="dashboard-card-heading"><h2>Quick actions</h2></div>
+            <div className="dashboard-action-grid">{[
+              {label:'Student roster',path:'/admin/roster',Icon:UserPlus},
+              {label:'Manage classes',path:'/admin/schedule',Icon:Calendar},
+              {label:`Announcements (${counts.announcements})`,path:'/admin/announcements',Icon:Megaphone},
+              {label:'Create or manage tests',path:'/admin/tests',Icon:FileCheck2},
+            ].map(({label,path,Icon}) => <Link key={path} to={path} className="dashboard-action-tile"><Icon size={21}/><span>{label}</span></Link>)}</div>
+          </section>
+        </div>
 
         {/* ── d) Teacher Attendance (Today PKT) ── */}
         <TeacherAttendanceOverviewCard

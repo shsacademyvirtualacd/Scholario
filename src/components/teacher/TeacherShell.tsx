@@ -5,6 +5,7 @@ import {
   MessageSquare,
   ClipboardCheck,
   Calendar,
+  Clock,
   BookMarked,
   FileCheck2,
   Bell,
@@ -54,7 +55,8 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'People & Scheduling',
     items: [
-      { icon: ClipboardCheck, label: 'Attendance', path: '/teacher/attendance' },
+      { icon: ClipboardCheck, label: 'Student attendance', path: '/teacher/attendance' },
+      { icon: Clock, label: 'My timecard', path: '/teacher/timecard' },
       { icon: Calendar, label: 'Schedule', path: '/teacher/schedule' },
     ],
   },

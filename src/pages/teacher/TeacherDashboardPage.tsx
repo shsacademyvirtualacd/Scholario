@@ -1,7 +1,8 @@
 import '../dashboard-workspace.css';
 import './teacher-workspace-detail.css';
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { formatPKTDate } from '../../utils/pktUtils';
 import {
   BookOpen, Clock, Calendar, CheckCircle2, ChevronRight, UserPlus, Zap, ClipboardCheck, FileCheck2,
   Check, X, Lock, Layers
@@ -54,7 +55,7 @@ export const LiveLinkEditor: React.FC<{
 };
 
 // ─── Live Next Class Countdown Widget for Teacher ──────────────────
-const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string }> = ({ slots, teacherId }) => {
+const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string; onAttendance: () => void }> = ({ slots, teacherId, onAttendance }) => {
   const [pktnow, setPktnow] = useState(getPKTNow);
 
   useEffect(() => {
@@ -67,7 +68,7 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
   // ── State B: end-of-day with no next class scheduled at all ────────
   if (state.type === 'end-of-day' && !state.nextSlot) {
     return (
-      <div className="teacher-card dashboard-teacher-hero border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
+      <div className="teacher-card dashboard-teacher-hero dashboard-illustrated-class border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-[var(--teacher-muted)] uppercase tracking-wide">Next Class</span>
           <span className="badge badge-gold text-[10px] font-black">End of Day</span>
@@ -101,7 +102,7 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
     const remLabel = remH > 0 ? `${remH}h ${remM}m remaining` : `${remM}m remaining`;
 
     return (
-      <div className="teacher-card dashboard-teacher-hero border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
+      <div className="teacher-card dashboard-teacher-hero dashboard-illustrated-class border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-[var(--teacher-muted)] uppercase tracking-wide">Now In Session</span>
           <div className="flex items-center gap-1">
@@ -143,6 +144,7 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
             </span>
           )}
         </div>
+        <button type="button" onClick={onAttendance} className="dashboard-primary-action"><ClipboardCheck size={18}/> Take student attendance</button>
         <div className="dashboard-teacher-hero-editor">
         <ConcurrentLiveLinkEditor
           slots={concurrentSlots}
@@ -196,7 +198,7 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
   };
 
   return (
-    <div className="teacher-card dashboard-teacher-hero border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
+    <div className="teacher-card dashboard-teacher-hero dashboard-illustrated-class border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold text-[var(--teacher-muted)] uppercase tracking-wide">Next Class</span>
         <div className="flex items-center gap-1">
@@ -674,10 +676,10 @@ export const TeacherDashboardPage: React.FC = () => {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--teacher-text)] tracking-tight">
-            Today’s workspace
+            Good {getPKTNow().hour < 12 ? 'morning' : getPKTNow().hour < 17 ? 'afternoon' : 'evening'}, {profile?.full_name?.split(' ')[0] ?? 'Teacher'}
           </h1>
           <p className="text-sm text-[var(--teacher-muted)] mt-1 font-medium line-clamp-2 max-w-2xl">
-            Welcome back, {profile?.full_name?.split(' ')[0] ?? 'Teacher'}. Manage your rosters, notes and teaching schedule.
+            Teaching workspace · {formatPKTDate(new Date(), 'full')} · PKT
           </p>
         </div>
       </div>
@@ -685,7 +687,16 @@ export const TeacherDashboardPage: React.FC = () => {
       {/* ── Browser Notification Permission Banner for Class Reminders ── */}
       <NotificationPermissionBanner role="teacher" />
 
-      {!loading && <TeacherNextClassWidget slots={allSlots} teacherId={teacherId} />}
+      <div className="dashboard-teacher-overview">
+        {!loading && <TeacherNextClassWidget slots={allSlots} teacherId={teacherId} onAttendance={() => {
+          const roster = document.getElementById('teacher-student-attendance');
+          if (roster) roster.scrollIntoView({behavior:'smooth',block:'start'}); else navigate('/teacher/attendance');
+        }} />}
+        <div id="teacher-timecard-dashboard-widget" className="w-full dashboard-compact-timecard">
+          <StaffAttendanceWidget standalone={false} dashboardCompact />
+          <Link className="dashboard-timecard-link" to="/teacher/timecard">Open my full timecard <ChevronRight size={15}/></Link>
+        </div>
+      </div>
 
       {/* ── Metrics Strip: Compact row on mobile (<640px), 3-col grid on tablet/desktop (>=640px) ── */}
       {loading ? (
@@ -791,25 +802,39 @@ export const TeacherDashboardPage: React.FC = () => {
         </>
       )}
 
-      <section aria-label="Quick actions">
-        <h2 className="dashboard-section-heading">Quick actions</h2>
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+      <div className="dashboard-teacher-quick-review">
+      <section className="dashboard-content-card" aria-label="Needs review">
+        <div className="dashboard-card-heading"><h2>Needs review</h2></div>
+        <div className="dashboard-list-rows">
+          <button type="button" className="dashboard-list-row" onClick={() => {
+            const element = document.getElementById('teacher-student-attendance');
+            if (element) element.scrollIntoView({behavior:'smooth',block:'start'}); else navigate('/teacher/attendance');
+          }}>
+            <span className="dashboard-list-icon theme-gold"><ClipboardCheck size={18}/></span>
+            <span className="dashboard-list-copy"><b>Student attendance claims</b><small>Review current class roster</small></span><ChevronRight size={16}/>
+          </button>
+          <Link to="/teacher/tests" className="dashboard-list-row">
+            <span className="dashboard-list-icon theme-violet"><FileCheck2 size={18}/></span>
+            <span className="dashboard-list-copy"><b>Test submissions</b><small>Manage and grade assessments</small></span><ChevronRight size={16}/>
+          </Link>
+        </div>
+      </section>
+      <section className="dashboard-content-card" aria-label="Quick actions">
+        <div className="dashboard-card-heading"><h2>Teaching tools</h2></div>
+        <div className="dashboard-action-grid">
           {[
             { title: 'Attendance', path: '/teacher/attendance', Icon: ClipboardCheck },
             { title: 'Tests', path: '/teacher/tests', Icon: FileCheck2 },
-            { title: 'Notes', path: '/teacher/notes', Icon: BookOpen },
+            { title: 'Upload notes', path: '/teacher/notes', Icon: BookOpen },
+            { title: 'Class links', path: '/teacher/schedule', Icon: Calendar },
           ].map(({ title, path, Icon }) => (
-            <button key={path} type="button" onClick={() => navigate(path)} className="dashboard-quick-action teacher-card">
-              <span className="dashboard-quick-icon"><Icon size={18} aria-hidden="true" /></span>
+            <button key={path} type="button" onClick={() => navigate(path)} className="dashboard-action-tile">
+              <Icon size={21} aria-hidden="true" />
               <span>{title}</span>
             </button>
           ))}
         </div>
       </section>
-
-      {/* ── Staff Attendance & Timecard (Direct Punch, Timer & Recent Logs) ── */}
-      <div id="teacher-timecard-dashboard-widget" className="w-full">
-        <StaffAttendanceWidget standalone={true} />
       </div>
 
       {/* ── Today's Timetable + Class Roster Section ── */}
@@ -886,7 +911,7 @@ export const TeacherDashboardPage: React.FC = () => {
         </div>
 
         {/* Class Rosters & Session Attendance — Auto-Driven Live/Next Class Only */}
-        {(loading || activeTodaySlot) && <div className="teacher-card dashboard-roster-card p-4 sm:p-5 rounded-2xl min-w-0 lg:col-span-2">
+        {(loading || activeTodaySlot) && <div id="teacher-student-attendance" className="teacher-card dashboard-roster-card p-4 sm:p-5 rounded-2xl min-w-0 lg:col-span-2">
           {loading ? (
             <div className="space-y-4 p-2 animate-pulse">
               <div className="h-6 bg-neutral-200 dark:bg-neutral-800 rounded w-1/3" />

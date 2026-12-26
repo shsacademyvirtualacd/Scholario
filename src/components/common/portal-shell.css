@@ -292,3 +292,61 @@ body:has(.portal-workspace) button:has(>svg.lucide-x):is([aria-label^="Dismiss" 
 body:has(.portal-workspace) button:has(> .sch-close-label) { width:auto; min-width:44px; padding-inline:10px; font-size:12px;font-weight:700; }
 body:has(.portal-workspace) button:has(>svg:is(.lucide-refresh-cw,.lucide-refresh-ccw,.lucide-rotate-cw,.lucide-rotate-ccw)) > span.hidden {display:inline;}
 body:has(.portal-workspace) [data-sonner-toast] [data-close-button] {display:none;}
+
+/* Unified authenticated interior. Preserve floating navigation, existing
+   interaction contracts and the approved gold/charcoal selection states. */
+.portal-workspace.portal-workspace, .portal-workspace .admin-page {
+  background:#f4f5f7;
+}
+.portal-workspace {--portal-line:#dfe3e9;--portal-muted:#657084;--teacher-page-bg:#f4f5f7;--admin-page-bg:#f4f5f7;}
+.portal-workspace .portal-page-content {animation:portal-content-arrive 620ms cubic-bezier(.22,.75,.25,1) backwards;}
+@keyframes portal-content-arrive {from{opacity:.25}to{opacity:1}}
+.portal-workspace .portal-inner-page .portal-page-header {
+  border:0; background:transparent; box-shadow:none; padding:8px 0 14px; margin-bottom:16px; border-bottom:1px solid #e2e6ed; border-radius:0;
+}
+.portal-workspace .portal-inner-page .portal-page-header h1 {font-size:clamp(1.45rem,1.2rem + 1vw,1.95rem);letter-spacing:-.038em;}
+.portal-workspace .portal-inner-page :is(.admin-card,.teacher-card) {border-radius:18px;border-color:var(--portal-line);box-shadow:0 2px 12px #17203306;}
+.portal-workspace .portal-inner-page table thead {background:#f1f3f7;color:#56657e;}
+.portal-workspace .portal-inner-page table tbody tr {transition:background-color 250ms ease;}
+.portal-workspace .portal-inner-page table tbody tr:hover {background-color:#f7f8fb;}
+.portal-workspace :is(button,a,input,select,textarea):focus-visible {outline:2px solid #b78918;outline-offset:3px;}
+.portal-workspace .portal-desktop-nav-item {transition:background 340ms ease,color 260ms ease,box-shadow 300ms ease;}
+.portal-workspace .portal-page-header-actions >button {min-height:44px;}
+body:has(.portal-workspace) [role="dialog"].animate-in {animation-duration:620ms;animation-timing-function:cubic-bezier(.22,.75,.25,1);}
+.portal-workspace .portal-mobile-nav {animation-duration:620ms;}
+.portal-workspace .portal-mobile-nav-button,.portal-workspace .portal-mobile-nav-icon {transition-duration:420ms;}
+@media(max-width:767px) {
+ .portal-workspace .portal-inner-page .portal-page-header {padding:6px 0 13px;margin-bottom:12px;}
+ .portal-workspace .portal-page-content {overflow-wrap:anywhere;}
+}
+@media(prefers-reduced-motion:reduce) {
+ .portal-workspace .portal-page-content,.portal-workspace .portal-mobile-nav,body:has(.portal-workspace) [role="dialog"].animate-in {animation:none!important;}
+ .portal-workspace .portal-desktop-nav-item,.portal-workspace .portal-mobile-nav-button,.portal-workspace .portal-mobile-nav-icon,.portal-workspace .portal-inner-page table tbody tr {transition:none!important;}
+}
+
+/* Document libraries use compact, legible rows on desktop; phone cards retain
+   full preview/download/delete controls and authoritative document metadata. */
+.portal-workspace .portal-document-card {border-left-width:1px!important;border-radius:17px;min-width:0;}
+.portal-workspace .portal-document-copy h3 {display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.4;}
+.portal-workspace .portal-document-copy >div:first-child {gap:6px;flex-wrap:wrap;justify-content:flex-start;}
+.portal-workspace .portal-document-copy >div:first-child >span {color:#43516a!important;border:0;}
+.portal-workspace .portal-document-actions {flex-wrap:wrap;gap:8px;}
+@media(min-width:1024px) {
+ .portal-workspace .grid:has(>.portal-document-card) {grid-template-columns:minmax(0,1fr);gap:10px;}
+ .portal-workspace .portal-document-card {flex-direction:row;align-items:center;gap:20px;padding:14px 18px;}
+ .portal-workspace .portal-document-copy {min-width:0;flex:1;}
+ .portal-workspace .portal-document-actions {border-top:0;padding-top:0;margin-top:0;flex:0 0 auto;max-width:45%;flex-wrap:wrap;justify-content:flex-end;}
+}
+.portal-workspace .portal-test-tabs {background:#eceff3;border-color:#dfe3e9;gap:5px;padding:5px;border-radius:15px;}
+.portal-workspace .portal-test-tabs >button.bg-violet-600 {background:#172033;color:#fff;}
+.portal-workspace .portal-test-tabs >button:not(.bg-violet-600) {color:#536178;}
+.portal-workspace .portal-test-tabs >button:not(.bg-violet-600) svg {color:#536178;}
+.portal-workspace .portal-test-tabs >button:not(.bg-violet-600):hover {background:#fff1cf;color:#302919;}
+.portal-workspace .portal-test-tabs >button {transition-duration:380ms;border-radius:11px;}
+.portal-workspace .sage-chat-shell,.portal-workspace [data-chat-view="true"] {border-color:#dce1e9;border-radius:22px;box-shadow:0 3px 20px #17203308;}
+@media(min-width:1024px) {
+ .portal-workspace .portal-page-content >div:has(>.sage-chat-shell),
+ .portal-workspace .portal-page-content >div:has(>.sage-chat-shell) .sage-chat-shell {max-width:none;}
+ .portal-workspace [data-chat-view="true"] {max-height:none;}
+}
+@media(prefers-reduced-motion:reduce) {.portal-workspace .portal-test-tabs >button {transition:none;}}

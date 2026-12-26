@@ -30,11 +30,13 @@ import type { StaffShift, StaffAttendanceLog } from '../../types/staffAttendance
 interface StaffAttendanceWidgetProps {
   onStatusChange?: () => void;
   standalone?: boolean;
+  dashboardCompact?: boolean;
 }
 
 export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
   onStatusChange,
   standalone = true,
+  dashboardCompact = false,
 }) => {
   const { profile } = useAuth();
   const staffId = profile?.id || '';
@@ -49,6 +51,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
   const [punchLoading, setPunchLoading] = useState(false);
   const [punchNote, setPunchNote] = useState('');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const isClockedIn = !!activeLog;
 
@@ -205,7 +208,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-[18px] font-extrabold text-[var(--teacher-text)]">
-                  {activeShift?.shift_name || 'Staff Attendance & Timecard'}
+                  {dashboardCompact ? 'My attendance' : activeShift?.shift_name || 'Staff Attendance & Timecard'}
                 </h3>
                 {activeShift && (
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md status-pill-neutral">
@@ -215,7 +218,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
                 )}
               </div>
               <p className="text-[13px] text-[var(--teacher-muted)] line-clamp-2 mt-0.5">
-                Login & session-based attendance • Remote Pakistan faculty & staff
+                {dashboardCompact ? activeShift?.shift_name || 'Your personal staff timecard' : 'Login & session-based attendance • Remote Pakistan faculty & staff'}
               </p>
             </div>
           </div>
@@ -234,9 +237,9 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
         </div>
 
         <div className="staff-timecard-content p-3 sm:p-5">
-          <div className="staff-timecard-layout grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-start">
+          <div className={`staff-timecard-layout grid grid-cols-1 gap-3.5 sm:gap-5 items-start ${dashboardCompact ? '' : 'lg:grid-cols-12'}`}>
             {/* Left: Punch Button & Live Ticker */}
-            <div className="staff-timecard-punch lg:col-span-6 flex flex-col items-center justify-center text-center p-4 sm:p-5 rounded-2xl border border-[var(--teacher-card-border)] bg-black/[0.02] dark:bg-white/[0.03]">
+            <div className={`staff-timecard-punch ${dashboardCompact ? '' : 'lg:col-span-6'} flex flex-col items-center justify-center text-center p-4 sm:p-5 rounded-2xl border border-[var(--teacher-card-border)] bg-black/[0.02] dark:bg-white/[0.03]`}>
               {/* Presence Pill */}
               <div className="staff-timecard-presence mb-3">
                 {loading || inventoryError ? (
@@ -322,8 +325,11 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
               )}
             </div>
 
-            {/* Right: Broken / Split Shift Segments & Daily Summary */}
-            <div className="staff-timecard-details lg:col-span-6 min-w-0 space-y-3 sm:space-y-4">
+            {dashboardCompact && !(activeShift?.segments && activeShift.segments.length > 1) && (
+              <button type="button" className="dashboard-timecard-toggle" aria-expanded={detailsOpen} onClick={() => setDetailsOpen(v => !v)}>{detailsOpen ? 'Hide shift details' : 'Show shift details'}</button>
+            )}
+            {/* Keep split-shift selection visible whenever a choice is required. */}
+            {(!dashboardCompact || detailsOpen || (activeShift?.segments && activeShift.segments.length > 1)) && <div className={`staff-timecard-details min-w-0 space-y-3 sm:space-y-4 ${dashboardCompact ? '' : 'lg:col-span-6'}`}>
               {/* Broken / Split Shift Segments */}
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -457,7 +463,7 @@ export const StaffAttendanceWidget: React.FC<StaffAttendanceWidgetProps> = ({
                   <span>Browser Focus: {isWindowFocused ? 'Active' : 'Unfocused'}</span>
                 </span>
               </div>
-            </div>
+            </div>}
           </div>
         </div>
       </div>

@@ -154,7 +154,8 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
     if (role === 'teacher') {
       if (pathname === '/teacher') return 'Dashboard';
       if (pathname.startsWith('/teacher/chat')) return 'Chat';
-      if (pathname.startsWith('/teacher/attendance')) return 'Attendance';
+      if (pathname.startsWith('/teacher/attendance')) return 'Student attendance';
+      if (pathname.startsWith('/teacher/timecard')) return 'My timecard';
       if (pathname.startsWith('/teacher/notes')) return 'Notes Manager';
       if (pathname.startsWith('/teacher/tests')) return 'Testing Center';
       if (pathname.startsWith('/teacher/schedule')) return 'Schedule';
