@@ -1,3 +1,4 @@
+import '../dashboard-workspace.css';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -327,7 +328,7 @@ export const StudentDashboardPage: React.FC = () => {
 
   return (
     <StudentShell>
-      <div className="space-y-6 max-w-7xl mx-auto">
+      <div className="scholario-dashboard-workspace space-y-4 sm:space-y-6 max-w-7xl mx-auto">
         <NotificationPermissionBanner />
 
         {/* ── Page Header & Greeting ── */}
@@ -352,21 +353,45 @@ export const StudentDashboardPage: React.FC = () => {
           }
         />
 
-        <Link to="/student/store?view=included" className="flex items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900 hover:border-amber-400 sm:p-5">
-          <BookMarked size={24} className="shrink-0 text-amber-700" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <h2 className="font-black">My booklets</h2>
-            <p className="text-sm text-slate-700">Download included PDFs for your grade. Printed copies are sold separately.</p>
+        {/* Next Class Hero Section */}
+        {activeOrNextSlot && (
+          <div className="dashboard-student-hero space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="dashboard-hero-kicker">
+                {widgetState.type === 'ongoing'
+                  ? '● Live Right Now'
+                  : activeOrNextSlot.day_of_week === pktnow.dayIndex
+                  ? 'Up Next Today'
+                  : 'Up Next'}
+              </span>
+            </div>
+            <StudentClassCard
+              slot={activeOrNextSlot}
+              studentId={studentId}
+              sessionDate={activeOrNextSessionDate}
+              attendanceRecord={safeAttendance.find(
+                (a) => a.slot_id === activeOrNextSlot.id && a.session_date === activeOrNextSessionDate
+              )}
+              onAttendanceMarked={(slotId, rec) => {
+                setAttendanceRecords((prev) => [
+                  rec,
+                  ...prev.filter(
+                    (p) => !(p.slot_id === slotId && p.session_date === activeOrNextSessionDate)
+                  ),
+                ]);
+              }}
+              isNextOrLive
+            />
           </div>
-          <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
-        </Link>
+        )}
 
         {/* ── Compact Stat Row (3 Tiles: Attendance Rate, Streak, Term Remaining) ── */}
+        <h2 className="dashboard-section-heading">Your progress</h2>
         <SectionErrorBoundary name="Student Stats">
           {loading ? (
             <StudentStatSkeleton />
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="dashboard-student-metrics grid grid-cols-2 sm:grid-cols-3 gap-3.5">
               {/* Attendance Rate */}
               <div
                 onClick={() => navigate('/student/attendance')}
@@ -433,42 +458,19 @@ export const StudentDashboardPage: React.FC = () => {
           )}
         </SectionErrorBoundary>
 
+        <Link to="/student/store?view=included" className="flex items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900 hover:border-amber-400 sm:p-5">
+          <BookMarked size={24} className="shrink-0 text-amber-700" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-black">My booklets</h2>
+            <p className="text-sm text-slate-700">Download included PDFs for your grade. Printed copies are sold separately.</p>
+          </div>
+          <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
+        </Link>
+
         {/* ── Main Two-Column Viewport (Desktop/Tablet: Schedule on Left, Widgets on Right) ── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* Left Column (Span 2): Next Class Hero + Today's Scheduled Classes */}
           <div className="lg:col-span-2 space-y-6">
-            {/* Next Class Hero Section */}
-            {activeOrNextSlot && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                    {widgetState.type === 'ongoing'
-                      ? '● Live Right Now'
-                      : activeOrNextSlot.day_of_week === pktnow.dayIndex
-                      ? 'Up Next Today'
-                      : 'Up Next'}
-                  </span>
-                </div>
-                <StudentClassCard
-                  slot={activeOrNextSlot}
-                  studentId={studentId}
-                  sessionDate={activeOrNextSessionDate}
-                  attendanceRecord={safeAttendance.find(
-                    (a) => a.slot_id === activeOrNextSlot.id && a.session_date === activeOrNextSessionDate
-                  )}
-                  onAttendanceMarked={(slotId, rec) => {
-                    setAttendanceRecords((prev) => [
-                      rec,
-                      ...prev.filter(
-                        (p) => !(p.slot_id === slotId && p.session_date === activeOrNextSessionDate)
-                      ),
-                    ]);
-                  }}
-                  isNextOrLive
-                />
-              </div>
-            )}
-
             {/* Remaining Today's Classes */}
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-neutral-200 dark:border-neutral-800 pb-2">

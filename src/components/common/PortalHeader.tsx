@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Search } from 'lucide-react';
+import Logo from '../ui/Logo';
 import NotificationBell from './NotificationBell';
 import ProfileDropdownMenu from './ProfileDropdownMenu';
 import type { Profile } from '../../types';
@@ -107,7 +108,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
 
   // Role display label
   const roleLabel =
-    role === 'admin' ? 'Admin' : role === 'teacher' ? 'Faculty' : 'Student';
+    role === 'admin' ? 'Admin' : role === 'teacher' ? 'Teacher' : 'Student';
 
   // Compute page title from route if not provided
   const resolvedTitle = React.useMemo(() => {
@@ -180,19 +181,19 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
 
   return (
     <header
-      className={`sticky top-0 z-30 w-full backdrop-blur-md bg-white/85 dark:bg-[#111111]/85 flex items-center justify-between px-3.5 sm:px-6 pt-[calc(18px+env(safe-area-inset-top,0px))] pb-[18px] sm:pt-0 sm:pb-0 sm:h-16 min-h-[76px] sm:min-h-0 shrink-0 transition-colors ${className}`}
+      className={`sticky top-0 z-30 w-full backdrop-blur-md bg-[#f7f6f2]/95 dark:bg-[#111111]/95 border-b border-[#dedbd4]/70 dark:border-neutral-800 flex items-center justify-between px-3.5 sm:px-6 pt-[calc(18px+env(safe-area-inset-top,0px))] pb-[18px] sm:pt-0 sm:pb-0 sm:h-16 min-h-[76px] sm:min-h-0 shrink-0 transition-colors ${className}`}
       style={{
         backdropFilter: 'blur(20px) saturate(180%)',
         WebkitBackdropFilter: 'blur(20px) saturate(180%)',
       }}
     >
       {/* ── Left Section: Hamburger + Route Title & Role label ── */}
-      <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1 max-w-[50%] sm:max-w-none">
+      <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
         {/* Animated Hamburger (visible on all breakpoints: toggles drawer on mobile/tablet, collapses/expands rail on desktop) */}
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-800 dark:text-neutral-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED] transition-colors cursor-pointer shrink-0"
+          className="hidden md:flex w-11 h-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-neutral-800 dark:text-neutral-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8A6A00] transition-colors cursor-pointer shrink-0"
           aria-label={sidebarOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={sidebarOpen}
           aria-controls="portal-sidebar-nav"
@@ -200,13 +201,16 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
           <AnimatedHamburgerIcon isOpen={sidebarOpen} />
         </button>
 
+        <div className="md:hidden shrink-0"><Logo size="sm" variant="icon" /></div>
         {/* Title + Role Indicator */}
         <div className="flex flex-col min-w-0 justify-center">
           <span className="font-bold text-[17px] sm:text-lg text-neutral-900 dark:text-neutral-100 truncate leading-snug">
-            {resolvedTitle}
+            {location.pathname === `/${role}` ? (
+              <><span className="md:hidden">Scholario</span><span className="hidden md:inline">{resolvedTitle}</span></>
+            ) : resolvedTitle}
           </span>
           <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 truncate leading-normal">
-            {roleLabel}
+            {roleLabel} workspace
           </span>
         </div>
       </div>
@@ -216,11 +220,11 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="w-full sm:w-[220px] lg:max-w-[480px] lg:w-full h-10 lg:h-11 px-3.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.10] hover:border-[#7C3AED]/60 dark:hover:border-[#7C3AED]/60 flex items-center justify-between text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-all cursor-pointer group shadow-2xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+          className="w-full sm:w-[220px] lg:max-w-[480px] lg:w-full h-10 lg:h-11 px-3.5 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.10] hover:border-[#8A6A00]/60 dark:hover:border-[#8A6A00]/60 flex items-center justify-between text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 hover:bg-black/[0.06] dark:hover:bg-white/[0.09] transition-all cursor-pointer group shadow-2xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8A6A00]"
           title={`Search Scholario (${shortcutHint} or /)`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <Search size={16} className="text-neutral-400 group-hover:text-[#8A6A00] dark:group-hover:text-[#7C3AED] transition-colors shrink-0" />
+            <Search size={16} className="text-neutral-400 group-hover:text-[#8A6A00] dark:group-hover:text-[#8A6A00] transition-colors shrink-0" />
             <span className="truncate hidden lg:inline">
               {role === 'admin'
                 ? 'Search students, classes, notes...'
@@ -245,7 +249,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="sm:hidden w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-black/[0.04] dark:bg-white/[0.06] text-neutral-700 dark:text-neutral-200 hover:bg-black/[0.08] dark:hover:bg-white/[0.10] active:scale-95 transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+          className="sm:hidden w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-white border border-[#dedbd4]/80 dark:border-neutral-700 dark:bg-white/[0.06] text-neutral-700 dark:text-neutral-200 hover:bg-black/[0.08] dark:hover:bg-white/[0.10] active:scale-95 transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#8A6A00]"
           aria-label="Open search dialog"
         >
           <Search size={19} />

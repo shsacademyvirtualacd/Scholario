@@ -5,6 +5,7 @@ import { Bell, Calendar, BookMarked, AlertCircle, Shield, X, CheckCheck } from '
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { useDashboardFloatingAlerts, type DashboardAlert } from './DashboardFloatingAlerts';
 import {
   NotificationRow,
   getNotificationsForUser,
@@ -26,6 +27,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
 }) => {
   const { profile } = useAuth();
   const navigate = useNavigate();
+  const { enqueue, remove } = useDashboardFloatingAlerts();
+  const actionRef = useRef<(notification: NotificationRow) => void>(() => undefined);
   const location = useLocation();
 
   // Internal state fallback for uncontrolled usage
@@ -152,6 +155,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
 
     if (!profile?.id || !isSupabaseConfigured) return;
 
+    const owner = profile.id;
+    let active = true;
+    const alertId = (id: string) => `notification:${owner}:${id}`;
     const channel = supabase
       .channel(`realtime-notifications-${profile.id}`)
       .on(
@@ -163,16 +169,34 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
           filter: `recipient_id=eq.${profile.id}`
         },
         (payload) => {
+          if (!active) return;
           if (payload.eventType === 'INSERT') {
-            setNotifications(prev => [payload.new as NotificationRow, ...prev]);
+            const row = payload.new as NotificationRow;
+            if (!row.id || (row.recipient_id !== owner && row.user_id !== owner)) return;
+            setNotifications(prev => [row, ...prev.filter(n => n.id !== row.id)].slice(0, 50));
+            if (!row.is_read && row.title) {
+              const kind: DashboardAlert['kind'] = row.type === 'announcement' ? 'announcement' :
+                ['class_started', 'class_reminder', 'teacher_reminder', 'admin_live_alert'].includes(row.type) ? 'class' :
+                /test|exam|mock/i.test(row.type) ? 'test' : 'notification';
+              enqueue({ id: alertId(row.id), title: row.title, body: row.body || row.message || '', kind,
+                actionLabel: 'View', onAction: () => {
+                  void markNotificationRead(row.id).then(() => {
+                    setNotifications(prev => prev.map(n => n.id === row.id ? { ...n, is_read: true } : n));
+                  }).catch(() => toast.error('Failed to update notification status.'));
+                  actionRef.current({ ...row, is_read: true });
+                }
+              });
+            }
             if ((payload.new as any).type === 'announcement') {
               setBellPulsing(true);
             }
           } else if (payload.eventType === 'UPDATE') {
+            if (payload.new.is_read && payload.new.id) remove(alertId(payload.new.id));
             setNotifications(prev =>
               prev.map(n => (n.id === payload.new.id ? (payload.new as NotificationRow) : n))
             );
           } else if (payload.eventType === 'DELETE') {
+            if (payload.old.id) remove(alertId(payload.old.id));
             setNotifications(prev => prev.filter(n => n.id !== payload.old.id));
           }
         }
@@ -180,9 +204,10 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       .subscribe();
 
     return () => {
+      active = false;
       supabase.removeChannel(channel);
     };
-  }, [profile?.id]);
+  }, [profile?.id, enqueue, remove]);
 
   useEffect(() => {
     if (bellPulsing) {
@@ -229,7 +254,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     }
     if (notif.url) {
       if (notif.url.startsWith('http://') || notif.url.startsWith('https://')) {
-        window.open(notif.url, '_blank');
+        window.open(notif.url, '_blank', 'noopener,noreferrer');
       } else {
         navigate(notif.url);
       }
@@ -249,6 +274,8 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       navigate(`/${role}/schedule`);
     }
   };
+
+  actionRef.current = handleNotificationClick;
 
   const markAllAsRead = async () => {
     if (!profile?.id) return;
@@ -301,10 +328,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     return notifications.map((notif) => {
       const isCrucial = notif.severity === 'crucial';
       return (
-        <div
+        <button
+          type="button"
           key={notif.id}
           onClick={() => handleNotificationClick(notif)}
-          className={`p-3.5 flex items-start gap-3 cursor-pointer transition-colors ${
+          className={`w-full text-left rounded-2xl border border-neutral-200/70 p-3.5 flex items-start gap-2.5 cursor-pointer transition-colors ${
             notif.is_read
               ? 'bg-transparent hover:bg-neutral-50 dark:hover:bg-neutral-800/40'
               : isCrucial
@@ -317,7 +345,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
             {!notif.is_read ? (
               <span
                 className={`block w-2 h-2 rounded-full ${
-                  isCrucial ? 'bg-[#E11D48] animate-pulse' : 'bg-[#F4C430]'
+                  isCrucial ? 'bg-[#E11D48]' : 'bg-[#F4C430]'
                 }`}
                 title="Unread"
               />
@@ -360,13 +388,13 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
               </p>
             </div>
             <p className="text-[11px] text-neutral-600 dark:text-neutral-300 leading-relaxed mt-0.5 font-medium line-clamp-2">
-              {notif.message}
+              {notif.body || notif.message}
             </p>
             <span className="text-[9px] text-neutral-400 dark:text-neutral-500 font-bold block mt-1">
               {formatTimestamp(notif.created_at)}
             </span>
           </div>
-        </div>
+        </button>
       );
     });
   };
@@ -449,7 +477,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 </div>
 
                 {/* Scrollable Notification List */}
-                <div className="divide-y divide-neutral-100 dark:divide-neutral-800/80 overflow-y-auto flex-1 overscroll-contain">
+                <div className="space-y-2 p-3 overflow-y-auto flex-1 overscroll-contain">
                   {renderContentList()}
                 </div>
 
@@ -516,7 +544,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                 </div>
 
                 {/* Scrollable Notification List */}
-                <div className="divide-y divide-neutral-100 dark:divide-neutral-800/80 overflow-y-auto flex-1 overscroll-contain">
+                <div className="space-y-2 p-3 overflow-y-auto flex-1 overscroll-contain">
                   {renderContentList()}
                 </div>
 
