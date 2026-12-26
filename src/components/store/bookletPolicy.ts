@@ -1,0 +1,17 @@
+/** Paid-only special title. This policy is shared between storefront and Worker. */
+export const URDU_GRAMMAR_SKU = 'urdu-grammar-composition-2027';
+export const URDU_GRAMMAR_DOWNLOAD = 'FBISE Urdu Grammar and Composition - Classes 9 and 10 - 2027 - Muhammad Sohaib Ulfat';
+export const PDF_PRICE = 999;
+export function gradeOf(sku: string) { return Number(/^g(\d+)-/.exec(sku)?.[1] || 9); }
+export function bookletGrades(sku: string) { return sku === URDU_GRAMMAR_SKU ? [9,10] : [gradeOf(sku)]; }
+export function bookletGradeLabel(sku: string) { return sku===URDU_GRAMMAR_SKU?'Grades 9 & 10':'Grade '+gradeOf(sku); }
+export function tuitionIncludes(sku: string, grades: readonly number[] = []) {
+  return sku !== URDU_GRAMMAR_SKU && grades.includes(gradeOf(sku));
+}
+export function physicalPrice(sku: string) { return sku===URDU_GRAMMAR_SKU?1099:3499; }
+export function physicalPriceLabel(sku: string) {
+  return 'PKR '+physicalPrice(sku).toLocaleString('en-US')+(sku===URDU_GRAMMAR_SKU?' including delivery':'');
+}
+export function bookletDownloadName(sku: string) {
+  return sku===URDU_GRAMMAR_SKU?URDU_GRAMMAR_DOWNLOAD:'SHS-Grade-'+gradeOf(sku)+'-'+sku.replace(/^g[0-9]+-/, '')+(sku==='mathematics'?'-2026':'-2027');
+}

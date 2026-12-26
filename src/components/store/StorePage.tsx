@@ -1,3 +1,4 @@
+import { URDU_GRAMMAR_SKU, bookletGrades, bookletGradeLabel, tuitionIncludes, physicalPriceLabel, bookletDownloadName } from './bookletPolicy';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -37,7 +38,7 @@ const file = (sku: string, claim?: Claim) =>
   api(
     'download?book=' + sku,
     claim ? { ref: claim.ref, secret: claim.secret } : {},
-    'SHS-Grade-' + (books.find(b => b.sku === sku)?.grade || 9) + '-' + sku.replace(/^g[0-9]+-/, '') + (sku === 'mathematics' ? '-2026' : '-2027'),
+    bookletDownloadName(sku),
   );
 const refLabel = (ref: string) => ref.slice(0, 12).toUpperCase();
 function Checkout({
@@ -86,12 +87,12 @@ function Checkout({
         <img src={book.cover} alt="" />
         <div>
           <h2>{book.name}</h2>
-          <p>Grade {book.grade} · {book.pages} pages · PDF only</p>
+          <p>{bookletGradeLabel(book.sku)} · {book.pages} pages · PDF only</p>
         </div>
         <b>PKR 999</b>
       </div>
       <p>{book.description}</p>
-      <p>This checkout is for the PDF only. A physical copy costs PKR 3,499 and is ordered separately.</p>
+      <p>This checkout is for the PDF only. A physical copy costs {physicalPriceLabel(book.sku)} and is ordered separately.</p>
       <h3>1. Transfer PKR 999 to one wallet</h3>
       <div className="bs-wallet">
         {accounts.map((a) => (
@@ -129,8 +130,7 @@ function Checkout({
       </div>
       <p>
         Confirm the account title before paying. Use a separate transfer for
-        each booklet. If you already paid tuition for this grade, sign in before
-        purchasing.
+        each booklet. {book.sku === URDU_GRAMMAR_SKU ? 'This premium booklet is not included in tuition for any class.' : 'If you already paid tuition for this grade, sign in before purchasing.'}
       </p>
       <h3>2. Submit your payment voucher</h3>
       <form
@@ -500,10 +500,10 @@ function StoreSession() {
     }
   }
   const [grade, chooseGrade] = useState(0);
-  const listedBooks = includedOnly ? books.filter(b => access?.grades.includes(b.grade) && access.available.includes(b.sku)) : books;
+  const listedBooks = includedOnly ? books.filter(b => tuitionIncludes(b.sku, access?.grades) && access?.available.includes(b.sku)) : books;
   const visible = listedBooks.filter(
     (b) =>
-      (!grade || b.grade === grade) && (group === 'All' || b.group === group) &&
+      (!grade || bookletGrades(b.sku).includes(grade)) && (group === 'All' || b.group === group) &&
       b.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const content = (
@@ -533,11 +533,11 @@ function StoreSession() {
                 ? 'Administrator access'
                 : 'PDF only · PKR 999 per subject'}
           </strong>
-          <p>Physical copy · PKR 3,499 each, sold separately</p>
+          <p>Physical copies · individual prices shown, sold separately</p>
           <p>
             {access?.grades?.length
-              ? 'Download the PDFs covered by your tuition below.'
-              : 'Paid tuition includes PDFs for your grade. Guests can buy individual subjects without signing in.'}
+              ? 'Download the standard PDFs covered by your tuition below. Premium booklets require a separate purchase.'
+              : 'Paid tuition includes eligible standard PDFs. Premium booklets require a separate purchase. Guests can buy without signing in.'}
           </p>
         </div>
         <BookStack />
@@ -678,10 +678,10 @@ function StoreSession() {
       {view === 'books' && (
         <>
           <div className="bs-tools" role="group" aria-label="Filter by grade" style={{marginTop:18,flexWrap:'wrap'}}>
-            {[0, ...new Set(listedBooks.map(b => b.grade))].map(g => (
+            {[0, ...new Set(listedBooks.flatMap(b => bookletGrades(b.sku)))].sort((a,b)=>a-b).map(g => (
               <button key={g} aria-pressed={grade === g}
                 onClick={() => {chooseGrade(g); filter('All'); search('');}}>
-                {g ? 'Grade ' + g : 'All grades'} ({listedBooks.filter(b => !g || b.grade === g).length})
+                {g ? 'Grade ' + g : 'All grades'} ({listedBooks.filter(b => !g || bookletGrades(b.sku).includes(g)).length})
               </button>
             ))}
           </div>
@@ -718,7 +718,7 @@ function StoreSession() {
               );
               const free =
                 access?.admin ||
-                access?.grades?.includes(b.grade) ||
+                tuitionIncludes(b.sku, access?.grades) ||
                 access?.purchases.includes(b.sku) ||
                 !!claim;
               const ready = access?.available.includes(b.sku);
@@ -731,12 +731,12 @@ function StoreSession() {
                     <img src={b.cover} loading="lazy" alt={b.title + ' booklet cover'} />
                   </div>
                   <div className="bs-info">
-                    <span>Grade {b.grade} · {b.pages} pages · PDF</span>
+                    <span>{bookletGradeLabel(b.sku)} · {b.pages} pages · PDF</span>
                     <h3>{b.name}</h3>
                     <p>{b.description}</p>
                     <strong>
                       {free
-                        ? access?.grades?.includes(b.grade)
+                        ? tuitionIncludes(b.sku, access?.grades)
                           ? 'PDF included'
                           : 'PDF unlocked'
                         : 'PDF only · PKR 999'}
@@ -770,8 +770,8 @@ function StoreSession() {
                                 : 'Buy PDF'}
                     </button>
                     <a className="bs-print" target="_blank" rel="noopener noreferrer"
-                      href={'https://wa.me/' + academy + '?text=' + encodeURIComponent('Assalamualaikum, how can I order a physical copy of the ' + b.title + ' booklet for PKR 3,499?')}>
-                      Physical copy · PKR 3,499<br />Ask on WhatsApp ↗
+                      href={'https://wa.me/' + academy + '?text=' + encodeURIComponent('Assalamualaikum, how can I order a physical copy of the ' + b.title + ' booklet for ' + physicalPriceLabel(b.sku) + '?')}>
+                      Physical copy · {physicalPriceLabel(b.sku)}<br />Ask on WhatsApp ↗
                     </a>
                   </div>
                 </article>

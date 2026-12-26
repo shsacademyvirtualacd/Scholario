@@ -1,3 +1,4 @@
+import { URDU_GRAMMAR_SKU } from './bookletPolicy';
 const subjects = [
   [
     'Physics',
@@ -90,5 +91,12 @@ export const books = all.map(([name,pages,group,color,description,grade]) => {
   return {name,pages,group,color,description,grade,sku,
     title: 'Grade ' + grade + ' · ' + name,
     cover: new URL(`./${sku}.jpg`, import.meta.url).href};
+});
+books.push({
+  sku: URDU_GRAMMAR_SKU, name: 'Urdu Grammar & Composition', pages: 37,
+  group: 'Languages', color: '#f5ebd7', grade: 9,
+  title: 'Grades 9 & 10 · Urdu Grammar & Composition (2027)',
+  description: 'FBISE SSC-I & SSC-II · 2027 Annual Exams · Urdu Qawaid-o-Insha · Compiled by Muhammad Sohaib Ulfat. Separate purchase required for all students.',
+  cover: new URL('./urdu-grammar-composition-2027.jpg', import.meta.url).href,
 });
 export type Book = (typeof books)[number];

@@ -50,9 +50,9 @@ export default function StorePreview() {
           <br />
           PDF only · PKR 999 per subject
           <br />
-          Physical copy · PKR 3,499 each
+          Physical copies · individual prices shown
           <br />
-          Paid tuition includes PDFs for your grade.
+          Paid tuition includes eligible standard PDFs; premium titles are separate.
         </p>
         <Link className="bs-button" to="/store">
           Browse Store <ArrowUpRight size={17} />
