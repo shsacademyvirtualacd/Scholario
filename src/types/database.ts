@@ -398,6 +398,8 @@ export interface TeacherAttendanceRating {
 export interface RosterEntry {
   id: string;
   unlinked_teacher_profile?: boolean;
+  /** Derived ghost teacher directory record; not a roster table column. */
+  unlinked_teacher_directory?: boolean;
   profile_directory_archived_at?: string | null;
   email: string;
   full_name: string;
