@@ -9,9 +9,8 @@ import {
   subscribeUserToPush,
   unsubscribeUserFromPush,
   getDeviceInfo,
-  doesSubscriptionMatchVapidKey,
-  cleanupOutdatedSubscription,
-  VAPID_PUBLIC_KEY,
+  resolvePushPublicKey,
+  pushSettingsError,
 } from '../../lib/pushSubscriptionService';
 
 export const PushNotificationSettings: React.FC = () => {
@@ -22,67 +21,62 @@ export const PushNotificationSettings: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+  const [pushError, setPushError] = useState('');
 
   const checkStatus = async () => {
-    if (!isPushSupported()) {
-      setSupported(false);
+    if (!profile?.id || !isPushSupported()) {
+      setSupported(isPushSupported());
       setLoading(false);
+      setIsSubscribed(false);
       return;
     }
     setSupported(true);
     setPermission(Notification.permission);
-
-    // Check and clean up any outdated subscription registered with previous VAPID key
-    await cleanupOutdatedSubscription();
-
-    const sub = await isPushSubscribed();
-    setIsSubscribed(sub);
-    setLoading(false);
+    try {
+      await resolvePushPublicKey();
+      setIsSubscribed(await isPushSubscribed(profile.id));
+      setPushError('');
+    } catch (error) {
+      setIsSubscribed(false);
+      setPushError(pushSettingsError(error));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    checkStatus();
-  }, []);
+    void checkStatus();
+  }, [profile?.id]);
 
   const handleToggle = async () => {
-    if (!profile?.id) return;
+    if (!profile?.id || actionLoading || !isPushSupported()) return;
     setActionLoading(true);
-
+    setPushError('');
     try {
       if (isSubscribed) {
-        const success = await unsubscribeUserFromPush();
-        if (success) {
-          setIsSubscribed(false);
-          toast.success('Push notifications turned off on this device.');
-        } else {
-          toast.error('Failed to unsubscribe. Please check browser settings.');
-        }
+        if (!(await unsubscribeUserFromPush(profile.id))) throw new Error('Could not turn off notifications.');
+        setIsSubscribed(false);
+        toast.success('Push notifications turned off on this device.');
       } else {
-        const perm = await Notification.requestPermission();
+        // A misconfigured server must not request browser permission or replace subscriptions.
+        await resolvePushPublicKey();
+        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
         setPermission(perm);
-
         if (perm === 'granted') {
-          const sub = await subscribeUserToPush(profile);
-          if (sub) {
-            setIsSubscribed(true);
-            toast.success('Push notifications enabled!', {
-              description: 'You will receive alerts for live classes, links, and reminders.',
-            });
-          } else {
-            toast.error('Could not register push subscription with the server.');
-          }
+          const sub = await subscribeUserToPush(profile, true);
+          if (!sub) throw new Error('Could not save notification registration.');
+          setIsSubscribed(true);
+          toast.success('Push notifications enabled on this device.');
         } else if (perm === 'denied') {
-          toast.error('Notifications blocked by browser.', {
-            description: 'Please click the lock icon in your address bar to allow notifications for this site.',
-          });
+          toast.error('Notifications blocked by browser. Allow notifications in site permissions.');
         }
       }
-    } catch (err: any) {
-      console.error('[PushNotificationSettings] Error toggling:', err);
-      toast.error('An error occurred while updating push notification settings.');
+    } catch (error) {
+      const message = pushSettingsError(error);
+      setPushError(message);
+      toast.error(message);
     } finally {
       setActionLoading(false);
-      checkStatus();
     }
   };
 
@@ -108,37 +102,11 @@ export const PushNotificationSettings: React.FC = () => {
         return;
       }
 
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-
-      // If no subscription exists OR if existing subscription used an older VAPID key
-      if (!sub || !doesSubscriptionMatchVapidKey(sub, VAPID_PUBLIC_KEY)) {
-        console.warn('[PushNotificationSettings] Subscription missing or VAPID key changed. Re-subscribing with updated key...');
-        sub = await subscribeUserToPush(profile);
-        if (sub) {
-          setIsSubscribed(true);
-        } else {
-          toast.error('No push subscription found', {
-            description: 'Could not obtain push subscription from browser. Please toggle off and on.',
-          });
-          setTestingPush(false);
-          return;
-        }
-      }
-
-      // 2. Ensure subscription exists in Supabase push_subscriptions table
-      const { data: dbRows, error: dbQueryErr } = await supabase
-        .from('push_subscriptions')
-        .select('id, endpoint')
-        .eq('user_id', profile.id);
-
-      if (dbQueryErr) {
-        console.warn('[PushNotificationSettings] Could not query push_subscriptions table:', dbQueryErr);
-      }
-
-      if (!dbRows || dbRows.length === 0) {
-        console.warn('[PushNotificationSettings] No push_subscriptions row found in DB. Upserting now...');
-        await subscribeUserToPush(profile);
+      if (!(await isPushSubscribed(profile.id))) {
+        setIsSubscribed(false);
+        setPushError('Could not verify notification registration. Enable notifications again before testing.');
+        toast.error('Enable notifications on this device before sending a test.');
+        return;
       }
 
       // 3. Invoke Supabase Edge Function: send-push
@@ -236,9 +204,9 @@ export const PushNotificationSettings: React.FC = () => {
         return;
       }
 
-      if (data?.success) {
+      if (data?.success && Number(data.delivered) > 0) {
         toast.success('Test notification sent!', {
-          description: `Dispatched to ${data.delivered || 1} device(s). Check your notification shade/lock screen!`,
+          description: `Dispatched to ${data.delivered ?? 0} device(s). Check your notification shade/lock screen!`,
         });
       } else {
         const errMsg = data?.error || 'Server did not return a success confirmation';
@@ -299,6 +267,7 @@ export const PushNotificationSettings: React.FC = () => {
           }`}
           role="switch"
           aria-checked={isSubscribed}
+          aria-label="Web push notifications"
           title={isSubscribed ? 'Click to turn off push notifications' : 'Click to enable push notifications'}
         >
           <span
@@ -309,6 +278,7 @@ export const PushNotificationSettings: React.FC = () => {
         </button>
       </div>
 
+      {pushError && <p role="status" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">{pushError}</p>}
       {/* Device Info & Status Details */}
       <div className="pt-3 border-t border-[#F0F0F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 text-[#737373] dark:text-[#A1A1AA]">
@@ -317,7 +287,7 @@ export const PushNotificationSettings: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          {permission === 'denied' ? (
+          {loading ? <span>Checking registration</span> : pushError ? <span>Needs attention</span> : permission === 'denied' ? (
             <span className="inline-flex items-center gap-1 text-red-600 font-semibold bg-red-50 dark:bg-red-950/40 px-2.5 py-1 rounded-full">
               <AlertTriangle size={12} /> Blocked in browser permissions
             </span>

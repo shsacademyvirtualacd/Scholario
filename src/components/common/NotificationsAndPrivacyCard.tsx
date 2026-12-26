@@ -22,9 +22,8 @@ import {
   subscribeUserToPush,
   unsubscribeUserFromPush,
   getDeviceInfo,
-  doesSubscriptionMatchVapidKey,
-  cleanupOutdatedSubscription,
-  VAPID_PUBLIC_KEY,
+  resolvePushPublicKey,
+  pushSettingsError,
 } from '../../lib/pushSubscriptionService';
 import {
   submitVisibilityRequest,
@@ -50,6 +49,7 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
   const [pushLoading, setPushLoading] = useState(true);
   const [pushActionLoading, setPushActionLoading] = useState(false);
   const [testingPush, setTestingPush] = useState(false);
+  const [pushError, setPushError] = useState('');
 
   // ── Online Presence State ──
   const [visibilityUpdating, setVisibilityUpdating] = useState(false);
@@ -62,22 +62,29 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
 
   // Check push capability & subscription
   const checkPushStatus = async () => {
-    if (!isPushSupported()) {
-      setPushSupported(false);
+    if (!profile?.id || !isPushSupported()) {
+      setPushSupported(isPushSupported());
       setPushLoading(false);
+      setIsSubscribed(false);
       return;
     }
     setPushSupported(true);
     setPermission(Notification.permission);
-    await cleanupOutdatedSubscription();
-    const sub = await isPushSubscribed();
-    setIsSubscribed(sub);
-    setPushLoading(false);
+    try {
+      await resolvePushPublicKey();
+      setIsSubscribed(await isPushSubscribed(profile.id));
+      setPushError('');
+    } catch (error) {
+      setIsSubscribed(false);
+      setPushError(pushSettingsError(error));
+    } finally {
+      setPushLoading(false);
+    }
   };
 
   useEffect(() => {
-    checkPushStatus();
-  }, []);
+    void checkPushStatus();
+  }, [profile?.id]);
 
   // Online status visibility request listener
   useEffect(() => {
@@ -133,42 +140,34 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
 
   // Push toggle
   const handleTogglePush = async () => {
-    if (!profile?.id) return;
+    if (!profile?.id || pushActionLoading || !isPushSupported()) return;
     setPushActionLoading(true);
+    setPushError('');
     try {
       if (isSubscribed) {
-        const success = await unsubscribeUserFromPush();
-        if (success) {
-          setIsSubscribed(false);
-          toast.success('Push notifications turned off on this device.');
-        } else {
-          toast.error('Failed to unsubscribe. Check browser permissions.');
-        }
+        if (!(await unsubscribeUserFromPush(profile.id))) throw new Error('Could not turn off notifications.');
+        setIsSubscribed(false);
+        toast.success('Push notifications turned off on this device.');
       } else {
-        const perm = await Notification.requestPermission();
+        // A misconfigured server must not request browser permission or replace subscriptions.
+        await resolvePushPublicKey();
+        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
         setPermission(perm);
         if (perm === 'granted') {
-          const sub = await subscribeUserToPush(profile);
-          if (sub) {
-            setIsSubscribed(true);
-            toast.success('Push notifications enabled!', {
-              description: 'You will receive alerts for live classes, reminders, and broadcasts.',
-            });
-          } else {
-            toast.error('Could not register push subscription with the server.');
-          }
+          const sub = await subscribeUserToPush(profile, true);
+          if (!sub) throw new Error('Could not save notification registration.');
+          setIsSubscribed(true);
+          toast.success('Push notifications enabled on this device.');
         } else if (perm === 'denied') {
-          toast.error('Notifications blocked by browser.', {
-            description: 'Click the lock icon in your address bar to allow notifications for this site.',
-          });
+          toast.error('Notifications blocked by browser. Allow notifications in site permissions.');
         }
       }
-    } catch (err: any) {
-      console.error('[NotificationsAndPrivacyCard] Push toggle error:', err);
-      toast.error('An error occurred while updating push notification settings.');
+    } catch (error) {
+      const message = pushSettingsError(error);
+      setPushError(message);
+      toast.error(message);
     } finally {
       setPushActionLoading(false);
-      checkPushStatus();
     }
   };
 
@@ -188,12 +187,11 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
         return;
       }
 
-      const reg = await navigator.serviceWorker.ready;
-      let sub = await reg.pushManager.getSubscription();
-
-      if (!sub || !doesSubscriptionMatchVapidKey(sub, VAPID_PUBLIC_KEY)) {
-        sub = await subscribeUserToPush(profile);
-        if (sub) setIsSubscribed(true);
+      if (!(await isPushSubscribed(profile.id))) {
+        setIsSubscribed(false);
+        setPushError('Could not verify notification registration. Enable notifications again before testing.');
+        toast.error('Enable notifications on this device before sending a test.');
+        return;
       }
 
       const payload = {
@@ -210,12 +208,12 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
         toast.error('Push Service Notice', {
           description: error.message || 'Notification service test completed.',
         });
-      } else if (data?.success) {
+      } else if (data?.success && Number(data.delivered) > 0) {
         toast.success('Test notification sent!', {
-          description: `Dispatched to ${data.delivered || 1} device(s). Check your notification shade!`,
+          description: `Dispatched to ${data.delivered ?? 0} device(s). Check your notification shade!`,
         });
       } else {
-        toast.info('Test push processed.');
+        toast.error('Notification delivery was not confirmed. Please retry.');
       }
     } catch (err: any) {
       toast.error('Push test dispatch error', { description: err?.message });
@@ -295,7 +293,7 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
       </div>
 
       {/* ── Section 1: Web Push Notifications ── */}
-      <div className="space-y-3">
+      <div className="rounded-2xl border border-[#e6e3da] bg-[#faf9f6] p-4 space-y-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
@@ -315,7 +313,10 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
                       : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-700'
                   }`}
                 >
-                  {permission === 'denied'
+                  {pushLoading ? 'Checking'
+                    : !pushSupported ? 'Unsupported'
+                    : pushError ? 'Needs attention'
+                    : permission === 'denied'
                     ? 'Blocked'
                     : isSubscribed
                     ? 'Active & Listening'
@@ -333,8 +334,9 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
           <button
             type="button"
             role="switch"
+            aria-label="Web push notifications"
             aria-checked={isSubscribed}
-            disabled={pushLoading || pushActionLoading || permission === 'denied'}
+            disabled={pushLoading || pushActionLoading || !pushSupported || permission === 'denied'}
             onClick={handleTogglePush}
             className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full p-1 transition-colors duration-200 ease-in-out focus:outline-hidden disabled:opacity-50 disabled:cursor-not-allowed ${
               isSubscribed ? 'bg-[#F2C230]' : 'bg-neutral-200 dark:bg-neutral-700'
@@ -358,6 +360,8 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
           </button>
         </div>
 
+        {!pushSupported && <p role="status" className="text-xs text-neutral-600">Background notifications are not supported in this browser.</p>}
+        {pushError && <p role="status" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">{pushError}</p>}
         {/* Device Info & Test Notification Action */}
         <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
           <div className="flex items-center gap-1.5">
@@ -382,10 +386,10 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
       </div>
 
       {/* ── Divider ── */}
-      <div className="border-t border-neutral-100 dark:border-neutral-800/80" />
+
 
       {/* ── Section 2: Online Status & Last Seen ── */}
-      <div className="space-y-3">
+      <div className="rounded-2xl border border-[#e6e3da] bg-[#faf9f6] p-4 space-y-3">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
