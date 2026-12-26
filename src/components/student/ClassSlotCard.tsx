@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import React, { useState, useEffect } from 'react';
 import { Video, VideoOff, Clock, Lock, CheckCircle2, Check, XCircle, X } from 'lucide-react';
 import StatusPill from '../ui/StatusPill';
@@ -80,11 +81,11 @@ export const ClassSlotCard: React.FC<ClassSlotCardProps> = ({
 
   // Look up attendance record for (student.id, slot.id, effectiveSessionDate)
   const getCachedOrPropAttendance = (): Attendance | null => {
-    if (propAttendance !== undefined) return propAttendance;
+    if (propAttendance !== undefined) return propAttendance && !propAttendance.id.startsWith('att-') ? propAttendance : null;
     if (!user?.id) return null;
     const cachedAtt = pageCache.get<Attendance[]>('student_attendance', user.id);
     const found = cachedAtt?.find(
-      a => a.slot_id === slot.id && a.session_date === effectiveSessionDate
+      a => !a.id.startsWith('att-') && a.slot_id === slot.id && a.session_date === effectiveSessionDate
     );
     return found || null;
   };
@@ -93,13 +94,13 @@ export const ClassSlotCard: React.FC<ClassSlotCardProps> = ({
 
   useEffect(() => {
     if (propAttendance !== undefined) {
-      setLocalAttendance(propAttendance);
+      setLocalAttendance(propAttendance && !propAttendance.id.startsWith('att-') ? propAttendance : null);
     } else if (user?.id) {
       const cachedAtt = pageCache.get<Attendance[]>('student_attendance', user.id);
       const found = cachedAtt?.find(
-        a => a.slot_id === slot.id && a.session_date === effectiveSessionDate
+        a => !a.id.startsWith('att-') && a.slot_id === slot.id && a.session_date === effectiveSessionDate
       );
-      if (found) setLocalAttendance(found);
+      setLocalAttendance(found || null);
     }
   }, [propAttendance, slot.id, effectiveSessionDate, user?.id]);
 
@@ -135,25 +136,14 @@ export const ClassSlotCard: React.FC<ClassSlotCardProps> = ({
       onAttendanceMarked?.(slot.id, rec);
     } catch (err) {
       console.error('Failed to claim attendance:', err);
-      // Optimistic fallback
-      const fallbackRec: Attendance = {
-        id: `att-${Date.now()}`,
-        student_id: user.id,
-        slot_id: slot.id,
-        session_date: effectiveSessionDate,
-        status: 'pending',
-        marked_at: new Date().toISOString(),
-        marked_by: 'student',
-      };
-      setLocalAttendance(fallbackRec);
-      onAttendanceMarked?.(slot.id, fallbackRec);
+      toast.error(err instanceof Error ? err.message : 'Attendance claim was not saved. Please retry.');
     } finally {
       setIsMarking(false);
     }
   };
 
   const handleJoinClass = () => {
-    if (isOngoing && (!localAttendance || localAttendance.status === 'absent')) {
+    if (isOngoing && (!localAttendance || (localAttendance.status === 'absent' && !['teacher','admin'].includes(localAttendance.marked_by || '')))) {
       handleMarkAttendance();
     }
     if (targetUrl) {
