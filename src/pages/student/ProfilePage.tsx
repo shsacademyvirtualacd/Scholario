@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   User,
   Phone,
@@ -62,6 +62,9 @@ export const ProfilePage: React.FC = () => {
   // Dynamic data states
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [feeStatus, setFeeStatus] = useState<any | null>(null);
+  const [feeStatusUnavailable, setFeeStatusUnavailable] = useState(false);
+  const [detailsOwner, setDetailsOwner] = useState('');
+  const detailsGeneration = useRef(0);
   const [feeConfig, setFeeConfig] = useState<any | null>(null);
   const [loadingData, setLoadingData] = useState(true);
 
@@ -85,60 +88,61 @@ export const ProfilePage: React.FC = () => {
 
   // Load all profile records
   const loadProfileDetails = useCallback(async () => {
-    if (!profile) return;
+    const generation = ++detailsGeneration.current;
+    if (!profile?.id) return;
+    const owner = profile.id;
     try {
       setLoadingData(true);
+      setDetailsOwner(owner);
+      setEnrollments([]);
+      setFeeStatus(null);
+      setFeeStatusUnavailable(false);
+      setStudentId('');
+      setFeeConfig(null);
       setFullName(profile.full_name || '');
       setPhone(profile.phone || '');
 
-      // Resolve true student email (hide placeholder emails like student@example.com)
-      const rawEmail =
-        user?.email ||
-        (profile as any).user?.email ||
-        (profile as any).email ||
-        '';
-      const isPlaceholder = !rawEmail || rawEmail.includes('example.com');
-      setEmail(isPlaceholder ? '' : rawEmail);
+      const rawEmail = user?.id === owner ? (user.email || '') : '';
+      const displayEmail = rawEmail || (profile as any).email || '';
+      setEmail(displayEmail.includes('example.com') ? '' : displayEmail);
 
-      const [enrolls, status, sId] = await Promise.all([
-        getEnrollmentsForStudent(profile.id).catch(() => []),
-        getFeeStatus(profile.id).catch(() => ({ status: 'unpaid' })),
-        getStudentIdForProfile(profile.id, rawEmail).catch(() => ''),
+      const [enrollmentResult, statusResult, identityResult] = await Promise.allSettled([
+        getEnrollmentsForStudent(owner), getFeeStatus(owner), getStudentIdForProfile(owner, rawEmail),
       ]);
+      if (generation !== detailsGeneration.current) return;
+      const enrolls = enrollmentResult.status === 'fulfilled' ? enrollmentResult.value || [] : [];
+      setEnrollments(enrolls);
+      setFeeStatus(statusResult.status === 'fulfilled' ? statusResult.value : null);
+      setFeeStatusUnavailable(statusResult.status === 'rejected');
+      setStudentId(identityResult.status === 'fulfilled' ? identityResult.value : '');
 
-      setEnrollments(enrolls || []);
-      setFeeStatus(status || { status: 'unpaid' });
-      setStudentId(sId || '');
-
-      // Resolve fee config for student
-      const primaryGrade =
-        enrolls?.[0]?.offering?.class?.grade || profile.class_id || '10';
       const resolvedFee = await resolveGradeFeeConfig(
-        primaryGrade,
-        profile.class_id,
-        (profile.board_id as any) || 'fbise',
-        undefined,
-        profile.id
+        enrolls[0]?.offering?.class?.grade || profile.class?.grade || '10',
+        profile.class_id, (profile.board_id as any) || 'fbise', undefined, owner
       );
-      setFeeConfig(resolvedFee);
+      if (generation === detailsGeneration.current) setFeeConfig(resolvedFee);
     } catch (err) {
       console.error('Failed to load profile details:', err);
     } finally {
-      setLoadingData(false);
+      if (generation === detailsGeneration.current) setLoadingData(false);
     }
   }, [profile, user]);
 
   useEffect(() => {
-    loadProfileDetails();
+    void loadProfileDetails();
+    return () => { detailsGeneration.current++; };
   }, [loadProfileDetails]);
 
   // Copy Student ID Helper
-  const handleCopyStudentId = () => {
-    if (studentId) {
-      navigator.clipboard.writeText(studentId);
+  const handleCopyStudentId = async () => {
+    if (!studentId || detailsOwner !== profile?.id) return;
+    try {
+      await navigator.clipboard.writeText(studentId);
       setCopiedId(true);
       toast.success(`Copied Student ID #${studentId}`);
       setTimeout(() => setCopiedId(false), 2000);
+    } catch {
+      toast.error('Could not copy Student ID. Select and copy the displayed ID manually.');
     }
   };
 
@@ -210,17 +214,9 @@ export const ProfilePage: React.FC = () => {
     return getEnrolledSubjectsForStudent(profile, enrollments);
   }, [profile, enrollments]);
 
-  // Expiry & Days Left Math
+  // The current schema has no verified next billing date or access expiry.
+  // Do not invent dates from a student's enrollment or today's date.
   const primaryEnrollment = enrollments[0];
-  const enrolledAt = primaryEnrollment?.enrolled_at ? new Date(primaryEnrollment.enrolled_at) : new Date();
-  const expiryDate = new Date(enrolledAt);
-  expiryDate.setFullYear(expiryDate.getFullYear() + 1);
-
-  const daysLeft = Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-
-  // Next Due Date (estimated for monthly billing)
-  const nextDueDate = new Date();
-  nextDueDate.setDate(nextDueDate.getDate() + 30);
 
   return (
     <StudentShell>
@@ -241,7 +237,7 @@ export const ProfilePage: React.FC = () => {
           </button>
         </div>
 
-        {loadingData ? (
+        {loadingData || detailsOwner !== profile?.id ? (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl py-16 flex flex-col items-center justify-center gap-3">
             <Loader2 size={32} className="animate-spin text-[#7C3AED]" />
             <span className="text-xs text-slate-500 font-medium">Loading profile details...</span>
@@ -283,6 +279,7 @@ export const ProfilePage: React.FC = () => {
 
                 {/* Details List & Student ID Copy */}
                 <div className="mt-5 pt-5 border-t border-slate-100 dark:border-slate-800 text-left text-xs font-semibold text-slate-600 dark:text-slate-400 space-y-3">
+                  {!studentId && <p role="status">Student ID unavailable. Refresh or contact administration.</p>}
                   {studentId && (
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                       <div className="flex items-center gap-2">
@@ -444,9 +441,13 @@ export const ProfilePage: React.FC = () => {
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
                         Pending Verification
                       </span>
-                    ) : (
+                    ) : feeStatus?.status === 'unpaid' ? (
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">
                         Unpaid
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700" role="status">
+                        {feeStatusUnavailable ? 'Payment status unavailable' : 'Payment status not recorded'}
                       </span>
                     )}
                   </div>
@@ -476,43 +477,20 @@ export const ProfilePage: React.FC = () => {
                             month: 'long',
                             day: 'numeric',
                           })
-                        : 'Active Registration'}
+                        : 'Not recorded'}
                     </span>
                   </div>
 
                   <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
                     <span className="text-slate-400">Next Due Date</span>
                     <span className="font-bold text-slate-900 dark:text-white">
-                      {nextDueDate.toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })}
+                      Not available
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between py-1">
                     <span className="text-slate-400">Access Expiry</span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {expiryDate.toLocaleDateString('en-US', {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          daysLeft <= 0
-                            ? 'bg-red-100 text-red-800'
-                            : daysLeft <= 7
-                            ? 'bg-violet-100 text-violet-700'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}
-                      >
-                        {daysLeft <= 0 ? 'Expired' : `${daysLeft} days left`}
-                      </span>
-                    </div>
+                    <span className="font-bold text-slate-900 dark:text-white">Not available</span>
                   </div>
 
                   {/* Enrolled Subjects as Full Pills (No Truncation) */}

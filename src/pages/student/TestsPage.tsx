@@ -87,6 +87,7 @@ export const TestsPage: React.FC = () => {
   const [tests, setTests] = useState<TestPaper[]>([]);
   const [submissions, setSubmissions] = useState<TestSubmission[]>([]);
   const [offerings, setOfferings] = useState<any[]>([]);
+  const [unavailable,setUnavailable]=useState(false);
   const [loading, setLoading] = useState(true);
 
   // Active status tab: 'todo' | 'submitted' | 'graded' | 'overdue'
@@ -132,6 +133,7 @@ export const TestsPage: React.FC = () => {
         getWrittenSubmissions({ studentId }).catch(() => []),
       ]);
 
+      setUnavailable(false);
       setTests((fetchedTests || []).filter(t => !isWritten(t) || ((t as any).status === 'published' && fetchedWrittenTests.some(w => w.id === t.id))));
       setSubmissions(fetchedSubs || []);
       setOfferings(fetchedOffs || []);
@@ -142,6 +144,7 @@ export const TestsPage: React.FC = () => {
         setSelectedTestId(fetchedTests[0].id);
       }
     } catch (err) {
+      setUnavailable(true);
       console.error('[TestsPage] Fetch error:', err);
     } finally {
       setLoading(false);
@@ -186,8 +189,10 @@ export const TestsPage: React.FC = () => {
   }, [enrolledSubjects, tests, writtenTests]);
 
   // Standard Test categorized lists
+  const [currentTime,setCurrentTime]=useState(Date.now);
+  useEffect(()=>{const timer=window.setInterval(()=>setCurrentTime(Date.now()),1000);return ()=>window.clearInterval(timer);},[]);
   const categorizedTests = useMemo(() => {
-    const now = new Date();
+    const now = new Date(currentTime);
 
     const todo: TestPaper[] = [];
     const overdue: TestPaper[] = [];
@@ -234,7 +239,7 @@ export const TestsPage: React.FC = () => {
     });
 
     return { todo, overdue, submitted, graded };
-  }, [tests, submissionByTestId, activeSubject, testTypeFilter, searchTerm]);
+  }, [tests, submissionByTestId, activeSubject, testTypeFilter, searchTerm,currentTime]);
 
   // Active list based on selected StatusTab
   const activeTestsList = useMemo(() => {
@@ -283,6 +288,7 @@ export const TestsPage: React.FC = () => {
 
   return (
     <StudentShell>
+      {unavailable && <p role="alert">History unavailable. Existing results may be outdated. <button onClick={fetchData}>Retry</button></p>}
       <div className="space-y-6 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
         {/* Header */}
         <StudentPageHeader
