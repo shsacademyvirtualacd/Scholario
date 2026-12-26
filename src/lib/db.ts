@@ -2132,75 +2132,28 @@ async function enrichSubmissionsUrls(subs: any[]): Promise<TestSubmission[]> {
   });
 }
 
-/** Student: fetch tests scoped to student's exact grade and stream */
-export async function getTestsForStudent(grade: string, stream?: string, boardId?: string, reportLoadFailure = false): Promise<TestPaper[]> {
-  if (!grade) return [];
+/** Student: authenticated, server-scoped ordinary assessment projection.
+ * The historical arguments remain compatible but the server derives eligibility
+ * from the verified student's actual enrollment, never client-supplied scope.
+ */
+export async function getTestsForStudent(_grade: string, _stream?: string, _boardId?: string, reportLoadFailure = false): Promise<TestPaper[]> {
   try {
-    const normBoard = normalizeBoardKey(boardId);
-    const normGrade = normalizeGradeKey(grade);
-    const isIelts =
-      normBoard === 'ielts' ||
-      normGrade === 'ielts' ||
-      (stream || '').toLowerCase().includes('ielts') ||
-      (stream || '').toLowerCase() === 'general training' ||
-      (stream || '').toLowerCase() === 'academic';
-
-    let query = (supabase as any)
-      .from('tests')
-      .select('*')
-      .order('due_date', { ascending: true });
-
-    if (!isIelts && normGrade) {
-      const romanMap: Record<string, string> = { '9': 'IX', '10': 'X', '11': 'XI', '12': 'XII' };
-      const gradeVariants = new Set<string>([
-        String(grade).trim(),
-        normGrade,
-        `Grade ${normGrade}`,
-        `${normGrade}th`,
-        `Class ${normGrade}`,
-      ]);
-      if (romanMap[normGrade]) gradeVariants.add(romanMap[normGrade]);
-      query = query.in('grade', Array.from(gradeVariants).filter(Boolean));
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      if (reportLoadFailure) throw error;
-      console.warn('[getTestsForStudent] error:', error);
-      return [];
-    }
-
-    if (reportLoadFailure && !Array.isArray(data)) throw new Error('Assessment list unavailable');
-    const rows = (data as TestPaper[]) || [];
-
-    // Strict scoping: visibility is intersection of normalized board, grade AND stream (excluding legacy MCQ rows)
-    const filtered = rows.filter((t) => {
-      if ((t as any).file_type === 'mcq_proctored') return false;
-      const testBoard = normalizeBoardKey(t.board || t.board_id || 'fbise');
-      if (isIelts) {
-        if (testBoard !== 'ielts') return false;
-        const isGtStudent = (stream || '').toLowerCase().includes('general') || (stream || '').toLowerCase().includes('gt');
-        const testStream = (t.stream || '').toLowerCase();
-        if (!testStream || testStream === 'all' || testStream === 'all streams' || testStream === 'general') return true;
-        if (isGtStudent) return true;
-        return testStream === 'academic' || testStream.includes('academic');
-      }
-
-      if (normBoard && testBoard !== normBoard) return false;
-      if (normalizeGradeKey(t.grade) !== normGrade) return false;
-
-      const testStreamNorm = normalizeStream(t.stream);
-      if (testStreamNorm === 'general') return true;
-      if (!stream) return true;
-      const studentStreamNorm = normalizeStream(stream);
-      return testStreamNorm === studentStreamNorm;
-    });
-
-    return await enrichTestsUrls(filtered);
-  } catch (err) {
-    if (reportLoadFailure) throw err;
-    console.warn('[getTestsForStudent] catch:', err);
+    const {data:{session},error}=await supabase.auth.getSession();
+    const token=session?.access_token;
+    if(error||!token)throw new Error('Please sign in again.');
+    const response=await fetch('/api/student-class-tests',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    if(!response.ok)throw new Error('Assessment list unavailable');
+    const data=await response.json();
+    if(!Array.isArray(data?.tests)||data.tests.some((row:any)=>typeof row?.id!=='string'||!['open','closed'].includes(row.paper_access)))throw new Error('Assessment list unavailable');
+    // Preserve the closed/redacted URL. Never recreate a paper URL from its ID
+    // when the server said the assessment cannot be opened.
+    return data.tests.map((row:TestPaper)=>({
+      ...row,
+      file_url:row.paper_access==='open'?'/api/tests/view/'+encodeURIComponent(row.id)+'?token='+encodeURIComponent(token):'',
+    }));
+  } catch(err) {
+    if(reportLoadFailure)throw err;
+    console.warn('[getTestsForStudent] catch:',err);
     return [];
   }
 }
@@ -2713,8 +2666,9 @@ export async function getSubmissionsForStudent(studentId: string, reportLoadFail
   try {
     const { data, error } = await (supabase as any)
       .from('test_submissions')
-      .select('*, test:tests(*)')
+      .select('*')
       .eq('student_id', studentId)
+      .in('file_type', ['pdf', 'image', 'doc'])
       .order('submitted_at', { ascending: false });
 
     if (error) {

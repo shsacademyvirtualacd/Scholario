@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { importedExamBounds, isImportedExamOpen } from './importedExamWindow';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPKTTodayString, normalizeGradeKey } from './testSessionService';
 import {
@@ -329,7 +330,7 @@ export interface TeacherScheduleFilterStats {
 
 export function formatScheduleDateChip(dateStr?: string | null): string {
   const clean = String(dateStr || '').trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean || 'Date TBA';
+  if (!isValidScheduleDate(clean)) return 'Date TBA';
   const dt = new Date(`${clean}T12:00:00+05:00`);
   if (Number.isNaN(dt.getTime())) return clean;
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -352,7 +353,7 @@ export function formatScheduleTimeRangePKT(
     const [hhRaw, mmRaw] = String(t).split(':');
     const h = Number(hhRaw);
     const m = Number(mmRaw || 0);
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return '';
+    if (!Number.isInteger(h) || h<0 || h>23 || !Number.isInteger(m)||m<0||m>59) return '';
     const period = h >= 12 ? 'PM' : 'AM';
     const hour12 = h % 12 || 12;
     return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
@@ -365,42 +366,25 @@ export function formatScheduleTimeRangePKT(
 }
 
 export function formatRelativeCountdownPKT(
-  entry: Pick<FbiseScheduleEntry, 'test_date' | 'start_time' | 'end_time' | 'status'>,
+  entry: Pick<FbiseScheduleEntry, 'test_date' | 'start_time' | 'end_time' | 'status'> &
+    Partial<Pick<FbiseScheduleEntry,'setup_status'|'starts_at'|'ends_at'|'session_date'>>,
   nowMs: number = Date.now()
 ): string {
-  const cleanDate = String(entry.test_date || '').trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return 'Scheduled';
-
-  const status = String(entry.status || '').toLowerCase();
-  const startClock = (entry.start_time || '09:00').slice(0, 5);
-  const endClock = (entry.end_time || '23:59').slice(0, 5);
-  const startMs = new Date(`${cleanDate}T${startClock}:00+05:00`).getTime();
-  const endMs = new Date(`${cleanDate}T${endClock}:00+05:00`).getTime();
-
-  if (status === 'live' || (!Number.isNaN(startMs) && !Number.isNaN(endMs) && nowMs >= startMs && nowMs <= endMs)) {
-    return 'Live Now';
+  const date = String(entry.test_date || '').trim();
+  if (entry.status === 'closed' || entry.setup_status === 'completed') return 'Completed';
+  if (!isValidScheduleDate(date)) return 'Date TBA';
+  const bounds = importedExamBounds(entry);
+  if (!bounds) return 'Time TBA';
+  if (nowMs > bounds.end) return 'Completed';
+  if (nowMs >= bounds.start && nowMs <= bounds.end) {
+    return isImportedExamOpen(entry, nowMs) ? 'Live Now' : 'Awaiting publication';
   }
-  if (status === 'closed') return 'Completed';
-
-  const todayPKT = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Karachi',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(nowMs));
-
-  const targetDayMs = new Date(`${cleanDate}T00:00:00+05:00`).getTime();
-  const todayDayMs = new Date(`${todayPKT}T00:00:00+05:00`).getTime();
-  const dayDiff = Math.round((targetDayMs - todayDayMs) / 86400000);
-
-  if (dayDiff === 0) {
-    if (!Number.isNaN(endMs) && nowMs > endMs) return 'Completed';
-    return 'Today';
-  }
+  const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(nowMs));
+  const dayDiff = Math.round((Date.parse(date+'T00:00:00+05:00')-Date.parse(today+'T00:00:00+05:00'))/86400000);
+  if (dayDiff === 0) return 'Today';
   if (dayDiff === 1) return 'Tomorrow';
   if (dayDiff > 1) return `in ${dayDiff} days`;
-  if (dayDiff === -1) return 'Yesterday';
-  return `${Math.abs(dayDiff)} days ago`;
+  return 'Scheduled';
 }
 
 export const FBISE_STREAMS_BY_GRADE: Record<string, string[]> = {
@@ -472,6 +456,29 @@ export function parseUniqueConstraintColumns(err: any): string[] {
     .filter((col) => /^[a-z_][a-z0-9_]*$/i.test(col));
 }
 
+export function isValidScheduleDate(value: unknown): boolean {
+  const raw=String(value??'').trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
+  const dt=new Date(raw+'T00:00:00Z');
+  return Number.isFinite(dt.getTime()) && dt.toISOString().slice(0,10)===raw;
+}
+
+export function scheduleClockMinutes(value: unknown): number {
+  const match=String(value??'').trim().match(/^([01]\d|2[0-3]):([0-5]\d)(?::00)?$/);
+  return match ? Number(match[1])*60+Number(match[2]) : NaN;
+}
+
+export function validateScheduleTiming(row: {test_date?:unknown;start_time?:unknown;end_time?:unknown;duration_minutes?:unknown;total_marks?:unknown},requireMarks=false): string[] {
+  const issues:string[]=[];
+  if(!isValidScheduleDate(row.test_date)) issues.push('Date');
+  const start=scheduleClockMinutes(row.start_time),end=scheduleClockMinutes(row.end_time);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start) issues.push('Valid start/end times (end after start)');
+  const duration=row.duration_minutes,marks=row.total_marks;
+  if(duration!=null&&(!Number.isInteger(duration)||Number(duration)<1||(Number.isFinite(end-start)&&Number(duration)>end-start))) issues.push('Positive duration within test window');
+  if((requireMarks&&marks==null)||(marks!=null&&(!Number.isInteger(marks)||Number(marks)<1))) issues.push('Positive whole-number marks');
+  return issues;
+}
+
 export function validateDraftRowsForSave(
   rows: ParsedScheduleDraftRow[]
 ): { rowNumber: number; missing: string[] }[] {
@@ -479,7 +486,8 @@ export function validateDraftRowsForSave(
   rows.forEach((r, idx) => {
     if (!r.included) return;
     const missing: string[] = [];
-    if (!String(r.test_date || '').trim()) missing.push('Date');
+    // Preserve genuine blanks in optional marks/duration; never normalize invalid values into defaults.
+    missing.push(...validateScheduleTiming(r));
     if (!String(r.subject || '').trim()) missing.push('Subject');
     const normGrade = normalizeGradeKey(r.grade);
     if (!normGrade || !['9', '10', '11', '12'].includes(normGrade)) missing.push('Grade (9–12)');
@@ -528,7 +536,7 @@ export function isTeacherWindowOpenPKT(
   windowDaysBefore: number = DEFAULT_WINDOW_DAYS_BEFORE,
   todayPKT: string = getPKTTodayString()
 ): boolean {
-  if (!testDate) return false;
+  if (!isValidScheduleDate(testDate)||!isValidScheduleDate(todayPKT)||todayPKT>testDate) return false;
   const openDate = getTeacherWindowOpenDatePKT(testDate, windowDaysBefore);
   return todayPKT >= openDate;
 }
@@ -657,7 +665,7 @@ export function parseSpreadsheetDateToISO(value: unknown): string {
     if (ssf && typeof ssf.parse_date_code === 'function') {
       const parsed = ssf.parse_date_code(value);
       if (parsed && parsed.y && parsed.m && parsed.d) {
-        return `${parsed.y}-${pad2(parsed.m)}-${pad2(parsed.d)}`;
+        const result=`${parsed.y}-${pad2(parsed.m)}-${pad2(parsed.d)}`; return isValidScheduleDate(result)?result:'';
       }
     }
     // Excel epoch fallback (1899-12-30 UTC)
@@ -672,9 +680,9 @@ export function parseSpreadsheetDateToISO(value: unknown): string {
   if (!str) return '';
 
   // ISO YYYY-MM-DD
-  const isoMatch = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  const isoMatch = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|T)/);
   if (isoMatch) {
-    return `${isoMatch[1]}-${pad2(Number(isoMatch[2]))}-${pad2(Number(isoMatch[3]))}`;
+    const result=`${isoMatch[1]}-${pad2(Number(isoMatch[2]))}-${pad2(Number(isoMatch[3]))}`; return isValidScheduleDate(result)?result:'';
   }
 
   // DD/MM/YYYY or DD-MM-YYYY
@@ -687,22 +695,17 @@ export function parseSpreadsheetDateToISO(value: unknown): string {
     const day = b > 12 ? b : a;
     const month = b > 12 ? a : b;
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${y}-${pad2(month)}-${pad2(day)}`;
+      const result=`${y}-${pad2(month)}-${pad2(day)}`; return isValidScheduleDate(result)?result:'';
     }
   }
 
-  // Only attempt native Date parse if text contains a month name (avoids "ROUND 1" -> year 2001)
-  if (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/i.test(str)) {
-    const dt = new Date(str);
-    if (!Number.isNaN(dt.getTime())) {
-      const pkt = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Karachi',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(dt);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(pkt)) return pkt;
-    }
+  // Named month formats, without native Date rollover of impossible dates.
+  const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const nameDate=str.match(/^(?:(\d{1,2})[\s,-]+([A-Za-z]+)|([A-Za-z]+)[\s,-]+(\d{1,2}))[\s,-]+(\d{4})$/);
+  if(nameDate){
+    const day=Number(nameDate[1]||nameDate[4]),month=months.indexOf((nameDate[2]||nameDate[3]).slice(0,3).toLowerCase())+1;
+    const result=`${nameDate[5]}-${pad2(month)}-${pad2(day)}`;
+    return isValidScheduleDate(result)?result:'';
   }
 
   return '';
@@ -712,16 +715,18 @@ export function parseSpreadsheetTime(value: unknown): string {
   if (value === null || value === undefined || value === '') return '';
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1) {
     const totalMinutes = Math.round(value * 24 * 60);
-    const hh = Math.floor(totalMinutes / 60) % 24;
+    if(totalMinutes>=1440) return '';
+    const hh = Math.floor(totalMinutes / 60);
     const mm = totalMinutes % 60;
     return `${pad2(hh)}:${pad2(mm)}`;
   }
   const str = String(value).trim();
-  const m = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?$/i);
+  const m = str.match(/^(\d{1,2}):(\d{2})(?::00)?\s*(am|pm)?$/i);
   if (!m) return '';
   let hh = Number(m[1]);
   const mm = Number(m[2]);
   const mer = (m[3] || '').toLowerCase();
+  if (mer && (hh < 1 || hh > 12)) return '';
   if (mer === 'pm' && hh < 12) hh += 12;
   if (mer === 'am' && hh === 12) hh = 0;
   if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return '';
@@ -879,14 +884,12 @@ export function parseWorkbookBuffer(
       const grade = normalizeGradeKey(String(record.grade ?? '').trim() || sheetGrade);
       const stream = normalizeFbiseStream(String(record.stream ?? '').trim()) || sheetStream;
       const sessionName = normalizeSessionName(record.session_name);
-      const startTime = parseSpreadsheetTime(record.start_time) || defaults?.startTime || '16:00';
-      const endTime = parseSpreadsheetTime(record.end_time) || defaults?.endTime || '17:30';
-      const marksNum = Number(String(record.total_marks ?? '').replace(/[^\d.]/g, ''));
-      const totalMarks =
-        Number.isFinite(marksNum) && marksNum > 0 ? Math.round(marksNum) : null;
-      const durNum = Number(String(record.duration_minutes ?? '').replace(/[^\d.]/g, ''));
-      const durationMinutes =
-        Number.isFinite(durNum) && durNum > 0 ? Math.round(durNum) : null;
+      const hasCell=(v:unknown)=>v!=null&&String(v).trim()!=='';
+      const startTime = hasCell(record.start_time) ? parseSpreadsheetTime(record.start_time) : (defaults?.startTime || '16:00');
+      const endTime = hasCell(record.end_time) ? parseSpreadsheetTime(record.end_time) : (defaults?.endTime || '17:30');
+      const numeric=(v:unknown)=>!hasCell(v)?null:/^[-+]?\d+(?:\.\d+)?$/.test(String(v).trim())?Number(v):NaN;
+      const totalMarks=numeric(record.total_marks);
+      const durationMinutes=numeric(record.duration_minutes);
 
       const warnings: string[] = [];
       if (!dateStr) warnings.push('Missing or invalid date');
@@ -899,7 +902,7 @@ export function parseWorkbookBuffer(
         sheetName,
         sourceRowNumber: r + 1,
         session_name: sessionName,
-        grade: grade || '9',
+        grade,
         stream: stream || '',
         phase: phaseInfo.phase,
         phase_label: phaseInfo.label,
@@ -938,19 +941,15 @@ export async function parseSpreadsheetFile(
 }
 
 export function getFbiseEntryCountdownPKT(
-  entry: Pick<FbiseScheduleEntry, 'test_date' | 'start_time' | 'end_time'>,
+  entry: Pick<FbiseScheduleEntry, 'test_date' | 'start_time' | 'end_time'> & Partial<Pick<FbiseScheduleEntry,'starts_at'|'ends_at'|'session_date'>>,
   nowMs: number = Date.now()
 ): { label: string; msUntilStart: number; isToday: boolean; isLive: boolean; isPast: boolean } {
-  const todayPKT = getPKTTodayString();
+  const todayPKT = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(nowMs));
   const isToday = entry.test_date === todayPKT;
-  const startClock = (entry.start_time || '09:00').slice(0, 5);
-  const endClock = (entry.end_time || '23:59').slice(0, 5);
-  const startMs = new Date(`${entry.test_date}T${startClock}:00+05:00`).getTime();
-  const endMs = new Date(`${entry.test_date}T${endClock}:00+05:00`).getTime();
+  const bounds=isValidScheduleDate(entry.test_date)?importedExamBounds(entry):null;
+  if(!bounds) return {label:'Time TBA',msUntilStart:Infinity,isToday,isLive:false,isPast:false};
+  const {start:startMs,end:endMs}=bounds;
 
-  if (Number.isNaN(startMs)) {
-    return { label: entry.test_date, msUntilStart: Infinity, isToday, isLive: false, isPast: false };
-  }
   if (nowMs >= startMs && nowMs <= endMs) {
     return { label: 'Live Now', msUntilStart: 0, isToday, isLive: true, isPast: false };
   }
@@ -974,7 +973,7 @@ export function computeTeacherSetupState(
   todayPKT: string = getPKTTodayString()
 ): 'overdue' | 'due_soon' | 'ready' | 'live' | 'completed' | 'pending' {
   if (entry.status === 'closed' || entry.setup_status === 'completed') return 'completed';
-  if (entry.status === 'live' || entry.setup_status === 'live') return 'live';
+  if (entry.status === 'live' || entry.setup_status === 'live') return entry.test_date<todayPKT?'completed':entry.test_date===todayPKT?'live':'ready';
   const hasTestConfigured = Boolean(entry.linked_test_id || entry.test_url);
   if (hasTestConfigured || entry.setup_status === 'ready') return 'ready';
   if (entry.test_date < todayPKT) return 'overdue';
@@ -1137,64 +1136,43 @@ function isMissingSchemaElement(err: any): boolean {
   );
 }
 
-export async function getFbiseScheduleSettings(): Promise<FbiseScheduleSettings> {
-  const defaults: FbiseScheduleSettings = {
-    window_days_before: DEFAULT_WINDOW_DAYS_BEFORE,
-    allow_sunday_override: true,
-    session_start_date: FBISE_SESSION_START_DATE,
-  };
-  if (!isSupabaseConfigured) return defaults;
-  try {
-    const { data, error } = await db.from(LIVE_SETTINGS_TABLE).select('*').limit(1).maybeSingle();
-    if (error || !data) return defaults;
-    const rawDays = Number(
-      data.window_days_before ?? data.teacher_window_days ?? data.add_test_window_days ?? DEFAULT_WINDOW_DAYS_BEFORE
-    );
-    return {
-      window_days_before: Number.isFinite(rawDays) && rawDays >= 0 ? Math.round(rawDays) : DEFAULT_WINDOW_DAYS_BEFORE,
-      allow_sunday_override:
-        typeof data.allow_sunday_override === 'boolean' ? data.allow_sunday_override : true,
-      session_start_date: String(data.session_start_date || FBISE_SESSION_START_DATE),
-    };
-  } catch {
-    return defaults;
+function verifiedSettings(data:any):FbiseScheduleSettings {
+  const row=Array.isArray(data)?(data.length===1?data[0]:null):data;
+  if(!row||!Number.isInteger(row.window_days_before)||row.window_days_before<0||row.window_days_before>60||
+      typeof row.allow_sunday_override!=='boolean'||!isValidScheduleDate(row.session_start_date)) {
+    throw new Error('Schedule settings unavailable. Refresh before continuing.');
   }
+  return {window_days_before:row.window_days_before,allow_sunday_override:row.allow_sunday_override,session_start_date:row.session_start_date};
 }
 
-export async function saveFbiseScheduleSettings(
-  settings: Partial<FbiseScheduleSettings>
-): Promise<FbiseScheduleSettings> {
-  const current = await getFbiseScheduleSettings();
-  const next: FbiseScheduleSettings = {
-    window_days_before:
-      settings.window_days_before !== undefined
-        ? Math.max(0, Math.round(settings.window_days_before))
-        : current.window_days_before,
-    allow_sunday_override:
-      settings.allow_sunday_override !== undefined
-        ? settings.allow_sunday_override
-        : current.allow_sunday_override,
-    session_start_date: settings.session_start_date || current.session_start_date,
-  };
-  if (!isSupabaseConfigured) return next;
-  const { data: existing } = await db.from(LIVE_SETTINGS_TABLE).select('id').limit(1).maybeSingle();
-  if (existing?.id) {
-    const { error } = await db
-      .from(LIVE_SETTINGS_TABLE)
-      .update({
-        window_days_before: next.window_days_before,
-        allow_sunday_override: next.allow_sunday_override,
-      })
-      .eq('id', existing.id);
-    if (error) throw new Error(formatFbiseError(error, 'Failed to update schedule settings.'));
-  } else {
-    const { error } = await db.from(LIVE_SETTINGS_TABLE).insert({
-      window_days_before: next.window_days_before,
-      allow_sunday_override: next.allow_sunday_override,
-    });
-    if (error) throw new Error(formatFbiseError(error, 'Failed to save schedule settings.'));
+export async function getFbiseScheduleSettings(): Promise<FbiseScheduleSettings> {
+  if (!isSupabaseConfigured) throw new Error('Schedule database unavailable.');
+  const {data,error}=await db.from(LIVE_SETTINGS_TABLE).select('*').limit(2);
+  if(error) throw new Error(formatFbiseError(error,'Could not load schedule settings.'));
+  return verifiedSettings(data);
+}
+
+export async function saveFbiseScheduleSettings(settings: Partial<FbiseScheduleSettings>): Promise<FbiseScheduleSettings> {
+  const current=await getFbiseScheduleSettings();
+  const next=verifiedSettings({...current,...settings});
+  const {data,error}=await db.rpc('fbise_put_settings',{p_patch:next});
+  if(error) throw new Error(formatFbiseError(error,'Could not save schedule settings.'));
+  const saved=verifiedSettings(data);
+  if(saved.window_days_before!==next.window_days_before||saved.allow_sunday_override!==next.allow_sunday_override||saved.session_start_date!==next.session_start_date) {
+    throw new Error('Schedule settings were not confirmed. Refresh and retry.');
   }
-  return next;
+  return saved;
+}
+
+// Teacher setup uses verified settings and the exact PKT schedule. A live/closed
+// examination cannot be edited via setup and publication remains admin-only.
+export function canTeacherPrepareEntry(entry:FbiseScheduleEntry,settings:FbiseScheduleSettings|null,now=Date.now()):boolean{
+  if(!settings||entry.status!=='published'||!['pending_setup','ready','overdue'].includes(entry.setup_status))return false;
+  const bounds=importedExamBounds(entry);
+  if(!bounds||now>=bounds.start)return false;
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
+  return isTeacherWindowOpenPKT(entry.test_date,settings.window_days_before,today)&&
+    (settings.allow_sunday_override||!isSundayDatePKT(entry.test_date));
 }
 
 export async function listFbiseBatches(): Promise<FbiseScheduleBatch[]> {
@@ -1232,7 +1210,7 @@ async function fetchPaginatedScheduleRows(
     collected.push(...batch);
     if (batch.length < SCHEDULE_PAGE_SIZE) break;
     from += SCHEDULE_PAGE_SIZE;
-    if (from > 20000) break;
+    if (from > 100000) throw Error('Schedule list exceeds the safe page limit. Apply a filter before retrying.');
   }
   return { data: collected, error: null };
 }
@@ -1240,7 +1218,7 @@ async function fetchPaginatedScheduleRows(
 export async function listFbiseEntriesAdmin(): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) return [];
   const build = (table: string) =>
-    db.from(table).select('*').order('test_date', { ascending: true });
+    db.from(table).select('*').order('test_date', { ascending: true }).order('id',{ascending:true});
   let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
   if (res.error && isMissingSchemaElement(res.error)) {
     const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
@@ -1259,7 +1237,7 @@ export async function listPublishedFbiseEntries(): Promise<FbiseScheduleEntry[]>
       .from(table)
       .select('*')
       .in('status', PUBLISHED_STATUS_VARIANTS)
-      .order('test_date', { ascending: true });
+      .order('test_date', { ascending: true }).order('id',{ascending:true});
   let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
   if (res.error && isMissingSchemaElement(res.error)) {
     const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
@@ -1353,50 +1331,21 @@ export async function listFbiseEntriesForTeacher(
   teacherRecordId?: string | null,
   scope?: { grades?: string[]; streams?: string[]; subjects?: string[] }
 ): Promise<FbiseScheduleEntry[]> {
-  if (!isSupabaseConfigured) return [];
-  const normalizedGrades = Array.from(
-    new Set((scope?.grades || []).map(normalizeFbiseGrade).filter(Boolean))
-  );
-  if (normalizedGrades.length === 0) return [];
-
-  const gradeVariants = Array.from(
-    new Set(normalizedGrades.flatMap((g) => getGradeQueryVariants(g)))
-  );
-  if (gradeVariants.length === 0) return [];
-
-  const normalizedStreams = Array.from(
-    new Set((scope?.streams || []).map(normalizeStream).filter((s) => s !== 'general'))
-  );
-
-  // Server-side filter: ONLY published/live/closed rows for teacher's assigned grades & streams (+ General)
-  const build = (table: string) => {
-    let q = db
-      .from(table)
-      .select('*')
-      .in('grade', gradeVariants)
-      .in('status', PUBLISHED_STATUS_VARIANTS);
-    if (normalizedStreams.length > 0) {
-      q = q.or(buildStreamOrFilter(normalizedStreams));
-    }
-    return q.order('test_date', { ascending: true });
-  };
-
-  let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
-  }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
-
-  const result = filterTeacherScheduleEntriesWithStats(
-    res.data.filter((row) => isPublishedScheduleStatus(row.status)),
-    teacherUserId,
-    teacherRecordId,
-    { grades: normalizedGrades, streams: normalizedStreams, subjects: scope?.subjects }
-  );
-  return result.entries;
+  if (!isSupabaseConfigured) throw new Error('Schedule database unavailable.');
+  if (!teacherUserId) return [];
+  // The server enforces teacher assignment. Do not prefilter on grades in a
+  // way that excludes a directly assigned entry; no legacy permissive fallback.
+  const build=(table:string)=>db.from(table).select('*').in('status',PUBLISHED_STATUS_VARIANTS).order('test_date',{ascending:true}).order('id',{ascending:true});
+  const [res,own]=await Promise.all([
+    fetchPaginatedScheduleRows(build,LIVE_ENTRIES_TABLE),
+    db.from('teachers').select('id').eq('user_id',teacherUserId)
+  ]);
+  if(res.error)throw Error(formatFbiseError(res.error,'Could not load your test schedule.'));
+  // Some older rows use teachers.id, not auth.uid. Resolve the verified own
+  // teacher record(s), never infer assignment from a teacher's name or grade.
+  const ownIds=new Set<string>(own.error?[]:(own.data||[]).map((r:any)=>String(r.id)));
+  const rows=res.data.map(row=>row.teacher_id&&ownIds.has(row.teacher_id)?{...row,teacher_user_id:teacherUserId}:row);
+  return filterTeacherScheduleEntriesWithStats(rows,teacherUserId,teacherRecordId,scope).entries;
 }
 
 export async function listFbiseEntriesForTeacherWithStats(
@@ -1477,39 +1426,15 @@ export async function listFbiseEntriesForStudent(student: {
   stream?: string | null;
   subjects?: string[] | null;
 }): Promise<FbiseScheduleEntry[]> {
-  if (!isSupabaseConfigured) return [];
-  const sGrade = normalizeFbiseGrade(student.grade);
-  if (!sGrade) return [];
-
-  const gradeVariants = getGradeQueryVariants(sGrade);
-  if (gradeVariants.length === 0) return [];
-
-  const effectiveStream = resolveStudentNormalizedStream(student.stream, student.subjects);
-  const streamOrFilter = buildStreamOrFilter(effectiveStream !== 'general' ? [effectiveStream] : []);
-
-  // Server-side filter: ONLY published/live/closed rows for student's grade AND matching stream or General/empty/null
-  const build = (table: string) =>
-    db
-      .from(table)
-      .select('*')
-      .in('grade', gradeVariants)
-      .in('status', PUBLISHED_STATUS_VARIANTS)
-      .or(streamOrFilter)
-      .order('test_date', { ascending: true });
-
-  let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await fetchPaginatedScheduleRows(build, LEGACY_ENTRIES_TABLE);
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
-  }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not load your test schedule.'));
-
-  const filtered = res.data.filter((row) =>
-    doesEntryMatchStudent(row, { ...student, grade: sGrade, stream: effectiveStream })
-  );
-  return sortScheduleEntriesAscending(filtered);
+  if (!isSupabaseConfigured) throw new Error('Schedule database unavailable.');
+  const grade=normalizeFbiseGrade(student.grade);
+  if(!grade)return [];
+  // No SELECT * fallback: students receive an authenticated, clock-gated
+  // projection which strips paper/link fields until the exact window is open.
+  const {data,error}=await db.rpc('fbise_student_schedule');
+  if(error||!Array.isArray(data))throw Error(formatFbiseError(error,'Could not load your test schedule.'));
+  const stream=resolveStudentNormalizedStream(student.stream,student.subjects);
+  return sortScheduleEntriesAscending((data as FbiseScheduleEntry[]).filter(row=>doesEntryMatchStudent(row,{...student,grade,stream})));
 }
 
 export async function listFbiseEntriesForStudentWithStats(student: {
@@ -1614,247 +1539,76 @@ export async function saveFbiseImportBatch(params: {
     published_at: params.publishImmediately ? nowIso : null,
   };
 
-  let batchRes = await db.from(LIVE_IMPORTS_TABLE).insert(batchPayload).select('*').single();
-  let useLegacy = false;
-  if (batchRes.error && isMissingSchemaElement(batchRes.error)) {
-    const fallbackBatchRes = await db.from(LEGACY_BATCHES_TABLE).insert(batchPayload).select('*').single();
-    if (!fallbackBatchRes.error || !isMissingSchemaElement(fallbackBatchRes.error)) {
-      useLegacy = true;
-      batchRes = fallbackBatchRes;
-    }
-  }
-  if (batchRes.error || !batchRes.data) {
-    throw new Error(formatFbiseError(batchRes.error, 'Failed to create import batch.'));
-  }
-
-  const targetEntries = useLegacy ? LEGACY_ENTRIES_TABLE : LIVE_ENTRIES_TABLE;
-  const entryPayloads = initialDedupe.unique.map((row) => ({
-    ...row,
-    batch_id: batchRes.data.id,
-    updated_at: nowIso,
-  }));
-
-  const uniqueDates = Array.from(new Set(entryPayloads.map((r) => r.test_date).filter(Boolean)));
-  const existingMap = new Map<string, string>();
-  if (uniqueDates.length > 0) {
-    const { data: existingRows } = await db
-      .from(targetEntries)
-      .select('id, board_id, grade, stream, subject, test_date, phase, session_name')
-      .in('test_date', uniqueDates);
-    if (Array.isArray(existingRows)) {
-      for (const existing of existingRows) {
-        const key = buildDedupeKey(existing, DEFAULT_DEDUPE_COLUMNS);
-        if (existing?.id && !existingMap.has(key)) {
-          existingMap.set(key, existing.id);
-        }
-      }
-    }
-  }
-
-  let updatedCount = 0;
-  let insertedCount = 0;
-  const toInsert: typeof entryPayloads = [];
-
-  for (const payload of entryPayloads) {
-    const key = buildDedupeKey(payload, DEFAULT_DEDUPE_COLUMNS);
-    const existingId = existingMap.get(key);
-    if (existingId) {
-      const { created_by: _ignoredCreatedBy, ...updateFields } = payload;
-      const { error: updErr } = await db
-        .from(targetEntries)
-        .update(updateFields)
-        .eq('id', existingId);
-      if (updErr) {
-        throw new Error(formatFbiseError(updErr, 'Failed to update duplicate schedule row.'));
-      }
-      updatedCount += 1;
-    } else {
-      toInsert.push(payload);
-    }
-  }
-
-  if (toInsert.length > 0) {
-    const { data: inserted, error: entriesErr } = await db
-      .from(targetEntries)
-      .insert(toInsert)
-      .select('id');
-
-    if (!entriesErr) {
-      insertedCount += (inserted || []).length;
-    } else if (
-      String(entriesErr?.code || '') === '23505' ||
-      /violates unique constraint|duplicate key value/i.test(String(entriesErr?.message || ''))
-    ) {
-      // Discover exact conflict columns from Postgres error details (e.g. ux_tse_dedupe)
-      const detectedCols = parseUniqueConstraintColumns(entriesErr);
-      const conflictCols = detectedCols.length > 0 ? detectedCols : [...DEFAULT_DEDUPE_COLUMNS];
-      const retryDedupe = dedupeSchedulePayloads(toInsert, conflictCols);
-      skippedDuplicates += retryDedupe.skippedCount;
-
-      const upsertRes = await db
-        .from(targetEntries)
-        .upsert(retryDedupe.unique, {
-          onConflict: conflictCols.join(','),
-          ignoreDuplicates: false,
-        })
-        .select('id');
-
-      if (!upsertRes.error) {
-        insertedCount += (upsertRes.data || []).length;
-      } else {
-        // Fallback for expression/partial unique indexes where ON CONFLICT (cols) returns 42P10
-        const selectCols = Array.from(new Set(['id', ...conflictCols])).join(', ');
-        const { data: existingByConflict, error: lookupErr } = await db
-          .from(targetEntries)
-          .select(selectCols)
-          .in('test_date', uniqueDates);
-        if (lookupErr) {
-          throw new Error(formatFbiseError(upsertRes.error, 'Failed to upsert duplicate schedule rows.'));
-        }
-        const conflictMap = new Map<string, string>();
-        for (const existing of existingByConflict || []) {
-          const key = buildDedupeKey(existing, conflictCols);
-          if (existing?.id && !conflictMap.has(key)) {
-            conflictMap.set(key, existing.id);
-          }
-        }
-        for (const payload of retryDedupe.unique) {
-          const key = buildDedupeKey(payload, conflictCols);
-          const matchId = conflictMap.get(key);
-          if (matchId) {
-            const { created_by: _ignoredCreatedBy, ...updateFields } = payload;
-            const { error: rowUpdErr } = await db
-              .from(targetEntries)
-              .update(updateFields)
-              .eq('id', matchId);
-            if (rowUpdErr) {
-              throw new Error(formatFbiseError(rowUpdErr, 'Failed to update existing schedule row.'));
-            }
-            updatedCount += 1;
-          } else {
-            const { error: rowInsErr } = await db
-              .from(targetEntries)
-              .insert(payload);
-            if (rowInsErr) {
-              if (String(rowInsErr?.code || '') === '23505') {
-                skippedDuplicates += 1;
-              } else {
-                throw new Error(formatFbiseError(rowInsErr, 'Failed to save schedule row.'));
-              }
-            } else {
-              insertedCount += 1;
-            }
-          }
-        }
-      }
-    } else {
-      throw new Error(formatFbiseError(entriesErr, 'Failed to save parsed schedule rows.'));
-    }
-  }
-
+  const {data,error}=await db.rpc('fbise_import_batch',{p_batch:batchPayload,p_entries:initialDedupe.unique});
+  if(error)throw Error(formatFbiseError(error,'Import was not confirmed. Existing schedule entries were preserved.'));
+  const receipt=Array.isArray(data)?(data.length===1?data[0]:null):data;
+  if(!receipt||!receipt.batch?.id||!Number.isInteger(receipt.inserted_count)||receipt.inserted_count<0||
+     !Number.isInteger(receipt.skipped_duplicates)||receipt.skipped_duplicates<0||
+     receipt.inserted_count+receipt.skipped_duplicates!==initialDedupe.unique.length||
+     Number(receipt.batch.imported_rows)!==receipt.inserted_count) throw Error('Import receipt invalid. Refresh before retrying.');
   return {
-    batch: batchRes.data as FbiseScheduleBatch,
-    insertedCount,
-    updatedCount,
-    skippedDuplicates,
+    batch:receipt.batch as FbiseScheduleBatch,
+    insertedCount:receipt.inserted_count,
+    updatedCount:0,
+    skippedDuplicates:skippedDuplicates+receipt.skipped_duplicates,
   };
 }
 
-export async function createFbiseEntry(
-  input: FbiseEntryInput,
-  actorId: string
-): Promise<FbiseScheduleEntry> {
-  const payload = {
-    ...input,
-    board_id: input.board_id || 'fbise',
-    session_name: normalizeSessionName(input.session_name),
-    grade: normalizeGradeKey(input.grade) || input.grade,
-    stream: normalizeFbiseStream(input.stream),
-    phase_label: input.phase_label || FBISE_PHASE_LABELS[input.phase],
-    created_by: actorId,
-    updated_by: actorId,
-  };
-  let res = await db.from(LIVE_ENTRIES_TABLE).insert(payload).select('*').single();
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await db.from(LEGACY_ENTRIES_TABLE).insert(payload).select('*').single();
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
+export type FbiseSetupPatch=Partial<FbiseEntryInput>&{source_mode?:'existing'|'pdf'|'link'};
+
+export class ConfirmedScheduleRejection extends Error {}
+
+async function mutateFbiseEntry(id:string|null,patch:FbiseSetupPatch,expectedUpdatedAt:string|null):Promise<FbiseScheduleEntry>{
+  if(id&&!expectedUpdatedAt)throw Error('Missing schedule revision. Refresh before editing.');
+  const {data,error}=await db.rpc('fbise_save_entry',{p_id:id,p_expected_updated_at:expectedUpdatedAt,p_patch:patch});
+  if(error){
+    const msg=formatFbiseError(error,'Schedule save was not confirmed. Refresh before retrying.');
+    // SQLSTATE-class rejections happened inside a database transaction (no
+    // successful pointer change). Transport errors stay unclassified.
+    if(/^(?:22|23|40|42|P0)[0-9A-Z]{3}$/.test(String(error.code||'')))throw new ConfirmedScheduleRejection(msg);
+    throw Error(msg);
   }
-  if (res.error || !res.data) {
-    throw new Error(formatFbiseError(res.error, 'Failed to create schedule entry.'));
-  }
-  return res.data as FbiseScheduleEntry;
+  const row=Array.isArray(data)?(data.length===1?data[0]:null):data;
+  if(!row?.id||(id&&row.id!==id)||!row.updated_at||(id&&row.updated_at===expectedUpdatedAt))throw Error('Save receipt not confirmed. Refresh before retrying.');
+  if(patch.setup_status&&row.setup_status!==patch.setup_status)throw Error('Setup save receipt not confirmed. Refresh before retrying.');
+  if(patch.status&&row.status!==patch.status)throw Error('Status change was not confirmed. Refresh before retrying.');
+  if(patch.source_mode==='pdf'&&(row.linked_test_id!=='schedule-'+id||row.paper_file_path!==patch.paper_file_path))throw Error('PDF test association unconfirmed. Refresh before retrying.');
+  if(patch.source_mode==='existing'&&row.linked_test_id!==patch.linked_test_id)throw Error('Linked test not confirmed. Refresh before retrying.');
+  if(patch.source_mode==='link'&&row.test_url!==patch.test_url)throw Error('External test link not confirmed. Refresh before retrying.');
+  return row as FbiseScheduleEntry;
 }
 
-export async function updateFbiseEntry(
-  id: string,
-  patch: Partial<FbiseEntryInput>,
-  actorId: string
-): Promise<FbiseScheduleEntry> {
-  const payload = {
-    ...patch,
-    ...(patch.session_name !== undefined
-      ? { session_name: normalizeSessionName(patch.session_name) }
-      : {}),
-    updated_by: actorId,
-    updated_at: new Date().toISOString(),
-  };
-  let res = await db.from(LIVE_ENTRIES_TABLE).update(payload).eq('id', id).select('*').single();
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await db.from(LEGACY_ENTRIES_TABLE).update(payload).eq('id', id).select('*').single();
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
-  }
-  if (res.error || !res.data) {
-    throw new Error(formatFbiseError(res.error, 'Failed to update schedule entry (check permissions).'));
-  }
-  return res.data as FbiseScheduleEntry;
+export async function createFbiseEntry(input:FbiseEntryInput,_actorId:string):Promise<FbiseScheduleEntry>{
+  const issues=validateScheduleTiming(input);
+  if(issues.length)throw Error('Invalid schedule: '+issues.join(', '));
+  if(!String(input.subject||'').trim()||!FBISE_GRADES.includes(normalizeFbiseGrade(input.grade) as any))throw Error('Grade and subject required.');
+  if(input.status!=='draft'&&input.status!=='published')throw Error('Create as Draft or Published and configure the paper separately.');
+  return mutateFbiseEntry(null,{...input,board_id:input.board_id||'fbise',session_name:normalizeSessionName(input.session_name),grade:normalizeFbiseGrade(input.grade),stream:normalizeFbiseStream(input.stream),phase_label:input.phase_label||FBISE_PHASE_LABELS[input.phase]},null);
 }
 
-export async function deleteFbiseEntry(id: string): Promise<void> {
-  let res = await db.from(LIVE_ENTRIES_TABLE).delete().eq('id', id).select('id');
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await db.from(LEGACY_ENTRIES_TABLE).delete().eq('id', id).select('id');
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
+export async function updateFbiseEntry(id:string,patch:FbiseSetupPatch,_actorId:string,expectedUpdatedAt:string):Promise<FbiseScheduleEntry>{
+  if(patch.test_date!==undefined){
+    const issues=validateScheduleTiming(patch);
+    if(issues.length)throw Error('Invalid schedule: '+issues.join(', '));
   }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Failed to delete schedule entry.'));
-  if (!res.data || res.data.length === 0) {
-    throw new Error('Entry could not be deleted (not found or blocked by security policy).');
-  }
+  return mutateFbiseEntry(id,patch,expectedUpdatedAt);
 }
 
-export async function deleteFbiseBatch(id: string): Promise<{ deletedRowsCount: number }> {
-  let deletedRowsCount = 0;
+export async function deleteFbiseEntry(id:string,expectedUpdatedAt:string):Promise<void>{
+  if(!expectedUpdatedAt)throw Error('Refresh before deleting.');
+  const {data,error}=await db.rpc('fbise_delete_entry',{p_id:id,p_expected_updated_at:expectedUpdatedAt});
+  if(error)throw Error(formatFbiseError(error,'Schedule deletion rejected.'));
+  const receipt=Array.isArray(data)?(data.length===1?data[0]:null):data;
+  if(receipt?.id!==id)throw Error('Deletion not confirmed. Refresh before retrying.');
+}
 
-  // Delete only rows belonging to this batch first (avoid orphaned schedule entries)
-  let entryDel = await db.from(LIVE_ENTRIES_TABLE).delete().eq('batch_id', id).select('id');
-  if (entryDel.error && isMissingSchemaElement(entryDel.error)) {
-    const fallbackEntryDel = await db.from(LEGACY_ENTRIES_TABLE).delete().eq('batch_id', id).select('id');
-    if (!fallbackEntryDel.error || !isMissingSchemaElement(fallbackEntryDel.error)) {
-      entryDel = fallbackEntryDel;
-    }
-  }
-  if (entryDel.error) {
-    throw new Error(formatFbiseError(entryDel.error, 'Could not remove rows for this batch.'));
-  }
-  deletedRowsCount = Array.isArray(entryDel.data) ? entryDel.data.length : 0;
-
-  let res = await db.from(LIVE_IMPORTS_TABLE).delete().eq('id', id).select('id');
-  if (res.error && isMissingSchemaElement(res.error)) {
-    const fallbackRes = await db.from(LEGACY_BATCHES_TABLE).delete().eq('id', id).select('id');
-    if (!fallbackRes.error || !isMissingSchemaElement(fallbackRes.error)) {
-      res = fallbackRes;
-    }
-  }
-  if (res.error) throw new Error(formatFbiseError(res.error, 'Could not delete import batch.'));
-  if (!res.data || res.data.length === 0) {
-    throw new Error('Batch could not be deleted (not found or blocked by permissions).');
-  }
-  return { deletedRowsCount };
+export async function deleteFbiseBatch(id:string,expectedUpdatedAt:string):Promise<{deletedRowsCount:number}>{
+  if(!expectedUpdatedAt)throw Error('Refresh before deleting.');
+  const {data,error}=await db.rpc('fbise_delete_batch',{p_id:id,p_expected_updated_at:expectedUpdatedAt});
+  if(error)throw Error(formatFbiseError(error,'Batch deletion rejected.'));
+  const receipt=Array.isArray(data)?(data.length===1?data[0]:null):data;
+  if(receipt?.id!==id||!Number.isInteger(receipt.deleted_rows_count)||receipt.deleted_rows_count<0)throw Error('Batch deletion not confirmed. Refresh before retrying.');
+  return {deletedRowsCount:receipt.deleted_rows_count};
 }
 
 export const TEST_PAPERS_BUCKET = 'test-papers';
@@ -1871,18 +1625,42 @@ export function validateTestPaperPdf(file: {
   name?: string;
   type?: string;
   size?: number;
-}): { ok: true } | { ok: false; error: 'PDF only' | 'File too large' } {
+}): { ok: true } | { ok: false; error: 'PDF only' | 'File too large' | 'PDF is empty' } {
   const name = String(file?.name || '').trim().toLowerCase();
   const type = String(file?.type || '').trim().toLowerCase();
-  const isPdf = name.endsWith('.pdf') || type === 'application/pdf';
+  const isPdf = name.endsWith('.pdf') && (!type||type==='application/pdf'||type==='application/octet-stream');
   if (!isPdf) {
     return { ok: false, error: 'PDF only' };
   }
   const size = Number(file?.size ?? 0);
+  if (!Number.isFinite(size)||size<1) return {ok:false,error:'PDF is empty'};
   if (size > MAX_TEST_PAPER_BYTES) {
     return { ok: false, error: 'File too large' };
   }
   return { ok: true };
+}
+
+// Check real PDF bytes before upload rather than trusting the client MIME or filename.
+// Standard and compressed xref tables are supported, with incremental revisions.
+export async function validateTestPaperPdfContent(file: Pick<File,'name'|'size'|'type'|'arrayBuffer'>):Promise<void>{
+  const check=validateTestPaperPdf(file);
+  if(!check.ok)throw Error(check.error);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.length!==file.size||bytes.length<40)throw Error('PDF file is empty or incomplete.');
+  const raw=new TextDecoder('latin1').decode(bytes);
+  if(!/^%PDF-\d\.\d(?:\r|\n)/.test(raw))throw Error('Invalid PDF header.');
+  const tail=raw.slice(-4096);
+  const final=tail.match(/startxref\s+(\d+)\s+%%EOF\s*$/);
+  const offset=final?Number(final[1]):NaN;
+  if(!Number.isSafeInteger(offset)||offset<=0||offset>=bytes.length||
+     !/^(?:xref(?:\s|$)|\d+\s+\d+\s+obj(?:\s|$))/.test(raw.slice(offset,offset+80))) {
+    throw Error('PDF structure is incomplete or invalid.');
+  }
+  const table=raw.slice(offset);
+  if(!/\/Root\s+\d+\s+\d+\s+R/.test(table)||!/\/Size\s+\d+/.test(table)){
+    throw Error('PDF catalog or cross-reference trailer is missing.');
+  }
+  if(table.startsWith('xref')&&!/trailer\s*<</.test(table))throw Error('PDF trailer is missing.');
 }
 
 export function sanitizePdfFilename(fileName: string): string {
@@ -1900,12 +1678,15 @@ export function sanitizePdfFilename(fileName: string): string {
 export function buildTestPaperStoragePath(
   scheduleEntryId: string,
   fileName: string,
-  timestamp: number = Date.now()
+  timestamp: number = Date.now(),
+  nonce: string = crypto.randomUUID()
 ): string {
   const safeId = String(scheduleEntryId || 'entry')
     .trim()
     .replace(/[^a-zA-Z0-9_-]+/g, '-');
-  return `${safeId}/${timestamp}-${sanitizePdfFilename(fileName)}`;
+  const safeNonce=String(nonce).replace(/[^a-zA-Z0-9_-]/g,'');
+  if(!safeNonce)throw Error('Could not create a unique upload path.');
+  return `${safeId}/${timestamp}-${safeNonce}-${sanitizePdfFilename(fileName)}`;
 }
 
 export function normalizeTestPaperObjectPath(path: string | null | undefined): string {
@@ -1921,7 +1702,7 @@ export function extractPdfFilenameFromPath(path: string | null | undefined): str
   const objectPath = normalizeTestPaperObjectPath(path);
   if (!objectPath) return 'Test Paper.pdf';
   const last = objectPath.split('/').pop() || 'Test Paper.pdf';
-  return last.replace(/^\d{10,}-/, '') || last;
+  return last.replace(/^\d{10,}-(?:[a-fA-F0-9-]{36}-)?/, '') || last;
 }
 
 function formatStorageError(err: any, fallback: string): string {
@@ -1942,103 +1723,33 @@ function formatStorageError(err: any, fallback: string): string {
 }
 
 export async function uploadTestPaperPdf(
-  scheduleEntryId: string,
-  file: File,
-  onProgress?: (percent: number) => void
-): Promise<{ path: string; url: string | null; fileName: string; size: number }> {
-  const check = validateTestPaperPdf(file);
-  if (!check.ok) {
-    throw new Error(check.error);
-  }
-  if (!isSupabaseConfigured) {
-    throw new Error('Could not upload PDF. Please check your connection.');
-  }
-
-  const objectPath = buildTestPaperStoragePath(scheduleEntryId, file.name);
+  scheduleEntryId:string,
+  file:File,
+  onProgress?:(percent:number)=>void
+):Promise<{path:string;url:string|null;fileName:string;size:number}>{
+  await validateTestPaperPdfContent(file);
+  if(!isSupabaseConfigured)throw Error('Could not upload PDF. Please check your connection.');
+  const objectPath=buildTestPaperStoragePath(scheduleEntryId,file.name);
   onProgress?.(5);
-
-  const supabaseUrl = (import.meta as any).env?.VITE_SUPABASE_URL as string | undefined;
-  const supabaseAnonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY as string | undefined;
-
-  let uploadedViaXhr = false;
-  if (typeof XMLHttpRequest !== 'undefined' && supabaseUrl && supabaseAnonKey) {
-    try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData?.session?.access_token;
-      if (accessToken) {
-        const cleanBase = supabaseUrl.replace(/\/+$/, '');
-        const encodedPath = objectPath.split('/').map(encodeURIComponent).join('/');
-        const endpoint = `${cleanBase}/storage/v1/object/${TEST_PAPERS_BUCKET}/${encodedPath}`;
-
-        await new Promise<void>((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-          xhr.open('POST', endpoint, true);
-          xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
-          xhr.setRequestHeader('apikey', supabaseAnonKey);
-          xhr.setRequestHeader('x-upsert', 'true');
-          xhr.setRequestHeader('Content-Type', 'application/pdf');
-          xhr.upload.onprogress = (ev) => {
-            if (ev.lengthComputable && ev.total > 0) {
-              const pct = Math.min(95, Math.max(5, Math.round((ev.loaded / ev.total) * 95)));
-              onProgress?.(pct);
-            }
-          };
-          xhr.onload = () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              resolve();
-            } else {
-              let parsedMessage = '';
-              try {
-                const body = JSON.parse(xhr.responseText || '{}');
-                parsedMessage = String(body?.message || body?.error || '');
-              } catch {
-                parsedMessage = String(xhr.status);
-              }
-              reject(new Error(formatStorageError({ message: parsedMessage }, 'Upload failed. Please try again.')));
-            }
-          };
-          xhr.onerror = () => reject(new Error('Upload failed. Please try again.'));
-          xhr.send(file);
-        });
-        uploadedViaXhr = true;
-      }
-    } catch (err: any) {
-      if (err?.message && ['PDF only', 'File too large', 'Storage bucket is not set up yet. Run the SQL migration.', 'You do not have permission to access this PDF.'].includes(err.message)) {
-        throw err;
-      }
-    }
-  }
-
-  if (!uploadedViaXhr) {
-    onProgress?.(35);
-    const { error } = await supabase.storage
-      .from(TEST_PAPERS_BUCKET)
-      .upload(objectPath, file, {
-        upsert: true,
-        contentType: 'application/pdf',
-        cacheControl: '3600',
-      });
-    if (error) {
-      throw new Error(formatStorageError(error, 'Upload failed. Please try again.'));
-    }
-  }
-
+  // A new storage key per attempt, never overwrite a referenced PDF. A single
+  // upload call avoids replaying ambiguous XHR failures into the same key.
+  const {data,error}=await supabase.storage.from(TEST_PAPERS_BUCKET).upload(objectPath,file,{
+    upsert:false,contentType:'application/pdf',cacheControl:'0'
+  });
+  if(error)throw Error(formatStorageError(error,'Upload was not confirmed. Refresh before retrying.'));
+  if(!data?.path||data.path!==objectPath)throw Error('Upload receipt was not confirmed. Original PDF was preserved.');
   onProgress?.(100);
-  return {
-    path: objectPath,
-    url: null,
-    fileName: file.name,
-    size: file.size,
-  };
+  return {path:objectPath,url:null,fileName:file.name,size:file.size};
 }
 
 export async function deleteTestPaperPdf(path: string | null | undefined): Promise<void> {
   const objectPath = normalizeTestPaperObjectPath(path);
-  if (!objectPath || !isSupabaseConfigured) return;
-  const { error } = await supabase.storage.from(TEST_PAPERS_BUCKET).remove([objectPath]);
+  if (!objectPath || !isSupabaseConfigured) throw Error('PDF cleanup unavailable.');
+  const { data,error } = await supabase.storage.from(TEST_PAPERS_BUCKET).remove([objectPath]);
   if (error) {
     throw new Error(formatStorageError(error, 'Could not remove PDF file.'));
   }
+  if(!Array.isArray(data)||data.length!==1)throw Error('Unreferenced PDF cleanup was not confirmed.');
 }
 
 export async function getTestPaperSignedUrl(
