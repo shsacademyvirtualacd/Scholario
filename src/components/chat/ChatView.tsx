@@ -118,6 +118,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   visibleThread.current = activeThreadId;
   const [isVoiceRecording, setIsVoiceRecording] = useState(false);
   const [loadingThreads, setLoadingThreads] = useState(true);
+  const messageGeneration=useRef(0);
+  const [messagesFailed,setMessagesFailed]=useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -798,6 +800,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   // 2. Load Messages when Active Thread changes
   const fetchActiveMessages = async (silent = false) => {
+    const generation=++messageGeneration.current;
     if (!activeThreadId || !currentUserId) {
       setMessages([]);
       return;
@@ -806,6 +809,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (!silent) setLoadingMessages(true);
     try {
       const msgs = await getChatMessages(activeThreadId);
+      if(generation!==messageGeneration.current) return;
+      setMessagesFailed(false);
       if (silent) {
         setMessages(prev => (areMessagesEqual(prev, msgs) ? prev : msgs));
       } else {
@@ -822,6 +827,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         );
       }
     } catch (err) {
+      if(generation===messageGeneration.current) setMessagesFailed(true);
       console.error('[Chat] Failed to load messages:', err);
     } finally {
       if (!silent) setLoadingMessages(false);
@@ -835,6 +841,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     isNearBottomRef.current = true;
     prevMessagesLengthRef.current = 0;
     prevLastMessageIdRef.current = null;
+    setMessages([]); setMessagesFailed(false);
     fetchActiveMessages(false);
   }, [activeThreadId, currentUserId]);
 
@@ -2196,6 +2203,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   </div>
                 </div>
 
+                {messagesFailed && <button onClick={()=>fetchActiveMessages(false)}>Messages unavailable. Retry</button>}
                 {loadingMessages ? (
                   <div className="flex items-center justify-center h-48">
                     <Loader2 size={24} className="animate-spin text-[#F4C430]" />
