@@ -8,7 +8,7 @@ const teacherRow='20000000-0000-4000-8000-000000000003';
 const classId='30000000-0000-4000-8000-000000000001';
 const offering={id:'fixture-offering',class_id:classId,class:{id:classId,board_id:'fbise',grade:'11'},subject:{name:'Physics'},stream_id:'fixture-stream',stream:{name:'Pre-Engineering'},teacher_id:teacherRow};
 const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_schedule_entries:[],fbise_schedule_entries:[],test_submissions:[]};
-let fakeRole='admin',rejectStorage=false,rejectGrade=false;
+let fakeRole='admin',rejectStorage=false,rejectGrade=false,replaceOnGrade=null;
 globalThis.fetch=async()=>{throw Error('External network prohibited during fixture initialization');};
 const copies=value=>structuredClone(value);
 function dbClient(){
@@ -18,6 +18,10 @@ function dbClient(){
       let mode='read',payload=null,filters=[],head=false;
       const evaluate=()=>{
         const rows=tables[table];
+        if (mode==='update'&&table==='test_submissions'&&replaceOnGrade) {
+          const replace=replaceOnGrade; replaceOnGrade=null;
+          Object.assign(rows.find(row=>row.id===replace.id),replace.patch);
+        }
         const match=row=>filters.every(f=>f(row));
         let results=rows.filter(match);
         if(mode==='upsert'){let existing=rows.find(r=>r.id===payload.id);if(existing)Object.assign(existing,copies(payload));else rows.push(existing=copies(payload));results=[existing];}
@@ -78,7 +82,21 @@ test('isolated full written exam: admin publishes, student uploads and reloads, 
  fakeRole='teacher';const found=(await client.getWrittenSubmissions())[0];assert.equal(found.id,sub.id);assert.equal(found.status,'submitted');
  const originalBytes=await client.readAnswerPhoto(found.answers[0].photo_url,sub.id,new AbortController().signal);
  assert.deepEqual(new Uint8Array(await originalBytes.arrayBuffer()),new Uint8Array(image));
- const payload={submission_id:sub.id,per_question_grades:[{question_id:'q1',marks_awarded:3,remarks:'Good'}],teacher_feedback:'Mock feedback',graded_by:ids.teacher,graded_by_name:'Mock teacher'};
+ const payload={submission_id:sub.id,answer_revision:found.answer_revision,per_question_grades:[{question_id:'q1',marks_awarded:3,remarks:'Good'}],teacher_feedback:'Mock feedback',graded_by:ids.teacher,graded_by_name:'Mock teacher'};
+ // An older list snapshot is no longer acceptable even if a replacement kept the same id.
+ const raw=tables.test_submissions[0];
+ const beforeFeedback=raw.feedback;
+ const revised=JSON.parse(beforeFeedback);
+ revised.answers[0].r2_key='written-answers/'+randomUUID();
+ raw.feedback=JSON.stringify(revised);
+ await assert.rejects(client.gradeWrittenSubmission(payload),/Answer sheet changed/);
+ assert.equal(raw.status,'submitted');
+ // Also simulate replacement between server read and UPDATE: the CAS must fail.
+ raw.feedback=beforeFeedback;
+ replaceOnGrade={id:sub.id,patch:{feedback:JSON.stringify(revised)}};
+ await assert.rejects(client.gradeWrittenSubmission(payload),/Grade unconfirmed/);
+ assert.equal(raw.status,'submitted');
+ raw.feedback=beforeFeedback;
  rejectGrade=true;await assert.rejects(client.gradeWrittenSubmission(payload),/Grade unconfirmed/);rejectGrade=false;
  assert.equal(tables.test_submissions[0].status,'submitted');assert.ok(stored.has(uploaded.r2_key));
  assert.equal((await client.gradeWrittenSubmission(payload)).status,'graded');
@@ -107,4 +125,39 @@ test('imported schedule controls actual question GET, photo upload and original 
  row.status='live';row.ends_at=new Date(Date.now()-100).toISOString();assert.equal(await questions(),0);await assert.rejects(client.submitWrittenTest(sub));
  row.ends_at=future();assert.equal((await client.submitWrittenTest(sub)).id,sub.id);assert.equal(tables.test_submissions.length,before+1);
  row.status='closed';assert.equal((await client.submitWrittenTest(sub)).id,sub.id);assert.equal(tables.test_submissions.length,before+1);
+});
+
+
+test('ordinary grading rejects stale file versions and racing replacements, then accepts exact fresh review',async()=>{
+ const student=ids.student,id='fixture-pdf-'+randomUUID(),test_id='fixture-test-'+randomUUID();
+ const original={id,test_id,student_id:student,status:'submitted',file_type:'pdf',file_path:'submissions/'+student+'/old.pdf',submitted_at:new Date(Date.now()-3000).toISOString(),graded_at:null,marks_obtained:null};
+ tables.test_submissions.push({...original});
+ const row=tables.test_submissions.at(-1);
+ const reviewed=(r)=>Object.fromEntries(['id','test_id','student_id','file_path','file_type','submitted_at','status','graded_at'].map(k=>[k,r[k]]));
+ const grade=(review,role='teacher')=>worker.fetch(new Request('https://scholario-fixture.invalid/api/submissions/grade',{
+   method:'POST',headers:{Authorization:'Bearer '+role,'Content-Type':'application/json'},
+   body:JSON.stringify({submission_id:id,review,marks_obtained:8,max_marks:10,teacher_feedback:'Fixture'})
+ }),env,{waitUntil(){}});
+ assert.equal((await grade(undefined)).status,409);
+ assert.equal((await grade(reviewed(row),'student')).status,403);
+ const replacement={file_path:'submissions/'+student+'/new.pdf',submitted_at:new Date(Date.now()-2000).toISOString()};
+ Object.assign(row,replacement);
+ assert.equal((await grade(reviewed(original))).status,409);
+ assert.equal(row.marks_obtained,null);
+ const staleView='?review='+encodeURIComponent(JSON.stringify([original.file_path,original.submitted_at]));
+ for(const path of ['view','dl']) {
+   const res=await worker.fetch(new Request('https://scholario-fixture.invalid/api/submissions/'+path+'/'+id+staleView,{headers:{Authorization:'Bearer teacher'}}),env,{waitUntil(){}});
+   assert.equal(res.status,409);
+ }
+ const secondReview=reviewed(row);
+ replaceOnGrade={id,patch:{file_path:'submissions/'+student+'/newest.pdf',submitted_at:new Date().toISOString()}};
+ assert.equal((await grade(secondReview)).status,409);
+ assert.equal(row.status,'submitted');
+ const freshReview=reviewed(row);
+ const saved=await grade(freshReview);
+ assert.equal(saved.status,200);
+ assert.equal((await saved.json()).submission.file_path,freshReview.file_path);
+ assert.equal(row.marks_obtained,8);
+ assert.equal(row.status,'graded');
+ assert.equal((await grade(freshReview)).status,409);
 });
