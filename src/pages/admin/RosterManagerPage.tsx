@@ -12,7 +12,7 @@ import SectionHeader from '../../components/ui/SectionHeader';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { 
   getAllRoster, addRosterEntry, updateRosterEntry, saveStudentRosterAcademics,
-  deleteRosterEntry, getAllOfferings, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus, requireRosterStudentProfile, clearPaidStudentFeeLock,
+  deleteRosterEntry, getAllOfferings, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus, reviewPendingPayment, captureFeeReview, type FeeReviewSnapshot, requireRosterStudentProfile, clearPaidStudentFeeLock,
   setTeacherDirectoryArchive, notifyTeacherOverlappingClasses
 } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
@@ -164,6 +164,7 @@ export const RosterManagerPage: React.FC = () => {
   const [editStudentEmail, setEditStudentEmail] = useState('');
   const originalAcademic = useRef('');
   const originalFee = useRef('');
+  const originalFeeReview=useRef<FeeReviewSnapshot|null>(null);
   const [editStudentBoard, setEditStudentBoard] = useState<BoardId>('fbise');
   const [editStudentClass, setEditStudentClass] = useState('');
   const [editStudentStreamId, setEditStudentStreamId] = useState('');
@@ -513,7 +514,8 @@ export const RosterManagerPage: React.FC = () => {
     setProcessingIds(prev=>({...prev,[entry.id]:true}));
     try{
       const studentId=await requireRosterStudentProfile(entry);
-      const result=await updateFeeStatus(studentId,newStatus,customNote||`Admin override: Set to ${newStatus.toUpperCase()} from Roster Manager.`,undefined,expected==='unrecorded'?null:expected);
+      const note=customNote||`Admin override: Set to ${newStatus.toUpperCase()} from Roster Manager.`;
+      const result=expected==='pending'&&newStatus!=='pending'?await reviewPendingPayment(studentId,newStatus,note,captureFeeReview(feeMap[studentId])):await updateFeeStatus(studentId,newStatus,note,undefined,expected==='unrecorded'?null:expected);
       let warning=result.auditNoteSaved?'':'Payment saved, but the optional audit note could not be recorded.';
       if(newStatus==='paid'){
         try{
@@ -793,6 +795,7 @@ export const RosterManagerPage: React.FC = () => {
     setEditStudentSubjects(chosen);
     originalAcademic.current=JSON.stringify([boardVal,classId,streamId,chosen.length?'custom':'all',[...chosen].sort()]);
     originalFee.current=['unknown','unrecorded'].includes(currentFeeStatus)?'':currentFeeStatus;
+    originalFeeReview.current=captureFeeReview(entry.profile_id?feeMap[entry.profile_id]:null);
     setEditStudentError(null);
     setEditStudentModalOpen(true);
   };
@@ -858,7 +861,7 @@ export const RosterManagerPage: React.FC = () => {
       if(originalFee.current && originalFee.current!==editStudentFeeStatus) {
         if(!feeDataVerified)throw new Error('Fee status unavailable. Refresh before changing payment.');
         await requireRosterStudentProfile(editStudentEntry);
-        const result=await updateFeeStatus(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',undefined,originalFee.current);
+        const result=originalFee.current==='pending'&&editStudentFeeStatus!=='pending'?await reviewPendingPayment(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',originalFeeReview.current):await updateFeeStatus(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',undefined,originalFee.current);
         originalFee.current=editStudentFeeStatus;
         if(editStudentFeeStatus==='paid'){
           try{await clearPaidStudentFeeLock(profile.id);}catch{toast.error('Payment saved; fee lock release could not be verified. Review roster.');}

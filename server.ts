@@ -3183,62 +3183,10 @@ Transcribe what the person said verbatim.
     return res.status(404).json({ error: 'Receipt file not found' });
   });
 
-  app.post('/api/fees/reject', express.json(), async (req, res) => {
-    try {
-      const student_id = req.body?.student_id;
-      const rejection_reason = req.body?.rejection_reason || req.body?.reason;
-      const admin_notes = req.body?.admin_notes;
-      if (!student_id || !rejection_reason) {
-        return res.status(400).json({ error: 'student_id and rejection_reason are required' });
-      }
-
-      const reason = String(rejection_reason).trim();
-      const now = new Date().toISOString();
-
-      try {
-        await (supabaseServer as any)
-          .from('fee_statuses')
-          .update({
-            status: 'unpaid',
-            rejection_reason: reason,
-            updated_at: now,
-          })
-          .eq('student_id', student_id);
-      } catch (dbErr: any) {
-        console.warn('[server.ts /api/fees/reject] DB update warning:', dbErr?.message);
-      }
-
-      try {
-        await (supabaseServer as any)
-          .from('fee_audit_trail')
-          .insert({
-            student_id,
-            status_from: 'pending',
-            status_to: 'unpaid',
-            notes: `Payment proof rejected: ${reason}${admin_notes ? ` (Admin notes: ${admin_notes})` : ''}`,
-            changed_at: now,
-          });
-      } catch {}
-
-      try {
-        await (supabaseServer as any)
-          .from('notifications')
-          .insert({
-            recipient_id: student_id,
-            type: 'announcement',
-            title: 'Payment Verification Update: Proof Rejected',
-            message: `Your submitted fee proof was not approved: "${reason}". Please review your receipt and resubmit via the checkout screen.`,
-            severity: 'warning',
-            is_read: false,
-            created_at: now,
-          });
-      } catch {}
-
-      return res.json({ success: true, message: 'Payment rejected and student returned to unpaid status.' });
-    } catch (err: any) {
-      console.error('[server.ts /api/fees/reject error]:', err);
-      return res.status(500).json({ error: err?.message || 'Failed to reject payment' });
-    }
+  // Legacy service-role rejection route cannot verify a current admin receipt.
+  // All decisions now use the authenticated, receipt-scoped client/RLS workflow.
+  app.post('/api/fees/reject', express.json(), (_req, res) => {
+    return res.status(410).json({error:'Refresh Scholario and review the latest payment receipt.'});
   });
 
   // ── Standard Tuition Fee Calculation ───────────

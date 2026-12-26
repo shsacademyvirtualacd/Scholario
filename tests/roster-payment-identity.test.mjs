@@ -74,7 +74,7 @@ test('roster and fee pages preserve last review data, mark unverified, include d
  assert.match(roster,/requireRosterStudentProfile\(entry\)/);
  assert.match(roster,/clearPaidStudentFeeLock\(studentId\)/);
  assert.doesNotMatch(fees,/getPendingFeeStatuses\(\)\.catch\(\(\) => \[\]\)/);
- assert.match(fees,/handleApprovePayment\(sId,note\)/);
+ assert.match(fees,/handleApprovePayment\(sId,note,item.review_snapshot\)/);
 });
 
 test('teacher directory suspension uses verified user_id/roster only, blocks cross-role matches',async()=>{
@@ -106,4 +106,63 @@ test('roster removal has a single exact receipt, verifies typed name and never f
  assert.match(page,/await setTeacherDirectoryArchive\(entryToDelete.id,true\)/);
  assert.match(page,/await deleteRosterEntry\(entryToDelete,deleteConfirmNameInput\)/);
  assert.doesNotMatch(page,/Permanent cascading removal|was completely removed/);
+});
+
+test('pending review requires exact raw receipt and status; stale paid or replaced receipt never writes',async()=>{
+ const pending={student_id:id,status:'pending',updated_at:'2026-12-26T10:00:00Z',proof_url:'fixture-old',proof_uploaded_at:'2026-12-26T10:00:00Z'};
+ const snapshot=db.captureFeeReview(pending);
+ calls=[];responses={fee_statuses:()=>data({...pending,status:'paid'})};
+ await assert.rejects(db.adminRejectPayment(id,'stale decision',snapshot),/status changed/);assert.equal(hasWrite(),false);
+ calls=[];responses={fee_statuses:()=>data({...pending,updated_at:'2026-12-26T11:00:00Z',proof_url:'fixture-new'})};
+ await assert.rejects(db.reviewPendingPayment(id,'paid','review',snapshot),/Receipt changed/);assert.equal(hasWrite(),false);
+ await assert.rejects(db.reviewPendingPayment(id,'paid','review',null),/identity unavailable/);
+ calls=[];responses={fee_statuses:ops=>has(ops,'update')?{data:null,error:Error('concurrent change')}:data(pending)};
+ await assert.rejects(db.reviewPendingPayment(id,'paid','review',snapshot),/not confirmed/);
+ assert.ok(calls.some(x=>x[1]==='eq'&&x[2][0]==='updated_at'&&x[2][1]===snapshot.updated_at));
+ assert.ok(calls.some(x=>x[1]==='eq'&&x[2][0]==='proof_url'&&x[2][1]===snapshot.proof_url));
+ assert.ok(calls.some(x=>x[1]==='eq'&&x[2][0]==='status'&&x[2][1]==='pending'));
+ assert.equal(calls.some(x=>x[0]==='notifications'),false);
+});
+test('rejection result reports durable status separately from failed notification and audit note',async()=>{
+ const pending={student_id:id,status:'pending',updated_at:'2026-12-26T10:00:00Z',proof_url:null,proof_uploaded_at:null};
+ const snapshot=db.captureFeeReview(pending);
+ calls=[];responses={fee_statuses:ops=>has(ops,'update')?data({...pending,status:'unpaid'}):data(pending),fee_audit_trail:()=>({data:null,error:Error('audit unavailable')}),notifications:()=>({data:null,error:Error('delivery unavailable')})};
+ assert.deepEqual(await db.adminRejectPayment(id,'reviewed',snapshot),{auditNoteSaved:false,notificationSaved:false});
+ assert.ok(calls.some(x=>x[1]==='is'&&x[2][0]==='proof_url'&&x[2][1]===null));
+ responses.fee_audit_trail=()=>data(null);responses.notifications=()=>data({id:'fixture-notice',recipient_id:id});
+ assert.deepEqual(await db.adminRejectPayment(id,'reviewed',snapshot),{auditNoteSaved:true,notificationSaved:true});
+ const server=readFileSync('server.ts','utf8');assert.match(server,/app\.post\('\/api\/fees\/reject'[\s\S]{0,200}status\(410\)/);
+});
+test('configured universal payment details win; conflicting class legacy and failed reads fail closed; tuition amount preserved',async()=>{
+ const stable={id:'class-fee',class_id:'c',amount:3000,payment_instructions:'Easypaisa: Number: 03335292094 Name: Sadia Fatima JazzCash: Number: 03058969050 Name: Haseena Bibi',whatsapp_number:'03222314436'};
+ const universal={id:'global',class_id:null,payment_instructions:'Fixture authorized recipient',whatsapp_number:'03001234567',amount:0};
+ const conflicting={...stable,payment_instructions:'Old conflicting recipient',whatsapp_number:'03001230000'};
+ let universalState=[],classState=[stable];
+ responses={fee_configs:ops=>data(has(ops,'is')?universalState:classState)};
+ let v=await db.resolveGradeFeeConfig('9','c','fbise');
+ assert.equal(v.paymentDetailsVerified,true);assert.equal(v.payment_instructions,stable.payment_instructions);assert.equal(v.amount,3000);
+ classState=[conflicting];v=await db.resolveGradeFeeConfig('9','c','fbise');
+ assert.equal(v.paymentDetailsVerified,false);assert.equal(v.payment_instructions,'');assert.equal(v.whatsapp_number,'');assert.equal(v.amount,3000);
+ universalState=[universal];v=await db.resolveGradeFeeConfig('9','c','fbise');
+ assert.equal(v.paymentDetailsVerified,true);assert.equal(v.payment_instructions,universal.payment_instructions);assert.equal(v.whatsapp_number,'923001234567');assert.equal(v.amount,3000);
+ responses={fee_configs:ops=>has(ops,'is')?{data:null,error:Error('read failed')}:data([stable])};
+ v=await db.resolveGradeFeeConfig('9','c','fbise');assert.equal(v.paymentDetailsVerified,false);assert.equal(v.payment_instructions,'');assert.equal(v.amount,3000);
+ responses={fee_configs:ops=>data(has(ops,'is')?[universal,universal]:[stable])};
+ v=await db.resolveGradeFeeConfig('9','c','fbise');assert.equal(v.paymentDetailsVerified,false);
+});
+test('rate saves preserve existing destinations and do not insert hardcoded wallet data',async()=>{
+ let writes=[];
+ const config={id:'f',class_id:'c',amount:3000,payment_instructions:'existing',whatsapp_number:'existing'};
+ responses={fee_configs:ops=>{
+ const update=ops.find(x=>x[0]==='update'),insert=ops.find(x=>x[0]==='insert');
+ if(update||insert){writes.push((update||insert)[1][0]);return data({id:'f',class_id:'c',amount:4000});}
+ return data(config);
+ }};
+ await db.syncPricingToFeeConfigs('c',4000);
+ assert.deepEqual(Object.keys(writes[0]).sort(),['amount','updated_at']);
+ responses.fee_configs=ops=>{const insert=ops.find(x=>x[0]==='insert');if(insert){writes.push(insert[1][0]);return data({id:'f',class_id:'c',amount:4000});}return data(has(ops,'is')?[]:null);};
+ await db.syncPricingToFeeConfigs('c',4000);assert.equal(writes[1].payment_instructions,'');assert.equal(writes[1].whatsapp_number,'');
+ const checkout=readFileSync('src/pages/student/StudentCheckoutPage.tsx','utf8');
+ assert.doesNotMatch(checkout,/config\.paymentAccounts/);assert.match(checkout,/feeConfig\.payment_instructions/);
+ assert.match(checkout,/If already paid, you can still submit proof below/);
 });

@@ -1,4 +1,5 @@
 import { readCompleteDirectory } from './adminDirectory';
+import { resolveVerifiedPaymentDestination,checkoutWhatsAppNumber } from './checkoutPresentation';
 import { noteDownloadName } from './noteDownloadName';
 // ─────────────────────────────────────────────────────────────────────────────
 // Central Data Service
@@ -3118,42 +3119,19 @@ export async function getAllLiveFeeConfigs(): Promise<{
   return { byKey, byClassId, list };
 }
 
-export async function getFeeConfig(classId: string): Promise<any | null> {
-  if (!classId) return null;
-
-  const { data, error } = await (supabase as any)
-    .from('fee_configs')
-    .select('*')
-    .eq('class_id', classId)
-    .limit(1);
-  if (error && error.code !== 'PGRST116') {
-    console.warn('[db:getFeeConfig] error:', error);
-    return null;
-  }
-  const row = data?.[0] || (Array.isArray(data) ? data[0] : data) || null;
-  if (row && typeof row.payment_instructions === 'string' && row.payment_instructions.includes('033353292094')) {
-    row.payment_instructions = row.payment_instructions.replace(/033353292094/g, '03335292094');
-  }
-  
-  return row;
+export async function getFeeConfig(classId: string): Promise<any | null>{
+ if(!classId)return null;
+ const {data,error}=await (supabase as any).from('fee_configs').select('*').eq('class_id',classId).limit(2);
+ if(error||!Array.isArray(data)||data.length>1)throw new Error(error?.message||'Class fee configuration is ambiguous or unavailable.');
+ const row=data[0];
+ if(!row)return null;
+ // Preserve the already deployed correction of the known legacy typo.
+ return {...row,payment_instructions:typeof row.payment_instructions==='string'?row.payment_instructions.replace(/033353292094/g,'03335292094'):row.payment_instructions};
 }
-
-export async function getUniversalFeeConfig(): Promise<any | null> {
-  const { data, error } = await (supabase as any)
-    .from('fee_configs')
-    .select('*')
-    .is('class_id', null)
-    .limit(1);
-  if (error && error.code !== 'PGRST116') {
-    console.warn('[db:getUniversalFeeConfig] error:', error);
-    return null;
-  }
-  const row = data?.[0] || (Array.isArray(data) ? data[0] : data) || null;
-  if (row && typeof row.payment_instructions === 'string' && row.payment_instructions.includes('033353292094')) {
-    row.payment_instructions = row.payment_instructions.replace(/033353292094/g, '03335292094');
-  }
-  
-  return row;
+export async function getUniversalFeeConfig(): Promise<any | null>{
+ const {data,error}=await (supabase as any).from('fee_configs').select('*').is('class_id',null).limit(2);
+ if(error||!Array.isArray(data)||data.length>1)throw new Error(error?.message||'Universal payment configuration is ambiguous or unavailable.');
+ return data[0]||null;
 }
 
 /** Resolve live fee configuration for a given grade / class with single source of truth resolution */
@@ -3169,6 +3147,8 @@ export async function resolveGradeFeeConfig(
   explanation_label?: string;
   payment_instructions: string;
   whatsapp_number: string;
+  paymentDetailsVerified:boolean;
+  paymentDetailsMessage:string;
   plan_type?: 'custom' | 'all';
   subjects?: string[];
   per_subject_fee?: number;
@@ -3200,14 +3180,16 @@ export async function resolveGradeFeeConfig(
 
   let amount: number | null = null;
   let classConfig: any = null;
+  let classReadOK=true;
   if (targetClassId) {
-    classConfig = await getFeeConfig(targetClassId);
+    try{classConfig=await getFeeConfig(targetClassId);}catch{classReadOK=false;}
     if (classConfig && typeof classConfig.amount === 'number' && classConfig.amount > 0) {
       amount = classConfig.amount;
     }
   }
 
-  const config = await getUniversalFeeConfig();
+  let config:any=null;let universalReadOK=true;
+  try{config=await getUniversalFeeConfig();}catch{universalReadOK=false;}
   if ((amount === null || amount <= 0) && config && typeof config.amount === 'number' && config.amount > 0) {
     amount = config.amount;
   }
@@ -3225,10 +3207,7 @@ export async function resolveGradeFeeConfig(
     }
   }
 
-  let rawInstructions = classConfig?.payment_instructions || config?.payment_instructions || 'Easypaisa:\nNumber: 03335292094\nName: Sadia Fatima\n\nJazzCash:\nNumber: 03058969050\nName: Haseena Bibi';
-  if (rawInstructions.includes('033353292094')) {
-    rawInstructions = rawInstructions.replace(/033353292094/g, '03335292094');
-  }
+  const destination=resolveVerifiedPaymentDestination(config,classConfig,universalReadOK,classReadOK);
 
   let finalAmount = amount;
   let planType: 'custom' | 'all' = 'all';
@@ -3279,8 +3258,7 @@ export async function resolveGradeFeeConfig(
     amount: finalAmount,
     original_amount: finalAmount,
     explanation_label: `Standard tuition fee: PKR ${finalAmount.toLocaleString()}`,
-    payment_instructions: rawInstructions,
-    whatsapp_number: classConfig?.whatsapp_number || config?.whatsapp_number || '03222314436',
+    ...destination,
     plan_type: planType,
     subjects: studentSubjects,
     per_subject_fee: perSubFee,
@@ -3305,40 +3283,16 @@ export async function saveFeeConfig(
   if (error) throw error;
 }
 
-export async function saveUniversalFeeConfig(
-  paymentInstructions: string,
-  whatsappNumber: string
-): Promise<void> {
-  // First look up if there is an existing row where class_id IS NULL
-  const { data: existing, error: findError } = await (supabase as any)
-    .from('fee_configs')
-    .select('id')
-    .is('class_id', null)
-    .maybeSingle();
-
-  if (findError) throw findError;
-
-  if (existing) {
-    const { error } = await (supabase as any)
-      .from('fee_configs')
-      .update({
-        payment_instructions: paymentInstructions,
-        whatsapp_number: whatsappNumber,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', existing.id);
-    if (error) throw error;
-  } else {
-    const { error } = await (supabase as any)
-      .from('fee_configs')
-      .insert({
-        class_id: null,
-        amount: 0,
-        payment_instructions: paymentInstructions,
-        whatsapp_number: whatsappNumber
-      });
-    if (error) throw error;
-  }
+export async function saveUniversalFeeConfig(paymentInstructions:string,whatsappNumber:string):Promise<void>{
+ const instructions=paymentInstructions.trim();
+ const phone=checkoutWhatsAppNumber(whatsappNumber);
+ if(!instructions||!phone)throw new Error('Enter complete payment instructions and a valid verification number.');
+ const existing=await getUniversalFeeConfig();
+ const payload={payment_instructions:instructions,whatsapp_number:phone,updated_at:new Date().toISOString()};
+ const tbl=(supabase as any).from('fee_configs');
+ const query=existing?tbl.update(payload).eq('id',existing.id).is('class_id',null):tbl.insert({class_id:null,amount:0,...payload});
+ const {data,error}=await query.select('id,class_id,payment_instructions,whatsapp_number').single();
+ if(error||!data?.id||data.class_id!==null||data.payment_instructions!==instructions||data.whatsapp_number!==phone)throw new Error('Payment setup save was not confirmed. Refresh before retrying.');
 }
 
 export async function getFeeStatus(studentId: string): Promise<any | null> {
@@ -3352,6 +3306,18 @@ export async function getFeeStatus(studentId: string): Promise<any | null> {
   return data?.[0] || (Array.isArray(data) ? data[0] : data) || null;
 }
 
+/** A review must use the exact pending row the administrator actually saw. */
+export interface FeeReviewSnapshot {
+ student_id:string; updated_at:string; proof_url:string|null; proof_uploaded_at:string|null;
+}
+export function captureFeeReview(row:any):FeeReviewSnapshot|null {
+ if(row?.status!=='pending'||typeof row.student_id!=='string'||!row.student_id||typeof row.updated_at!=='string'||!row.updated_at)return null;
+ return {student_id:row.student_id,updated_at:row.updated_at,proof_url:row.proof_url??null,proof_uploaded_at:row.proof_uploaded_at??null};
+}
+function requireFeeReview(studentId:string, expected:FeeReviewSnapshot|null|undefined):FeeReviewSnapshot {
+ if(!expected||expected.student_id!==studentId||!expected.updated_at)throw new Error('Receipt review identity unavailable. Refresh before reviewing.');
+ return expected;
+}
 export async function updateFeeStatus(
   studentId: string,
   status: 'unpaid' | 'pending' | 'paid',
@@ -3363,12 +3329,17 @@ export async function updateFeeStatus(
     proof_uploaded_at?: string;
     rejection_reason?: string | null;
   },
-  expectedStatus?: string | null
+  expectedStatus?: string | null,
+  expectedReceipt?:FeeReviewSnapshot
 ): Promise<{auditNoteSaved:boolean}> {
   // Backend flow: updates fee_statuses.
   const {data: existing, error: readError} = await (supabase as any).from('fee_statuses').select('*').eq('student_id', studentId).maybeSingle();
   if (readError) throw readError;
   if (expectedStatus!==undefined && (existing?.status??null)!==expectedStatus) throw new Error('Payment status changed. Refresh before changing it.');
+  if(expectedReceipt){
+    requireFeeReview(studentId,expectedReceipt);
+    if(existing?.status!=='pending'||existing.updated_at!==expectedReceipt.updated_at||(existing.proof_url??null)!==expectedReceipt.proof_url||(existing.proof_uploaded_at??null)!==expectedReceipt.proof_uploaded_at)throw new Error('Receipt changed. Refresh and review the latest proof.');
+  }
   if (status === 'pending' && ['pending','paid'].includes(existing?.status)) throw new Error('Payment already submitted. Refresh to see the current status.');
   const updatePayload: Record<string, any> = {
     status,
@@ -3382,10 +3353,15 @@ export async function updateFeeStatus(
   if (proofData?.rejection_reason !== undefined) updatePayload.rejection_reason = proofData.rejection_reason;
 
   const table = (supabase as any).from('fee_statuses');
-  const write = existing ? table.update(updatePayload).eq('student_id', studentId).eq('status', existing.status)
+  let write = existing ? table.update(updatePayload).eq('student_id', studentId).eq('status', existing.status)
     : table.insert({student_id:studentId,...updatePayload});
+  if(expectedReceipt){
+    write=write.eq('updated_at',expectedReceipt.updated_at);
+    write=expectedReceipt.proof_url===null?write.is('proof_url',null):write.eq('proof_url',expectedReceipt.proof_url);
+    write=expectedReceipt.proof_uploaded_at===null?write.is('proof_uploaded_at',null):write.eq('proof_uploaded_at',expectedReceipt.proof_uploaded_at);
+  }
   const {data:saved,error:writeError} = await write.select('*').single();
-  if (writeError || saved?.status !== status || (proofData?.proof_url && saved?.proof_url !== proofData.proof_url)) {
+  if (writeError || saved?.status !== status || (expectedReceipt && saved?.student_id!==studentId) || (proofData?.proof_url && saved?.proof_url !== proofData.proof_url)) {
     throw new Error('Payment change was not confirmed. Refresh and check the receipt before retrying.');
   }
   // Status-change trigger remains authoritative; separately report a failed optional admin note.
@@ -3414,30 +3390,29 @@ export async function clearPaidStudentFeeLock(studentId: string): Promise<void> 
   if(writeError || data?.id!==entry.id || data.fee_suspended || data.awaiting_termination) throw new Error('Payment saved; fee lock release could not be verified. Review roster.');
 }
 
+export async function reviewPendingPayment(studentId:string, status:'paid'|'unpaid',note:string,expected:FeeReviewSnapshot|null|undefined,proofData?:{rejection_reason?:string|null}):Promise<{auditNoteSaved:boolean}>{
+ const reviewed=requireFeeReview(studentId,expected);
+ return updateFeeStatus(studentId,status,note,proofData,'pending',reviewed);
+}
 export async function adminRejectPayment(
-  studentId: string,
-  rejectionReason: string,
-  adminNotes?: string
-): Promise<void> {
-  const reason = rejectionReason.trim();
-  try {
-    const res = await fetch('/api/fees/reject', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        student_id: studentId,
-        rejection_reason: reason,
-        admin_notes: adminNotes || '',
-      }),
-    });
-    if (res.ok) return;
-  } catch (err) {
-    console.warn('[db:adminRejectPayment] Server route error, using direct DB update:', err);
-  }
-
-  await updateFeeStatus(studentId, 'unpaid', `Payment proof rejected: ${reason}`, {
-    rejection_reason: reason,
+ studentId:string,rejectionReason:string,expected:FeeReviewSnapshot|null|undefined
+):Promise<{auditNoteSaved:boolean;notificationSaved:boolean}>{
+ const reason=rejectionReason.trim();
+ if(!reason)throw new Error('A rejection reason is required.');
+ const result=await reviewPendingPayment(studentId,'unpaid',`Payment proof rejected: ${reason}`,expected,{rejection_reason:reason});
+ // Approval/rejection is durable independently of the optional delivery.
+ const message='Your submitted fee proof was not approved: '+reason+'. Please review and submit a new receipt.';
+ let notificationSaved=false;
+ try {
+  const {error}=await (supabase as any).from('notifications').insert({
+   recipient_id:studentId,user_id:studentId,title:'Payment verification update',message,body:message,
+   type:'announcement',severity:'normal',is_read:false
   });
+  // Production RLS permits admin INSERT but only the recipient can SELECT.
+  // A successful INSERT response confirms persistence without requiring another user's read permission.
+  notificationSaved=!error;
+ }catch{}
+ return {...result,notificationSaved};
 }
 
 export async function getPendingFeeStatuses(): Promise<any[]> {
@@ -3672,6 +3647,7 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
 
     return {
       student_id: studentId,
+      review_snapshot: captureFeeReview(row),
       full_name: prof?.full_name || 'Unknown Student',
       email: emailMap.get(studentId) || '',
       phone: prof?.phone || '',
@@ -3746,22 +3722,17 @@ export async function syncPricingToFeeConfigs(
 
   if (configsError) throw configsError;
 
-  const defaultInstructions = 'Easypaisa:\nNumber: 03335292094\nName: Sadia Fatima\n\nJazzCash:\nNumber: 03058969050\nName: Haseena Bibi';
-  const defaultWhatsapp = '03222314436';
-
-  const payload = {
-    class_id: classId,
-    amount,
-    payment_instructions: existing?.payment_instructions || defaultInstructions,
-    whatsapp_number: existing?.whatsapp_number || defaultWhatsapp,
-    updated_at: new Date().toISOString()
-  };
-
-  const { error: upsertError } = await (supabase as any)
-    .from('fee_configs')
-    .upsert(payload, { onConflict: 'class_id' });
-
-  if (upsertError) throw upsertError;
+  const now=new Date().toISOString();
+  const table=(supabase as any).from('fee_configs');
+  let query:any;
+  if(existing){
+    query=table.update({amount,updated_at:now}).eq('id',existing.id).eq('class_id',classId);
+  }else{
+    const universal=await getUniversalFeeConfig();
+    query=table.insert({class_id:classId,amount,payment_instructions:universal?.payment_instructions||'',whatsapp_number:universal?.whatsapp_number||'',updated_at:now});
+  }
+  const {data,error}=await query.select('id,class_id,amount').single();
+  if(error||!data?.id||data.class_id!==classId||Number(data.amount)!==amount)throw new Error('Tuition rate save was not confirmed. Refresh before retrying.');
 }
 
 export interface ClassWithFeeConfig {
@@ -3815,8 +3786,8 @@ export async function getClassesWithFeeConfigs(): Promise<ClassWithFeeConfig[]> 
       fee_config_id: fc?.id || null,
       amount: amount || 0,
       is_set: hasConfig && fc.amount !== null,
-      payment_instructions: fc?.payment_instructions || universalConfig?.payment_instructions,
-      whatsapp_number: fc?.whatsapp_number || universalConfig?.whatsapp_number,
+      payment_instructions: universalConfig ? universalConfig.payment_instructions : fc?.payment_instructions,
+      whatsapp_number: universalConfig ? universalConfig.whatsapp_number : fc?.whatsapp_number,
       updated_at: fc?.updated_at || null,
     };
   });

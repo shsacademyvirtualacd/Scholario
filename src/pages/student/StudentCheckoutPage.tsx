@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock,
   Share2,
-  Clipboard,
   ArrowRight,
   Check,
   ShieldAlert,
@@ -60,7 +59,6 @@ export const StudentCheckoutPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   // Copy feedback states
-  const [copiedAccount, setCopiedAccount] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
 
   // Stepper proof state
@@ -77,6 +75,7 @@ export const StudentCheckoutPage: React.FC = () => {
     if (!profile || String(profile.role || '').trim().toLowerCase() !== 'student') return;
     try {
       setLoading(true);
+      setFeeConfig(null);
       setError(null);
 
       let enrolls: any[] = [];
@@ -118,6 +117,7 @@ export const StudentCheckoutPage: React.FC = () => {
       setAuditLogs(logs || []);
     } catch (err: any) {
       setFeeStatus(null);
+      setFeeConfig(null);
       console.error('fetchFeeDetails error:', err);
       setError(`Could not retrieve fee information: ${err?.message || 'Please try again.'}`);
     } finally {
@@ -136,6 +136,8 @@ export const StudentCheckoutPage: React.FC = () => {
     onUpdate: fetchFeeDetails,
     onDelete: fetchFeeDetails,
   });
+
+  useRealtimeTable({table:'fee_configs',onAny:fetchFeeDetails,debounceMs:200});
 
   // Compress image if larger than 1MB
   const compressReceiptImage = async (file: File): Promise<File> => {
@@ -273,24 +275,14 @@ export const StudentCheckoutPage: React.FC = () => {
     }
   };
 
-  // Copy Single Account Number
-  const handleCopyNumber = (accNum: string, id: string) => {
-    navigator.clipboard.writeText(accNum);
-    setCopiedAccount(id);
-    toast.success(`Copied ${accNum} to clipboard!`);
-    setTimeout(() => setCopiedAccount(null), 2000);
-  };
-
-  // Copy Full Transfer Details
-  const handleCopyAllDetails = () => {
-    const text = config.paymentAccounts
-      .map((acc) => `${acc.provider}:\nAccount Number: ${acc.accountNumber}\nAccount Title: ${acc.accountTitle}`)
-      .join('\n\n') + `\n\nTuition Dues: PKR ${(feeConfig?.amount || 0).toLocaleString()} /${config.billingLabel}\nNote: Send exact amount and keep receipt.`;
-
-    navigator.clipboard.writeText(text);
-    setCopiedAll(true);
-    toast.success('Complete payment details copied to clipboard!');
-    setTimeout(() => setCopiedAll(false), 2000);
+  // Copy only the verified server-side payment details, never cached fallbacks.
+  const handleCopyAllDetails=async()=>{
+    if(!feeConfig?.paymentDetailsVerified)return;
+    try{
+      await navigator.clipboard.writeText(feeConfig.payment_instructions+`\n\nTuition Dues: PKR ${(feeConfig.amount||0).toLocaleString()} /${config.billingLabel}\nKeep your receipt.`);
+      setCopiedAll(true);toast.success('Verified payment details copied.');
+      setTimeout(()=>setCopiedAll(false),2000);
+    }catch{toast.error('Could not copy payment details.');}
   };
 
   // Submit Proof Action
@@ -366,6 +358,7 @@ export const StudentCheckoutPage: React.FC = () => {
 
   // Build WhatsApp Message Link
   const buildWhatsAppLink = () => {
+    if(!feeConfig?.paymentDetailsVerified)return null;
     const cleanPhone = checkoutWhatsAppNumber(feeConfig?.whatsapp_number);
     if (!cleanPhone) return null;
     const boardDef = getBoardDef(studentBoardId);
@@ -644,7 +637,8 @@ export const StudentCheckoutPage: React.FC = () => {
                 </div>
 
                 {/* ─── 3. PAYMENT ACCOUNTS (EASYPAISA & JAZZCASH FROM CONFIG) ─── */}
-                {maySubmit && <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+                {maySubmit && !feeConfig?.paymentDetailsVerified && <div role="alert" className="rounded-2xl p-4 border border-amber-300 bg-amber-50 text-sm text-amber-900">{feeConfig?.paymentDetailsMessage||'Payment details are not verified. Please refresh or contact administration before transferring.'} If already paid, you can still submit proof below.</div>}
+                {maySubmit && feeConfig?.paymentDetailsVerified && <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
                     <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
                       <CreditCard size={18} className="text-[#7C3AED]" />
@@ -660,51 +654,8 @@ export const StudentCheckoutPage: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* Payment Account Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {config.paymentAccounts.map((acc) => (
-                      <div
-                        key={acc.id}
-                        className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 space-y-2.5 flex flex-col justify-between"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-black text-slate-900 dark:text-white">
-                            {acc.provider}
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-500 bg-white dark:bg-slate-800 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
-                            {acc.badge || 'Wallet'}
-                          </span>
-                        </div>
-
-                        <div>
-                          <div className="text-[11px] text-slate-500">Account Number:</div>
-                          <div className="text-base font-mono font-black text-slate-950 dark:text-white tracking-wide">
-                            {acc.accountNumber}
-                          </div>
-                          <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                            Title: <strong>{acc.accountTitle}</strong>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleCopyNumber(acc.accountNumber, acc.id)}
-                          className="w-full py-2 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[36px]"
-                        >
-                          {copiedAccount === acc.id ? (
-                            <>
-                              <Check size={13} className="text-emerald-600" />
-                              <span>Copied {acc.provider}!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Clipboard size={13} />
-                              <span>Copy Number</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    ))}
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/60 dark:bg-slate-900/40">
+                    <p className="whitespace-pre-wrap break-words text-sm font-medium text-slate-900 dark:text-white">{feeConfig.payment_instructions}</p>
                   </div>
 
                   {/* Prominent Instruction Note */}
@@ -738,7 +689,7 @@ export const StudentCheckoutPage: React.FC = () => {
                           Pay via Easypaisa or JazzCash
                         </span>
                         <span className="text-[11px] text-slate-500">
-                          Transfer PKR {(feeConfig?.amount || 0).toLocaleString()} to either account.
+                          {feeConfig?.paymentDetailsVerified ? `Transfer PKR ${(feeConfig?.amount || 0).toLocaleString()} using verified details above.` : 'Do not transfer until payment details are confirmed. If you already paid, upload your receipt.'}
                         </span>
                       </div>
                     </div>

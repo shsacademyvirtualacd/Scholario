@@ -9,7 +9,8 @@ import AdminShell from '../../components/admin/AdminShell';
 import SectionHeader from '../../components/ui/SectionHeader';
 import { 
   getUniversalFeeConfig, saveUniversalFeeConfig, 
-  getPendingFeeStatuses, updateFeeStatus, adminRejectPayment, clearPaidStudentFeeLock,
+  getPendingFeeStatuses, reviewPendingPayment, adminRejectPayment, clearPaidStudentFeeLock,
+  type FeeReviewSnapshot,
   getClassesWithFeeConfigs, syncPricingToFeeConfigs,
   ClassWithFeeConfig
 } from '../../lib/db';
@@ -286,6 +287,7 @@ export const AdminFeesPage: React.FC = () => {
     try {
       setSaving(true);
       setError(null);
+      if(!instructions.trim())throw new Error('Enter verified payment account instructions.');
       await saveUniversalFeeConfig(instructions.trim(), phoneValidation.normalized);
       showNotification('Universal fee configuration successfully saved!');
     } catch (err: any) {
@@ -313,13 +315,13 @@ export const AdminFeesPage: React.FC = () => {
     }
   };
 
-  const handleApprovePayment = async (studentId: string, suppliedNote?:string) => {
+  const handleApprovePayment = async (studentId: string, suppliedNote?:string, review?:FeeReviewSnapshot|null) => {
     setApprovingIds(prev => ({ ...prev, [studentId]: true }));
     try {
       setError(null);
       const note = suppliedNote?.trim() || auditNotes[studentId]?.trim() || 'Payment verified manually by Administrator via WhatsApp screenshot reference.';
       if(queryErrors.pending)throw new Error('Payment review list unavailable. Refresh before approving.');
-      const result=await updateFeeStatus(studentId,'paid',note,undefined,'pending');
+      const result=await reviewPendingPayment(studentId,'paid',note,review);
       try { await clearPaidStudentFeeLock(studentId); if(result.auditNoteSaved)showNotification('Student marked as PAID successfully.'); else setError('Payment saved; optional audit note could not be recorded.'); }
       catch (err) { setError(err instanceof Error ? err.message : 'Payment saved; fee lock release could not be verified. Review roster.'); }
       
@@ -337,17 +339,21 @@ export const AdminFeesPage: React.FC = () => {
     }
   };
 
-  const handleRejectPayment = async (studentId: string, reason: string) => {
+  const handleRejectPayment = async (studentId: string, reason: string, review?:FeeReviewSnapshot|null) => {
     try {
       setError(null);
-      await adminRejectPayment(studentId, reason);
-      showNotification('Payment proof rejected. Student returned to unpaid status.');
-      toast.success('Payment proof rejected. Student notified.');
+      if(queryErrors.pending)throw new Error('Payment review list unavailable. Refresh before rejecting.');
+      const outcome=await adminRejectPayment(studentId,reason,review);
       setPendingList(prev => prev.filter(item => item.student_id !== studentId));
       await loadData();
+      showNotification('Payment proof rejected. Student returned to unpaid status.');
+      if(!outcome.notificationSaved||!outcome.auditNoteSaved){
+        setError('Rejection saved. '+(!outcome.notificationSaved?'Student notification could not be confirmed. ':'')+(!outcome.auditNoteSaved?'Optional audit note could not be confirmed.':''));
+      }else toast.success('Payment proof rejected and student notification saved.');
     } catch (err: any) {
       setError(err?.message || 'Failed to reject payment');
       toast.error('Rejection failed: ' + (err?.message || 'Unknown error'));
+      throw err;
     }
   };
 
@@ -521,13 +527,13 @@ export const AdminFeesPage: React.FC = () => {
                   <div className="grid grid-cols-1 gap-4">
                     {filteredPending.map((item) => (
                       <AdminPendingCard
-                        key={item.student_id}
+                        key={JSON.stringify([item.student_id,item.review_snapshot,item.proof_url])}
                         item={item}
                         onApprove={async (sId, note) => {
                           if (note) handleAuditNoteChange(sId, note);
-                          await handleApprovePayment(sId,note);
+                          await handleApprovePayment(sId,note,item.review_snapshot);
                         }}
-                        onReject={handleRejectPayment}
+                        onReject={(id,reason)=>handleRejectPayment(id,reason,item.review_snapshot)}
                         onOpenReceiptViewer={(data) => setReceiptModalData(data)}
                         isApproving={approvingIds[item.student_id]}
                       />
@@ -615,7 +621,7 @@ export const AdminFeesPage: React.FC = () => {
                             className="input py-2 text-xs bg-[#FAFAFA] w-full"
                           />
                           <button
-                            onClick={() => handleApprovePayment(item.student_id)}
+                            onClick={() => handleApprovePayment(item.student_id,undefined,item.review_snapshot)}
                             disabled={approvingIds[item.student_id]}
                             className={`btn btn-gold flex items-center justify-center gap-1.5 py-2 text-xs font-bold shrink-0 disabled:opacity-50 ${isMobile ? 'w-full px-4' : 'px-5'}`}
                           >
