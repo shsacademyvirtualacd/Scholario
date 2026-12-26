@@ -595,7 +595,7 @@ export const SiteAnnouncementsPage: React.FC = () => {
                 onClick={() => setIsDrawerOpen(false)}
                 className="p-1.5 rounded-lg text-[#737373] hover:text-[#111111] dark:hover:text-[#F4F4F5] hover:bg-neutral-100 dark:hover:bg-[#202022] transition-colors"
               >
-                <X size={18} />
+                <span className="sch-close-label">Close</span>
               </button>
             </div>
 

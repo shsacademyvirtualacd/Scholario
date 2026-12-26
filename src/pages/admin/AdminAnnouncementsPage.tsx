@@ -558,7 +558,7 @@ export const AdminAnnouncementsPage: React.FC = () => {
                   onClick={() => setIsEditModalOpen(false)}
                   className="p-2 rounded-full text-[#737373] hover:text-[#111111] hover:bg-[#EAEAEA]"
                 >
-                  <X size={18} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 
@@ -855,7 +855,7 @@ export const AdminAnnouncementsPage: React.FC = () => {
                   onClick={() => setPreviewAnnouncement(null)}
                   className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[#D4D4D4] hover:text-white transition-all"
                 >
-                  <X size={16} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 

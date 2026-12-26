@@ -1213,7 +1213,7 @@ export const ScheduleManagerPage: React.FC = () => {
                   onClick={() => setShowMobileFilterSheet(false)}
                   className="p-1 rounded-lg text-neutral-400 hover:text-neutral-700"
                 >
-                  <X size={18} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 

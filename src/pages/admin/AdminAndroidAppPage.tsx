@@ -548,7 +548,7 @@ export const AdminAndroidAppPage: React.FC = () => {
                 onClick={() => setErrorMessage(null)}
                 className="text-rose-500 hover:text-rose-700 cursor-pointer"
               >
-                <X size={14} />
+                <span className="sch-close-label">Close</span>
               </button>
             </div>
           )}
@@ -562,7 +562,7 @@ export const AdminAndroidAppPage: React.FC = () => {
                 onClick={() => setSuccessMessage(null)}
                 className="text-emerald-500 hover:text-emerald-700 cursor-pointer"
               >
-                <X size={14} />
+                <span className="sch-close-label">Close</span>
               </button>
             </div>
           )}

@@ -608,7 +608,7 @@ export const PriceManagerPage: React.FC = () => {
                   onClick={() => setReviewModalOpen(false)}
                   className="p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 rounded-lg"
                 >
-                  <X size={18} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 
@@ -701,7 +701,7 @@ export const PriceManagerPage: React.FC = () => {
                   onClick={() => setBulkModalOpen(false)}
                   className="p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
                 >
-                  <X size={18} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 
