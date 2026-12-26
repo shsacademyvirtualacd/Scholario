@@ -496,7 +496,7 @@ export const ProfilePage: React.FC = () => {
                     <Users size={20} className="text-[#F2C230]" />
                   </div>
                   <span className="text-[12px] font-extrabold uppercase tracking-wider text-neutral-600 dark:text-neutral-400">
-                    Students
+                    Registered Students
                   </span>
                 </div>
 

@@ -1,3 +1,4 @@
+import {teacherIdentity,readCompleteDirectory} from '../../lib/adminDirectory';
 import React, { useState, useEffect, useMemo } from 'react';
 import { UI_VERSION_BADGE } from '../../utils/version';
 import { Link } from 'react-router-dom';
@@ -25,9 +26,8 @@ import {
   getAllOfferings,
   getAllSlots,
   getAllEnrollments,
-  getAllRoster,
   toggleRosterAccess,
-  deleteRosterEntry,
+  setTeacherDirectoryArchive,
   updateTeacher,
 } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
@@ -48,7 +48,7 @@ export const TeachersPage: React.FC = () => {
 
   // Filters & search
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'not_signed_in' | 'suspended'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'not_signed_in' | 'suspended' | 'archived'>('all');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
 
   // Drawer States
@@ -58,27 +58,20 @@ export const TeachersPage: React.FC = () => {
   // Destructive modal states
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [actionTeacher, setActionTeacher] = useState<Teacher | null>(null);
-  const [actionType, setActionType] = useState<'suspend' | 'restore' | 'delete'>('suspend');
+  const [actionType, setActionType] = useState<'suspend' | 'restore' | 'archive' | 'unarchive'>('suspend');
 
   // Load data
   const loadAllData = async () => {
     try {
       setLoading(true);
       const [tData, oData, sData, eData, rData, pRes] = await Promise.all([
-        getAllTeachers().catch(() => []),
-        getAllOfferings().catch(() => []),
-        getAllSlots().catch(() => []),
-        getAllEnrollments().catch(() => []),
-        getAllRoster().catch(() => []),
+        getAllTeachers(),
+        getAllOfferings(),
+        getAllSlots(),
+        getAllEnrollments(),
+        readCompleteDirectory<RosterEntry>((from,to)=>(supabase as any).from('roster').select('*',{count:'exact'}).order('id').range(from,to)),
         (async () => {
-          try {
-            const { data } = await supabase
-              .from('profiles')
-              .select('id, full_name, email, role, onboarding_complete, avatar_url, phone');
-            return data || [];
-          } catch {
-            return [];
-          }
+          return readCompleteDirectory<any>((from,to)=>supabase.from('profiles').select('id, full_name, role, onboarding_complete, avatar_url, phone',{count:'exact'}).order('id').range(from,to));
         })(),
       ]);
 
@@ -102,47 +95,16 @@ export const TeachersPage: React.FC = () => {
   // Realtime updates
   useRealtimeTable({
     table: 'teachers',
-    onAny: async () => {
-      const data = await getAllTeachers().catch(() => []);
-      setTeachers(data);
-    },
+    onAny: loadAllData,
   });
 
   useRealtimeTable({
     table: 'roster',
-    onAny: async () => {
-      const data = await getAllRoster().catch(() => []);
-      setRoster(data);
-    },
+    onAny: loadAllData,
   });
 
   // Helper to resolve teacher status
-  const getTeacherStatus = (teacher: Teacher): 'active' | 'not_signed_in' | 'suspended' => {
-    const emailLower = (teacher.email || '').toLowerCase().trim();
-    const rosterEntry = roster.find(
-      (r) =>
-        r.id === teacher.id ||
-        r.profile_id === teacher.id ||
-        (r.email && r.email.toLowerCase().trim() === emailLower)
-    );
-
-    if (teacher.is_active === false || rosterEntry?.suspended === true) {
-      return 'suspended';
-    }
-
-    const matchedProfile = profiles.find(
-      (p) =>
-        p.id === teacher.id ||
-        (rosterEntry?.profile_id && p.id === rosterEntry.profile_id) ||
-        (p.email && p.email.toLowerCase().trim() === emailLower)
-    );
-
-    if (!matchedProfile || matchedProfile.onboarding_complete === false) {
-      return 'not_signed_in';
-    }
-
-    return 'active';
-  };
+  const getTeacherStatus=(teacher:Teacher)=>teacherIdentity(teacher,roster,profiles).status;
 
   // Workload calculations per teacher
   const getWorkload = (teacherId: string) => {
@@ -153,7 +115,7 @@ export const TeachersPage: React.FC = () => {
 
     const offeringIds = teacherOfferings.map((o) => o.id);
     const classesCount = slots.filter((s) => offeringIds.includes(s.offering_id || '')).length;
-    const studentCount = enrollments.filter((e) => offeringIds.includes(e.offering_id || '')).length;
+    const studentCount = new Set(enrollments.filter(e=>offeringIds.includes(e.offering_id || '')).map(e=>e.student_id).filter(Boolean)).size;
 
     const rawSubjects = teacherOfferings.map((o) => o.subject || o.subject_name || '');
     const hasIelts = teacherOfferings.some((o) => {
@@ -181,10 +143,11 @@ export const TeachersPage: React.FC = () => {
   };
 
   // Teacher stats
-  const totalCount = teachers.length;
-  const activeCount = useMemo(() => teachers.filter((t) => getTeacherStatus(t) === 'active').length, [teachers, roster, profiles]);
-  const notSignedInCount = useMemo(() => teachers.filter((t) => getTeacherStatus(t) === 'not_signed_in').length, [teachers, roster, profiles]);
-  const suspendedCount = useMemo(() => teachers.filter((t) => getTeacherStatus(t) === 'suspended').length, [teachers, roster, profiles]);
+  const totalCount = teachers.filter(t=>!t.directory_archived_at).length;
+  const archivedCount = teachers.filter(t=>Boolean(t.directory_archived_at)).length;
+  const activeCount = useMemo(() => teachers.filter((t) => !t.directory_archived_at && getTeacherStatus(t) === 'active').length, [teachers, roster, profiles]);
+  const notSignedInCount = useMemo(() => teachers.filter((t) => !t.directory_archived_at && getTeacherStatus(t) === 'not_signed_in').length, [teachers, roster, profiles]);
+  const suspendedCount = useMemo(() => teachers.filter((t) => !t.directory_archived_at && getTeacherStatus(t) === 'suspended').length, [teachers, roster, profiles]);
 
   // Subject list for filter
   const allAvailableSubjects = useMemo(() => {
@@ -205,8 +168,9 @@ export const TeachersPage: React.FC = () => {
       const phoneMatch = (t.phone || '').includes(q);
       if (q && !nameMatch && !emailMatch && !phoneMatch) return false;
 
+      if (statusFilter==='archived' ? !t.directory_archived_at : Boolean(t.directory_archived_at)) return false;
       const status = getTeacherStatus(t);
-      if (statusFilter !== 'all' && status !== statusFilter) return false;
+      if (statusFilter !== 'all' && statusFilter !== 'archived' && status !== statusFilter) return false;
 
       if (subjectFilter !== 'all') {
         const workload = getWorkload(t.id);
@@ -225,6 +189,7 @@ export const TeachersPage: React.FC = () => {
   };
 
   const handleToggleAccess = (teacher: Teacher) => {
+    if(teacher.directory_archived_at) return;
     const status = getTeacherStatus(teacher);
     setActionTeacher(teacher);
     setActionType(status === 'suspended' ? 'restore' : 'suspend');
@@ -233,7 +198,7 @@ export const TeachersPage: React.FC = () => {
 
   const handleDeleteTeacher = (teacher: Teacher) => {
     setActionTeacher(teacher);
-    setActionType('delete');
+    setActionType(teacher.directory_archived_at ? 'unarchive' : 'archive');
     setConfirmModalOpen(true);
   };
 
@@ -249,17 +214,13 @@ export const TeachersPage: React.FC = () => {
           (r.email && r.email.toLowerCase().trim() === emailLower)
       );
 
-      if (actionType === 'delete') {
-        if (rosterEntry) {
-          await deleteRosterEntry(rosterEntry.id);
-        }
-        await (supabase as any).from('teachers').delete().eq('id', actionTeacher.id);
-        setTeachers((prev) => prev.filter((t) => t.id !== actionTeacher.id));
-        toast.success(`${actionTeacher.full_name} was removed from the academy faculty.`);
-        if (selectedTeacher?.id === actionTeacher.id) {
-          setDrawerOpen(false);
-          setSelectedTeacher(null);
-        }
+      if (actionType === 'archive' || actionType === 'unarchive') {
+        const archive=actionType==='archive';
+        const timestamp=await setTeacherDirectoryArchive(actionTeacher.id,archive);
+        setTeachers(prev=>prev.map(t=>t.id===actionTeacher.id?{...t,directory_archived_at:timestamp}:t));
+        setDrawerOpen(false);
+        setSelectedTeacher(null);
+        toast.success(archive?'Teacher directory entry archived. Account and history retained.':'Teacher directory entry restored.');
       } else {
         const suspend = actionType === 'suspend';
         if (rosterEntry) {
@@ -355,10 +316,10 @@ export const TeachersPage: React.FC = () => {
             </p>
           </div>
 
-          {/* Card 3: Not Yet Signed In */}
+          {/* Card 3: Setup Pending */}
           <div className="p-4 sm:p-5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-2xs">
             <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400 mb-2">
-              <span className="text-xs font-medium uppercase tracking-wider">Not Signed In</span>
+              <span className="text-xs font-medium uppercase tracking-wider">Setup Pending</span>
               <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                 <Clock className="w-4 h-4" />
               </div>
@@ -432,8 +393,9 @@ export const TeachersPage: React.FC = () => {
                 >
                   <option value="all">All Statuses ({totalCount})</option>
                   <option value="active">Active Only ({activeCount})</option>
-                  <option value="not_signed_in">Not Yet Signed In ({notSignedInCount})</option>
+                  <option value="not_signed_in">Setup Pending ({notSignedInCount})</option>
                   <option value="suspended">Suspended ({suspendedCount})</option>
+                  <option value="archived">Archived entries ({archivedCount})</option>
                 </select>
               </div>
 
@@ -561,13 +523,13 @@ export const TeachersPage: React.FC = () => {
                           : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 border border-red-200 dark:border-red-800'
                       }`}
                     >
-                      {status === 'active' ? (
+                      {teacher.directory_archived_at ? 'Archived' : status === 'active' ? (
                         <>
                           <UserCheck className="w-3 h-3" /> Active
                         </>
                       ) : status === 'not_signed_in' ? (
                         <>
-                          <Clock className="w-3 h-3" /> Not Signed In
+                          <Clock className="w-3 h-3" /> Setup Pending
                         </>
                       ) : (
                         <>
@@ -638,6 +600,12 @@ export const TeachersPage: React.FC = () => {
                       >
                         <Eye className="w-3.5 h-3.5" /> Details
                       </button>
+                      {(teacher.directory_archived_at || (!teacher.user_id && !teacher.email?.trim())) && <button type="button"
+                        onClick={(e)=>{e.stopPropagation();handleDeleteTeacher(teacher);}}
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 min-h-[44px]">
+                        {teacher.directory_archived_at?'Restore entry':'Archive entry'}
+                      </button>}
+
                     </div>
                   </div>
                 </div>
@@ -672,7 +640,7 @@ export const TeachersPage: React.FC = () => {
             <TeacherDetailPanel
               teacher={selectedTeacher}
               status={getTeacherStatus(selectedTeacher)}
-              onToggleAccess={() => handleToggleAccess(selectedTeacher)}
+              onToggleAccess={selectedTeacher.directory_archived_at ? undefined : () => handleToggleAccess(selectedTeacher)}
             />
           )}
         </AdminDrawer>
@@ -686,28 +654,31 @@ export const TeachersPage: React.FC = () => {
           }}
           onConfirm={executeAction}
           title={
-            actionType === 'delete'
-              ? `Remove ${actionTeacher?.full_name}?`
+            actionType === 'archive'
+              ? `Archive ${actionTeacher?.full_name}?`
+              : actionType === 'unarchive' ? 'Restore directory entry?'
               : actionType === 'suspend'
               ? `Suspend ${actionTeacher?.full_name}?`
               : `Restore Access for ${actionTeacher?.full_name}?`
           }
           description={
-            actionType === 'delete'
-              ? `This will remove ${actionTeacher?.full_name} from the active teacher directory and disconnect their account. Are you sure you want to proceed?`
+            actionType === 'archive'
+              ? 'Hide this unlinked directory entry. No account, class assignments, schedule or history will be deleted. You can restore it from Archived entries.'
+              : actionType === 'unarchive' ? 'Show this directory entry again. No account or class changes are made.'
               : actionType === 'suspend'
               ? `Suspending this teacher will disable their portal login and notify their enrolled students of faculty leave.`
               : `Restoring this teacher will re-enable their portal access and reactivate their class timetable.`
           }
           confirmLabel={
-            actionType === 'delete'
-              ? 'Delete Teacher'
+            actionType === 'archive'
+              ? 'Archive entry'
+              : actionType === 'unarchive' ? 'Restore entry'
               : actionType === 'suspend'
               ? 'Suspend Teacher'
               : 'Restore Access'
           }
           cancelLabel="Cancel"
-          danger={actionType === 'delete'}
+          danger={false}
         />
       </div>
     </AdminShell>

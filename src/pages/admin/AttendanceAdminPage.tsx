@@ -170,8 +170,7 @@ export const AttendanceAdminPage: React.FC = () => {
     table: 'teacher_attendance_ratings',
     debounceMs: 1000,
     onAny: async () => {
-      const ratingsList = await getAllTeacherAttendanceRatings();
-      setTeacherRatings(ratingsList);
+      try { setTeacherRatings(await getAllTeacherAttendanceRatings()); } catch { toast.error('Teacher ratings refresh failed; retaining previous results.'); }
     }
   });
 
@@ -303,24 +302,13 @@ export const AttendanceAdminPage: React.FC = () => {
       marked_at: new Date().toISOString(),
     }));
 
-    // Optimistic update
-    setAttendanceRecords(prev => {
-      const studentIdSet = new Set(offeringStudentIds);
-      const remaining = prev.filter(
-        a => !(studentIdSet.has(a.student_id) && a.slot_id === slotId && a.session_date === selectedDate)
-      );
-      return [
-        ...remaining,
-        ...updates.map(u => ({ ...u, id: `att-batch-${Date.now()}-${u.student_id}`, marked_by: 'admin' as const }))
-      ];
-    });
-
     try {
       await upsertAttendanceBatch(updates);
+      setAttendanceRecords(await getAllAttendance(true));
       toast.success(`Marked ${offeringStudentIds.length} students as Present`);
     } catch (err) {
       console.error('Batch marking failed:', err);
-      toast.error('Failed to mark all as present');
+      toast.error('Attendance save unconfirmed. Refresh before retrying.');
     }
   };
 

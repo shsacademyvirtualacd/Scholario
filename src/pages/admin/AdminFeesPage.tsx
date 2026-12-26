@@ -9,7 +9,7 @@ import AdminShell from '../../components/admin/AdminShell';
 import SectionHeader from '../../components/ui/SectionHeader';
 import { 
   getUniversalFeeConfig, saveUniversalFeeConfig, 
-  getPendingFeeStatuses, updateFeeStatus, adminRejectPayment,
+  getPendingFeeStatuses, updateFeeStatus, adminRejectPayment, clearPaidStudentFeeLock,
   getClassesWithFeeConfigs, syncPricingToFeeConfigs,
   ClassWithFeeConfig
 } from '../../lib/db';
@@ -317,7 +317,8 @@ export const AdminFeesPage: React.FC = () => {
       setError(null);
       const note = auditNotes[studentId]?.trim() || 'Payment verified manually by Administrator via WhatsApp screenshot reference.';
       await updateFeeStatus(studentId, 'paid', note);
-      showNotification('Student marked as PAID successfully.');
+      try { await clearPaidStudentFeeLock(studentId); showNotification('Student marked as PAID successfully.'); }
+      catch (err) { setError(err instanceof Error ? err.message : 'Payment saved; fee lock release could not be verified. Review roster.'); }
       
       // Update local state
       setPendingList(prev => prev.filter(item => item.student_id !== studentId));

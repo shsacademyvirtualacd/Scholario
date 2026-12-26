@@ -1,3 +1,4 @@
+import { registeredStudentCount,readCompleteDirectory } from '../../lib/adminDirectory';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
@@ -10,11 +11,12 @@ import AdminShell from '../../components/admin/AdminShell';
 import SectionHeader from '../../components/ui/SectionHeader';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { 
-  getAllRoster, addRosterEntry, updateRosterEntry, 
+  getAllRoster, addRosterEntry, updateRosterEntry, saveStudentRosterAcademics,
   deleteRosterEntry, getAllOfferings, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus,
   notifyTeacherOverlappingClasses
 } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
+import { listUnlinkedTeacherProfileArchives, setUnlinkedTeacherProfileArchive } from '../../lib/unlinkedTeacherProfileArchive';
 import { toast } from 'sonner';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import type { RosterEntry, ClassOffering } from '../../types';
@@ -22,8 +24,6 @@ import { useMobile } from '../../hooks/useMobile';
 import { validatePakistaniPhoneNumber } from '../../lib/phoneValidation';
 import { formatStudentId } from '../../lib/studentId';
 import { 
-  getStudentSubjectPlanSync, 
-  saveStudentSubjectPlan, 
   calculateSubjectEnrollmentFee,
 } from '../../lib/subjectEnrollmentService';
 import { getSubjectsForStream, getDefaultPrice, formatShortClassAndBoard, BOARDS, getBoardDef, formatGradeDisplay, BoardId } from '../../lib/taxonomy';
@@ -110,8 +110,11 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 export const RosterManagerPage: React.FC = () => {
   const isMobile = useMobile();
   const [roster, setRoster] = useState<RosterEntry[]>([]);
+  const [profileArchiveMap,setProfileArchiveMap]=useState<Record<string,string>>({});
+  const [archiveAvailable,setArchiveAvailable]=useState(false);
   const [offerings, setOfferings] = useState<ClassOffering[]>([]);
   const [profilesMap, setProfilesMap] = useState<Record<string, any>>({});
+  const [verifiedStudentCount,setVerifiedStudentCount]=useState<number|null>(null);
   const [classesMap, setClassesMap] = useState<Record<string, any>>({});
   const [streamsMap, setStreamsMap] = useState<Record<string, any>>({});
   const [feeMap, setFeeMap] = useState<Record<string, any>>({});
@@ -154,6 +157,8 @@ export const RosterManagerPage: React.FC = () => {
   const [editStudentEntry, setEditStudentEntry] = useState<RosterEntry | null>(null);
   const [editStudentName, setEditStudentName] = useState('');
   const [editStudentEmail, setEditStudentEmail] = useState('');
+  const originalAcademic = useRef('');
+  const originalFee = useRef('');
   const [editStudentBoard, setEditStudentBoard] = useState<BoardId>('fbise');
   const [editStudentClass, setEditStudentClass] = useState('');
   const [editStudentStreamId, setEditStudentStreamId] = useState('');
@@ -193,7 +198,7 @@ export const RosterManagerPage: React.FC = () => {
   const fetchEnrichmentData = async () => {
     try {
       const [profilesRes, classesRes, streamsRes, feesRes] = await Promise.all([
-        supabase.from('profiles').select('*'),
+        readCompleteDirectory<any>((from,to)=>supabase.from('profiles').select('*',{count:'exact'}).order('id').range(from,to)).then(data=>({data,error:null})),
         supabase.from('classes').select('*'),
         supabase.from('streams').select('*'),
         supabase.from('fee_statuses').select('*')
@@ -205,6 +210,8 @@ export const RosterManagerPage: React.FC = () => {
       setClassesList(cList);
       setStreamsList(sList);
 
+      if(profilesRes.error)throw profilesRes.error;
+      setVerifiedStudentCount(registeredStudentCount(profilesRes.data||[]));
       const pMap: Record<string, any> = {};
       (profilesRes.data as any[] || []).forEach(p => { pMap[p.id] = p; });
       setProfilesMap(pMap);
@@ -227,19 +234,26 @@ export const RosterManagerPage: React.FC = () => {
     }
   };
 
+  const refreshProfileArchives=async()=>{
+    try {
+      const rows=await listUnlinkedTeacherProfileArchives();
+      setProfileArchiveMap(Object.fromEntries(rows.map(row=>[row.profile_id,row.archived_at])));
+      setArchiveAvailable(true);
+    } catch(err) {
+      setArchiveAvailable(false);
+      console.warn('Profile directory archive status unavailable:',err);
+    }
+  };
+
   const loadData = async () => {
     setLoading(true);
     try {
-      const rosterData = await getAllRoster().catch(err => {
-        console.error('getAllRoster error:', err);
-        return [];
-      });
+      const [rosterData,offeringsData]=await Promise.all([getAllRoster(),getAllOfferings()]);
       setRoster(rosterData);
-
-      const offeringsData = await getAllOfferings().catch(() => []);
       setOfferings(offeringsData);
 
       await fetchEnrichmentData();
+      await refreshProfileArchives();
     } catch (err) {
       console.error(err);
     } finally {
@@ -253,15 +267,12 @@ export const RosterManagerPage: React.FC = () => {
 
   useRealtimeTable({
     table: 'roster',
-    onAny: async () => {
-      const rosterData = await getAllRoster().catch(() => []);
-      setRoster(rosterData);
-    }
+    onAny: loadData
   });
 
   useRealtimeTable({
     table: 'profiles',
-    onAny: async () => { await fetchEnrichmentData(); },
+    onAny: loadData,
   });
 
   useRealtimeTable({
@@ -402,15 +413,10 @@ export const RosterManagerPage: React.FC = () => {
         setDrawerOpen(false);
       } else {
         const role = 'teacher';
-        const classesToSave = selectedClasses;
-
-        const existingRosterMatch = roster.find(r => r.email.toLowerCase() === emailTrim);
-        if (existingRosterMatch && existingRosterMatch.role !== 'student') {
-          setFormError(
-            existingRosterMatch.role === 'teacher'
-              ? 'Email is already registered as a teacher.'
-              : 'Email is already registered in the roster.'
-          );
+        const existingRosterMatch = roster.find(r => r.email.trim().toLowerCase() === emailTrim);
+        const classesToSave = selectedClasses.length ? selectedClasses : (existingRosterMatch?.role==='teacher' ? existingRosterMatch.class_ids : []);
+        if (existingRosterMatch?.role === 'admin') {
+          setFormError('This email belongs to a protected administrator account.');
           setFormSaving(false);
           return;
         }
@@ -425,18 +431,15 @@ export const RosterManagerPage: React.FC = () => {
         if (freshRoster && freshRoster.length > 0) {
           setRoster(freshRoster);
         } else {
-          setRoster(prev => isPromotion
-            ? prev.map(r => r.id === existingRosterMatch!.id ? newEntry : r)
+          setRoster(prev => existingRosterMatch
+            ? prev.map(r => r.id === existingRosterMatch.id ? newEntry : r)
             : [newEntry, ...prev]
           );
         }
         if (freshOfferings && freshOfferings.length > 0) setOfferings(freshOfferings);
 
-        toast.success(
-          isPromotion
-            ? 'Existing account updated to teacher successfully.'
-            : 'Teacher added to roster successfully.'
-        );
+        if(newEntry.staff_preparation_pending) toast.info('Teacher roster saved. After the teacher confirms their email, prepare this same address again if staff verification is requested.');
+        else toast.success(isPromotion?'Existing account updated to teacher successfully.':existingRosterMatch?.role==='teacher'?'Teacher login preparation confirmed.':'Teacher added to roster successfully.');
         setDrawerOpen(false);
         await fetchEnrichmentData();
       }
@@ -449,6 +452,7 @@ export const RosterManagerPage: React.FC = () => {
   };
 
   const handleToggleAccess = async (entry: RosterEntry) => {
+    if(entry.unlinked_teacher_profile){toast.error('Unlinked teacher profile: prepare or archive the directory entry first.');return;}
     setProcessingIds(prev => ({ ...prev, [entry.id]: true }));
     try {
       const nextSuspendedState = !entry.suspended;
@@ -553,6 +557,7 @@ export const RosterManagerPage: React.FC = () => {
   };
 
   const triggerDelete = (entry: RosterEntry) => {
+    if(entry.unlinked_teacher_profile && !archiveAvailable) {toast.error('Archive status unavailable. Refresh before changing it.');return;}
     if (entry.role === 'admin') {
       toast.error('Protected administrator accounts cannot be deleted.');
       return;
@@ -574,6 +579,16 @@ export const RosterManagerPage: React.FC = () => {
 
     setDeleteSubmitting(true);
     try {
+      if(entryToDelete.unlinked_teacher_profile) {
+        if(!entryToDelete.profile_id || !archiveAvailable) throw new Error('Profile archive status unavailable.');
+        const profileId=entryToDelete.profile_id;
+        const archivedAt=await setUnlinkedTeacherProfileArchive(profileId,!profileArchiveMap[profileId]);
+        setProfileArchiveMap(prev=>{const next={...prev};if(archivedAt)next[profileId]=archivedAt;else delete next[profileId];return next;});
+        setDeleteModalOpen(false);setEntryToDelete(null);setDeleteConfirmNameInput('');setDetailEntry(null);
+        toast.success(archivedAt?'Unlinked teacher entry archived; account and history retained.':'Unlinked teacher entry restored.');
+        await refreshProfileArchives();
+        return;
+      }
       await deleteRosterEntry(entryToDelete.id);
       setRoster(prev => prev.filter(r => r.id !== entryToDelete.id && r.profile_id !== entryToDelete.id));
       
@@ -791,18 +806,11 @@ export const RosterManagerPage: React.FC = () => {
     const currentFeeStatus = (profileIdForFee && feeMap[profileIdForFee]?.status) || 'unpaid';
     setEditStudentFeeStatus(currentFeeStatus as 'unpaid' | 'pending' | 'paid');
 
-    const plan = getStudentSubjectPlanSync(profileIdForFee);
-    if (plan && plan.plan_type === 'custom' && plan.subjects.length > 0) {
-      setEditStudentEnrollmentMode('custom');
-      setEditStudentSubjects(plan.subjects);
-    } else if (Array.isArray(p?.subjects) && p.subjects.length > 0 && p?.plan_type === 'custom') {
-      setEditStudentEnrollmentMode('custom');
-      setEditStudentSubjects(p.subjects);
-    } else {
-      setEditStudentEnrollmentMode('all');
-      setEditStudentSubjects([]);
-    }
-
+    const chosen = p?.plan_type==='custom' && Array.isArray(p.subjects) ? p.subjects : [];
+    setEditStudentEnrollmentMode(chosen.length?'custom':'all');
+    setEditStudentSubjects(chosen);
+    originalAcademic.current=JSON.stringify([boardVal,classId,streamId,chosen.length?'custom':'all',[...chosen].sort()]);
+    originalFee.current=feeMap[profileIdForFee]?.status || '';
     setEditStudentError(null);
     setEditStudentModalOpen(true);
   };
@@ -839,155 +847,39 @@ export const RosterManagerPage: React.FC = () => {
     setEditStudentError(null);
 
     const nameTrim = editStudentName.trim();
-    const emailTrim = (editStudentEntry.email || editStudentEmail || '').trim().toLowerCase();
-
-    if (!nameTrim) {
-      setEditStudentError('Please enter the student\'s full name.');
-      return;
-    }
-    let classIdToUse = editStudentClass;
-    if (!classIdToUse) {
-      if (editStudentBoard === 'ielts') {
-        const ieltsClass = classesList.find(c => (c.board_id || '').toLowerCase() === 'ielts') || classesList.find(c => (c.grade || '').toLowerCase() === 'ielts');
-        classIdToUse = ieltsClass ? ieltsClass.id : 'ielts';
-      } else {
-        setEditStudentError('Please select a grade/class level.');
-        return;
-      }
-    }
-
+    if (!nameTrim) { setEditStudentError('Please enter the student’s full name.'); return; }
+    const desired=JSON.stringify([editStudentBoard,editStudentClass,editStudentStreamId,editStudentEnrollmentMode,[...editStudentSubjects].sort()]);
+    const academicChanged=desired!==originalAcademic.current;
     setEditStudentSaving(true);
     try {
-      const matchedProfile = (editStudentEntry.profile_id && profilesMap[editStudentEntry.profile_id]) ||
-        profilesMap[editStudentEntry.id] ||
-        (editStudentEntry.email ? Object.values(profilesMap).find((p: any) => (p.email || '').toLowerCase() === (editStudentEntry.email || '').toLowerCase()) : null);
-
-      const studentProfileId = matchedProfile?.id || editStudentEntry.profile_id || editStudentEntry.id;
-      
-      let streamName = 'General';
-      let finalStreamId: string | null = editStudentStreamId || null;
-
-      if (editStudentBoard === 'ielts') {
-        const isGt =
-          editStudentStreamId === 'general-training' ||
-          editStudentStreamId?.toLowerCase().includes('general') ||
-          streamsList.find(s => s.id === editStudentStreamId)?.name?.toLowerCase().includes('general') ||
-          streamsList.find(s => s.id === editStudentStreamId)?.name?.toLowerCase().includes('gt');
-        streamName = isGt ? 'General Training' : 'Academic';
-        const matchedStream = streamsList.find(s => s.class_id === classIdToUse && (isGt ? (s.name.toLowerCase().includes('general') || s.name.toLowerCase().includes('gt')) : s.name.toLowerCase().includes('academic')));
-        finalStreamId = matchedStream ? matchedStream.id : null;
+      const { data: entry, error: entryError } = await (supabase as any).from('roster')
+        .select('id,profile_id,role,full_name').eq('id',editStudentEntry.id).single();
+      if(entryError || entry?.role !== 'student' || !entry.profile_id) throw new Error('Student roster/profile link could not be verified.');
+      const { data: profile, error: profileError } = await (supabase as any).from('profiles')
+        .select('id,role,full_name').eq('id',entry.profile_id).single();
+      if(profileError || profile?.role !== 'student') throw new Error('Student profile could not be verified.');
+      if (academicChanged) {
+        await saveStudentRosterAcademics({rosterId:entry.id,profileId:profile.id,name:nameTrim,
+          boardId:editStudentBoard,classId:editStudentClass,streamId:editStudentStreamId,
+          planType:editStudentEnrollmentMode,subjects:editStudentSubjects});
+        originalAcademic.current=desired;
       } else {
-        const selectedStreamObj = streamsList.find(s => s.id === editStudentStreamId);
-        streamName = selectedStreamObj?.name || (editStudentStreamId ? 'Selected Stream' : 'General');
+        if(profile.full_name !== nameTrim) {
+          const {data,error} = await (supabase as any).from('profiles').update({full_name:nameTrim}).eq('id',profile.id).select('id,full_name').single();
+          if(error || data?.full_name!==nameTrim) throw new Error('Student name update could not be confirmed.');
+        }
+        if(entry.full_name !== nameTrim) {
+          const {data,error}=await (supabase as any).from('roster').update({full_name:nameTrim}).eq('id',entry.id).select('id,full_name').single();
+          if(error || data?.full_name!==nameTrim) throw new Error('Roster name synchronization not confirmed. Refresh before retrying.');
+        }
       }
-
-      const isCustomPlan = editStudentEnrollmentMode === 'custom' && editStudentSubjects.length > 0;
-      const finalSubjects = isCustomPlan ? editStudentSubjects : null;
-      const finalPlanType = isCustomPlan ? 'custom' : 'all';
-
-      saveStudentSubjectPlan(studentProfileId, {
-        subjects: finalSubjects || [],
-        plan_type: finalPlanType
-      });
-
-      const profilePayload: any = {
-        full_name: nameTrim,
-        board_id: editStudentBoard,
-        class_id: classIdToUse,
-        stream_id: finalStreamId,
-        stream: streamName,
-        onboarding_complete: true,
-        role: 'student',
-        subjects: finalSubjects,
-        plan_type: finalPlanType
-      };
-
-      if (matchedProfile) {
-        const { error: profErr } = await (supabase as any)
-          .from('profiles')
-          .update(profilePayload)
-          .eq('id', studentProfileId);
-        if (profErr) throw profErr;
-      } else {
-        const { error: profInsErr } = await (supabase as any)
-          .from('profiles')
-          .upsert({ id: studentProfileId, ...profilePayload }, { onConflict: 'id' });
-        if (profInsErr) throw profInsErr;
+      if(originalFee.current && originalFee.current!==editStudentFeeStatus) {
+        await updateFeeStatus(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.');
+        if(editStudentFeeStatus==='paid' && (editStudentEntry.fee_suspended || editStudentEntry.awaiting_termination)) await toggleFeeSuspension(entry.id,false);
+      } else if(!originalFee.current && editStudentFeeStatus!=='unpaid') {
+        throw new Error('Payment status unavailable. Refresh before changing it.');
       }
-
-      await (supabase as any)
-        .from('roster')
-        .update({
-          full_name: nameTrim,
-          email: emailTrim,
-          class_ids: [editStudentClass],
-          profile_id: studentProfileId,
-          subjects: finalSubjects,
-          plan_type: finalPlanType
-        })
-        .or(`id.eq.${editStudentEntry.id},profile_id.eq.${studentProfileId},email.eq.${editStudentEntry.email.toLowerCase()}`);
-
-      try {
-        await (supabase as any).from('enrollments').delete().eq('student_id', studentProfileId);
-
-        let subjectIds: string[] = [];
-        if (editStudentStreamId) {
-          const { data: ssData } = await (supabase as any)
-            .from('stream_subjects')
-            .select('subject_id')
-            .eq('stream_id', editStudentStreamId);
-          subjectIds = (ssData || []).map((ss: any) => ss.subject_id);
-        }
-
-        let targetOfferings = offerings.filter(o => o.class_id === editStudentClass);
-        if (targetOfferings.length === 0) {
-          const { data: offData } = await (supabase as any)
-            .from('class_offerings')
-            .select('id, subject_id, subject')
-            .eq('class_id', editStudentClass);
-          targetOfferings = offData || [];
-        }
-
-        if (subjectIds.length > 0) {
-          targetOfferings = targetOfferings.filter((o: any) => subjectIds.includes(o.subject_id));
-        }
-
-        if (isCustomPlan) {
-          targetOfferings = targetOfferings.filter((o: any) => {
-            const offSubj = (o.subject || o.subject_name || '').toLowerCase();
-            return editStudentSubjects.some(s => {
-              const sLower = s.toLowerCase();
-              return offSubj.includes(sLower) || sLower.includes(offSubj);
-            });
-          });
-        }
-
-        if (targetOfferings.length > 0) {
-          const enrollInserts = targetOfferings.map((o: any) => ({
-            student_id: studentProfileId,
-            offering_id: o.id,
-            total_classes: 48
-          }));
-          await (supabase as any).from('enrollments').insert(enrollInserts);
-        }
-      } catch (enrErr) {
-        console.warn('Enrollment re-sync warning:', enrErr);
-      }
-
-      try {
-        await updateFeeStatus(
-          studentProfileId,
-          editStudentFeeStatus,
-          `Admin updated status to ${editStudentFeeStatus.toUpperCase()} via Edit Student Profile modal.`
-        );
-        if (editStudentFeeStatus === 'paid' && (editStudentEntry.fee_suspended || editStudentEntry.awaiting_termination)) {
-          await toggleFeeSuspension(editStudentEntry.id, false);
-        }
-      } catch (feeErr) {
-        console.warn('Fee status update warning:', feeErr);
-      }
-
-      toast.success(`Profile for ${nameTrim} updated successfully.`);
+      toast.success('Student profile changes saved.');
       setEditStudentModalOpen(false);
       await loadData();
     } catch (err: any) {
@@ -1001,8 +893,8 @@ export const RosterManagerPage: React.FC = () => {
 
   // Section counts
   const adminCount = useMemo(() => roster.filter(r => r.role === 'admin').length, [roster]);
-  const studentCount = useMemo(() => roster.filter(r => r.role === 'student').length, [roster]);
-  const teacherCount = useMemo(() => roster.filter(r => r.role === 'teacher').length, [roster]);
+  const studentCount = verifiedStudentCount;
+  const teacherCount = useMemo(() => roster.filter(r=>r.role==='teacher'&&!r.unlinked_teacher_profile).length,[roster]);
 
   // Filtered Roster
   const filteredRoster = useMemo(() => {
@@ -1011,6 +903,13 @@ export const RosterManagerPage: React.FC = () => {
       if (activeSection === 'admins' && entry.role !== 'admin') return false;
       if (activeSection === 'students' && entry.role !== 'student') return false;
       if (activeSection === 'teachers' && entry.role !== 'teacher') return false;
+      const archived=Boolean(entry.unlinked_teacher_profile && entry.profile_id && profileArchiveMap[entry.profile_id]);
+      if(activeSection==='teachers') {
+        if(statusFilter==='archived' ? !archived : archived) return false;
+        if(statusFilter==='unlinked' && !entry.unlinked_teacher_profile) return false;
+        if(statusFilter==='all' && entry.unlinked_teacher_profile) return false;
+        if(statusFilter==='active' && entry.unlinked_teacher_profile) return false;
+      }
 
       const matchedProfile = (entry.profile_id && profilesMap[entry.profile_id]) ||
         profilesMap[entry.id] ||
@@ -1056,7 +955,7 @@ export const RosterManagerPage: React.FC = () => {
 
       return true;
     });
-  }, [roster, activeSection, statusFilter, searchTerm, profilesMap, feeMap, offerings]);
+  }, [roster, activeSection, statusFilter, searchTerm, profilesMap, feeMap, offerings, profileArchiveMap]);
 
   // Board offerings for teacher provisioning
   const regularBoards = useMemo(() => {
@@ -1139,13 +1038,13 @@ export const RosterManagerPage: React.FC = () => {
             }`}
           >
             <GraduationCap size={15} />
-            <span>Students</span>
+            <span>Registered Students</span>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
               activeSection === 'students' 
                 ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300' 
                 : 'bg-zinc-200 dark:bg-neutral-700 text-zinc-700 dark:text-neutral-300'
             }`}>
-              {studentCount}
+              {studentCount ?? '—'}
             </span>
           </button>
 
@@ -1235,6 +1134,8 @@ export const RosterManagerPage: React.FC = () => {
                 <option value="suspended">Suspended Accounts</option>
                 <option value="not_signed_in">Not Yet Signed In</option>
                 <option value="no_classes">No Classes Assigned</option>
+                <option value="unlinked">Unlinked teacher profiles</option>
+                <option value="archived">Archived teacher profiles</option>
               </>
             ) : activeSection === 'students' ? (
               <>
@@ -1449,7 +1350,7 @@ export const RosterManagerPage: React.FC = () => {
                                 onClick={() => triggerDelete(entry)}
                                 className="w-full text-left px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2"
                               >
-                                <Trash2 size={13} /> Delete Account...
+                                <Trash2 size={13} /> {entry.unlinked_teacher_profile ? (entry.profile_id && profileArchiveMap[entry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : 'Delete Account...'}
                               </button>
                             </div>
                           )}
@@ -1727,7 +1628,7 @@ export const RosterManagerPage: React.FC = () => {
                                       onClick={() => triggerDelete(entry)}
                                       className="w-full text-left px-3 py-2 text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2 cursor-pointer"
                                     >
-                                      <Trash2 size={13} /> Delete Account...
+                                      <Trash2 size={13} /> {entry.unlinked_teacher_profile ? (entry.profile_id && profileArchiveMap[entry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : 'Delete Account...'}
                                     </button>
                                   </div>
                                 </div>
@@ -1921,7 +1822,7 @@ export const RosterManagerPage: React.FC = () => {
                     onClick={() => triggerDelete(detailEntry)}
                     className="w-full min-h-[44px] p-2.5 mt-2 rounded-xl text-xs font-bold text-red-600 dark:text-red-400 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60 border border-red-200 dark:border-red-800 flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <Trash2 size={14} /> Permanently Delete Account...
+                    <Trash2 size={14} /> {detailEntry.unlinked_teacher_profile ? (detailEntry.profile_id && profileArchiveMap[detailEntry.profile_id] ? 'Restore directory entry' : 'Archive unlinked entry') : 'Permanently Delete Account...'}
                   </button>
                 </div>
               )}
@@ -2425,16 +2326,16 @@ export const RosterManagerPage: React.FC = () => {
               </div>
               <div>
                 <h3 className="text-base font-black text-zinc-900 dark:text-neutral-100">
-                  Delete {entryToDelete.role === 'teacher' ? 'Faculty' : 'Student'} Account
+                  {entryToDelete.unlinked_teacher_profile ? (entryToDelete.profile_id && profileArchiveMap[entryToDelete.profile_id] ? 'Restore directory entry' : 'Archive unlinked teacher entry') : `Delete ${entryToDelete.role === 'teacher' ? 'Faculty' : 'Student'} Account`}
                 </h3>
                 <p className="text-xs text-zinc-500 dark:text-neutral-400">
-                  Permanent cascading removal
+                  {entryToDelete.unlinked_teacher_profile?'Reversible directory change only':'Permanent cascading removal'}
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-zinc-600 dark:text-neutral-300 leading-relaxed">
-              This action will permanently delete <strong>{entryToDelete.full_name}</strong> ({entryToDelete.email}). All profile data, institutional fee records, attendance logs, and scheduled assignments will be completely cleaned up without leaving orphaned data.
+              {entryToDelete.unlinked_teacher_profile ? 'Only the directory entry changes. No account, attendance, payment, profile or history is deleted.' : <>This action will permanently delete <strong>{entryToDelete.full_name}</strong> ({entryToDelete.email}). Existing data may be affected.</>}
             </p>
 
             <div className="p-3 bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-xl space-y-2">
@@ -2472,7 +2373,7 @@ export const RosterManagerPage: React.FC = () => {
                 className="min-h-[44px] flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 {deleteSubmitting ? <Clock size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                Confirm Delete
+                {entryToDelete.unlinked_teacher_profile ? 'Confirm directory change' : 'Confirm Delete'}
               </button>
             </div>
           </div>
