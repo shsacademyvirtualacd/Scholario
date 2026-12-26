@@ -110,6 +110,7 @@ export const TestsPage: React.FC = () => {
 
   // Written tests
   const [writtenTests, setWrittenTests] = useState<WrittenTest[]>([]);
+  const [writtenUnavailable,setWrittenUnavailable]=useState(false);
   const [writtenSubmissions, setWrittenSubmissions] = useState<WrittenSubmission[]>([]);
   const deadline = (raw: string) => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + 'T23:59:59.999+05:00' : raw);
   const isWritten = (t: TestPaper) => ['short_question_proctored','long_question_proctored'].includes(String((t as any).file_type));
@@ -129,20 +130,21 @@ export const TestsPage: React.FC = () => {
         getTestsForStudent(studentGrade, studentStream, studentBoardId),
         getSubmissionsForStudent(studentId),
         getOfferingsForStudent(studentId).catch(() => []),
-        getWrittenTests({ status: 'published' }).catch(() => []),
-        getWrittenSubmissions({ studentId }).catch(() => []),
+        getWrittenTests({ status: 'published' }).then(data=>({data,error:false as const})).catch(()=>({data:[] as WrittenTest[],error:true as const})),
+        getWrittenSubmissions({ studentId }).then(data=>({data,error:false as const})).catch(()=>({data:[] as WrittenSubmission[],error:true as const})),
       ]);
 
       setUnavailable(false);
-      setTests((fetchedTests || []).filter(t => !isWritten(t) || ((t as any).status === 'published' && fetchedWrittenTests.some(w => w.id === t.id))));
-      setSubmissions(fetchedSubs || []);
+      const writtenFailed=fetchedWrittenTests.error||fetchedWrittenSubs.error; setWrittenUnavailable(writtenFailed);
+      const authorizedWritten=fetchedWrittenTests.data.map(w=>({...w,file_url:'',file_type:(w.type==='short_question'?'short_question_proctored':'long_question_proctored') as unknown as TestPaper['file_type']})) as TestPaper[];
+      setTests([...(fetchedTests||[]).filter(t=>!isWritten(t)),...authorizedWritten]);
+      const authorizedSubmissions=fetchedWrittenSubs.data.map(w=>({...w,file_url:'',file_type:(w.test_type==='short_question'?'short_written':'long_written') as unknown as TestSubmission['file_type'],marks_obtained:w.final_score,max_marks:w.total_marks})) as TestSubmission[];
+      setSubmissions([...(fetchedSubs||[]).filter(s=>!authorizedSubmissions.some(w=>w.id===s.id)),...authorizedSubmissions]);
       setOfferings(fetchedOffs || []);
-      setWrittenTests(fetchedWrittenTests || []);
-      setWrittenSubmissions(fetchedWrittenSubs || []);
+      setWrittenTests(fetchedWrittenTests.data);
+      setWrittenSubmissions(fetchedWrittenSubs.data);
 
-      if (!selectedTestId && fetchedTests && fetchedTests.length > 0) {
-        setSelectedTestId(fetchedTests[0].id);
-      }
+      if(!selectedTestId){const first=fetchedTests?.[0]||authorizedWritten[0];if(first)setSelectedTestId(first.id);}
     } catch (err) {
       setUnavailable(true);
       console.error('[TestsPage] Fetch error:', err);
@@ -288,6 +290,7 @@ export const TestsPage: React.FC = () => {
 
   return (
     <StudentShell>
+      {writtenUnavailable && <p role="alert">Written exams temporarily unavailable. Standard papers remain available. <button onClick={fetchData}>Retry</button></p>}
       {unavailable && <p role="alert">History unavailable. Existing results may be outdated. <button onClick={fetchData}>Retry</button></p>}
       <div className="space-y-6 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
         {/* Header */}
@@ -574,8 +577,11 @@ export const TestsPage: React.FC = () => {
                 {currentSubmission || writtenSubmissions.some(s => s.test_id === selectedTest.id && s.student_id === studentId) ? (
                   <p>{currentSubmission?.status === 'graded' ? 'Graded' : 'Submitted'}</p>
                 ) : !(Date.now() <= deadline(selectedTest.due_date)) ? <p>Submission window closed.</p> : (
-                  <button type="button" className="bg-black text-white p-3 rounded-xl" onClick={() => {
-                    const paper = writtenTests.find(t => t.id === selectedTest.id && t.status === 'published');
+                  <button type="button" className="bg-black text-white p-3 rounded-xl" onClick={async () => {
+                    const id=selectedTest.id;
+                    let fresh:WrittenTest[];
+                    try{fresh=await getWrittenTests({status:'published'});}catch{window.alert('Unable to check the schedule. Please retry.');return;}
+                    const paper = fresh.find(t => t.id === id && t.status === 'published');
                     if (!paper?.questions?.some(q => String(q.type) !== 'mcq') || !(Date.now() <= deadline(selectedTest.due_date))) {
                       window.alert('This paper is unavailable. Please check with your teacher.'); return;
                     }

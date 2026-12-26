@@ -48,7 +48,14 @@ test('test deletion endpoint enforces JWT auth, profiles.role RBAC, 409 submissi
   const writtenTestsHandler = read('functions/_lib/writtenTestsHandler.ts');
   assert.match(writtenTestsHandler, /super_admin/);
   assert.match(writtenTestsHandler, /HAS_SUBMISSIONS/);
-  assert.match(writtenTestsHandler, /\.select\('id'\)/);
+  assert.match(writtenTestsHandler, /\.select\('id',\s*\{\s*count:\s*'exact'/);
+  assert.match(writtenTestsHandler, /subCountRes\.error\s*\|\|\s*subCountRes\.count\s*==\s*null/);
+  assert.match(writtenTestsHandler, /\.rpc\('delete_empty_written_test'/);
+  assert.match(writtenTestsHandler, /receipt\.data!==true/);
+  const emptySql=read('supabase/migrations/20261226061000_written_exam_compatibility.sql');
+  assert.match(emptySql,/for update/);
+  assert.match(emptySql,/exists\(select 1 from public\.test_submissions/);
+  assert.match(emptySql,/exists\(select 1 from public\.test_schedule_entries/);
 
   const server = read('server.ts');
   assert.match(server, /app\.delete\(['"]\/api\/tests\/del\/:testId['"]/);
