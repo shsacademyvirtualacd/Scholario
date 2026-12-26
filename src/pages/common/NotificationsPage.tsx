@@ -33,6 +33,7 @@ export const NotificationsPage: React.FC = () => {
 
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread' | 'classes' | 'announcements'>('all');
 
   const fetchNotifications = async () => {
@@ -41,7 +42,9 @@ export const NotificationsPage: React.FC = () => {
       setLoading(true);
       const data = await getNotificationsForUser(profile.id);
       setNotifications(data);
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       console.error('[NotificationsPage] Failed to load notifications:', err);
       toast.error('Could not load notifications');
     } finally {
@@ -82,7 +85,10 @@ export const NotificationsPage: React.FC = () => {
         .subscribe();
     }
 
+    const onVisible = () => { if (document.visibilityState === "visible") void fetchNotifications(); };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
       if (channel) {
         supabase.removeChannel(channel);
       }
@@ -234,14 +240,7 @@ export const NotificationsPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={fetchNotifications}
-              title="Refresh"
-              className="p-2.5 rounded-xl border border-[#E5E5E5] dark:border-zinc-800 hover:bg-[#F5F5F5] dark:hover:bg-zinc-800 text-white hover:text-[#171C26] transition-colors"
-            >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-            </button>
+            {loadFailed && <button type="button" onClick={fetchNotifications} className="rounded-xl px-4 py-2 font-bold text-sm bg-white/10 text-white">Try again</button>}
             {unreadCount > 0 && (
               <button
                 type="button"

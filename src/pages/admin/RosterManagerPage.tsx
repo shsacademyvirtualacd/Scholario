@@ -1671,7 +1671,7 @@ export const RosterManagerPage: React.FC = () => {
                 onClick={() => setDetailEntry(null)}
                 className="min-h-[44px] min-w-[44px] p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-neutral-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-neutral-800 shrink-0 flex items-center justify-center cursor-pointer"
               >
-                <X size={18} />
+                <span className="sch-close-label">Close</span>
               </button>
             </div>
 
@@ -1847,7 +1847,7 @@ export const RosterManagerPage: React.FC = () => {
                 onClick={() => setDrawerOpen(false)}
                 className="min-h-[44px] min-w-[44px] p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-neutral-200 rounded-lg hover:bg-zinc-100 dark:hover:bg-neutral-800 shrink-0 flex items-center justify-center cursor-pointer"
               >
-                <X size={18} />
+                <span className="sch-close-label">Close</span>
               </button>
             </div>
 
@@ -2102,7 +2102,7 @@ export const RosterManagerPage: React.FC = () => {
                 onClick={() => setEditStudentModalOpen(false)}
                 className="min-h-[44px] min-w-[44px] p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-neutral-200 rounded-lg shrink-0 flex items-center justify-center cursor-pointer"
               >
-                <X size={18} />
+                <span className="sch-close-label">Close</span>
               </button>
             </div>
 

@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'sonner';
+import PortalToaster from '../components/common/PortalToaster';
 import { DashboardFloatingAlerts } from '../components/common/DashboardFloatingAlerts';
 import { AuthProvider } from '../features/auth/AuthContext';
 import { StudentSectionsProvider } from '../features/auth/StudentSectionsContext';
@@ -147,7 +147,7 @@ const AppRouter: React.FC = () => (
     <OfflineBanner />
     <TopLoadingBar />
     <CookieConsentBanner />
-    <Toaster position="top-right" richColors closeButton />
+    <PortalToaster />
     <AuthProvider>
      <TemporaryPasswordGate>
       <StudentSectionsProvider>

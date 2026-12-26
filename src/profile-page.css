@@ -71,3 +71,16 @@
 @media (prefers-reduced-motion: reduce) {
   .sch-profile-edit { transition: none; }
 }
+
+/* Profile identity and management remain separate on real desktop windows. */
+@media(min-width:1024px) {
+ .sch-profile { max-width:1480px; width:100%; }
+ .sch-profile-grid {grid-template-columns:minmax(255px,.86fr) minmax(0,1.75fr);gap:24px;}
+ .sch-profile-grid > .sch-profile-identity,.sch-profile-grid > .sch-profile-settings {grid-column:auto;min-width:0;}
+ .sch-profile-hero {padding:2rem 1.4rem;}
+ .sch-profile-settings > div {padding:clamp(18px,2vw,26px);}
+ .sch-profile-name {font-size:1.65rem;}
+}
+.sch-profile-hero {background:radial-gradient(ellipse at 100% 0%,#394151,transparent 53%),#171c26;}
+.sch-profile-settings > div {border-radius:20px;}
+.sch-profile-settings h3 {font-weight:800;font-size:1rem;}

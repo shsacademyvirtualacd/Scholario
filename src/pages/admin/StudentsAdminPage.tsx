@@ -984,7 +984,7 @@ export const StudentsAdminPage: React.FC = () => {
                   onClick={() => setMobileFilterOpen(false)}
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center text-neutral-400"
                 >
-                  <X size={18} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 

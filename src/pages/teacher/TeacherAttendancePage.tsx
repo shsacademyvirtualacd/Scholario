@@ -1,3 +1,5 @@
+import { getPKTDateString } from '../../utils/pktUtils';
+import './teacher-workspace.css';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
@@ -19,7 +21,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import TeacherShell from '../../components/teacher/TeacherShell';
-import SectionHeader from '../../components/ui/SectionHeader';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
@@ -268,7 +269,7 @@ export const TeacherAttendancePage: React.FC = () => {
 
     const overallRate = totalMarked > 0
       ? Math.round(((presentCount + lateCount) / totalMarked) * 100)
-      : 100;
+      : null;
 
     const uniqueStudents = new Set(attendanceRecords.map(r => r.student_id)).size;
     const uniqueDates = new Set(attendanceRecords.map(r => r.session_date)).size;
@@ -347,23 +348,20 @@ export const TeacherAttendancePage: React.FC = () => {
     });
   };
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getPKTDateString();
 
   return (
     <TeacherShell>
       {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="teacher-hero flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <SectionHeader
-            title="Attendance Manager"
-            subtitle="Review, monitor, and manage verified student attendance across all your assigned classes."
-          />
+          <p className="teacher-kicker">Teacher workspace · Attendance</p><h1>Attendance Manager</h1><p>Review attendance for your assigned classes.</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => loadData(true)}
             disabled={refreshing}
-            className="btn btn-secondary text-xs font-bold py-2 px-3.5 inline-flex items-center gap-1.5 interactive"
+            className="teacher-action"
             title="Refresh attendance records"
           >
             <RotateCcw size={14} className={refreshing ? 'animate-spin text-[#F4C430]' : ''} />
@@ -373,7 +371,7 @@ export const TeacherAttendancePage: React.FC = () => {
       </div>
 
       {/* ── Teacher Summary Stat Cards ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="teacher-stats grid grid-cols-2 lg:grid-cols-5 gap-3">
         {/* Attendance Rate */}
         <div className="card card-elevated p-4 border border-[#E5E5E5] bg-white rounded-2xl relative overflow-hidden">
           <div className="flex items-center justify-between mb-2">
@@ -383,9 +381,9 @@ export const TeacherAttendancePage: React.FC = () => {
             </div>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-black text-[#111111]">{stats.overallRate}%</span>
+            <span className="text-2xl sm:text-3xl font-black text-[#111111]">{loading || stats.overallRate === null ? '—' : `${stats.overallRate}%`}</span>
             <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-              {stats.overallRate >= 75 ? 'Healthy' : 'Needs Attention'}
+              {loading ? 'Loading' : stats.overallRate === null ? 'No records' : stats.overallRate >= 75 ? 'Healthy' : 'Needs attention'}
             </span>
           </div>
           <p className="text-[10px] text-[#737373] mt-1 font-medium">Across your active classes</p>
@@ -417,7 +415,7 @@ export const TeacherAttendancePage: React.FC = () => {
           <div className="flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-black text-emerald-700">{stats.presentCount}</span>
             <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-              {stats.totalMarked > 0 ? `${Math.round((stats.presentCount / stats.totalMarked) * 100)}%` : '0%'}
+              {stats.totalMarked > 0 ? `${Math.round((stats.presentCount / stats.totalMarked) * 100)}%` : '—'}
             </span>
           </div>
           <p className="text-[10px] text-[#737373] mt-1 font-medium">On-time attendances</p>
@@ -434,7 +432,7 @@ export const TeacherAttendancePage: React.FC = () => {
           <div className="flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-black text-amber-700">{stats.lateCount}</span>
             <span className="text-[10px] text-amber-700 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-              {stats.totalMarked > 0 ? `${Math.round((stats.lateCount / stats.totalMarked) * 100)}%` : '0%'}
+              {stats.totalMarked > 0 ? `${Math.round((stats.lateCount / stats.totalMarked) * 100)}%` : '—'}
             </span>
           </div>
           <p className="text-[10px] text-[#737373] mt-1 font-medium">Late join check-ins</p>
@@ -451,7 +449,7 @@ export const TeacherAttendancePage: React.FC = () => {
           <div className="flex items-baseline gap-2">
             <span className="text-2xl sm:text-3xl font-black text-rose-700">{stats.absentCount}</span>
             <span className="text-[10px] text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
-              {stats.totalMarked > 0 ? `${Math.round((stats.absentCount / stats.totalMarked) * 100)}%` : '0%'}
+              {stats.totalMarked > 0 ? `${Math.round((stats.absentCount / stats.totalMarked) * 100)}%` : '—'}
             </span>
           </div>
           <p className="text-[10px] text-[#737373] mt-1 font-medium">Missed sessions</p>
@@ -460,32 +458,24 @@ export const TeacherAttendancePage: React.FC = () => {
 
       {/* ── View Navigation Tabs ── */}
       <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-2 overflow-x-auto no-scrollbar max-w-full">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div className="teacher-segments" role="group" aria-label="Attendance view">
           <button
+            type="button" aria-pressed={activeTab === 'records'}
             onClick={() => setActiveTab('records')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all inline-flex items-center gap-2 cursor-pointer ${
-              activeTab === 'records'
-                ? 'bg-[#111111] text-white shadow-xs'
-                : 'bg-white text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] border border-[#E5E5E5]'
-            }`}
           >
             <ClipboardCheck size={14} />
-            <span>Attendance Log Records</span>
+            <span>Attendance log</span>
             <span className={`px-1.5 py-0.2 rounded-full text-[10px] whitespace-nowrap ${activeTab === 'records' ? 'bg-[#F4C430] text-[#111111]' : 'bg-[#F0F0F0] text-[#737373]'}`}>
               {filteredRecords.length}
             </span>
           </button>
 
           <button
+            type="button" aria-pressed={activeTab === 'class_rosters'}
             onClick={() => setActiveTab('class_rosters')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all inline-flex items-center gap-2 cursor-pointer ${
-              activeTab === 'class_rosters'
-                ? 'bg-[#111111] text-white shadow-xs'
-                : 'bg-white text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] border border-[#E5E5E5]'
-            }`}
           >
             <BookOpen size={14} />
-            <span>By Assigned Class</span>
+            <span>By class</span>
             <span className={`px-1.5 py-0.2 rounded-full text-[10px] whitespace-nowrap ${activeTab === 'class_rosters' ? 'bg-[#F4C430] text-[#111111]' : 'bg-[#F0F0F0] text-[#737373]'}`}>
               {offerings.length}
             </span>
@@ -564,7 +554,7 @@ export const TeacherAttendancePage: React.FC = () => {
               )}
             </div>
             <button
-              onClick={() => setSelectedDate(todayStr)}
+              onClick={() => setSelectedDate(getPKTDateString())}
               className={`px-2.5 py-2 text-xs font-bold rounded-xl border transition-all ${
                 selectedDate === todayStr
                   ? 'bg-[#111111] text-white border-[#111111]'
@@ -689,7 +679,7 @@ export const TeacherAttendancePage: React.FC = () => {
               <span className="text-xs font-medium">Loading your attendance records...</span>
             </div>
           ) : filteredRecords.length === 0 ? (
-            <div className="py-16 text-center text-[#737373] bg-[#FAFAFA] rounded-xl border border-dashed border-[#E5E5E5] p-6">
+            <div className="teacher-empty text-center text-neutral-600">
               <ClipboardCheck size={36} className="mx-auto mb-2 text-[#A3A3A3]" />
               <p className="text-sm font-bold text-[#111111]">No attendance records found</p>
               <p className="text-xs text-[#737373] mt-1 max-w-md mx-auto">

@@ -63,6 +63,8 @@ export interface Env {
   GOOGLE_API_KEY?: string;
   VITE_GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VITE_VAPID_PUBLIC_KEY?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
   FROM_EMAIL?: string;
@@ -145,6 +147,18 @@ export default {
     const normalizedPath = url.pathname.replace(/\/+$/, '') || '/';
     if (normalizedPath === '/api/exam-submissions/upload-photo' || normalizedPath.startsWith('/api/exam-submissions/photo/')) {
       try { return await writtenPhoto(request,env,url); } catch { return Response.json({error:'Photo request failed'}, {status:500}); }
+    }
+    if (normalizedPath === '/api/push/vapid-public-key') {
+      const headers = { 'Cache-Control': 'no-store' };
+      if (request.method !== 'GET') return Response.json({ error: 'Method not allowed' }, { status: 405, headers });
+      const publicKey = (env.VAPID_PUBLIC_KEY || env.VITE_VAPID_PUBLIC_KEY || '').trim();
+      let valid = false;
+      try {
+        const raw = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '=');
+        valid = /^[A-Za-z0-9_-]{87}$/.test(publicKey) && raw.length === 65 && raw.charCodeAt(0) === 4;
+      } catch { /* Configuration unavailable */ }
+      if (!valid) return Response.json({ error: 'Push notifications are not configured' }, { status: 503, headers });
+      return Response.json({ publicKey }, { headers });
     }
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request, env);
     if (normalizedPath === '/api/student-class-meeting') return handleStudentClassMeeting(request, env);

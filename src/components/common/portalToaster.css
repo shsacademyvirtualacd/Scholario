@@ -1,0 +1,26 @@
+/* Feedback notifications inside the authenticated portal only. */
+.sch-portal-toaster[data-sonner-toaster] { --width: 390px; --border-radius: 22px; font-family: 'Plus Jakarta Sans', sans-serif; }
+.sch-portal-toaster [data-sonner-toast][data-styled="true"] {
+  background: #ffffff !important; color:#171c26 !important; border:1px solid #e5e1d9 !important;
+  border-radius: 20px; box-shadow: 0 8px 32px #171c2626, 0 1px 4px #171c2609;
+  gap: 12px; min-height: 72px; padding: 13px 15px;
+  transition: transform 460ms cubic-bezier(.22,1,.36,1),opacity 420ms ease, height 200ms ease;
+}
+.sch-portal-toaster [data-sonner-toast][data-mounted="false"] { --y: translateY(32px); }
+.sch-portal-toaster [data-sonner-toast][data-removed="true"][data-swipe-out="false"] { --y: translateY(32px); opacity:0; transition:transform 180ms ease-in,opacity 180ms ease-in; }
+.sch-portal-toaster [data-icon] { width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;background:#fbf2d5;color:#88650f;margin:0;border-radius:14px; }
+.sch-portal-toaster [data-type="success"] [data-icon] { background:#e7f7ee;color:#13784d; }
+.sch-portal-toaster [data-type="error"] [data-icon] { background:#fff0ed;color:#b23535; }
+.sch-portal-toaster [data-type="warning"] [data-icon] { background:#fef4d9;color:#9a680e; }
+.sch-portal-toaster [data-title] {font-size:13px;font-weight:750;line-height:1.4;color:#171c26;overflow-wrap:anywhere; }
+.sch-portal-toaster [data-description] {font-size:12px;color:#626a78;line-height:1.4; }
+.sch-portal-toaster [data-close-button] {display:none!important;}
+.sch-portal-toaster [data-sonner-toast][data-removed="false"][data-visible="false"] {pointer-events:none;}
+/* Keep the actionable announcement and transient action feedback from covering each other. */
+body:has(.sch-portal-toaster [data-sonner-toast][data-mounted="true"][data-removed="false"]) .sch-floating-alert {visibility:hidden;pointer-events:none;}
+@media(max-width:767px) {
+  .sch-portal-toaster[data-sonner-toaster] {bottom:calc(88px + env(safe-area-inset-bottom,0px))!important;}
+  .sch-portal-toaster[data-sonner-toaster][data-x-position="center"] {left:12px!important;right:12px!important;width:calc(100% - 24px);transform:none;}
+  .sch-portal-toaster [data-sonner-toast] {width:100%!important;}
+}
+@media(prefers-reduced-motion:reduce) {.sch-portal-toaster [data-sonner-toast]{transition:none!important;}}

@@ -181,14 +181,14 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
 
   return (
     <header
-      className={`sticky top-0 z-30 w-full backdrop-blur-md bg-[#f7f6f2]/95 dark:bg-[#111111]/95 border-b border-[#dedbd4]/70 dark:border-neutral-800 flex items-center justify-between px-3.5 sm:px-6 pt-[calc(18px+env(safe-area-inset-top,0px))] pb-[18px] sm:pt-0 sm:pb-0 sm:h-16 min-h-[76px] sm:min-h-0 shrink-0 transition-colors ${className}`}
+      className={`portal-workspace-header sticky top-0 z-30 w-full backdrop-blur-md bg-[#f7f6f2]/95 dark:bg-[#111111]/95 border-b border-[#dedbd4]/70 dark:border-neutral-800 flex items-center justify-between px-3.5 sm:px-6 pt-[calc(18px+env(safe-area-inset-top,0px))] pb-[18px] sm:pt-0 sm:pb-0 sm:h-16 min-h-[76px] sm:min-h-0 shrink-0 transition-colors ${className}`}
       style={{
         backdropFilter: 'blur(20px) saturate(180%)',
         WebkitBackdropFilter: 'blur(20px) saturate(180%)',
       }}
     >
       {/* ── Left Section: Hamburger + Route Title & Role label ── */}
-      <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
+      <div className="portal-header-title flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
         {/* Animated Hamburger (visible on all breakpoints: toggles drawer on mobile/tablet, collapses/expands rail on desktop) */}
         <button
           type="button"
@@ -216,7 +216,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
       </div>
 
       {/* ── Center Section: Global Search Bar (Tablet 220px, Desktop max-480px centered) ── */}
-      <div className="hidden sm:flex flex-1 items-center justify-center px-4 max-w-xl">
+      <div className="portal-header-search hidden sm:flex flex-1 items-center justify-center px-4 max-w-xl">
         <button
           type="button"
           onClick={onOpenSearch}
@@ -244,7 +244,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
       </div>
 
       {/* ── Right Section: Search (Mobile), Bell, Theme Toggle, PFP Avatar ── */}
-      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+      <div className="portal-header-actions flex items-center gap-1 sm:gap-2 shrink-0">
         {/* Mobile Search Button (44px target) */}
         <button
           type="button"
@@ -267,6 +267,9 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
           />
         </div>
 
+        <span className="portal-header-account hidden xl:block text-right text-xs font-semibold text-[#171c25] dark:text-white truncate max-w-[128px]">
+          {profile?.full_name || roleLabel}
+        </span>
         {/* User Profile Avatar with Dropdown Sheet (40px avatar in 44px container) */}
         <div className="w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center">
           <ProfileDropdownMenu

@@ -1,3 +1,4 @@
+import { rememberDashboardNoticeDismissal, isDashboardNoticeDismissed } from '../../lib/dashboardNoticeDismissal';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PortalModal from '../common/PortalModal';
@@ -105,7 +106,7 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
   const [currentIndex, setCurrentIndex] = useState(0);
   const [openNoticeId, setOpenNoticeId] = useState<string | null>(null);
   const [manualGuide, setManualGuide] = useState(false);
-  const [dontShowAgain, setDontShowAgain] = useState(false);
+  const dontShowAgain = true;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [guideStep, setGuideStep] = useState(0);
   const noticeKey = useCallback((notice: Announcement) =>
@@ -120,13 +121,12 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
     setOpenNoticeId(null);
     setManualGuide(false);
     setGuideStep(0);
-    setDontShowAgain(false);
     if (userId) {
       getActiveDashboardAnnouncements(role, userId)
         .then((announcements) => {
           if (!isMounted) return;
           const visible = announcements.filter((notice) =>
-            isOnboardingNotice(role, notice) || !sessionNoticeDismissals.has(noticeKey(notice))
+            !sessionNoticeDismissals.has(noticeKey(notice)) && !isDashboardNoticeDismissed(userId, notice)
           );
           timer = setTimeout(() => {
             if (isMounted) setQueue(visible);
@@ -141,8 +141,7 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
       if (role !== 'student' || !userId) return;
       setManualGuide(true);
       setGuideStep(0);
-      setDontShowAgain(false);
-    };
+      };
     window.addEventListener('open-student-guide', handleManualOpen);
 
     return () => {
@@ -184,16 +183,18 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
       onAction: () => {
         if (!active) return;
         setOpenNoticeId(id);
-        setDontShowAgain(false);
-        remove(id);
+            remove(id);
       },
       onDismiss: () => {
         if (!active) return;
         sessionNoticeDismissals.add(id);
+        if (userId) {
+          rememberDashboardNoticeDismissal(userId, queuedNotice);
+          void dismissDashboardAnnouncement(queuedNotice.id, userId).catch(err => console.warn('[DashboardNoticeModal] Device dismissal saved, account sync failed', err));
+        }
         setCurrentIndex((prev) => prev + 1);
         setGuideStep(0);
-        setDontShowAgain(false);
-      },
+          },
     });
     // A genuinely expired notice must not hold up the following messages.
     let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -212,30 +213,27 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
       if (expiry) clearTimeout(expiry);
       remove(id);
     };
-  }, [queuedNotice, identity, owner, role, manualGuide, openNoticeId, noticeKey, enqueue, remove]);
+  }, [queuedNotice, identity, owner, role, manualGuide, openNoticeId, noticeKey, enqueue, remove, userId]);
 
   if (!identity || owner !== identity || !currentAnnouncement || (!isOnboardingNotice(role, currentAnnouncement) && openNoticeId !== currentKey)) return null;
 
-  const handleDismissAndAdvance = async (permanent: boolean) => {
-    if (permanent && userId && currentAnnouncement?.id) {
-      try {
-        setIsSubmitting(true);
-        await dismissDashboardAnnouncement(currentAnnouncement.id, userId);
-      } catch (err) {
-        console.warn('[DashboardNoticeModal] Error recording dismissal:', err);
-      } finally {
-        setIsSubmitting(false);
-      }
+  const handleDismissAndAdvance = async (_permanent: boolean) => {
+    // An acknowledged automatic notice should not force itself open again.
+    // Manual walkthroughs remain available and never create a new dismissal.
+    if (!manualGuide && userId && currentKey) {
+      sessionNoticeDismissals.add(currentKey);
+      rememberDashboardNoticeDismissal(userId, currentAnnouncement);
+      setIsSubmitting(true);
+      try { await dismissDashboardAnnouncement(currentAnnouncement.id, userId); }
+      catch (err) { console.warn('[DashboardNoticeModal] Dismissal saved on this device; account sync failed:', err); }
+      finally { setIsSubmitting(false); }
     }
-    if (manualGuide) {
-      setManualGuide(false);
-    } else {
-      if (!isOnboardingNotice(role, currentAnnouncement) && currentKey) sessionNoticeDismissals.add(currentKey);
-      setCurrentIndex((prev) => prev + 1);
+    if (manualGuide) setManualGuide(false);
+    else {
+      setCurrentIndex(prev => prev + 1);
       setOpenNoticeId(null);
     }
     setGuideStep(0);
-    setDontShowAgain(false);
   };
 
   const handleActionClick = async () => {
@@ -297,7 +295,7 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
               title="Close guide"
               aria-label="Close"
             >
-              <X size={18} />
+              <span className="px-3 text-xs font-bold">Close</span>
             </button>
           </div>
 
@@ -368,16 +366,7 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
         {/* Modal Footer Controls */}
         <div className="p-4 sm:p-5 bg-neutral-50 dark:bg-neutral-850 border-t border-neutral-200 dark:border-neutral-800 flex flex-col gap-3 shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            {/* Don't show again checkbox (unchecked by default) */}
-            <label className="flex items-center gap-2.5 cursor-pointer select-none text-xs font-semibold text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200">
-              <input
-                type="checkbox"
-                checked={dontShowAgain}
-                onChange={(e) => setDontShowAgain(e.target.checked)}
-                className="w-4 h-4 text-[#F4C430] rounded border-neutral-300 dark:border-neutral-700 focus:ring-[#F4C430] accent-[#F4C430] cursor-pointer"
-              />
-              <span>Don't show this notice again</span>
-            </label>
+            <p className="text-xs text-neutral-600 font-medium">This notice won’t pop up again after you dismiss it.</p>
 
             {/* Stepper / Action Buttons */}
             {isStudentGuide ? (
@@ -430,7 +419,7 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
                   onClick={() => handleDismissAndAdvance(false)}
                   className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors cursor-pointer"
                 >
-                  Remind later
+                  Dismiss
                 </button>
 
                 {currentAnnouncement.action_label ? (

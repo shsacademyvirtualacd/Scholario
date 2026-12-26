@@ -324,7 +324,7 @@ export const AnnouncementBanner: React.FC = () => {
       open
       title={detail.title || typeConfig.label}
       subtitle={typeConfig.label}
-      onClose={() => setDetail(null)}
+      onClose={() => detail.is_dismissible ? handleDetailDismiss() : setDetail(null)}
       footer={detail.is_dismissible ? (
         <button type="button" className="rounded-xl px-4 py-3 font-semibold text-sm text-white bg-violet-700" onClick={handleDetailDismiss}>
           Dismiss announcement

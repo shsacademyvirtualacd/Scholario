@@ -555,7 +555,7 @@ export const AdminVisibilityRequestsPage: React.FC = () => {
                   onClick={() => setRejectModalOpen(false)}
                   className="p-1 rounded-lg text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] transition-colors"
                 >
-                  <X size={16} />
+                  <span className="sch-close-label">Close</span>
                 </button>
               </div>
 

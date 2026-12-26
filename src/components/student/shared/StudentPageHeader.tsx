@@ -17,7 +17,7 @@ export const StudentPageHeader: React.FC<StudentPageHeaderProps> = ({
   breadcrumbs,
 }) => {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2 border-b border-neutral-200 dark:border-neutral-800">
+    <div className="portal-page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2 border-b border-neutral-200 dark:border-neutral-800">
       <div className="space-y-1 min-w-0">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400 mb-1">
@@ -65,7 +65,7 @@ export const StudentPageHeader: React.FC<StudentPageHeaderProps> = ({
       </div>
 
       {action && (
-        <div className="shrink-0 flex items-center gap-2 pt-1 sm:pt-0">
+        <div className="portal-page-header-actions shrink-0 flex items-center gap-2 pt-1 sm:pt-0">
           {action}
         </div>
       )}
