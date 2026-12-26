@@ -1,4 +1,5 @@
 import { readCompleteDirectory } from './adminDirectory';
+import { noteDownloadName } from './noteDownloadName';
 // ─────────────────────────────────────────────────────────────────────────────
 // Central Data Service
 // All Supabase reads/writes go through functions in this file.
@@ -2086,7 +2087,7 @@ export async function downloadNoteBlob(note: any, onProgress?: (progress: number
     // Fallback if ReadableStream is not supported
     const blob = await response.blob();
     if (onProgress) onProgress(100);
-    triggerDownload(blob, note);
+    triggerDownload(blob, note, response.headers.get('Content-Disposition'));
     return;
   }
   
@@ -2110,15 +2111,15 @@ export async function downloadNoteBlob(note: any, onProgress?: (progress: number
     }
   }
   
-  const blob = new Blob(chunks, { type: response.headers.get('Content-Type') || 'application/pdf' });
-  triggerDownload(blob, note);
+  const blob = new Blob(chunks, { type: response.headers.get('Content-Type') || 'application/octet-stream' });
+  triggerDownload(blob, note, response.headers.get('Content-Disposition'));
 }
 
-function triggerDownload(blob: Blob, note: any) {
+function triggerDownload(blob: Blob, note: any, disposition: string | null) {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = objectUrl;
-  link.download = note.title ? `${note.title.replace(/[^a-zA-Z0-9_\-\.]/g, '_')}.pdf` : 'download.pdf';
+  link.download = noteDownloadName(note, disposition, blob.type);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -2169,7 +2170,7 @@ export async function insertNote(payload: Omit<Note, 'id' | 'created_at'>): Prom
 }
 
 /** Teacher/Admin: delete a note */
-export async function deleteNote(noteId: string): Promise<void> {
+export async function deleteNote(noteId: string): Promise<{ storageCleanupPending: boolean }> {
   const { data: { session } } = await supabase.auth.getSession();
   const token = session?.access_token || '';
 
@@ -2187,6 +2188,11 @@ export async function deleteNote(noteId: string): Promise<void> {
     } catch {}
     throw new Error(`Delete failed: ${errMsg}`);
   }
+  const receipt = await response.json().catch(() => null);
+  if (receipt?.success !== true || receipt.id !== noteId || typeof receipt.storageCleanupPending !== 'boolean') {
+    throw new Error('Note deletion was not confirmed. Refresh notes before trying again.');
+  }
+  return { storageCleanupPending: receipt.storageCleanupPending };
 }
 
 // =============================================================================
