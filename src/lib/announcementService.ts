@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { Announcement } from '../types';
+import { isDashboardNoticeDismissed, isDismissalCurrent } from './dashboardNoticeDismissal';
 
 // ─── Default Fallback Announcements ─────────────────────────────────────────
 // Used when database table is freshly provisioned or in offline/demo modes.
@@ -160,39 +161,27 @@ export async function getActiveDashboardAnnouncements(
       .lte('starts_at', nowIso)
       .order('starts_at', { ascending: false });
 
-    let announcements: Announcement[] = [];
-
-    if (!annErr && rawAnnouncements && rawAnnouncements.length > 0) {
-      announcements = (rawAnnouncements as Announcement[]).filter((ann) => {
-        // Check ends_at
-        if (ann.ends_at && new Date(ann.ends_at).getTime() < Date.now()) return false;
-        // Role check
-        const roles = Array.isArray(ann.target_roles) ? ann.target_roles : ['all'];
-        return roles.includes('all') || roles.includes(userRole);
-      });
-    } else {
-      // Fallback default guides if database table has not yet been seeded
-      if (userRole === 'student') {
-        announcements = [DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT];
-      } else if (userRole === 'teacher') {
-        announcements = [DEFAULT_TEACHER_ONBOARDING_ANNOUNCEMENT];
-      }
-    }
+    if (annErr) throw annErr;
+    const announcements = ((rawAnnouncements || []) as Announcement[]).filter((ann) => {
+      if (ann.ends_at && new Date(ann.ends_at).getTime() <= Date.now()) return false;
+      const roles = Array.isArray(ann.target_roles) ? ann.target_roles : ['all'];
+      return roles.includes('all') || roles.includes(userRole);
+    });
 
     if (announcements.length === 0) return [];
 
     // Check dismissals
-    let dismissedIds = new Set<string>();
+    const dismissedAt = new Map<string, string>();
 
     if (userId) {
       try {
         const { data: dismissals, error: disErr } = await supabase
           .from('announcement_dismissals')
-          .select('announcement_id')
+          .select('announcement_id,dismissed_at')
           .eq('user_id', userId);
 
         if (!disErr && dismissals) {
-          dismissals.forEach((d: any) => dismissedIds.add(d.announcement_id));
+          dismissals.forEach((d: any) => dismissedAt.set(d.announcement_id, d.dismissed_at));
         }
       } catch (e) {
         console.warn('[announcementService] Error querying dismissals table:', e);
@@ -201,7 +190,7 @@ export async function getActiveDashboardAnnouncements(
     }
 
     // Filter out dismissed
-    return announcements.filter((a) => !dismissedIds.has(a.id));
+    return announcements.filter(a => !userId || (!isDashboardNoticeDismissed(userId, a) && !isDismissalCurrent(dismissedAt.get(a.id), a)));
   } catch (err) {
     console.error('[announcementService] getActiveDashboardAnnouncements error:', err);
     return [];
@@ -215,25 +204,13 @@ export async function dismissDashboardAnnouncement(
   announcementId: string,
   userId: string
 ): Promise<void> {
-  // 2. Database persistence
-  try {
-    const { error } = await (supabase as any)
-      .from('announcement_dismissals')
-      .upsert(
-        {
-          announcement_id: announcementId,
-          user_id: userId,
-          dismissed_at: new Date().toISOString(),
-        },
-        { onConflict: 'announcement_id,user_id' }
-      );
-
-    if (error) {
-      console.warn('[announcementService] Upsert dismissal to database failed:', error.message);
-    }
-  } catch (err) {
-    console.warn('[announcementService] Dismissal error:', err);
-  }
+  const { error } = await (supabase as any)
+    .from('announcement_dismissals')
+    .upsert(
+      { announcement_id: announcementId, user_id: userId, dismissed_at: new Date().toISOString() },
+      { onConflict: 'announcement_id,user_id' }
+    );
+  if (error) throw error;
 }
 
 // ─── Admin Management Methods ───────────────────────────────────────────────

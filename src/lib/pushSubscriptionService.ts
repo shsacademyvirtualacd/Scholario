@@ -1,82 +1,89 @@
+/// <reference types="vite/client" />
 import { supabase } from './supabase';
 import type { Profile } from '../types';
 
-export const VAPID_PUBLIC_KEY =
-  ((import.meta as any).env?.VITE_VAPID_PUBLIC_KEY as string) || '';
+// Static Vite access allows the compiler to substitute the build-time value.
+export const VAPID_PUBLIC_KEY = (import.meta.env?.VITE_VAPID_PUBLIC_KEY || '').trim();
 
-/**
- * Converts a base64url VAPID public key string into a Uint8Array required by pushManager.subscribe().
- */
 export function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const cleanStr = (base64String || '').trim();
-  const padding = '='.repeat((4 - (cleanStr.length % 4)) % 4);
-  const base64 = (cleanStr + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = (typeof window !== 'undefined' ? window.atob : atob)(base64);
-  const outputArray = new Uint8Array(rawData.length);
-
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
+  const clean = base64String.trim();
+  const padding = '='.repeat((4 - clean.length % 4) % 4);
+  return Uint8Array.from(atob((clean + padding).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 }
 
-/**
- * Checks if a subscription's applicationServerKey matches the given VAPID public key.
- */
-export function doesSubscriptionMatchVapidKey(
-  subscription: PushSubscription | null,
-  vapidPublicKey: string
-): boolean {
-  if (!subscription) return false;
+export function validPublicKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{87}$/.test(value.trim())) return false;
   try {
-    const rawAppKey = subscription.options?.applicationServerKey;
-    if (!rawAppKey) return false;
-    const currentKeyBytes = urlBase64ToUint8Array(vapidPublicKey);
-    const existingKeyBytes = new Uint8Array(rawAppKey);
-    if (existingKeyBytes.length !== currentKeyBytes.length) {
-      return false;
-    }
-    for (let i = 0; i < existingKeyBytes.length; i++) {
-      if (existingKeyBytes[i] !== currentKeyBytes[i]) {
-        return false;
-      }
-    }
-    return true;
-  } catch {
-    return false;
-  }
+    const bytes = urlBase64ToUint8Array(value);
+    return bytes.length === 65 && bytes[0] === 4;
+  } catch { return false; }
 }
 
-/**
- * Removes any subscription that doesn't match the current VAPID key
- * and returns true if an old subscription was cleaned up.
- */
-export async function cleanupOutdatedSubscription(): Promise<boolean> {
-  if (!isPushSupported()) return false;
+export async function resolvePushPublicKey(): Promise<string> {
+  if (validPublicKey(VAPID_PUBLIC_KEY)) return VAPID_PUBLIC_KEY;
   try {
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
-    if (sub && !doesSubscriptionMatchVapidKey(sub, VAPID_PUBLIC_KEY)) {
-      console.warn('[PushSubscription] Cleaning up outdated VAPID subscription from browser and DB...');
-      const endpoint = sub.endpoint;
-      await sub.unsubscribe();
-      if (endpoint) {
-        await (supabase as any)
-          .from('push_subscriptions')
-          .delete()
-          .eq('endpoint', endpoint);
-      }
-      return true;
+    const response = await fetch('/api/push/vapid-public-key', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(6000),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      if (validPublicKey(data.publicKey)) return data.publicKey.trim();
     }
-  } catch (err) {
-    console.warn('[PushSubscription] Error cleaning up outdated subscription:', err);
-  }
-  return false;
+  } catch { /* Configuration unavailable; no browser subscription is touched. */ }
+  throw new Error('Push notifications are temporarily unavailable: the server notification key is not configured. Please contact Scholario support.');
 }
 
-/**
- * Detects friendly browser and OS string for device identification.
- */
+export function pushSettingsError(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.name === 'NotAllowedError') return 'Browser permission is blocked. Open site permissions and allow notifications.';
+    if (error.name === 'InvalidStateError') return 'The browser could not update its notification registration. Close and reopen Scholario, then retry.';
+    if (error.name === 'AbortError') return 'The browser push service could not be reached. Check your connection and try again.';
+    if (error.message.startsWith('Push notifications') || error.message.startsWith('Your browser') || error.message.startsWith('Your account') || error.message.startsWith('Could not')) return error.message;
+  }
+  return 'Could not update notifications. Check your connection and try again.';
+}
+
+export function doesSubscriptionMatchVapidKey(subscription: PushSubscription | null, key: string): boolean {
+  if (!subscription || !validPublicKey(key)) return false;
+  try {
+    const actual = subscription.options.applicationServerKey;
+    if (!actual) return false;
+    const expected = urlBase64ToUint8Array(key);
+    const existing = new Uint8Array(actual);
+    return existing.length === expected.length && existing.every((b, i) => b === expected[i]);
+  } catch { return false; }
+}
+
+export function isPushSupported(): boolean {
+  return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+async function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([promise, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), 8000); })]);
+  } finally { clearTimeout(timer); }
+}
+
+export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (!isPushSupported()) return null;
+  const registration = await withTimeout(navigator.serviceWorker.register('/sw.js', { scope: '/' }), 'Your browser notification service could not start. Reload Scholario and try again.');
+  if (registration.active) return registration;
+  return withTimeout(navigator.serviceWorker.ready, 'Your browser notification service could not start. Reload Scholario and try again.');
+}
+
+function disabledKey(userId: string) { return 'scholario-push-disabled:' + userId; }
+function pushDisabled(userId: string) {
+  try { return localStorage.getItem(disabledKey(userId)) === '1'; } catch { return false; }
+}
+function setPushDisabled(userId: string, disabled: boolean) {
+  try {
+    if (disabled) localStorage.setItem(disabledKey(userId), '1');
+    else localStorage.removeItem(disabledKey(userId));
+  } catch { /* Browser storage unavailable. */ }
+}
+
 export function getDeviceInfo(): string {
   if (typeof window === 'undefined') return 'Unknown Device';
   const ua = navigator.userAgent;
@@ -87,248 +94,111 @@ export function getDeviceInfo(): string {
   else if (ua.includes('Edge') || ua.includes('Edg')) browser = 'Edge';
   else if (ua.includes('Chrome')) browser = 'Chrome';
   else if (ua.includes('Safari')) browser = 'Safari';
-
   let os = 'Unknown OS';
   if (ua.includes('Win')) os = 'Windows';
   else if (ua.includes('iPhone') || ua.includes('iPad')) os = 'iOS';
   else if (ua.includes('Mac')) os = 'macOS';
   else if (ua.includes('Android')) os = 'Android';
   else if (ua.includes('Linux')) os = 'Linux';
-
   return `${browser} on ${os}`;
 }
 
-/**
- * Checks if the current browser already has an active push subscription.
- */
-/**
- * Checks if the current browser already has an active push subscription matching current VAPID key.
- */
-export async function isPushSubscribed(): Promise<boolean> {
-  if (!isPushSupported()) return false;
-  try {
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
-    if (!sub) return false;
-    return doesSubscriptionMatchVapidKey(sub, VAPID_PUBLIC_KEY);
-  } catch {
-    return false;
-  }
+async function currentUserId(): Promise<string> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user?.id) throw new Error('Your account session could not be verified. Sign in again and retry.');
+  return data.user.id;
 }
 
-/**
- * Checks if the current browser environment supports Service Worker and Web Push.
- */
-export function isPushSupported(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    'serviceWorker' in navigator &&
-    'PushManager' in window &&
-    'Notification' in window
-  );
+/** Read-only; never unsubscribes on opening a settings page. */
+export async function isPushSubscribed(userId?: string): Promise<boolean> {
+  if (!isPushSupported() || !userId || pushDisabled(userId) || Notification.permission !== 'granted') return false;
+  const key = await resolvePushPublicKey();
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  if (!registration?.active) return false;
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription || !doesSubscriptionMatchVapidKey(subscription, key)) return false;
+  // Browser permission alone is not proof of server registration.
+  const { data, error } = await (supabase as any).from('push_subscriptions').select('endpoint').eq('user_id', userId).eq('endpoint', subscription.endpoint).maybeSingle();
+  if (error) throw new Error('Could not verify notification registration. Check your connection and retry.');
+  return !!data;
 }
 
-/**
- * Registers the root Service Worker (/sw.js) if supported.
- */
-export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (!isPushSupported()) {
-    return null;
+type PushProfile = Profile | { id: string; role?: string; grade?: string; board?: string };
+/** Explicit settings toggles opt back in; background synchronization respects opt-outs. */
+export async function subscribeUserToPush(profile: PushProfile | null, explicit = false): Promise<PushSubscription | null> {
+  if (!isPushSupported() || !profile?.id || Notification.permission !== 'granted') return null;
+  if (!explicit && pushDisabled(profile.id)) return null;
+  const key = await resolvePushPublicKey(); // validate BEFORE any destructive browser operation
+  const owner = await currentUserId();
+  if (owner !== profile.id) throw new Error('Your account changed. Reload Scholario and retry.');
+  const registration = await registerPushServiceWorker();
+  if (!registration) throw new Error('Your browser does not support background notifications.');
+  let subscription = await registration.pushManager.getSubscription();
+  let newSubscription = false;
+  if (subscription && !doesSubscriptionMatchVapidKey(subscription, key)) {
+    // Only an explicit opt-in can replace a subscription. Background refresh never changes it.
+    if (!explicit) return null;
+    const oldEndpoint = subscription.endpoint;
+    const { error } = await (supabase as any).from('push_subscriptions').delete().eq('user_id', owner).eq('endpoint', oldEndpoint);
+    if (error) throw new Error('Could not remove the previous notification registration. Retry when connected.');
+    if (!(await subscription.unsubscribe())) throw new Error('Your browser could not remove its previous notification registration. Retry.');
+    subscription = null;
   }
-
-  try {
-    const registration = await navigator.serviceWorker.register('/sw.js', {
-      scope: '/',
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(key) as unknown as BufferSource,
     });
-    await navigator.serviceWorker.ready;
-    return registration;
-  } catch (err) {
-    console.warn('[PushServiceWorker] Registration failed:', err);
-    return null;
+    newSubscription = true;
   }
+  if (!subscription) throw new Error('Your browser did not create a notification registration.');
+  const subJson = subscription.toJSON();
+  const endpoint = subscription.endpoint;
+  const p256dh = subJson.keys?.p256dh;
+  const auth = subJson.keys?.auth;
+  if (!p256dh || !auth || !endpoint) {
+    if (newSubscription) await subscription.unsubscribe().catch(() => false);
+    throw new Error('Your browser produced an incomplete notification registration. Retry.');
+  }
+  // Re-check the session before saving; scope the write to the authenticated owner.
+  if (await currentUserId() !== owner) {
+    if (newSubscription) await subscription.unsubscribe().catch(() => false);
+    throw new Error('Your account changed. Reload Scholario and retry.');
+  }
+  try {
+    const table = () => (supabase as any).from('push_subscriptions');
+    const { data: own, error: lookupError } = await table().select('endpoint').eq('user_id', owner).eq('endpoint', endpoint).maybeSingle();
+    if (lookupError) throw lookupError;
+    const record = {
+      user_id: owner, role: profile.role || 'student', endpoint, p256dh, auth,
+      device_info: getDeviceInfo(), subscription_json: subJson, updated_at: new Date().toISOString(),
+    };
+    // Never transfer an existing endpoint to another owner via conflict upsert.
+    const { data: saved, error } = await (own
+      ? table().update(record).eq('user_id', owner).eq('endpoint', endpoint)
+      : table().insert(record)).select('endpoint').single();
+    if (error || saved?.endpoint !== endpoint) throw error || new Error('Subscription save unconfirmed');
+  } catch {
+    // A new local subscription without a saved server row must not appear enabled.
+    if (newSubscription) await subscription.unsubscribe().catch(() => false);
+    throw new Error('Could not save notification registration. Please contact Scholario support if retrying does not help.');
+  }
+  // No user-agent-based deletions: distinct devices can share the exact same device description.
+  if (explicit) setPushDisabled(owner, false);
+  return subscription;
 }
 
-/**
- * Subscribes the current user to Web Push notifications using VAPID.
- * Sends the subscription to Supabase and stores it in push_subscriptions table.
- */
-export async function subscribeUserToPush(
-  profile: Profile | { id: string; role?: string; grade?: string; board?: string } | null
-): Promise<PushSubscription | null> {
-  if (!isPushSupported() || !profile?.id) {
-    return null;
-  }
-
-  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
-    return null;
-  }
-
-  try {
-    const registration = await registerPushServiceWorker();
-    if (!registration) {
-      console.warn('[PushSubscription] Service worker registration unavailable');
-      return null;
-    }
-
-    // Ensure service worker is active/ready
-    await navigator.serviceWorker.ready;
-
-    let subscription = await registration.pushManager.getSubscription();
-    const convertedVapidKey = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
-
-    // If an existing subscription exists, verify if its public key matches the current VAPID key
-    if (subscription) {
-      const keyMatches = doesSubscriptionMatchVapidKey(subscription, VAPID_PUBLIC_KEY);
-      if (!keyMatches) {
-        console.warn('[PushSubscription] VAPID key mismatch detected. Removing stale browser subscription and DB record...');
-        const oldEndpoint = subscription.endpoint;
-        try {
-          await subscription.unsubscribe();
-        } catch (unsubErr) {
-          console.warn('[PushSubscription] Could not unsubscribe old subscription:', unsubErr);
-        }
-        if (oldEndpoint) {
-          try {
-            await (supabase as any)
-              .from('push_subscriptions')
-              .delete()
-              .eq('endpoint', oldEndpoint);
-          } catch (delErr) {
-            console.warn('[PushSubscription] Failed to remove stale endpoint from DB:', delErr);
-          }
-        }
-        subscription = null;
-      }
-    }
-
-    // Create a new subscription if none exists or if old one had a key mismatch
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: convertedVapidKey as unknown as BufferSource,
-      });
-    }
-
-    if (!subscription) {
-      console.warn('[PushSubscription] Failed to obtain push subscription from browser');
-      return null;
-    }
-
-    const subJson = subscription.toJSON();
-    const endpoint = subscription.endpoint;
-    const p256dh = subJson.keys?.p256dh || '';
-    const auth = subJson.keys?.auth || '';
-
-    const role = profile.role || 'student';
-    const deviceInfo = getDeviceInfo();
-
-    // 1. Direct Supabase push_subscriptions upsert
-    const { error: dbError } = await (supabase as any)
-      .from('push_subscriptions')
-      .upsert(
-        {
-          user_id: profile.id,
-          role,
-          endpoint,
-          p256dh,
-          auth,
-          device_info: deviceInfo,
-          subscription_json: subJson,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'endpoint' }
-      );
-
-    if (dbError) {
-      console.error('[PushSubscription] Supabase push_subscriptions upsert error:', dbError);
-      throw new Error(`Failed to save subscription in database: ${dbError.message}`);
-    }
-
-    console.log('[PushSubscription] Successfully saved push subscription for user:', profile.id);
-
-    // 2. Remove stale subscriptions for the same user on the same device with older endpoints
-    try {
-      await (supabase as any)
-        .from('push_subscriptions')
-        .delete()
-        .eq('user_id', profile.id)
-        .eq('device_info', deviceInfo)
-        .neq('endpoint', endpoint);
-    } catch (cleanupErr) {
-      console.warn('[PushSubscription] Cleanup stale subscriptions notice:', cleanupErr);
-    }
-
-    // 3. Inform Express server API if running in fullstack mode (non-fatal on Cloudflare Pages)
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          user_id: profile.id,
-          role,
-          endpoint,
-          p256dh,
-          auth,
-          device_info: deviceInfo,
-          subscription_json: subJson,
-        }),
-      }).catch(() => {});
-    } catch {
-      // ignore
-    }
-
-    return subscription;
-  } catch (err: any) {
-    console.error('[PushSubscription] Error subscribing user to push:', err);
-    throw err;
-  }
-}
-
-/**
- * Unsubscribes the current device from Web Push and removes it from Supabase.
- */
-export async function unsubscribeUserFromPush(): Promise<boolean> {
-  if (!isPushSupported()) return false;
-
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
-
-    if (subscription) {
-      const endpoint = subscription.endpoint;
-      await subscription.unsubscribe();
-
-      // Delete from Supabase push_subscriptions table
-      const { error } = await (supabase as any)
-        .from('push_subscriptions')
-        .delete()
-        .eq('endpoint', endpoint);
-
-      if (error) {
-        console.warn('[PushSubscription] Supabase delete subscription error:', error);
-      }
-
-      // Inform Express server API if running (non-fatal)
-      try {
-        fetch('/api/push/unsubscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpoint }),
-        }).catch(() => {});
-      } catch {
-        // ignore
-      }
-
-      return true;
-    }
-    return false;
-  } catch (err) {
-    console.warn('[PushSubscription] Unsubscribe error:', err);
-    return false;
-  }
+export async function unsubscribeUserFromPush(userId?: string): Promise<boolean> {
+  if (!isPushSupported() || !userId) return false;
+  const owner = await currentUserId();
+  if (owner !== userId) throw new Error('Your account changed. Reload Scholario and retry.');
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) { setPushDisabled(owner, true); return true; }
+  // Preserve the browser subscription if its server record cannot be removed.
+  const { error } = await (supabase as any).from('push_subscriptions').delete().eq('user_id', owner).eq('endpoint', subscription.endpoint);
+  if (error) throw new Error('Could not remove notification registration. Check your connection and retry.');
+  setPushDisabled(owner, true); // auth refresh must not turn off-device notifications back on
+  if (!(await subscription.unsubscribe())) throw new Error('Your browser could not turn off notifications. Check site permissions.');
+  return true;
 }
