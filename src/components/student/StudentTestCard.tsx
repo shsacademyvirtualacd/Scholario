@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { TestPaper, TestSubmission } from '../../types';
 import { downloadTestBlob } from '../../lib/db';
+import { getTestDeadlineState } from '../../lib/testDeadline';
 import { MathText } from '../common/MathText';
 import {
   formatProperName,
@@ -40,16 +41,8 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
 }) => {
   const [downloading, setDownloading] = useState(false);
 
-  // Due date arithmetic
-  const now = new Date();
-  const dueDate = new Date(test.due_date);
-  dueDate.setHours(23, 59, 59, 999);
-  const diffTime = dueDate.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-  const isOverdue = diffDays < 0;
-  const isDueToday = diffDays === 0;
-  const isDueSoon = diffDays > 0 && diffDays <= 2;
+  // Calendar labels are Pakistan-local; submission access uses the exact instant.
+  const {deadlineMs,diffDays,isOverdue,isDueToday,isDueSoon}=getTestDeadlineState(test.due_date);
 
   const isSubmitted = Boolean(submission);
   const isGraded = submission?.status === 'graded';
@@ -58,7 +51,7 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
   const isSubmittedLate =
     isSubmitted &&
     submission?.submitted_at &&
-    new Date(submission.submitted_at).getTime() > dueDate.getTime();
+    new Date(submission.submitted_at).getTime() > deadlineMs;
 
   const handleDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -90,6 +83,10 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
   let dueLabel = '';
   if (isSubmitted) {
     dueLabel = `Submitted ${formatStandardDate(submission?.submitted_at)}`;
+  } else if (!Number.isFinite(diffDays)) {
+    dueLabel = 'Deadline unavailable';
+  } else if (isOverdue && diffDays === 0) {
+    dueLabel = 'Overdue';
   } else if (isOverdue) {
     const absDays = Math.abs(diffDays);
     dueLabel = `Overdue by ${absDays} ${absDays === 1 ? 'day' : 'days'}`;
