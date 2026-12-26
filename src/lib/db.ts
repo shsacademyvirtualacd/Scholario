@@ -2200,7 +2200,7 @@ export async function getTestsForStudent(grade: string, stream?: string, boardId
 }
 
 /** Admin / Teacher: get all test papers with optional teacher/grade/subject filters */
-export async function getAllTests(): Promise<TestPaper[]> {
+export async function getAllTests(reportLoadFailure = false): Promise<TestPaper[]> {
   try {
     const { data: testsData, error: testsErr } = await (supabase as any)
       .from('tests')
@@ -2208,15 +2208,17 @@ export async function getAllTests(): Promise<TestPaper[]> {
       .order('created_at', { ascending: false });
 
     if (testsErr) {
+      if (reportLoadFailure) throw testsErr;
       console.warn('[getAllTests] error:', testsErr);
       return [];
     }
 
     // Fetch submissions to calculate counts
-    const { data: subsData } = await (supabase as any)
+    const { data: subsData, error: subsError } = await (supabase as any)
       .from('test_submissions')
       .select('id, test_id, status');
 
+    if (reportLoadFailure && subsError) throw subsError;
     const subsByTest = new Map<string, { total: number; graded: number }>();
     if (subsData) {
       subsData.forEach((s: any) => {
@@ -2240,6 +2242,7 @@ export async function getAllTests(): Promise<TestPaper[]> {
 
     return enrichTestsUrls(tests);
   } catch (err) {
+    if (reportLoadFailure) throw err;
     console.warn('[getAllTests] catch:', err);
     return [];
   }
@@ -2292,7 +2295,8 @@ export function isSubjectAuthorizedForTeacher(
 export async function getTeacherAssignedScope(
   teacherId?: string,
   teacherEmail?: string,
-  teacherName?: string
+  teacherName?: string,
+  reportLoadFailure = false
 ): Promise<TeacherAssignedScope> {
   const result: TeacherAssignedScope = {
     subjects: [],
@@ -2314,6 +2318,8 @@ export async function getTeacherAssignedScope(
       supabase.from('class_offerings').select('*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)'),
     ]);
 
+    const queryError = teachersRes.error || rosterRes.error || offeringsRes.error;
+    if (reportLoadFailure && queryError) throw queryError;
     const teacherList: any[] = teachersRes.data || [];
     const rosterList: any[] = rosterRes.data || [];
     const allOfferings: any[] = offeringsRes.data || [];
@@ -2422,6 +2428,7 @@ export async function getTeacherAssignedScope(
 
     return result;
   } catch (err) {
+    if (reportLoadFailure) throw err;
     console.warn('[getTeacherAssignedScope] error:', err);
     return result;
   }
