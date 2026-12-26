@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 let responses={}, calls=[];
 globalThis.__rosterPaymentTest={
+ rpc(name,payload){calls.push(['rpc',name,payload]);return Promise.resolve(responses.rpc?.(name,payload)??{data:null,error:Error('fixture no RPC')});},
  from(table){
  const ops=[];let q=new Proxy({}, {get(_,key){
  if(key==='then')return resolve=>Promise.resolve(responses[table]?.(ops)??{data:[],error:null}).then(resolve);
@@ -87,4 +88,22 @@ test('teacher directory suspension uses verified user_id/roster only, blocks cro
  assert.ok(calls.some(x=>x[0]==='teachers'&&x[1]==='eq'&&x[2][0]==='user_id'));
  const teacher=readFileSync('src/pages/admin/TeachersPage.tsx','utf8');
  assert.match(teacher,/await setTeacherAccountAccess\(actionTeacher.id/);
+});
+
+test('roster removal has a single exact receipt, verifies typed name and never falls back to client deletion',async()=>{
+ const target={id:'unused',role:'student',profile_id:null,email:'unused@fixture.invalid',full_name:'Unused Fixture'};
+ calls=[];responses={rpc:()=>({data:null,error:Error('protected')})};
+ await assert.rejects(db.deleteRosterEntry(target,'wrong'),/confirmed names/);assert.equal(calls.length,0);
+ await assert.rejects(db.deleteRosterEntry({...target,profile_id:id},target.full_name),/unlinked/);assert.equal(calls.length,0);
+ await assert.rejects(db.deleteRosterEntry(target,target.full_name),/protected/);
+ assert.deepEqual(calls.map(c=>c.slice(0,2)),[['rpc','remove_empty_roster_entry']]);
+ responses.rpc=()=>data({removed:true,roster_id:'another',role:'student'});
+ await assert.rejects(db.deleteRosterEntry(target,target.full_name),/not confirmed/);
+ responses.rpc=()=>data({removed:true,roster_id:'unused',role:'student'});
+ await db.deleteRosterEntry(target,target.full_name);
+ assert.ok(calls.every(c=>c[0]==='rpc'));
+ const page=readFileSync('src/pages/admin/RosterManagerPage.tsx','utf8');
+ assert.match(page,/await setTeacherDirectoryArchive\(entryToDelete.id,true\)/);
+ assert.match(page,/await deleteRosterEntry\(entryToDelete,deleteConfirmNameInput\)/);
+ assert.doesNotMatch(page,/Permanent cascading removal|was completely removed/);
 });

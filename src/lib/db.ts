@@ -2905,7 +2905,7 @@ export async function getAllRoster():Promise<RosterEntry[]>{
    if(email&&e.email==='No linked roster email')e.email=email;
    if(t.user_id&&!e.profile_id)e.profile_id=t.user_id;
    e.class_ids=[...new Set([...(e.class_ids||[]),...assigned])];
-  }else all.push({id:t.id,email:email||'No linked roster email',full_name:t.full_name||'Teacher',role:'teacher',class_ids:assigned,profile_id:t.user_id||null,suspended:!t.is_active,created_at:t.created_at||new Date().toISOString()});
+  }else all.push({id:t.id,email:email||'No linked roster email',full_name:t.full_name||'Teacher',role:'teacher',class_ids:assigned,profile_id:t.user_id||null,suspended:!t.is_active,created_at:t.created_at||new Date().toISOString(),unlinked_teacher_directory:!t.user_id&&!email&&!profiles.some(p=>p.id===t.id)});
  }
  return all;
 }
@@ -3023,83 +3023,15 @@ export async function requireRosterStudentProfile(entry:Pick<RosterEntry,'id'|'r
   return profile.id;
 }
 
-export async function deleteRosterEntry(rosterId: string): Promise<void> {
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rosterId);
-
-  // Check if target is protected admin before anything else
-  let checkRole: any = null;
-  if (isUuid) {
-    const { data } = (await supabase
-      .from('profiles')
-      .select('role, full_name')
-      .eq('id', rosterId)
-      .maybeSingle()) as any;
-    checkRole = data;
-  }
-  
-  if (checkRole?.role === 'admin') {
-    throw new Error('Access denied: Administrators cannot be removed.');
-  }
-
-  const { data: rosterCheck } = await (supabase as any)
-    .from('roster')
-    .select('role, full_name, email, profile_id')
-    .eq('id', rosterId)
-    .maybeSingle();
-    
-  if (rosterCheck?.role === 'admin') {
-    throw new Error('Access denied: Administrators cannot be removed.');
-  }
-
-  // First try the server-side RPC if available and up to date
-  const { error } = await (supabase as any).rpc('delete_from_roster', {
-    p_roster_id: rosterId
+/** Remove only an exact, explicitly confirmed, unused roster placeholder. */
+export async function deleteRosterEntry(entry:Pick<RosterEntry,'id'|'role'|'profile_id'|'email'|'full_name'>, confirmedName:string):Promise<void>{
+  if(entry.role==='admin'||entry.profile_id||!confirmedName.trim()||confirmedName.trim().toLowerCase()!==entry.full_name.trim().toLowerCase())throw new Error('Only unlinked placeholders with matching confirmed names can be removed. Suspend linked accounts instead.');
+  const {data,error}=await (supabase as any).rpc('remove_empty_roster_entry',{
+    p_roster_id:entry.id,p_expected_role:entry.role,p_expected_profile_id:entry.profile_id??null,
+    p_expected_email:entry.email,p_confirmed_name:confirmedName
   });
-
-  // Client-side comprehensive cleanup fallback to guarantee no orphaned records or broken schedules
-  const profileId = rosterCheck?.profile_id || (checkRole ? rosterId : null);
-  const email = rosterCheck?.email;
-
-  if (profileId) {
-    // 1. Clean fee audit and fee statuses
-    await (supabase as any).from('fee_audit_trail').delete().or(`student_id.eq.${profileId},changed_by.eq.${profileId}`);
-    await (supabase as any).from('fee_statuses').delete().eq('student_id', profileId);
-    
-    // 2. Clean enrollments, attendance, study sessions, notes
-    await (supabase as any).from('enrollments').delete().eq('student_id', profileId);
-    await (supabase as any).from('attendance').delete().eq('student_id', profileId);
-    await (supabase as any).from('study_sessions').delete().eq('student_id', profileId);
-    await (supabase as any).from('notes').delete().eq('uploaded_by', profileId);
-
-    // 3. If teacher, unassign class offerings safely without breaking schedule slots
-    if (rosterCheck?.role === 'teacher' || checkRole?.role === 'teacher') {
-      const { data: tRow } = await (supabase as any).from('teachers').select('id').or(`id.eq.${profileId}${email ? `,email.ilike.${email}` : ''}`).maybeSingle();
-      const teacherIdToUnlink = tRow?.id || profileId;
-      await (supabase as any).from('class_offerings').update({ teacher_id: null }).eq('teacher_id', teacherIdToUnlink);
-      await (supabase as any).from('teachers').delete().eq('id', teacherIdToUnlink);
-    }
-
-    // 4. Delete profile itself
-    await supabase.from('profiles').delete().eq('id', profileId);
-  } else if (rosterCheck?.role === 'teacher' && email) {
-    const { data: tRow } = await (supabase as any).from('teachers').select('id').ilike('email', email).maybeSingle();
-    if (tRow?.id) {
-      await (supabase as any).from('class_offerings').update({ teacher_id: null }).eq('teacher_id', tRow.id);
-      await (supabase as any).from('teachers').delete().eq('id', tRow.id);
-    }
-  }
-
-  // Delete from roster table
-  if (rosterId) {
-    await (supabase as any).from('roster').delete().eq('id', rosterId);
-  }
-  if (profileId) {
-    await (supabase as any).from('roster').delete().eq('profile_id', profileId);
-  }
-  if (error && error.message && !error.message.includes('not found')) {
-    // If RPC threw a non-404 error but client fallback cleaned it up, we continue without throwing
-    console.warn('RPC delete_from_roster returned info/error (handled by client fallback):', error.message);
-  }
+  if(error)throw new Error(error.message||'Roster removal unavailable. Refresh before retrying.');
+  if(data?.removed!==true||data.roster_id!==entry.id||data.role!==entry.role)throw new Error('Roster removal was not confirmed. Refresh before retrying.');
 }
 
 /** Read the institution's actual roster ID. Never infer it from an auth UID. */
