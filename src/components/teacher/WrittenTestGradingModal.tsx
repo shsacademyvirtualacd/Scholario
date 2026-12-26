@@ -120,7 +120,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
 
     const timer = setInterval(() => {
       setExpiryState(getRemainingGradingTime(submission));
-    }, 10000);
+    }, 1000);
 
     return () => clearInterval(timer);
   }, [submission]);
@@ -130,7 +130,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
   if (!isOpen || !submission) return null;
 
   const isArchived = Boolean(submission.status === 'graded' || submission.photos_purged || submission.retention_status === 'archived');
-  const isAutoExtended = Boolean(submission.auto_extended || submission.admin_flagged);
+  const isAutoExtended = submission.auto_extended === true;
 
   // Auto-calculated total score
   const totalCalculatedScore = Object.values(gradesMap).reduce(
@@ -188,6 +188,8 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
     return !image || image === 'failed';
   });
   const handleSaveGrade = async () => {
+    const current = getRemainingGradingTime(submission);
+    if (current.isExpired) { setExpiryState(current); return; }
     if (photosPending || submission.status === 'graded') return;
     if (normRole !== 'teacher' && normRole !== 'admin') {
       toast.error('Only teachers and administrators are authorized to grade written submissions.');
@@ -318,7 +320,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                   <Clock className="w-3.5 h-3.5 shrink-0" />
                   <span className="whitespace-nowrap">
                     {expiryState.isExpired
-                      ? 'Grading Window Extended'
+                      ? 'Grading window closed'
                       : `Grading Window: ${expiryState.formatted}`}
                   </span>
                 </div>
@@ -347,7 +349,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
               </p>
             </div>
           </div>
-        ) : isAutoExtended || (expiryState.isExpired && submission.status !== 'graded') ? (
+        ) : isAutoExtended && !expiryState.isExpired ? (
           <div className="px-4 sm:px-6 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 text-xs flex items-center gap-2">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-700" />
             <span>
@@ -592,7 +594,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
             {!isArchived && (
               <button
                 type="button"
-                disabled={saving || !isAuthorized || photosPending || submission.status === 'graded'}
+                disabled={expiryState.isExpired || saving || !isAuthorized || photosPending || submission.status === 'graded'}
                 onClick={handleSaveGrade}
                 className={`flex items-center gap-1.5 px-3.5 py-1.5 h-8.5 rounded-lg text-xs font-bold transition-all shadow-sm whitespace-nowrap ${
                   !isAuthorized
@@ -601,7 +603,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 }`}
               >
                 <Save className="w-3.5 h-3.5 shrink-0" />
-                <span>{!isAuthorized ? 'Grading Restricted' : photosPending ? 'Waiting for photos' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
+                <span>{expiryState.isExpired ? 'Grading closed' : !isAuthorized ? 'Grading Restricted' : photosPending ? 'Waiting for photos' : saving ? 'Publishing...' : 'Publish Grade & Remarks'}</span>
               </button>
             )}
           </div>
