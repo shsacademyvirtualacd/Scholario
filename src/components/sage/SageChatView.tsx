@@ -99,7 +99,7 @@ function formatSageModelLabel(modelId: string): string {
   return SAGE_MODEL_DISPLAY_NAME;
 }
 
-export interface ChatAttachment {
+interface ChatAttachment {
   key?: string;
   filename: string;
   size: number;
