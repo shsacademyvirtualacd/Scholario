@@ -22,6 +22,14 @@ import { useAuth } from '../../features/auth/AuthContext';
 
 export const IELTSWritingCenter: React.FC = () => {
   const { profile, user } = useAuth();
+  return <WritingSession key={user?.id || profile?.id || 'anonymous'} />;
+};
+
+const WritingSession: React.FC = () => {
+  const { profile, user } = useAuth();
+  const drafts = React.useRef(new Map<string, { text: string; seconds: number; sent: boolean }>());
+  const request = React.useRef(0);
+  const [historyError, setHistoryError] = useState(false);
   const [selectedPrompt, setSelectedPrompt] = useState<WritingPrompt>(IELTS_WRITING_PROMPTS[0]);
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [essayText, setEssayText] = useState<string>('');
@@ -61,15 +69,19 @@ export const IELTSWritingCenter: React.FC = () => {
 
   // Load student's past submissions
   const loadHistory = async () => {
-    const studentId = profile?.id || user?.id || 'guest_student';
+    const studentId = user?.id || profile?.id;
+    const ticket = ++request.current;
+    setHistoryError(!studentId);
+    if (!studentId) return;
     setIsLoadingHistory(true);
     try {
       const subs = await getStudentIELTSWritingSubmissions(studentId);
-      setStudentSubmissions(subs);
+      if (ticket === request.current) setStudentSubmissions(subs);
     } catch (err) {
+      if (ticket === request.current) setHistoryError(true);
       console.warn('Error loading history:', err);
     } finally {
-      setIsLoadingHistory(false);
+      if (ticket === request.current) setIsLoadingHistory(false);
     }
   };
 
@@ -89,7 +101,8 @@ export const IELTSWritingCenter: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const studentId = profile?.id || user?.id || 'student_' + Math.random().toString(36).substring(2, 7);
+      const studentId = user?.id || profile?.id;
+      if (!studentId) throw new Error('Sign in required');
       const studentName = profile?.full_name || (user?.user_metadata as any)?.full_name || 'IELTS Student';
       const studentEmail = (profile as any)?.email || user?.email || '';
 
@@ -203,9 +216,13 @@ export const IELTSWritingCenter: React.FC = () => {
                       key={prompt.id}
                       type="button"
                       onClick={() => {
+                        if (isSubmitting || isSelected) return;
+                        drafts.current.set(selectedPrompt.id, { text: essayText, seconds: secondsSpent, sent: submissionSuccess });
+                        const draft = drafts.current.get(prompt.id);
                         setSelectedPrompt(prompt);
-                        setSubmissionSuccess(false);
-                        setSecondsSpent(0);
+                        setEssayText(draft?.text ?? '');
+                        setSubmissionSuccess(draft?.sent ?? false);
+                        setSecondsSpent(draft?.seconds ?? 0);
                       }}
                       className={`w-full text-left p-3.5 rounded-xl border transition-all ${
                         isSelected
@@ -319,8 +336,9 @@ export const IELTSWritingCenter: React.FC = () => {
               </div>
 
               <textarea
+                readOnly={isSubmitting}
                 value={essayText}
-                onChange={(e) => setEssayText(e.target.value)}
+                onChange={(e) => { setEssayText(e.target.value); setSubmissionSuccess(false); }}
                 placeholder="Type your IELTS response here. Write clearly with topic sentences, cohesive transition devices, and appropriate vocabulary..."
                 rows={14}
                 className="w-full p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-purple-500 focus:outline-none text-sm font-sans leading-relaxed"
@@ -343,7 +361,7 @@ export const IELTSWritingCenter: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleSubmitWriting}
-                  disabled={isSubmitting || wordCount < 10}
+                  disabled={isSubmitting || submissionSuccess || wordCount < 10}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all"
                 >
                   {isSubmitting ? (
@@ -385,6 +403,8 @@ export const IELTSWritingCenter: React.FC = () => {
             <div className="py-12 text-center text-slate-500 text-xs">
               Loading submissions...
             </div>
+          ) : historyError ? (
+            <p role="alert">Unable to load submissions. Check your sign-in and refresh history.</p>
           ) : studentSubmissions.length === 0 ? (
             <div className="py-12 text-center text-slate-500 space-y-2">
               <PenTool className="w-8 h-8 mx-auto text-slate-400 opacity-60" />
