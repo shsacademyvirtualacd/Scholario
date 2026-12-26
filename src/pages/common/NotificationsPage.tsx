@@ -205,29 +205,29 @@ export const NotificationsPage: React.FC = () => {
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   const content = (
-    <div className="space-y-6 max-w-5xl mx-auto pb-12">
+    <div className="space-y-5 max-w-5xl mx-auto pb-12">
       {/* Top Banner for Web Push Permission */}
       <NotificationPermissionBanner role={role} />
 
       {/* Header Panel */}
-      <div className="bg-white dark:bg-zinc-900 border border-[#E5E5E5] dark:border-zinc-800 rounded-3xl p-6 md:p-8 shadow-xs">
+      <div className="bg-[#171C26] border border-[#262C38] rounded-3xl p-5 md:p-8 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 flex items-center justify-center shrink-0 border border-amber-200 dark:border-amber-800/60 shadow-2xs">
               <Bell size={24} className="text-[#111111] dark:text-[#F4C430]" />
             </div>
             <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl md:text-2xl font-black text-[#111111] dark:text-zinc-100 tracking-tight">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
                   Notifications & Alerts
                 </h1>
                 {unreadCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-500 text-white">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-[#F4BF28] text-[#171C26]">
                     {unreadCount} unread
                   </span>
                 )}
               </div>
-              <p className="text-xs md:text-sm text-[#737373] dark:text-zinc-400 mt-1 font-medium">
+              <p className="text-xs md:text-sm text-[#D1D5DB] mt-1 font-medium">
                 Live class alerts, schedule updates, and system broadcasts.
               </p>
             </div>
@@ -238,7 +238,7 @@ export const NotificationsPage: React.FC = () => {
               type="button"
               onClick={fetchNotifications}
               title="Refresh"
-              className="p-2.5 rounded-xl border border-[#E5E5E5] dark:border-zinc-800 hover:bg-[#F5F5F5] dark:hover:bg-zinc-800 text-[#525252] dark:text-zinc-300 transition-colors"
+              className="p-2.5 rounded-xl border border-[#E5E5E5] dark:border-zinc-800 hover:bg-[#F5F5F5] dark:hover:bg-zinc-800 text-white hover:text-[#171C26] transition-colors"
             >
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
             </button>
@@ -246,7 +246,7 @@ export const NotificationsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleMarkAllRead}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-[#111111] dark:bg-zinc-800 hover:bg-[#262626] dark:hover:bg-zinc-700 text-white transition-all shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all shadow-xs"
               >
                 <CheckCircle2 size={14} className="text-[#F4C430]" />
                 <span>Mark all as read</span>
@@ -256,14 +256,14 @@ export const NotificationsPage: React.FC = () => {
         </div>
 
         {/* Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 mt-6 pt-6 border-t border-[#F5F5F5] dark:border-zinc-800">
+        <div className="flex flex-wrap items-center gap-2 mt-6 pt-6 border-t border-white/15">
           <button
             type="button"
             onClick={() => setFilter('all')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
               filter === 'all'
-                ? 'bg-[#111111] dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                : 'bg-[#F5F5F5] dark:bg-zinc-800/60 text-[#525252] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white'
+                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
+                : 'bg-white/10 text-white hover:bg-white/20'
             }`}
           >
             All ({notifications.length})
@@ -273,8 +273,8 @@ export const NotificationsPage: React.FC = () => {
             onClick={() => setFilter('unread')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
               filter === 'unread'
-                ? 'bg-[#111111] dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                : 'bg-[#F5F5F5] dark:bg-zinc-800/60 text-[#525252] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white'
+                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
+                : 'bg-white/10 text-white hover:bg-white/20'
             }`}
           >
             Unread ({unreadCount})
@@ -284,8 +284,8 @@ export const NotificationsPage: React.FC = () => {
             onClick={() => setFilter('classes')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
               filter === 'classes'
-                ? 'bg-[#111111] dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                : 'bg-[#F5F5F5] dark:bg-zinc-800/60 text-[#525252] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white'
+                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
+                : 'bg-white/10 text-white hover:bg-white/20'
             }`}
           >
             Live Classes & Reminders
@@ -295,8 +295,8 @@ export const NotificationsPage: React.FC = () => {
             onClick={() => setFilter('announcements')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
               filter === 'announcements'
-                ? 'bg-[#111111] dark:bg-zinc-100 text-white dark:text-zinc-900 shadow-xs'
-                : 'bg-[#F5F5F5] dark:bg-zinc-800/60 text-[#525252] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white'
+                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
+                : 'bg-white/10 text-white hover:bg-white/20'
             }`}
           >
             Announcements
@@ -344,7 +344,7 @@ export const NotificationsPage: React.FC = () => {
                     ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-900/50 shadow-xs'
                     : isClass
                     ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-300 dark:border-amber-900/50 shadow-xs'
-                    : 'bg-zinc-50/70 dark:bg-zinc-800/40 border-zinc-300 dark:border-zinc-700 shadow-xs'
+                    : 'bg-[#FFF9E8] border-amber-200 shadow-xs'
                 }`}
               >
                 {/* Icon */}
@@ -408,7 +408,7 @@ export const NotificationsPage: React.FC = () => {
                   </p>
 
                   {/* Actions row */}
-                  <div className="flex items-center gap-3 mt-3 pt-2.5 border-t border-black/5 dark:border-white/5">
+                  <div className="flex flex-wrap items-center gap-3 mt-3 pt-2.5 border-t border-black/5 dark:border-white/5">
                     {notif.url && (
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-400 group-hover:underline">
                         <span>Open details</span>
