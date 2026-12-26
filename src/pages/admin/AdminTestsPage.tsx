@@ -498,7 +498,7 @@ export const AdminTestsPage: React.FC = () => {
         </div>
 
         {activeTab === 'test-sessions' ? (
-          <TestSessionsSection role="admin" currentUserId={profile?.id} />
+          <TestSessionsSection role="admin" currentUserId={profile?.id} onSelectArea={area => setActiveTab(area === 'schedule' ? 'fbise-schedule' : area === 'results' ? 'student-results' : 'class-test')} />
         ) : activeTab === 'fbise-schedule' ? (
           <FbiseScheduleAdminPanel currentUserId={profile?.id || ''} availableTests={[...tests, ...writtenTests.filter(t=>t.status==='published'&&t.is_proctored&&!tests.some(p=>p.id===t.id)).map(t=>({id:t.id,title:t.title,subject:t.subject,grade:t.grade,stream:t.stream,board:t.board,board_id:t.board_id,created_at:t.created_at,total_marks:t.total_marks,due_date:t.due_date,file_url:'',file_type:'pdf' as const}))]} />
         ) : activeTab === 'student-results' ? (
