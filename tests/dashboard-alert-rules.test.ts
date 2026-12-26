@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAlertCountdown, isDashboardAlertRoute } from '../src/lib/dashboardAlertRules';
+import { formatAlertCountdown, isDashboardAlertRoute, confirmedPushDelivery } from '../src/lib/dashboardAlertRules';
 
 test('dashboard alerts remain within authenticated role routes and exclude onboarding', () => {
   for (const role of ['student', 'teacher', 'admin']) {
@@ -23,4 +23,12 @@ test('the countdown requires a real unexpired deadline', () => {
   assert.equal(formatAlertCountdown(61000, 1000), '01:00');
   assert.equal(formatAlertCountdown(3662000, 1000), '1:01:01');
   assert.equal(formatAlertCountdown(1001, 1000), '00:01');
+});
+
+test('push confirmation accepts both deployed response contracts and never false success',()=>{
+  assert.equal(confirmedPushDelivery({success:true,sent:2}),2);
+  assert.equal(confirmedPushDelivery({success:true,delivered:1,sent:1}),1);
+  for(const invalid of [null,{}, {success:false,sent:2}, {success:true,delivered:0,sent:2},
+      {success:true,delivered:'1'}, {success:true,delivered:NaN}, {success:true,sent:-1}])
+    assert.equal(confirmedPushDelivery(invalid),0);
 });
