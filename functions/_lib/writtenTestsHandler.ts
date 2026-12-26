@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { normalizeBoardKey, normalizeGradeKey } from '../../src/lib/taxonomy';
 import {
   createSafeSupabaseClient,
   extractBearerToken,
@@ -10,12 +11,6 @@ function json(body: Record<string, unknown>, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-}
-
-function isMissingTableError(err: any): boolean {
-  const code = String(err?.code || '');
-  const msg = String(err?.message || '');
-  return code === '42P01' || code === 'PGRST205' || /does not exist|could not find the table/i.test(msg);
 }
 
 async function resolveAdminActor(
@@ -53,7 +48,8 @@ async function resolveAdminActor(
     useServiceRole: true,
     forwardAuthHeader: false,
   });
-  const db: any = serviceRes.supabase || userClient;
+  if (!serviceRes.supabase || !serviceRes.usingServiceRole) return {response:json({error:'Written exam service unavailable'},503)};
+  const db: any = serviceRes.supabase;
 
   const { data: profile, error: profErr } = await db
     .from('profiles')
@@ -78,61 +74,62 @@ export async function handleWrittenTestsRequest(
 ): Promise<Response> {
   const method = request.method.toUpperCase();
 
+  if (normalizedPath.startsWith('/api/written-submissions')) {
+    const actor = await resolveAdminActor(request,env);
+    if ('response' in actor) return actor.response;
+    try { return await submissions(request,normalizedPath,actor,env); }
+    catch {return json({error:'Could not verify written submissions'},503);}
+  }
+
   // GET /api/written-tests
   if (method === 'GET' && normalizedPath === '/api/written-tests') {
-    const map = new Map<string, any>();
-    if (memoryStore) {
-      for (const [k, v] of memoryStore.entries()) map.set(k, v);
-    }
-
-    const serviceRes = createSafeSupabaseClient(env as Env, request, {
-      useServiceRole: true,
-      forwardAuthHeader: false,
-    });
-    if (serviceRes.supabase) {
-      try {
-        const { data: rows } = await (serviceRes.supabase as any)
-          .from('tests')
-          .select('*')
-          .in('file_type', ['short_question_proctored', 'long_question_proctored']);
-
-        if (Array.isArray(rows)) {
-          for (const row of rows) {
-            try {
-              const parsed = row.instructions ? JSON.parse(row.instructions) : {};
+    const actor = await resolveAdminActor(request,env);
+    if ('response' in actor) return actor.response;
+    try {
+      const allowed = await scopeFor(actor);
+      const {data: rows,error} = await actor.db.from('tests').select('*')
+        .in('file_type',['short_question_proctored','long_question_proctored']);
+      if(error || !rows) throw Error();
+      const scoped=rows.filter(allowed);
+      const sessionsByTest=new Map<string,any[]>();
+      if(actor.role==='student' && scoped.length){
+        const sessions=await actor.db.from('test_sessions').select('*').in('test_id',scoped.map((r:any)=>r.id));
+        if(sessions.error||!Array.isArray(sessions.data))throw Error('Schedule unavailable');
+        for(const session of sessions.data){
+          const list=sessionsByTest.get(session.test_id)||[];
+          list.push(session);sessionsByTest.set(session.test_id,list);
+        }
+      }
+      const map = new Map();
+      for(const row of scoped) {
+        const canView=actor.role!=='student'||(Date.now()<=paperDeadline(row.due_date)&&withinPublishedSession(sessionsByTest.get(row.id)||[],row,Date.now()));
+        const parsed = decode(row.instructions);
               map.set(row.id, {
                 id: row.id,
                 title: row.title,
-                type: row.file_type === 'short_question_proctored' ? 'short_question' : 'long_question',
+                type: parsed.test_type || (row.file_type === 'short_question_proctored' ? 'short_question' : 'long_question'),
+                test_type:parsed.test_type,
                 subject: row.subject,
                 grade: String(row.grade || '9'),
-                stream: row.stream || 'Biology',
+                stream: row.stream || 'all',
                 board: row.board || 'fbise',
                 due_date: row.due_date || new Date().toISOString(),
                 duration_minutes: row.duration_minutes || 45,
                 total_marks: row.total_marks || 25,
                 pass_marks: row.pass_marks || 10,
-                questions: parsed.questions || [],
+                questions: actor.isAdmin ? parsed.questions : canView ? (parsed.questions || []).map(({id,type,question,question_text,marks}:any)=>({id,type,question,question_text,marks})) : [],
                 instructions: parsed.user_instructions || '',
-                status: row.status || 'published',
+                status: row.status === 'published' && row.published_at ? 'published' : 'draft',
                 created_at: row.created_at || new Date().toISOString(),
-                published_at: row.published_at || row.created_at,
-                created_by: row.created_by || '',
+                published_at: row.published_at || null,
+                created_by: row.uploaded_by || '',
                 created_by_name: 'Admin',
                 is_proctored: true,
                 file_type: row.file_type,
               });
-            } catch {
-              // skip malformed instruction rows
-            }
-          }
-        }
-      } catch {
-        // fallback to memory store only
       }
-    }
-
-    return json({ tests: Array.from(map.values()) });
+      return json({tests:Array.from(map.values())});
+    } catch {return json({error:'Tests unavailable'},503);}
   }
 
   // POST /api/written-tests
@@ -154,12 +151,12 @@ export async function handleWrittenTestsRequest(
       return json({ error: 'id, title, and subject are required.' }, 400);
     }
 
-    if (memoryStore) {
-      memoryStore.set(String(body.id), body);
-    }
-
+    const prior = await actor.db.from('tests').select('id,file_type').eq('id',body.id).maybeSingle();
+    if(prior.error || (prior.data && !['short_question_proctored','long_question_proctored'].includes(prior.data.file_type))) return json({error:'Existing paper preserved'},409);
+    if (!['draft','published'].includes(body.status)) return json({error:'Invalid status'},400);
+    if (body.status === 'published' && !validPaper(body)) return json({error:'Incomplete or invalid paper'},400);
     try {
-      const { error } = await actor.db.from('tests').upsert(
+      const { data: saved, error } = await actor.db.from('tests').upsert(
         {
           id: body.id,
           title: body.title,
@@ -171,8 +168,9 @@ export async function handleWrittenTestsRequest(
           duration_minutes: body.duration_minutes || 45,
           total_marks: body.total_marks || 25,
           pass_marks: body.pass_marks || 10,
-          file_type:
-            body.type === 'short_question' ? 'short_question_proctored' : 'long_question_proctored',
+          file_type: body.type === 'short_question' ? 'short_question_proctored' : 'long_question_proctored',
+          file_url: '',
+          published_at: body.status === 'published' ? new Date().toISOString() : null,
           status: body.status || 'draft',
           instructions: JSON.stringify({
             test_type: body.type,
@@ -181,19 +179,17 @@ export async function handleWrittenTestsRequest(
             questions: body.questions || [],
             user_instructions: body.instructions || '',
           }),
-          created_by: body.created_by || actor.userId,
+          uploaded_by: actor.userId,
           created_at: body.created_at || new Date().toISOString(),
         },
         { onConflict: 'id' }
-      );
-      if (error) {
-        console.warn('[writtenTestsHandler] upsert warning:', error.message);
+      ).select('*').single();
+      if (error || saved?.id !== body.id || saved.status !== (body.status || 'draft') ||
+          JSON.stringify(JSON.parse(saved.instructions).questions) !== JSON.stringify(body.questions || [])) {
+        return json({error:'Paper save not confirmed'},502);
       }
-    } catch {
-      // memory store already updated
-    }
-
-    return json({ success: true, test: body });
+      return json({success:true,test:body});
+    } catch { return json({error:'Could not save paper'},503); }
   }
 
   // POST /api/written-tests/publish/:id
@@ -206,21 +202,13 @@ export async function handleWrittenTestsRequest(
       return json({ error: 'Forbidden: Only administrators can publish written tests.' }, 403);
     }
 
-    const existingMem = memoryStore?.get(testId);
-    if (existingMem && memoryStore) {
-      existingMem.status = 'published';
-      existingMem.published_at = new Date().toISOString();
-      memoryStore.set(testId, existingMem);
-    }
-
-    const { error } = await actor.db
-      .from('tests')
-      .update({ status: 'published', published_at: new Date().toISOString() })
-      .eq('id', testId);
-
-    if (error) {
-      return json({ error: 'Could not publish test. Please try again.' }, 500);
-    }
+    const {data: paper,error: readError} = await actor.db.from('tests').select('*').eq('id',testId).single();
+    if(readError || !paper || !['short_question_proctored','long_question_proctored'].includes(paper.file_type)) return json({error:'Paper unavailable'},503);
+    if (!validPaper({...paper,questions:decode(paper.instructions).questions})) return json({error:'Invalid paper'},400);
+    const {data: receipt,error} = await actor.db.from('tests')
+      .update({status:'published',published_at:new Date().toISOString()})
+      .eq('id',testId).eq('instructions',paper.instructions).select('id,status,published_at').single();
+    if(error || receipt?.id !== testId || receipt.status !== 'published' || !receipt.published_at) return json({error:'Publication unconfirmed'},409);
     return json({ success: true, id: testId, status: 'published' });
   }
 
@@ -238,94 +226,22 @@ export async function handleWrittenTestsRequest(
     const forceDelete =
       url.searchParams.get('force') === 'true' || url.searchParams.get('confirmed') === 'true';
 
+    const target = await actor.db.from('tests').select('id,file_type').eq('id',testId).maybeSingle();
+    if(target.error || !target.data || !['short_question_proctored','long_question_proctored'].includes(target.data.file_type)) return json({error:'Written paper unavailable'},404);
     const subCountRes = await actor.db
       .from('test_submissions')
       .select('id', { count: 'exact', head: true })
       .eq('test_id', testId);
 
-    if (subCountRes.error && !isMissingTableError(subCountRes.error)) {
+    if (subCountRes.error || subCountRes.count == null) {
       return json({ error: 'Could not verify existing student submissions.' }, 500);
     }
     const submissionCount = Number(subCountRes.count || 0);
 
-    let answerCount = 0;
-    const ansCountRes = await actor.db
-      .from('test_answers')
-      .select('id', { count: 'exact', head: true })
-      .eq('test_id', testId);
-    if (!ansCountRes.error) {
-      answerCount = Number(ansCountRes.count || 0);
-    }
-
-    if ((submissionCount > 0 || answerCount > 0) && !forceDelete) {
-      const detail = [
-        submissionCount > 0 ? `${submissionCount} submission(s)` : null,
-        answerCount > 0 ? `${answerCount} answer record(s)` : null,
-      ]
-        .filter(Boolean)
-        .join(' and ');
-      return json(
-        {
-          error: `This test has ${detail}. Confirm permanent deletion to remove them.`,
-          code: 'HAS_SUBMISSIONS',
-          submissionCount,
-          answerCount,
-          canForceDelete: actor.isAdmin,
-        },
-        409
-      );
-    }
-
-    let deletedViaRpc = false;
-    if (forceDelete) {
-      const rpcRes = await actor.db.rpc('admin_force_delete_test', { p_test_id: testId });
-      if (!rpcRes.error) {
-        deletedViaRpc = true;
-      } else {
-        const rpcCode = String(rpcRes.error?.code || '');
-        const rpcMsg = String(rpcRes.error?.message || '');
-        const missingRpc =
-          rpcCode === '42883' ||
-          rpcCode === 'PGRST202' ||
-          /could not find the function|function .* does not exist/i.test(rpcMsg);
-        if (!missingRpc) {
-          return json({ error: 'Could not permanently delete this test and its submissions.' }, 500);
-        }
-
-        for (const childTable of ['test_grades', 'test_answers', 'test_submission_files', 'test_submissions']) {
-          const { error: childErr } = await actor.db.from(childTable).delete().eq('test_id', testId);
-          if (childErr && !isMissingTableError(childErr)) {
-            return json({ error: 'Could not remove related student records for this test.' }, 500);
-          }
-        }
-        await actor.db.from('test_sessions').update({ test_id: null }).eq('test_id', testId);
-        await actor.db.from('test_schedule_entries').update({ linked_test_id: null }).eq('linked_test_id', testId);
-      }
-    }
-
-    if (!deletedViaRpc) {
-      const { data: deletedRows, error: delErr } = await actor.db
-        .from('tests')
-        .delete()
-        .eq('id', testId)
-        .select('id');
-
-      if (delErr) {
-        const isFk =
-          String(delErr?.code || '') === '23503' || /foreign key/i.test(String(delErr?.message || ''));
-        return json(
-          {
-            error: isFk
-              ? 'Could not delete test because related student records still exist.'
-              : 'Could not delete test. Please try again.',
-          },
-          isFk ? 409 : 500
-        );
-      }
-      if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
-        return json({ error: 'Test not found or delete blocked by database permissions.' }, 404);
-      }
-    }
+    if (submissionCount > 0 || forceDelete) return json({error:'Paper has submissions or requires administrative review; no existing answers were deleted.',code:'HAS_SUBMISSIONS',submissionCount,canForceDelete:false},409);
+    const receipt=await actor.db.rpc('delete_empty_written_test',{p_test_id:testId});
+    if(receipt.error || receipt.data!==true) return json({error:'Deletion not confirmed; existing records retained'},409);
+    const answerCount=0;
 
     if (memoryStore) {
       memoryStore.delete(testId);
@@ -340,4 +256,157 @@ export async function handleWrittenTestsRequest(
   }
 
   return json({ error: 'Method or route not found.' }, 404);
+}
+
+type Actor = {db:any;userId:string;isAdmin:boolean;role:string};
+const decode = (value:any) => typeof value==='string' ? JSON.parse(value) : value || {};
+const norm = (v:unknown) => String(v ?? '').trim().toLowerCase();
+const grade = normalizeGradeKey;
+const board = normalizeBoardKey;
+export function validPaper(t:any) {
+  const q=t.questions;
+  return Boolean(t.board && t.grade && t.subject && t.title && Number.isFinite(Date.parse(t.due_date)) &&
+    Number(t.duration_minutes)>0 && Array.isArray(q) && q.length &&
+    q.every((x:any)=>x?.id && norm(x.question || x.question_text) && Number(x.marks)>0) &&
+    new Set(q.map((x:any)=>x.id)).size===q.length &&
+    q.reduce((sum:number,x:any)=>sum+Number(x.marks),0)===Number(t.total_marks));
+}
+export function matchesOffering(t:any,o:any) {
+  return Boolean(o?.class?.id && o.class.id===o.class_id && t.board && t.grade && t.subject &&
+    (!t.class_id || t.class_id===o.class_id) &&
+    [o.class.board?.name,o.class.board_id].some(b=>board(b)===board(t.board)) &&
+    grade(t.grade)===grade(o.class.grade) && norm(t.subject)===norm(o.subject?.name) &&
+    ((!t.stream || ['all','general'].includes(norm(t.stream))) || (o.stream_id && [o.stream_id,o.stream?.name].some(v=>norm(v) && norm(v)===norm(t.stream)))));
+}
+export async function scopeFor(actor:Actor) {
+  if(actor.isAdmin) return () => true;
+  const fields='*,class:classes(*,board:boards(*)),subject:subjects(*),stream:streams(*)';
+  let offerings:any[];
+  if(actor.role==='teacher'){
+    const teacher=await actor.db.from('teachers').select('id,user_id').eq('user_id',actor.userId);
+    if(teacher.error || !Array.isArray(teacher.data)) throw Error('Teacher not linked');
+    const ids=[...new Set([actor.userId,...teacher.data.map((t:any)=>t.id)])];
+    const result=await actor.db.from('class_offerings').select(fields).in('teacher_id',ids);
+    if(result.error) throw result.error;
+    offerings=result.data;
+  } else if(actor.role==='student'){
+    const result=await actor.db.from('enrollments').select('offering:class_offerings('+fields+')').eq('student_id',actor.userId);
+    if(result.error) throw result.error;
+    offerings=result.data.map((r:any)=>r.offering);
+  } else return () => false;
+  return (t:any)=>t.status==='published' && !!t.published_at && offerings.some(o=>matchesOffering(t,o));
+}
+export function applyMarks(row:any,paper:any,grades:any,now:number) {
+  const feedback=decode(row.feedback);
+  const answers=feedback.answers;
+  const questions=decode(paper.instructions).questions;
+  const start=Date.parse(row.submitted_at);
+  if(row.status!=='submitted'||!Number.isFinite(start)||now<start||now-start>=(row.auto_extended===true?2:1)*86400000 ||
+     !Array.isArray(answers)||!answers.length||!Array.isArray(grades)||grades.length!==answers.length||
+     new Set(answers.map(a=>a.question_id)).size!==answers.length) return null;
+  let score=0;
+  const marked=[];
+  for(const a of answers) {
+    const g=grades.find(x=>x?.question_id===a.question_id);
+    const q=questions?.find((x:any)=>x.id===a.question_id);
+    if(!q||!Number.isFinite(Number(q.marks))||!Number.isFinite(g?.marks_awarded)||g.marks_awarded<0||g.marks_awarded>Number(q.marks)) return null;
+    score+=g.marks_awarded;
+    marked.push({...a,marks_awarded:g.marks_awarded,remarks:String(g.remarks??'')});
+  }
+  if(!(score<=Number(paper.total_marks))) return null;
+  return {score,feedback:JSON.stringify({...feedback,answers:marked})};
+}
+function present(row:any,paper:any){
+  const f=decode(row.feedback);
+  return {...row,board:paper.board,grade:String(paper.grade),stream:paper.stream,subject:paper.subject,total_marks:row.max_marks,answers:f.answers,test_title:paper.title,test_type:f.test_type,final_score:row.marks_obtained};
+}
+async function submissions(req:Request,path:string,actor:Actor,env:any){
+  const db=actor.db;
+  if(path==='/api/written-submissions/audit-logs' && req.method==='GET'){
+    if(!actor.isAdmin) return json({error:'Admin only'},403);
+    const {data,error}=await db.from('exam_purge_audit_logs').select('*').order('purged_at',{ascending:false});
+    if(error) throw error;
+    return json({audit_logs:data});
+  }
+  if(path==='/api/written-submissions/submit' && req.method==='POST'){
+    if(actor.role!=='student') return json({error:'Student access required'},403);
+    return submitWritten(req,actor,env);
+  }
+  const grading=path==='/api/written-submissions/grade' && req.method==='POST';
+  if(!grading && !(path==='/api/written-submissions' && req.method==='GET')) return json({error:'Unknown request'},404);
+  if(!actor.isAdmin && actor.role!=='teacher' && (grading || actor.role!=='student')) return json({error:'Forbidden'},403);
+  const allowed=await scopeFor(actor);
+  const body:any=grading?await req.json():null;
+  let query=db.from('test_submissions').select('*').in('file_type',['short_written','long_written']);
+  if(grading) query=query.eq('id',body.submission_id);
+  if(!actor.isAdmin && actor.role==='student') query=query.eq('student_id',actor.userId);
+  const {data:rows,error}=await query;
+  if(error) throw error;
+  if(!rows.length) return grading?json({error:'Unavailable'},404):json({submissions:[]});
+  const tests=await db.from('tests').select('*').in('id',Array.from(new Set(rows.map((r:any)=>r.test_id))));
+  if(tests.error) throw tests.error;
+  const papers=new Map<string,any>(tests.data.filter(allowed).map((p:any)=>[p.id,p]));
+  const scoped=rows.filter((r:any)=>papers.has(r.test_id));
+  if(!grading) return json({submissions:scoped.map((row:any)=>present(row,papers.get(row.test_id)))});
+  const row=scoped[0];
+  if(!row) return json({error:'Outside assigned class'},403);
+  const marks=applyMarks(row,papers.get(row.test_id),body.per_question_grades,Date.now());
+  if(!marks) return json({error:'Invalid grades or grading window closed'},409);
+  const {data:saved,error:writeError}=await db.from('test_submissions')
+    .update({marks_obtained:marks.score,feedback:marks.feedback,status:'graded',graded_at:new Date().toISOString(),graded_by:actor.userId,teacher_feedback:String(body.teacher_feedback??'')})
+    .eq('id',row.id).eq('status','submitted').eq('test_id',row.test_id).eq('feedback',row.feedback)
+    .select('*').single();
+  if(writeError || saved?.id!==row.id || saved.status!=='graded' || Number(saved.marks_obtained)!==marks.score || saved.feedback!==marks.feedback)
+    return json({error:'Grade unconfirmed. Refresh before retrying.'},409);
+  return json({submission:present(saved,papers.get(saved.test_id))});
+}
+
+export function paperDeadline(value:unknown){
+  const text=String(value??'');
+  return Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(text)?text+'T23:59:59.999+05:00':text);
+}
+export async function submitWritten(req:Request,actor:Actor,env:any){
+  const db=actor.db, body:any=await req.json();
+  if(typeof body.id!=='string'||body.id.length>150||typeof body.test_id!=='string'||!Array.isArray(body.answers)) return json({error:'Invalid submission'},400);
+  const paper=await db.from('tests').select('*').eq('id',body.test_id).maybeSingle();
+  const allowed=await scopeFor(actor);
+  if(paper.error||!paper.data||!['short_question_proctored','long_question_proctored'].includes(paper.data.file_type)||!allowed(paper.data)) return json({error:'Paper unavailable'},403);
+  const row=paper.data, meta=decode(row.instructions), questions=meta.questions;
+  if(!Array.isArray(questions)||!questions.length||body.answers.length!==questions.length||!env.NOTES_BUCKET) return json({error:'Incomplete submission'},400);
+  const answers=[];
+  for(const q of questions){
+    const matches=body.answers.filter((a:any)=>a?.question_id===q.id);
+    if(matches.length!==1) return json({error:'Incomplete answer sheet'},400);
+    const a=matches[0], key=String(a.r2_key??'');
+    if(!/^written-answers\/[a-f0-9-]{36}$/.test(key)) return json({error:'Answer photo unavailable'},400);
+    const object=await env.NOTES_BUCKET.head(key);
+    if(!object||object.customMetadata?.owner!==actor.userId||object.customMetadata?.testId!==row.id||object.customMetadata?.question!==String(q.id)) return json({error:'Answer photo unavailable'},403);
+    answers.push({question_id:q.id,question_text:q.question||q.question_text,max_marks:Number(q.marks),question_type:q.type,photo_url:'/api/exam-submissions/photo/'+key.split('/').at(-1),r2_key:key});
+  }
+  const feedback=JSON.stringify({answers,test_type:meta.test_type||'long_question',test_title:row.title});
+  const prior=await db.from('test_submissions').select('*').eq('id',body.id).maybeSingle();
+  if(prior.error)return json({error:'Submission status unavailable'},503);
+  if(prior.data){
+    if(prior.data.student_id!==actor.userId||prior.data.test_id!==row.id||prior.data.feedback!==feedback) return json({error:'Existing submission preserved'},409);
+    return json({submission:present(prior.data,row)});
+  }
+  const existing=await db.from('test_submissions').select('id').eq('test_id',row.id).eq('student_id',actor.userId).in('file_type',['short_written','long_written']).maybeSingle();
+  if(existing.error)return json({error:'Submission status unavailable'},503);
+  if(existing.data)return json({error:'A submission already exists for this paper'},409);
+  const sessionRead=await db.from('test_sessions').select('*').eq('test_id',row.id);
+  if(sessionRead.error || !Array.isArray(sessionRead.data))return json({error:'Exam schedule unavailable'},503);
+  const now=Date.now();
+  const deadline=paperDeadline(row.due_date);
+  if(!Number.isFinite(deadline)||now>deadline||!withinPublishedSession(sessionRead.data,row,now)) return json({error:'Submission deadline passed'},409);
+  const profile=await db.from('profiles').select('full_name').eq('id',actor.userId).single();
+  if(profile.error||!profile.data)return json({error:'Student record unavailable'},503);
+  const {data,error}=await db.from('test_submissions').insert({id:body.id,test_id:row.id,student_id:actor.userId,student_name:profile.data.full_name,file_url:'',file_type:row.file_type==='short_question_proctored'?'short_written':'long_written',status:'submitted',max_marks:row.total_marks,submitted_at:new Date().toISOString(),time_spent_seconds:Math.max(0,Math.min(Number(row.duration_minutes)*60||0,Number(body.time_spent_seconds)||0)),feedback}).select('*').single();
+  if(error||data?.id!==body.id||data.student_id!==actor.userId||data.feedback!==feedback||data.status!=='submitted')return json({error:'Submission not confirmed; please retry the same attempt'},503);
+  return json({submission:present(data,row)});
+}
+
+export function withinPublishedSession(sessions:any[],paper:any,now:number){
+  if(!sessions.length)return true;
+  const matching=sessions.filter(s=>board(s.board_id||s.board)===board(paper.board)&&grade(s.grade)===grade(paper.grade)&&norm(s.subject)===norm(paper.subject)&&[norm(paper.stream),'all','general',''].includes(norm(s.stream)));
+  return matching.some(s=>{if(!['published','live'].includes(s.status))return false;const start=Date.parse(s.starts_at||(s.session_date&&s.start_time?`${s.session_date}T${s.start_time}+05:00`:''));const end=Date.parse(s.ends_at||(s.session_date&&s.end_time?`${s.session_date}T${s.end_time}+05:00`:''));return Number.isFinite(start)&&Number.isFinite(end)&&start<=now&&now<=end;});
 }
