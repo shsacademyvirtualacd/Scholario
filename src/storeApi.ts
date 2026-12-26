@@ -1,6 +1,8 @@
+import { URDU_GRAMMAR_SKU, gradeOf, tuitionIncludes, bookletDownloadName } from './components/store/bookletPolicy';
 // R2 objects under this prefix are never served through the chat attachment handler.
 const prefix = 'private-bookstore/v1/';
 const books: Record<string, string> = {
+  [URDU_GRAMMAR_SKU]: 'a0c53e2b4478c624c8116ebc917639493a2ca9e2b1008a1773dfc06ba5a0e536',
   'tarjuma-tul-quran':
     'fb681de197daba1c7a4f4b728e5cde0e89183c07bee89efba59a6c83eadf5e6a',
   mathematics: 'b6b204208c33d6845f418e20cb5f61e869c8f4ba9ec3e54f01c9f43e45ecaa4f',
@@ -53,9 +55,6 @@ async function hash(value: string | ArrayBuffer) {
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, '0'),
   ).join('');
-}
-function gradeOf(sku: string) {
-  return Number(/^g(\d+)-/.exec(sku)?.[1] || 9);
 }
 async function identity(req: Request, env: any) {
   const authorization = req.headers.get('Authorization');
@@ -179,7 +178,7 @@ export async function storeApi(req: Request, env: any) {
       if (!(await bucket.head(keyOf(sku))))
         return error('Booklet unavailable. Please contact the academy.', 409);
       if (
-        actor.grades.includes(gradeOf(sku)) ||
+        tuitionIncludes(sku, actor.grades) ||
         actor.admin ||
         (actor.id && (await bucket.head(owned(actor.id, sku))))
       )
@@ -314,7 +313,7 @@ export async function storeApi(req: Request, env: any) {
     if (action === 'download') {
       if (
         !actor.admin &&
-        !actor.grades.includes(gradeOf(sku)) &&
+        !tuitionIncludes(sku, actor.grades) &&
         !(actor.id && (await bucket.head(owned(actor.id, sku)))) &&
         !(access && m.status === 'approved' && m.sku === sku)
       )
@@ -326,7 +325,7 @@ export async function storeApi(req: Request, env: any) {
           ...binaryHeaders,
           'Content-Type': 'application/pdf',
           'Content-Disposition':
-            'attachment; filename="SHS-' + gradeOf(sku) + '-' + sku.replace(/^g[0-9]*-/, '') + (sku === 'mathematics' ? '-2026.pdf"' : '-2027.pdf"'),
+            sku === URDU_GRAMMAR_SKU ? 'attachment; filename="' + bookletDownloadName(sku) + '.pdf"' : 'attachment; filename="SHS-' + gradeOf(sku) + '-' + sku.replace(/^g[0-9]*-/, '') + (sku === 'mathematics' ? '-2026.pdf"' : '-2027.pdf"'),
         },
       });
     }
