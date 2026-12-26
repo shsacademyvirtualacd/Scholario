@@ -1,7 +1,8 @@
+import '../dashboard-workspace.css';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  BookOpen, Clock, Calendar, CheckCircle2, ChevronRight, UserPlus, Zap,
+  BookOpen, Clock, Calendar, CheckCircle2, ChevronRight, UserPlus, Zap, ClipboardCheck, FileCheck2,
   Check, X, Lock, Layers
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -65,7 +66,7 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
   // ── State B: end-of-day with no next class scheduled at all ────────
   if (state.type === 'end-of-day' && !state.nextSlot) {
     return (
-      <div className="teacher-card border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
+      <div className="teacher-card dashboard-teacher-hero border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-[var(--teacher-muted)] uppercase tracking-wide">Next Class</span>
           <span className="badge badge-gold text-[10px] font-black">End of Day</span>
@@ -99,7 +100,7 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
     const remLabel = remH > 0 ? `${remH}h ${remM}m remaining` : `${remM}m remaining`;
 
     return (
-      <div className="teacher-card border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
+      <div className="teacher-card dashboard-teacher-hero border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-[var(--teacher-muted)] uppercase tracking-wide">Now In Session</span>
           <div className="flex items-center gap-1">
@@ -141,12 +142,14 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
             </span>
           )}
         </div>
+        <div className="dashboard-teacher-hero-editor">
         <ConcurrentLiveLinkEditor
           slots={concurrentSlots}
           sessionDate={sessionDate}
           teacherId={teacherId}
           compact={true}
         />
+        </div>
       </div>
     );
   }
@@ -192,7 +195,7 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
   };
 
   return (
-    <div className="teacher-card border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
+    <div className="teacher-card dashboard-teacher-hero border-l-4 border-l-[#F4C430] p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold text-[var(--teacher-muted)] uppercase tracking-wide">Next Class</span>
         <div className="flex items-center gap-1">
@@ -218,12 +221,14 @@ const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string 
           <span>{formatClassTimeLabel(nextSlot)}</span>
         </div>
       </div>
+      <div className="dashboard-teacher-hero-editor">
       <ConcurrentLiveLinkEditor
         slots={concurrentSlots}
         sessionDate={sessionDate}
         teacherId={teacherId}
         compact={true}
       />
+      </div>
     </div>
   );
 };
@@ -663,20 +668,23 @@ export const TeacherDashboardPage: React.FC = () => {
 
   return (
     <TeacherShell>
+      <div className="scholario-dashboard-workspace space-y-4 sm:space-y-6">
       {/* ── Welcome Header ── */}
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--teacher-text)] tracking-tight">
-            Welcome back, {profile?.full_name?.split(' ')[0] ?? 'Teacher'} 🎓
+            Today’s workspace
           </h1>
           <p className="text-sm text-[var(--teacher-muted)] mt-1 font-medium line-clamp-2 max-w-2xl">
-            Manage your classroom rosters, upload syllabus notes, and view your teaching schedule.
+            Welcome back, {profile?.full_name?.split(' ')[0] ?? 'Teacher'}. Manage your rosters, notes and teaching schedule.
           </p>
         </div>
       </div>
 
       {/* ── Browser Notification Permission Banner for Class Reminders ── */}
       <NotificationPermissionBanner role="teacher" />
+
+      {!loading && <TeacherNextClassWidget slots={allSlots} teacherId={teacherId} />}
 
       {/* ── Metrics Strip: Compact row on mobile (<640px), 3-col grid on tablet/desktop (>=640px) ── */}
       {loading ? (
@@ -738,12 +746,10 @@ export const TeacherDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Next Class - Full-width card on mobile */}
-            <TeacherNextClassWidget slots={allSlots} teacherId={teacherId} />
           </div>
 
           {/* Tablet & Desktop view (>=640px): 3-column grid */}
-          <div className="hidden sm:grid sm:grid-cols-3 sm:gap-4">
+          <div className="hidden sm:grid sm:grid-cols-2 sm:gap-4">
             {/* Classes Assigned */}
             <div className="teacher-card p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
               <div className="flex items-center justify-between">
@@ -762,8 +768,6 @@ export const TeacherDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Next Class Countdown Widget */}
-            <TeacherNextClassWidget slots={allSlots} teacherId={teacherId} />
 
             {/* Classes Today */}
             <div className="teacher-card p-4 rounded-2xl flex flex-col justify-between min-h-[140px] shadow-xs">
@@ -785,6 +789,22 @@ export const TeacherDashboardPage: React.FC = () => {
           </div>
         </>
       )}
+
+      <section aria-label="Quick actions">
+        <h2 className="dashboard-section-heading">Quick actions</h2>
+        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+          {[
+            { title: 'Attendance', path: '/teacher/attendance', Icon: ClipboardCheck },
+            { title: 'Tests', path: '/teacher/tests', Icon: FileCheck2 },
+            { title: 'Notes', path: '/teacher/notes', Icon: BookOpen },
+          ].map(({ title, path, Icon }) => (
+            <button key={path} type="button" onClick={() => navigate(path)} className="dashboard-quick-action teacher-card">
+              <span className="dashboard-quick-icon"><Icon size={18} aria-hidden="true" /></span>
+              <span>{title}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* ── Staff Attendance & Timecard (Direct Punch, Timer & Recent Logs) ── */}
       <div id="teacher-timecard-dashboard-widget" className="w-full">
@@ -1489,6 +1509,7 @@ export const TeacherDashboardPage: React.FC = () => {
         )}
       </ConfirmModal>
 
+      </div>
       <DashboardNoticeModal role="teacher" />
     </TeacherShell>
   );
