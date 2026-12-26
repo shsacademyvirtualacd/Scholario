@@ -1,6 +1,7 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../../env';
 import { getAuthenticatedSupabaseClient } from '../../../_lib/supabaseAuth';
+import { submissionFileReviewKey } from '../../../../src/lib/submissionReview';
 
 export async function onRequestGet(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env, params } = context;
@@ -17,12 +18,17 @@ export async function onRequestGet(context: EventContext<Env, any, any>): Promis
 
   const { data: submission, error } = await (supabase as any)
     .from('test_submissions')
-    .select('id, file_path, file_type, student_name')
+    .select('id, file_path, file_type, student_name, submitted_at')
     .eq('id', submissionId)
     .single();
 
   if (error || !submission || !submission.file_path) {
     return new Response('Submission not found', { status: 404 });
+  }
+
+  const expected = new URL(request.url).searchParams.get('review');
+  if (expected !== null && expected !== submissionFileReviewKey(submission)) {
+    return new Response('Answer sheet changed. Refresh and review again.', {status:409,headers:{'Cache-Control':'no-store'}});
   }
 
   if (!env.NOTES_BUCKET) {
@@ -44,6 +50,7 @@ export async function onRequestGet(context: EventContext<Env, any, any>): Promis
   const ext = Object.prototype.hasOwnProperty.call(formats,suffix) ? suffix : submission.file_type === 'pdf' ? 'pdf' : submission.file_type === 'doc' ? 'doc' : 'jpg';
   headers.set('Content-Type',formats[ext]);
   headers.set('X-Content-Type-Options','nosniff');
+  headers.set('Cache-Control','private, no-store');
   headers.set('Content-Disposition', `attachment; filename="${cleanName}_answer_sheet.${ext}"`);
 
   headers.set('Content-Length', `${object.size}`);
