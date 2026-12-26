@@ -1,3 +1,4 @@
+import { readWrittenExamSchedules, withinWrittenSchedule } from './writtenScheduleAccess';
 import type { Env } from '../env';
 import { normalizeBoardKey, normalizeGradeKey } from '../../src/lib/taxonomy';
 import {
@@ -91,18 +92,10 @@ export async function handleWrittenTestsRequest(
         .in('file_type',['short_question_proctored','long_question_proctored']);
       if(error || !rows) throw Error();
       const scoped=rows.filter(allowed);
-      const sessionsByTest=new Map<string,any[]>();
-      if(actor.role==='student' && scoped.length){
-        const sessions=await actor.db.from('test_sessions').select('*').in('test_id',scoped.map((r:any)=>r.id));
-        if(sessions.error||!Array.isArray(sessions.data))throw Error('Schedule unavailable');
-        for(const session of sessions.data){
-          const list=sessionsByTest.get(session.test_id)||[];
-          list.push(session);sessionsByTest.set(session.test_id,list);
-        }
-      }
+      const schedules=actor.role==='student'?await readWrittenExamSchedules(actor.db,scoped):null;
       const map = new Map();
       for(const row of scoped) {
-        const canView=actor.role!=='student'||(Date.now()<=paperDeadline(row.due_date)&&withinPublishedSession(sessionsByTest.get(row.id)||[],row,Date.now()));
+        const canView=actor.role!=='student'||(Date.now()<=paperDeadline(row.due_date)&&!!schedules&&withinWrittenSchedule(schedules,row,Date.now(),withinPublishedSession));
         const parsed = decode(row.instructions);
               map.set(row.id, {
                 id: row.id,
@@ -118,7 +111,7 @@ export async function handleWrittenTestsRequest(
                 total_marks: row.total_marks || 25,
                 pass_marks: row.pass_marks || 10,
                 questions: actor.isAdmin ? parsed.questions : canView ? (parsed.questions || []).map(({id,type,question,question_text,marks}:any)=>({id,type,question,question_text,marks})) : [],
-                instructions: parsed.user_instructions || '',
+                instructions: canView ? parsed.user_instructions || '' : '',
                 status: row.status === 'published' && row.published_at ? 'published' : 'draft',
                 created_at: row.created_at || new Date().toISOString(),
                 published_at: row.published_at || null,
@@ -393,11 +386,11 @@ export async function submitWritten(req:Request,actor:Actor,env:any){
   const existing=await db.from('test_submissions').select('id').eq('test_id',row.id).eq('student_id',actor.userId).in('file_type',['short_written','long_written']).maybeSingle();
   if(existing.error)return json({error:'Submission status unavailable'},503);
   if(existing.data)return json({error:'A submission already exists for this paper'},409);
-  const sessionRead=await db.from('test_sessions').select('*').eq('test_id',row.id);
-  if(sessionRead.error || !Array.isArray(sessionRead.data))return json({error:'Exam schedule unavailable'},503);
+  let schedules;
+  try { schedules=await readWrittenExamSchedules(db,[row]); } catch { return json({error:'Exam schedule unavailable'},503); }
   const now=Date.now();
   const deadline=paperDeadline(row.due_date);
-  if(!Number.isFinite(deadline)||now>deadline||!withinPublishedSession(sessionRead.data,row,now)) return json({error:'Submission deadline passed'},409);
+  if(!Number.isFinite(deadline)||now>deadline||!withinWrittenSchedule(schedules,row,now,withinPublishedSession)) return json({error:'Submission deadline passed'},409);
   const profile=await db.from('profiles').select('full_name').eq('id',actor.userId).single();
   if(profile.error||!profile.data)return json({error:'Student record unavailable'},503);
   const {data,error}=await db.from('test_submissions').insert({id:body.id,test_id:row.id,student_id:actor.userId,student_name:profile.data.full_name,file_url:'',file_type:row.file_type==='short_question_proctored'?'short_written':'long_written',status:'submitted',max_marks:row.total_marks,submitted_at:new Date().toISOString(),time_spent_seconds:Math.max(0,Math.min(Number(row.duration_minutes)*60||0,Number(body.time_spent_seconds)||0)),feedback}).select('*').single();
