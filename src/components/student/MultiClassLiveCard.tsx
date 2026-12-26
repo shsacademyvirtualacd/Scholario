@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 /**
  * MultiClassLiveCard.tsx
  * ─────────────────────────────────────────────────────────────────────────────
@@ -60,10 +61,10 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
   const [pktnow, setPktnow] = useState(getPKTNow);
   const [sessionLinkUrl, setSessionLinkUrl] = useState<string | null>(null);
   const [isMarking, setIsMarking] = useState(false);
-  const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance || null);
+  const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance && !initialAttendance.id.startsWith('att-') ? initialAttendance : null);
 
   useEffect(() => {
-    setLocalAttendance(initialAttendance || null);
+    setLocalAttendance(initialAttendance && !initialAttendance.id.startsWith('att-') ? initialAttendance : null);
   }, [initialAttendance]);
 
   // Tick every second for smooth "Starts in Xh Ym Zs"
@@ -161,17 +162,7 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
       onAttendanceMarked?.(slot.id, rec);
     } catch (err) {
       console.error('[MultiClassLiveCard] Failed to mark attendance:', err);
-      const fallbackRec: Attendance = {
-        id: `att-${Date.now()}`,
-        student_id: studentId,
-        slot_id: slot.id,
-        session_date: sessionDate,
-        status: 'pending',
-        marked_at: new Date().toISOString(),
-        marked_by: 'student',
-      };
-      setLocalAttendance(fallbackRec);
-      onAttendanceMarked?.(slot.id, fallbackRec);
+      toast.error(err instanceof Error ? err.message : 'Attendance claim was not saved. Please retry.');
     } finally {
       setIsMarking(false);
     }
@@ -179,7 +170,7 @@ export const MultiClassLiveCard: React.FC<MultiClassLiveCardProps> = ({
 
   const handleJoinClick = (e: React.MouseEvent) => {
     // If student has not marked attendance, auto-claim in the background
-    if (isOngoing && (!localAttendance || localAttendance.status === 'absent')) {
+    if (isOngoing && (!localAttendance || (localAttendance.status === 'absent' && !['teacher','admin'].includes(localAttendance.marked_by || '')))) {
       handleMarkAttendance(e);
     }
   };

@@ -271,11 +271,13 @@ export const StudentDashboardPage: React.FC = () => {
     },
   });
 
+  useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:()=>{if(studentId)getAttendanceForStudent(studentId).then(setAttendanceRecords).catch(err=>console.warn('Claim refresh unavailable',err));}});
+
   // Calculate stats
   const safeAttendance = attendanceRecords || [];
   const streakMetrics = computeAttendanceStreak(safeAttendance);
 
-  const totalClassesHeld = safeAttendance.length;
+  const totalClassesHeld = safeAttendance.filter(r=>r.status!=='pending').length;
   const totalClassesAttended = safeAttendance.filter(
     (r) =>
       r &&

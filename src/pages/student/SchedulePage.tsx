@@ -98,6 +98,8 @@ export const SchedulePage: React.FC = () => {
     onAny: fetchSlots,
   });
 
+  useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:()=>{if(studentId)getAttendanceForStudent(studentId).then(setAttendanceRecords).catch(err=>console.warn('Claim refresh unavailable',err));}});
+
   useRealtimeTable({
     table: 'attendance',
     debounceMs: 500,

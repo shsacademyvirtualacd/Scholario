@@ -501,7 +501,7 @@ export const TeacherDashboardPage: React.FC = () => {
       let combined: Attendance[] = [];
       if (activeConcurrentSlots.length > 0) {
         const slotSessionRecords = await Promise.all(
-          activeConcurrentSlots.map(s => getAttendanceForSession(s.id, todayDateStr).catch(() => [] as Attendance[]))
+          activeConcurrentSlots.map(s => getAttendanceForSession(s.id, todayDateStr))
         );
         slotSessionRecords.forEach(records => {
           combined.push(...(records || []));
@@ -533,6 +533,7 @@ export const TeacherDashboardPage: React.FC = () => {
     debounceMs: 300,
     onAny: fetchTeacherAttendance
   });
+  useRealtimeTable({table:'attendance_claims',debounceMs:500,onAny:fetchTeacherAttendance});
 
   // Attendance helpers per student and slot
   const getStudentStatus = (studentId: string, slotId: string): { status: AttendanceStatus | 'unmarked'; markedAt?: string; markedBy?: string } => {
@@ -550,31 +551,15 @@ export const TeacherDashboardPage: React.FC = () => {
   const handleUpdateStudentStatus = async (studentId: string, newStatus: AttendanceStatus, slotId: string) => {
     setSavingAttendanceId(studentId);
 
-    // Optimistic UI update
-    setTeacherAttendance(prev => {
-      const filtered = prev.filter(
-        a => !(a.student_id === studentId && a.slot_id === slotId && a.session_date === todayDateStr)
-      );
-      const newRec: Attendance = {
-        id: `att-${Date.now()}-${studentId}`,
-        student_id: studentId,
-        slot_id: slotId,
-        session_date: todayDateStr,
-        status: newStatus,
-        marked_at: new Date().toISOString(),
-        marked_by: 'teacher'
-      };
-      return [...filtered, newRec];
-    });
-
     try {
-      await recordAttendance({
+      const receipt = await recordAttendance({
         student_id: studentId,
         slot_id: slotId,
         session_date: todayDateStr,
         status: newStatus,
         marked_by: 'teacher'
       });
+      setTeacherAttendance(prev=>[...prev.filter(a=>!(a.student_id===studentId && a.slot_id===slotId && a.session_date===todayDateStr)), {...receipt}]);
       const formatted = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
       toast.success(`Attendance updated to ${formatted}`);
     } catch (err) {

@@ -66,11 +66,12 @@ export const AttendanceAdminPage: React.FC = () => {
   });
 
   // Filters State
+  const [selectedSlotByOffering,setSelectedSlotByOffering] = useState<Record<string,string>>({});
   const [selectedDate, setSelectedDate] = useState<string>(new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10));
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'late' | 'absent' | 'low_attendance'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'present' | 'late' | 'absent' | 'pending' | 'low_attendance'>('all');
   const [expandedTeacherIds, setExpandedTeacherIds] = useState<Set<string>>(new Set());
   const [expandedClassIds, setExpandedClassIds] = useState<Set<string>>(new Set());
   const [hideEmptyClasses, setHideEmptyClasses] = useState<boolean>(false);
@@ -113,7 +114,7 @@ export const AttendanceAdminPage: React.FC = () => {
         getAllSlots(),
         getAllStudents(),
         getAllEnrollments(),
-        getAllAttendance(true),
+        getAllAttendance(true, undefined, true),
         getAllTeacherAttendanceRatings(),
       ]);
 
@@ -155,7 +156,7 @@ export const AttendanceAdminPage: React.FC = () => {
     debounceMs: 1500,
     onAny: async () => {
       try {
-        const attList = await getAllAttendance(true);
+        const attList = await getAllAttendance(true, undefined, true);
         const overallStats = await getOverallAttendanceStats(attList, students);
         setAttendanceRecords(attList);
         setStats(overallStats);
@@ -165,6 +166,8 @@ export const AttendanceAdminPage: React.FC = () => {
       }
     }
   });
+
+  useRealtimeTable({table:'attendance_claims',debounceMs:1000,onAny:async()=>{try {const rows=await getAllAttendance(true,undefined,true);const overall=await getOverallAttendanceStats(rows,students);setAttendanceRecords(rows);setStats(overall);setAttendanceError(null);}catch{setAttendanceError('Claim refresh failed; previous records retained.');}}});
 
   useRealtimeTable({
     table: 'teacher_attendance_ratings',
@@ -213,31 +216,15 @@ export const AttendanceAdminPage: React.FC = () => {
   ) => {
     setUpdatingId(studentId);
 
-    // Optimistic UI update
-    setAttendanceRecords(prev => {
-      const remaining = prev.filter(
-        a => !(a.student_id === studentId && a.slot_id === slotId && a.session_date === sessionDate)
-      );
-      const newRec: Attendance = {
-        id: `att-admin-${Date.now()}-${studentId}`,
-        student_id: studentId,
-        slot_id: slotId,
-        session_date: sessionDate,
-        status: newStatus,
-        marked_at: new Date().toISOString(),
-        marked_by: 'admin'
-      };
-      return [...remaining, newRec];
-    });
-
     try {
-      await recordAttendance({
+      const receipt = await recordAttendance({
         student_id: studentId,
         slot_id: slotId,
         session_date: sessionDate,
         status: newStatus,
         marked_by: 'admin'
       });
+      setAttendanceRecords(prev=>[...prev.filter(a=>!(a.student_id===studentId && a.slot_id===slotId && a.session_date===sessionDate)), {...receipt, slot: slots.find(s=>s.id===slotId)}]);
       const formattedStatus = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
       toast.success(`Marked ${studentName || 'student'} as ${formattedStatus}`);
     } catch (err) {
@@ -266,7 +253,7 @@ export const AttendanceAdminPage: React.FC = () => {
     }
 
     // First time marking -> Direct single-click marking
-    if (currentStatus === 'unmarked') {
+    if (currentStatus === 'unmarked' || currentStatus === 'pending') {
       executeAttendanceUpdate(studentId, slotId, sessionDate, targetStatus, studentName);
       return;
     }
@@ -304,7 +291,7 @@ export const AttendanceAdminPage: React.FC = () => {
 
     try {
       await upsertAttendanceBatch(updates);
-      setAttendanceRecords(await getAllAttendance(true));
+      setAttendanceRecords(await getAllAttendance(true, undefined, true));
       toast.success(`Marked ${offeringStudentIds.length} students as Present`);
     } catch (err) {
       console.error('Batch marking failed:', err);
@@ -357,7 +344,7 @@ export const AttendanceAdminPage: React.FC = () => {
       else if (r.status === 'late') totalLateLogs++;
       else if (r.status === 'absent') totalAbsentLogs++;
     });
-    const totalLogs = attendanceRecords.length;
+    const totalLogs = attendanceRecords.filter(r=>r.status!=='pending').length;
     const liveRate = totalLogs > 0 ? Math.round(((totalPresentLogs + totalLateLogs) / totalLogs) * 100) : 100;
 
     // Unique students marked present across all records
@@ -632,6 +619,7 @@ export const AttendanceAdminPage: React.FC = () => {
                 <option value="present">Present Only</option>
                 <option value="late">Late Only</option>
                 <option value="absent">Absent Only</option>
+                <option value="pending">Pending Review</option>
               </select>
             </div>
 
@@ -838,7 +826,8 @@ export const AttendanceAdminPage: React.FC = () => {
                                   );
 
                                   const isClassExpanded = expandedClassIds.has(offering.id);
-                                  const daySlot = offeringSlots.find(s => s.day_of_week === selectedDateDayIndex);
+                                  const daySlots = offeringSlots.filter(s=>s.day_of_week===selectedDateDayIndex && !s.is_cancelled && !(s as ClassSlot & {is_deleted?:boolean}).is_deleted).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
+                                  const daySlot = daySlots.find(s=>s.id===selectedSlotByOffering[offering.id]) || daySlots[0];
                                   const isScheduledForDate = Boolean(daySlot);
                                   const primarySlotId = daySlot?.id || '';
 
@@ -851,7 +840,7 @@ export const AttendanceAdminPage: React.FC = () => {
                                   enrolledStudentsList.forEach(st => {
                                     const rec = attendanceRecords.find(
                                       a => a.student_id === st.id && 
-                                           (offeringSlots.some(s => s.id === a.slot_id) || a.slot_id === primarySlotId) && 
+                                           a.slot_id === primarySlotId && 
                                            a.session_date === selectedDate
                                     );
                                     const status = rec?.status || 'unmarked';
@@ -938,6 +927,11 @@ export const AttendanceAdminPage: React.FC = () => {
                                         {/* Weekly Timetable */}
                                         <td className="py-3 px-3">
                                           {renderScheduleChips()}
+                                          {daySlots.length>1 && <label className="block mt-1 text-[10px] font-semibold">Session
+                                            <select aria-label={`Attendance session for ${subjectTitle}`} value={primarySlotId} onChange={e=>setSelectedSlotByOffering(prev=>({...prev,[offering.id]:e.target.value}))} className="block max-w-full rounded border border-gray-200 bg-white p-1">
+                                              {daySlots.map(s=><option key={s.id} value={s.id}>{formatTime12h(s.start_time)} – {formatTime12h(s.end_time)}</option>)}
+                                            </select></label>}
+
                                         </td>
 
                                         {/* Enrolled Count */}
@@ -1105,7 +1099,7 @@ export const AttendanceAdminPage: React.FC = () => {
                                                       {enrolledStudentsList.map(st => {
                                                         const record = attendanceRecords.find(
                                                           a => a.student_id === st.id && 
-                                                               (offeringSlots.some(s => s.id === a.slot_id) || a.slot_id === primarySlotId) && 
+                                                               a.slot_id === primarySlotId && 
                                                                a.session_date === selectedDate
                                                         );
                                                         const status = record?.status || 'unmarked';
@@ -1142,7 +1136,9 @@ export const AttendanceAdminPage: React.FC = () => {
 
                                                             <td className="py-2.5 px-3">
                                                               <div className="flex items-center gap-2 flex-wrap">
-                                                                {status === 'present' ? (
+                                                                {status === 'pending' ? (
+                                                                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"><Clock size={10} /> Pending review</span>
+                                                                ) : status === 'present' ? (
                                                                   <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200" title="Locked: Status is recorded. Click another status to request change.">
                                                                     <Check size={10} strokeWidth={3} /> Present <Lock size={9} className="text-emerald-600/70 ml-0.5" />
                                                                   </span>
@@ -1333,7 +1329,9 @@ export const AttendanceAdminPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-3">
-                            {rec.status === 'present' ? (
+                            {rec.status === 'pending' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"><Clock size={12} /> Pending review</span>
+                            ) : rec.status === 'present' ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200" title="Locked: Status is recorded. Click another status to request change.">
                                 <Check size={10} strokeWidth={3} /> Present <Lock size={9} className="text-emerald-600/70 ml-0.5" />
                               </span>

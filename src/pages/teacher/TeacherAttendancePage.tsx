@@ -157,11 +157,11 @@ export const TeacherAttendancePage: React.FC = () => {
     debounceMs: 1200,
     onAny: async () => {
       if (!teacherId) return;
-      const attList = await getAttendanceForTeacher(teacherId);
-      setAttendanceRecords(attList);
-      pageCache.set('teacher_attendance_all', attList, teacherId);
+      try { const attList = await getAttendanceForTeacher(teacherId); setAttendanceRecords(attList); pageCache.set('teacher_attendance_all', attList, teacherId); } catch { toast.error('Attendance refresh failed; retaining last verified records.'); }
     }
   });
+
+  useRealtimeTable({table:'attendance_claims',debounceMs:700,onAny:async()=>{if(!teacherId)return; try {const rows=await getAttendanceForTeacher(teacherId);setAttendanceRecords(rows);pageCache.set('teacher_attendance_all',rows,teacherId);}catch{toast.error('Claim refresh failed; previous records retained.');}}});
 
   useRealtimeTable({
     table: 'enrollments',
@@ -261,7 +261,7 @@ export const TeacherAttendancePage: React.FC = () => {
 
   // ── Summary Stats for This Teacher ────────────────────────────────
   const stats = useMemo(() => {
-    const totalMarked = attendanceRecords.length;
+    const totalMarked = attendanceRecords.filter(r=>r.status!=='pending').length;
     const presentCount = attendanceRecords.filter(r => r.status === 'present').length;
     const lateCount = attendanceRecords.filter(r => r.status === 'late').length;
     const absentCount = attendanceRecords.filter(r => r.status === 'absent').length;
@@ -294,41 +294,21 @@ export const TeacherAttendancePage: React.FC = () => {
   ) => {
     setUpdatingId(studentId);
 
-    // Optimistic UI update
-    setAttendanceRecords(prev => {
-      const remaining = prev.filter(
-        a => !(a.student_id === studentId && a.slot_id === slotId && a.session_date === sessionDate)
-      );
-      const slot = slotsMap[slotId];
-      const newRec: Attendance = {
-        id: `att-teacher-${Date.now()}-${studentId}`,
-        student_id: studentId,
-        slot_id: slotId,
-        session_date: sessionDate,
-        status: newStatus,
-        marked_at: new Date().toISOString(),
-        marked_by: 'teacher',
-        slot: slot
-      };
-      return [newRec, ...remaining];
-    });
-
     try {
-      await recordAttendance({
+      const receipt = await recordAttendance({
         student_id: studentId,
         slot_id: slotId,
         session_date: sessionDate,
         status: newStatus,
         marked_by: 'teacher'
       });
+      setAttendanceRecords(prev=>[...prev.filter(a=>!(a.student_id===studentId && a.slot_id===slotId && a.session_date===sessionDate)), {...receipt, slot: slotsMap[slotId]}]);
       const formattedStatus = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
       toast.success(`Marked ${studentName || 'student'} as ${formattedStatus}`);
     } catch (err: any) {
       console.error('Failed to update attendance:', err);
       toast.error('Failed to update attendance record.');
-      // Revert from server
-      const refreshed = await getAttendanceForTeacher(teacherId);
-      setAttendanceRecords(refreshed);
+      // Last confirmed records are preserved; retry after refresh.
     } finally {
       setUpdatingId(null);
     }
@@ -350,7 +330,7 @@ export const TeacherAttendancePage: React.FC = () => {
       return;
     }
 
-    if (currentStatus === 'unmarked') {
+    if (currentStatus === 'unmarked' || currentStatus === 'pending') {
       executeAttendanceUpdate(studentId, slotId, sessionDate, targetStatus, studentName);
       return;
     }
@@ -638,6 +618,7 @@ export const TeacherAttendancePage: React.FC = () => {
             >
               Absent
             </button>
+            <button onClick={()=>setStatusFilter('pending')} className={`flex-1 py-1 text-[11px] font-bold rounded-lg transition-all ${statusFilter==='pending'?'bg-amber-600 text-white':'text-[#737373] hover:text-amber-700'}`}>Pending</button>
           </div>
         </div>
 
@@ -763,7 +744,9 @@ export const TeacherAttendancePage: React.FC = () => {
                           <span>{rec.session_date}</span>
                         </div>
                         <div>
-                          {rec.status === 'present' ? (
+                          {rec.status === 'pending' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"><Clock size={12} /> Pending review</span>
+                            ) : rec.status === 'present' ? (
                             <span
                               className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800"
                               title="Locked: Status is recorded. Tap another status in Quick Edit to request a change."
@@ -975,7 +958,9 @@ export const TeacherAttendancePage: React.FC = () => {
 
                           {/* Status */}
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            {rec.status === 'present' ? (
+                            {rec.status === 'pending' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200"><Clock size={12} /> Pending review</span>
+                            ) : rec.status === 'present' ? (
                               <span
                                 className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800"
                                 title="Locked: Status is recorded. Click another status in Quick Edit to request a change."
@@ -1167,7 +1152,7 @@ export const TeacherAttendancePage: React.FC = () => {
                 const present = stLogs.filter(r => r.status === 'present').length;
                 const late = stLogs.filter(r => r.status === 'late').length;
                 const absent = stLogs.filter(r => r.status === 'absent').length;
-                const total = stLogs.length;
+                const total = stLogs.filter(r=>r.status!=='pending').length;
                 const rate = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
                 const latestLog = [...stLogs].sort((a, b) => new Date(b.session_date || b.created_at || '').getTime() - new Date(a.session_date || a.created_at || '').getTime())[0];
 
@@ -1187,7 +1172,7 @@ export const TeacherAttendancePage: React.FC = () => {
               const offPresent = offRecords.filter(r => r.status === 'present').length;
               const offLate = offRecords.filter(r => r.status === 'late').length;
               const offAbsent = offRecords.filter(r => r.status === 'absent').length;
-              const offTotal = offRecords.length;
+              const offTotal = offRecords.filter(r=>r.status!=='pending').length;
               const offRate = offTotal > 0 ? Math.round(((offPresent + offLate) / offTotal) * 100) : 0;
               const isExpanded = expandedOfferingId === off.id;
 

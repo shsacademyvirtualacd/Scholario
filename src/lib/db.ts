@@ -1354,10 +1354,51 @@ export async function getEnrollmentsForStudent(studentId: string): Promise<Enrol
 // ATTENDANCE
 // =============================================================================
 
+type ClaimScope = { studentId?: string; slotId?: string; date?: string; from?: string; to?: string };
+const attendanceKey = (r: Pick<Attendance,'student_id'|'slot_id'|'session_date'>) => JSON.stringify([r.student_id,r.slot_id,r.session_date]);
+/** Database claims are pending only. Final staff attendance always wins. */
+export function mergeAttendanceClaims(finalRows: Attendance[], claims: Attendance[]): Attendance[] {
+  const finalKeys = new Set(finalRows.map(attendanceKey));
+  const seen = new Set(finalKeys);
+  const merged = [...finalRows];
+  for (const c of claims) {
+    if (c.status !== 'pending' || !c.slot_id || !c.id || seen.has(attendanceKey(c))) continue;
+    seen.add(attendanceKey(c));
+    merged.push(c);
+  }
+  return merged;
+}
+async function getPendingAttendanceClaims(scope: ClaimScope = {}): Promise<Attendance[]> {
+  const records: Attendance[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    let q = (supabase as any).from('attendance_claims')
+      .select('id,student_id,slot_id,session_date,claimed_at,status,slot:class_slots(*,offering:class_offerings(*,class:classes(*,board:boards(*)),subject:subjects(*),teacher:teachers(*)))')
+      .eq('status','pending').not('slot_id','is',null).order('id',{ascending:true}).limit(500);
+    if (scope.studentId) q = q.eq('student_id',scope.studentId);
+    if (scope.slotId) q = q.eq('slot_id',scope.slotId);
+    if (scope.date) q = q.eq('session_date',scope.date);
+    if (scope.from) q = q.gte('session_date',scope.from);
+    if (scope.to) q = q.lte('session_date',scope.to);
+    if (cursor) q = q.gt('id',cursor);
+    const {data,error} = await q;
+    if (error || !Array.isArray(data)) throw new Error(error?.message || 'Attendance claims unavailable.');
+    if (!data.length) return records;
+    const next = data[data.length-1]?.id;
+    if (!next || next === cursor) throw new Error('Attendance claim pagination did not advance.');
+    for (const c of data) {
+      if (c.status !== 'pending' || !c.slot_id || !c.student_id || !c.claimed_at) continue;
+      if (c.slot) c.slot.offering = mapOffering(c.slot.offering);
+      records.push({id:c.id,student_id:c.student_id,slot_id:c.slot_id,session_date:c.session_date,status:'pending',marked_at:c.claimed_at,marked_by:'student',slot:c.slot});
+    }
+    cursor = next;
+  }
+}
+
 /** Get the complete attendance history in deterministic keyset pages.
  * Any optional date scope is applied to the database query, not after a row cap.
  */
-export async function getAllAttendance(strict = false, dates?: { from?: string; to?: string }): Promise<Attendance[]> {
+export async function getAllAttendance(strict = false, dates?: { from?: string; to?: string }, includePending = false): Promise<Attendance[]> {
   try {
     const records: Attendance[] = [];
     let cursor: string | undefined;
@@ -1372,7 +1413,7 @@ export async function getAllAttendance(strict = false, dates?: { from?: string; 
       if (cursor) query = query.gt('id', cursor);
       const { data, error } = await query;
       const rows = (throwOnError(data, error, 'getAllAttendance') || []) as any[];
-      if (!rows.length) return records;
+      if (!rows.length) return includePending ? mergeAttendanceClaims(records, await getPendingAttendanceClaims(dates || {})) : records;
       const next = String(rows[rows.length - 1].id || '');
       if (!next || next === cursor) throw new Error('Attendance pagination did not advance.');
       records.push(...rows.map((r: any) => {
@@ -1396,12 +1437,13 @@ export async function getAttendanceForSession(slotId: string, date: string): Pro
     .eq('slot_id', slotId)
     .eq('session_date', date);
   const rows = throwOnError(data, error, 'getAttendanceForSession') || [];
-  return rows.map((r: any) => {
+  const finals = rows.map((r: any) => {
     if (r.slot) {
       r.slot.offering = mapOffering(r.slot.offering);
     }
     return r;
   });
+  return mergeAttendanceClaims(finals, await getPendingAttendanceClaims({slotId,date}));
 }
 
 /** Teacher: get all attendance records for classes taught by a teacher */
@@ -1413,37 +1455,19 @@ export async function getAttendanceForTeacher(teacherId: string, sessionDate?: s
     ]);
     const offeringIds = new Set(teacherOfferings.map((o) => o.id));
 
-    let query = supabase
-      .from('attendance')
-      .select('*, slot:class_slots(*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)))');
-
-    if (sessionDate) {
-      query = query.eq('session_date', sessionDate);
-    }
-    const { data, error } = await query;
-    let rows: any[] = [];
-    if (error) {
-      console.warn('[getAttendanceForTeacher] direct query failed, falling back:', error);
-      rows = await getAllAttendance();
-    } else {
-      rows = (data || []).map((r: any) => {
-        if (r.slot) {
-          r.slot.offering = mapOffering(r.slot.offering);
-        }
-        return r;
-      });
-    }
-
-    return rows.filter((r: any) => {
+    const rows = await getAllAttendance(true, sessionDate ? {from:sessionDate,to:sessionDate} : undefined);
+    const merged = mergeAttendanceClaims(rows, await getPendingAttendanceClaims({ date: sessionDate }));
+    return merged.filter((r: any) => {
       if (sessionDate && r.session_date !== sessionDate) return false;
       const offId = r.slot?.offering_id || r.slot?.offering?.id;
+      if (r.slot?.substitute_teacher_id && ids.has(r.slot.substitute_teacher_id)) return true;
       if (offId && offeringIds.has(offId)) return true;
       const tId = r.slot?.offering?.teacher_id || r.slot?.offering?.teacher?.id;
       return Boolean(tId && ids.has(tId));
     });
   } catch (err) {
     console.warn('[getAttendanceForTeacher] error:', err);
-    return [];
+    throw err;
   }
 }
 
@@ -1459,12 +1483,13 @@ export async function getAttendanceForStudent(studentId: string): Promise<Attend
     rows.push(...data);
     if(rows.length>=count) break;
   }
-  return rows.map((r: any) => {
+  const finals = rows.map((r: any) => {
     if (r.slot) {
       r.slot.offering = mapOffering(r.slot.offering);
     }
     return r;
   });
+  return mergeAttendanceClaims(finals, await getPendingAttendanceClaims({studentId}));
 }
 
 /** Validate that a slot exists, has a valid class offering, and matches the session date */
@@ -1510,97 +1535,21 @@ export async function markStudentSelfAttendance(
   slotId: string,
   sessionDate?: string
 ): Promise<Attendance> {
-  const today = sessionDate || new Date().toISOString().slice(0, 10);
-  const nowTimestamp = new Date().toISOString();
-
-  // Validate that slot is real and scheduled for today
-  const validation = await validateSlotForAttendance(slotId, today);
-  if (!validation.valid) {
-    throw new Error(validation.error || 'Cannot mark attendance for an unscheduled slot.');
+  const today = sessionDate || getPKTNow().dateString;
+  const { data, error } = await (supabase as any).rpc('sch_claim_attendance', {
+    p_slot_id: slotId, p_session_date: today,
+  });
+  if (error || !data || !data.id || data.student_id !== studentId || data.slot_id !== slotId ||
+      data.session_date !== today || !['pending','present','late','absent'].includes(data.status) ||
+      !data.marked_at || (data.status === 'pending' && data.marked_by !== 'student')) {
+    throw new Error(error?.message || 'Attendance claim was not confirmed. Please retry.');
   }
-
-  // 1. Check if record already exists
-  const { data: existing } = await supabase
-    .from('attendance')
-    .select('*')
-    .eq('student_id', studentId)
-    .eq('slot_id', slotId)
-    .eq('session_date', today)
-    .maybeSingle();
-
-  let record: any;
-
-  if (existing) {
-    const existingRec = existing as any;
-    const { data, error } = await (supabase as any)
-      .from('attendance')
-      .update({
-        status: 'pending',
-        marked_at: nowTimestamp,
-        marked_by: 'student',
-      })
-      .eq('id', existingRec.id)
-      .select()
-      .single();
-
-    if (error) {
-      console.warn('[markStudentSelfAttendance] update failed, returning fallback:', error);
-      record = { ...existingRec, status: 'pending', marked_at: nowTimestamp, marked_by: 'student' };
-    } else {
-      record = data;
-    }
-  } else {
-    const { data, error } = await (supabase as any)
-      .from('attendance')
-      .insert({
-        student_id: studentId,
-        slot_id: slotId,
-        session_date: today,
-        status: 'pending',
-        marked_at: nowTimestamp,
-        marked_by: 'student',
-      })
-      .select()
-      .single();
-
-    if (error) {
-      console.warn('[markStudentSelfAttendance] insert failed, trying upsert:', error);
-      const { data: upsertData } = await (supabase as any)
-        .from('attendance')
-        .upsert({
-          student_id: studentId,
-          slot_id: slotId,
-          session_date: today,
-          status: 'pending',
-          marked_at: nowTimestamp,
-          marked_by: 'student',
-        }, { onConflict: 'student_id,slot_id,session_date' })
-        .select()
-        .maybeSingle();
-
-      record = upsertData || {
-        id: `att-${Date.now()}`,
-        student_id: studentId,
-        slot_id: slotId,
-        session_date: today,
-        status: 'pending',
-        marked_at: nowTimestamp,
-        marked_by: 'student',
-      };
-    } else {
-      record = data;
-    }
-  }
-
-  // Update pageCache for instant synchronization
+  const record: Attendance = data;
+  // Cache only a real persisted receipt, never a generated pending row.
   try {
-    const currentStudentAtt = pageCache.get<Attendance[]>('student_attendance', studentId) || [];
-    const updated = [record, ...currentStudentAtt.filter((a: any) => !(a.slot_id === slotId && a.session_date === today))];
-    pageCache.set('student_attendance', updated, studentId);
-  } catch (e) {
-    // Ignore cache error
-  }
-
+    const existing = pageCache.get<Attendance[]>('student_attendance', studentId) || [];
+    pageCache.set('student_attendance', [record, ...existing.filter(r => attendanceKey(r) !== attendanceKey(record) && !r.id.startsWith('att-'))], studentId);
+  } catch { /* remote receipt remains authoritative */ }
   return record;
 }
 
@@ -1611,60 +1560,9 @@ export async function recordAttendance(params: {
   session_date: string;
   status: AttendanceStatus;
   marked_by?: 'student' | 'teacher' | 'admin' | 'self';
-}): Promise<void> {
-  const { student_id, slot_id, session_date, status, marked_by = 'teacher' } = params;
-  const nowTimestamp = new Date().toISOString();
-
-  // Validate that slot is real and scheduled for session_date
-  const validation = await validateSlotForAttendance(slot_id, session_date);
-  if (!validation.valid) {
-    throw new Error(validation.error || 'Cannot record attendance for an unscheduled slot.');
-  }
-
-  const { data: existing } = await supabase
-    .from('attendance')
-    .select('id')
-    .eq('student_id', student_id)
-    .eq('slot_id', slot_id)
-    .eq('session_date', session_date)
-    .maybeSingle();
-
-  if (existing) {
-    const { error } = await (supabase as any)
-      .from('attendance')
-      .update({
-        status,
-        marked_at: nowTimestamp,
-        marked_by,
-      })
-      .eq('id', (existing as any).id);
-    if (error) throw error;
-  } else {
-    const { error } = await (supabase as any)
-      .from('attendance')
-      .insert({
-        student_id,
-        slot_id,
-        session_date,
-        status,
-        marked_at: nowTimestamp,
-        marked_by,
-      });
-    if (error) {
-      // Fallback to upsert
-      const { error: upsertErr } = await (supabase as any)
-        .from('attendance')
-        .upsert({
-          student_id,
-          slot_id,
-          session_date,
-          status,
-          marked_at: nowTimestamp,
-          marked_by,
-        }, { onConflict: 'student_id,slot_id,session_date' });
-      if (upsertErr) throw upsertErr;
-    }
-  }
+}): Promise<Attendance> {
+  const [record] = await saveConfirmedAttendance([params]);
+  return record;
 }
 
 /** Helper to calculate difference in calendar days between two YYYY-MM-DD strings */
@@ -1776,35 +1674,32 @@ export function computeAttendanceStreak(records?: Attendance[] | null): {
 }
 
 /** Admin / Teacher: bulk upsert attendance records for a session */
-export async function upsertAttendanceBatch(records: Array<{
-  student_id: string;
-  slot_id: string;
-  session_date: string;
-  status: AttendanceStatus;
+type FinalAttendanceInput = Pick<Attendance,'student_id'|'slot_id'|'session_date'|'status'> & {
   marked_at?: string;
-  marked_by?: 'student' | 'teacher' | 'admin' | 'self';
-}>): Promise<void> {
-  if (!records || records.length === 0) return;
-
-  const unique = new Map(records.map(r => [JSON.stringify([r.student_id, r.slot_id, r.session_date]), r]));
-  const sessions = new Map(records.map(r => [JSON.stringify([r.slot_id, r.session_date]), r]));
+  marked_by?: 'student'|'teacher'|'admin'|'self';
+};
+async function saveConfirmedAttendance(records: FinalAttendanceInput[]): Promise<Attendance[]> {
+  if (!records.length) return [];
+  if (records.some(r=>!['present','late','absent'].includes(r.status))) throw new Error('Final attendance status required.');
+  const unique = new Map(records.map(r => [attendanceKey(r),r]));
   if (unique.size !== records.length) throw new Error('Duplicate attendance records in batch.');
-  for (const r of sessions.values()) {
-    const validation = await validateSlotForAttendance(r.slot_id, r.session_date);
-    if (!validation.valid) throw new Error(validation.error || 'Invalid scheduled slot.');
-  }
-  const nowTimestamp = new Date().toISOString();
-  const rows = records.map(r => ({ ...r, marked_at: r.marked_at || nowTimestamp, marked_by: r.marked_by || 'admin' }));
-  const { data, error } = await (supabase as any).from('attendance')
-    .upsert(rows, { onConflict: 'student_id,slot_id,session_date' })
-    .select('student_id,slot_id,session_date,status,marked_by');
-  if (error) throw error;
-  const confirmed = new Map((data || []).map((r: any) => [JSON.stringify([r.student_id,r.slot_id,r.session_date]), r]));
-  if (rows.some(r => {
-    const saved = confirmed.get(JSON.stringify([r.student_id,r.slot_id,r.session_date])) as typeof r | undefined;
-    return saved?.status !== r.status || saved?.marked_by !== r.marked_by;
+  // SQL enforces role, exact offering, student enrollment and schedule; actor,
+  // server timestamp, and claim review are derived and committed atomically.
+  const payload = records.map(({student_id,slot_id,session_date,status})=>({student_id,slot_id,session_date,status}));
+  const { data, error } = await (supabase as any).rpc('sch_record_attendance_batch',{p_records:payload});
+  if (error) throw new Error(error.message || 'Attendance save failed.');
+  if (!Array.isArray(data) || data.length !== payload.length) throw new Error('Attendance save incomplete or unconfirmed.');
+  const confirmed = new Map(data.map((r: Attendance)=>[attendanceKey(r),r]));
+  if (records.some(r=>{
+    const saved = confirmed.get(attendanceKey(r));
+    return !saved?.id || !saved.marked_at || saved.status !== r.status ||
+      !['teacher','admin'].includes(saved.marked_by || '') ||
+      (r.marked_by && ['teacher','admin'].includes(r.marked_by) && saved.marked_by !== r.marked_by);
   })) throw new Error('Attendance save incomplete or unconfirmed. Refresh before retrying.');
-
+  return data;
+}
+export async function upsertAttendanceBatch(records: FinalAttendanceInput[]): Promise<void> {
+  await saveConfirmedAttendance(records || []);
 }
 
 /** Compute overall institution attendance metrics & low attendance student list */
@@ -1823,11 +1718,12 @@ export async function getOverallAttendanceStats(verifiedAttendance?: Attendance[
   }>;
 }> {
   try {
-    const [allAtt, allProfiles] = await Promise.all([
+    const [attendanceWithClaims, allProfiles] = await Promise.all([
       verifiedAttendance ?? getAllAttendance(true),
       verifiedProfiles ?? getAllStudents(),
     ]);
 
+    const allAtt = attendanceWithClaims.filter(row=>row.status!=='pending');
     if (allAtt.length === 0) {
       // If no records yet recorded, return baseline 100% or 0%
       return {
