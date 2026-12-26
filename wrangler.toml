@@ -5,6 +5,8 @@ compatibility_flags = ["nodejs_compat"]
 keep_vars = true
 
 [vars]
+# Browser-visible VAPID public key, verified against the existing Supabase signing key. Never store its private counterpart here.
+VAPID_PUBLIC_KEY = "BG1BeEJ4j5MXV95t_QGabbo_K1KrL33bPrKwomccCzC4_sEpXTswN_hCxr19qdX9LgxSy7kG8BSn2GBTO7kFI2A"
 BUN_VERSION = "1.2.15"
 SCHOLARIO_PROVISIONING_SUPABASE_URL = "https://rxgrxjlyrfzojvirkhdc.supabase.co"
 
