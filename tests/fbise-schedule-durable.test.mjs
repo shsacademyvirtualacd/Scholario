@@ -188,3 +188,16 @@ test('explicit ready publication uses revision-only RPC and exact clock gate, no
    await assert.rejects(svc.publishReadyFbiseEntry(exam),/permission to access or update/);
  }finally{Date.now=realNow;}
 });
+
+
+test('confirmed schedule validation failures describe the editable cause, not an uncertain transport failure',async()=>{
+  const patch={source_mode:'pdf',paper_file_path:'new/fixture.pdf',status:'published',setup_status:'ready'};
+  rpcResults={fbise_save_entry:{data:null,error:{code:'22023',message:'Invalid schedule date, time, marks, scope or status'}}};
+  await assert.rejects(svc.updateFbiseEntry(editable.id,patch,'actor',editable.updated_at),/Review the board, phase, date, time and marks/);
+  assert.equal(svc.formatFbiseError({code:'22023',message:'Teacher account is unverified'},'fallback'),'The assigned teacher account could not be verified. Review the teacher assignment.');
+  assert.equal(svc.formatFbiseError({code:'22023',message:'unrecognized backend details'},'safe fallback'),'safe fallback');
+  const migration=readFileSync('supabase/migrations/20261227154800_fbise_board_validation.sql','utf8');
+  assert.ok(migration.includes("public.fbise_board_key(e.board_id) IS DISTINCT FROM public.fbise_board_key('fbise')"));
+  assert.ok(migration.includes("lower(regexp_replace(btrim(e.phase),'[[:space:]_-]+','_','g')) not in"));
+  assert.ok(!/grant\s+execute/i.test(migration));
+});
