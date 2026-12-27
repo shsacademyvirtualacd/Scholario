@@ -1,7 +1,8 @@
 import ExaminationBoardTagEditor from '../../components/common/ExaminationBoardTagEditor';
 import { examinationBoardLabel,isProvincialCurriculum } from '../../lib/examinationBoards';
 import { registeredStudentCount,readCompleteDirectory,linkedRosterProfile } from '../../lib/adminDirectory';
-import { readRosterFeeDirectory, rosterFeeReadFailure, getRosterFeeStatus, rosterFeeStatusLabel } from '../../lib/rosterFeeDirectory';
+import { readRosterFeeDirectory, rosterFeeReadFailure, getRosterFeeStatus, rosterFeeStatusLabel, showRosterFeeFailure, verifyRosterFeeIntent, rosterPaidBadgeLabel } from '../../lib/rosterFeeDirectory';
+import { createRosterRefreshQueue, verifiedRosterFeeIdentity, publishRosterFeeSnapshot } from '../../lib/rosterRefreshQueue';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link,useSearchParams } from 'react-router-dom';
@@ -17,7 +18,7 @@ import SectionHeader from '../../components/ui/SectionHeader';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { 
   getAllRoster, addRosterEntry, updateRosterEntry, saveStudentRosterAcademics,
-  deleteRosterEntry, getCompleteAdminOfferings, requireDirectoryAdmin, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus, reviewPendingPayment, captureFeeReview, type FeeReviewSnapshot, requireRosterStudentProfile, clearPaidStudentFeeLock,
+  deleteRosterEntry, getCompleteAdminOfferings, requireDirectoryAdmin, toggleRosterAccess, toggleFeeSuspension, updateFeeStatus, reviewPendingPayment, captureFeeReview, type FeeReviewSnapshot, requireRosterStudentProfile, clearPaidStudentFeeLock, getFeeStatus,
   setTeacherDirectoryArchive, notifyTeacherOverlappingClasses
 } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
@@ -40,6 +41,7 @@ interface StatusBadgeProps {
   showPayment?: boolean;
   isSuspended: boolean;
   isActive?: boolean;
+  accountChecking?: boolean;
   feeStatusVal?: string;
   isPendingPayment?: boolean;
   size?: 'sm' | 'md';
@@ -50,6 +52,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   showPayment = true,
   isSuspended,
   isActive = false,
+  accountChecking = false,
   feeStatusVal = 'unknown',
   isPendingPayment = false,
   size = 'md',
@@ -86,10 +89,10 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 
   if(['checking','unknown','unrecorded'].includes(feeStatusVal)) return <span className={paddingClass+' text-zinc-500'}>{rosterFeeStatusLabel(feeStatusVal)}</span>;
 
-  if (isActive && feeStatusVal === 'paid') {
+  if (feeStatusVal === 'paid') {
     return (
       <span className={`inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-full tracking-wide whitespace-nowrap shrink-0 ${paddingClass}`}>
-        <CheckCircle2 size={iconSize} /> Active · Paid
+        <CheckCircle2 size={iconSize} /> {accountChecking?'Paid · account checking':rosterPaidBadgeLabel(isActive)}
       </span>
     );
   }
@@ -97,7 +100,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   if (feeStatusVal === 'pending') {
     return (
       <span className={`inline-flex items-center gap-1 font-bold text-purple-700 bg-purple-50 dark:bg-purple-950/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800 rounded-full tracking-wide whitespace-nowrap shrink-0 ${paddingClass}`}>
-        <Clock size={iconSize} /> Awaiting Review
+        <Clock size={iconSize} /> Awaiting payment review
       </span>
     );
   }
@@ -135,6 +138,9 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
   const [streamsMap, setStreamsMap] = useState<Record<string, any>>({});
   const [feeMap, setFeeMap] = useState<Record<string, any>>({});
   const [feeDataVerified,setFeeDataVerified]=useState(false);
+  const [feeLoading,setFeeLoading]=useState(true);
+  const feeIdentity=useRef(new Map<string,string>());
+  const refreshQueue=useRef(createRosterRefreshQueue());
   const directorySequence=useRef(0),directoryReady=useRef(false),writing=useRef(false),alive=useRef(true);
   const confirmedRows=useRef<RosterEntry[]>([]),confirmedProfiles=useRef<Record<string,any>>({});
   const [hasSnapshot,setHasSnapshot]=useState(false);
@@ -143,7 +149,10 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
   const [streamsList, setStreamsList] = useState<any[]>([]);
   const [streamSubjects, setStreamSubjects] = useState<StreamSubjectMapping[]>([]);
   const [loading, setLoading] = useState(true);
-  const feeStatusFor=(entry:RosterEntry)=>getRosterFeeStatus(Boolean(entry.profile_id&&profilesMap[entry.profile_id]?.role==='student'),feeDataVerified,loading,entry.profile_id?feeMap[entry.profile_id]:undefined);
+  const feeStatusFor=(entry:RosterEntry)=>{
+    const exact=Boolean(entry.profile_id&&feeIdentity.current.get(entry.id)===entry.profile_id);
+    return getRosterFeeStatus(Boolean(entry.profile_id&&entry.role==='student'&&profilesMap[entry.profile_id]?.role==='student'),feeDataVerified&&exact,feeLoading||(loading&&!exact),entry.profile_id?feeMap[entry.profile_id]:undefined);
+  };
   const [mutationBusy,setMutationBusy]=useState(false);
   const directoryUsable=hasSnapshot&&!loading&&!loadError&&!mutationBusy;
 
@@ -184,6 +193,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
   const [editStudentEmail, setEditStudentEmail] = useState('');
   const originalAcademic = useRef('');
   const originalFee = useRef('');
+  const feeChoiceTouched=useRef(false);
   const originalFeeReview=useRef<FeeReviewSnapshot|null>(null);
   const [editStudentBoard, setEditStudentBoard] = useState<BoardId>('fbise');
   const [editStudentClass, setEditStudentClass] = useState('');
@@ -224,28 +234,42 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
   const loadData = async () => {
     if(writing.current||!alive.current)return;
     const seq=++directorySequence.current;directoryReady.current=false;
-    setLoading(true);setLoadError('');setFeeDataVerified(false);
+    setLoading(true);setLoadError('');setFeeLoading(true);setFeeDataVerified(false);
+    await refreshQueue.current.run(async()=>{
+    if(!alive.current||seq!==directorySequence.current)return;
     try{
       await requireDirectoryAdmin(owner);
-      const [rosterData,offeringsData,profiles,cList,sList,subjectMappings,fees,archiveResult]=await Promise.all([
+      if(!alive.current||seq!==directorySequence.current)return;
+      const identity=Promise.all([
         getAllRoster(),
-        getCompleteAdminOfferings(),
         readCompleteDirectory<any>((from,to)=>supabase.from('profiles').select('*',{count:'exact'}).order('id').range(from,to)),
+      ]);
+      const feeRead=readRosterFeeDirectory(supabase).then(rows=>({rows,ok:true as const})).catch(error=>{console.warn('[RosterManager] Fee status read not verified:',rosterFeeReadFailure(error));return {rows:[],ok:false as const};});
+      // Do not wait on unrelated taxonomy/archive queries to present an exact
+      // linked student's newly verified payment status. Mutation readiness still
+      // requires the entire directory read and fresh identity to finish.
+      const feeReady=publishRosterFeeSnapshot(identity,feeRead,()=>alive.current&&seq===directorySequence.current,([freshRoster,freshProfiles],fees)=>{
+        feeIdentity.current=verifiedRosterFeeIdentity(freshRoster,freshProfiles);
+        if(fees.ok)setFeeMap(Object.fromEntries(fees.rows.map(f=>[f.student_id,f])));
+        setFeeDataVerified(fees.ok);setFeeLoading(false);
+      });
+      const [[rosterData,profiles],offeringsData,cList,sList,subjectMappings,archiveResult]=await Promise.all([
+        identity,
+        getCompleteAdminOfferings(),
         readCompleteDirectory<any>((from,to)=>supabase.from('classes').select('*',{count:'exact'}).order('id').range(from,to)),
         readCompleteDirectory<any>((from,to)=>supabase.from('streams').select('*',{count:'exact'}).order('id').range(from,to)),
         readCompleteDirectory<StreamSubjectMapping>((from,to)=>(supabase as any).from('stream_subjects').select('stream_id,subject_id',{count:'exact'}).order('stream_id').order('subject_id').range(from,to),row=>`${row.stream_id}:${row.subject_id}`),
-        readRosterFeeDirectory(supabase).then(rows=>({rows,ok:true as const})).catch(error=>{console.warn('[RosterManager] Fee status read not verified:',rosterFeeReadFailure(error));return {rows:[],ok:false as const};}),
         listUnlinkedTeacherProfileArchives().then(rows=>({rows,ok:true as const})).catch(()=>({rows:[],ok:false as const})),
+        feeReady,
       ]);
       if(!alive.current||seq!==directorySequence.current)return;
       // Every displayed linked account must still match the authoritative profile identity.
       const pMap=Object.fromEntries(profiles.map(p=>[p.id,p]));
       // Orphaned/conflicting entries remain visible for review; never authorize an action by guessing identity.
       confirmedRows.current=rosterData;confirmedProfiles.current=pMap;
-      const fMap=Object.fromEntries(fees.rows.map(f=>[f.student_id,f]));
       setRoster(rosterData);setOfferings(offeringsData);setProfilesMap(pMap);
       setClassesList(cList);setStreamsList(sList);setStreamSubjects(subjectMappings);setClassesMap(Object.fromEntries(cList.map(c=>[c.id,c])));setStreamsMap(Object.fromEntries(sList.map(c=>[c.id,c])));
-      setVerifiedStudentCount(registeredStudentCount(profiles));if(fees.ok)setFeeMap(fMap);setFeeDataVerified(fees.ok);
+      setVerifiedStudentCount(registeredStudentCount(profiles));
       if(archiveResult.ok)setProfileArchiveMap(Object.fromEntries(archiveResult.rows.map(row=>[row.profile_id,row.archived_at])));
       setArchiveAvailable(archiveResult.ok);
       setDetailEntry(prev=>prev?rosterData.find(r=>r.id===prev.id)||null:null);
@@ -253,9 +277,12 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
     }catch(error){
       if(!alive.current||seq!==directorySequence.current)return;
       console.error('Roster directory read failed:',error);
+      // A still-running fee read must never publish after a directory error.
+      directorySequence.current++;directoryReady.current=false;
       setLoadError('Roster data could not be verified. Account changes are paused.');
-      setFeeDataVerified(false);
-    }finally{if(alive.current&&seq===directorySequence.current)setLoading(false);}
+      setFeeDataVerified(false);setFeeLoading(false);setLoading(false);
+    }finally{if(alive.current&&seq===directorySequence.current){setLoading(false);setFeeLoading(false);}}
+    });
   };
   const canUseDirectory=(entry?:RosterEntry)=>{
     if(!alive.current||!directoryReady.current||writing.current){toast.error('Roster data is not verified. Please wait or try again.');return false;}
@@ -276,7 +303,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
   const finishMutation=()=>{
     writing.current=false;if(alive.current){setMutationBusy(false);void loadData();}
   };
-  useEffect(()=>{alive.current=true;void loadData();return()=>{alive.current=false;directoryReady.current=false;directorySequence.current++;};},[owner]);
+  useEffect(()=>{alive.current=true;void loadData();return()=>{alive.current=false;directoryReady.current=false;directorySequence.current++;refreshQueue.current.cancel();};},[owner]);
   useRealtimeTable({table:'roster',onAny:loadData});useRealtimeTable({table:'profiles',onAny:loadData});useRealtimeTable({table:'teachers',onAny:loadData});
   useRealtimeTable({table:'fee_statuses',onAny:loadData,debounceMs:200});
   useRealtimeTable({table:'class_offerings',onAny:loadData});
@@ -482,13 +509,15 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
       const studentId=await requireRosterStudentProfile(entry);
       const note=customNote||`Admin override: Set to ${newStatus.toUpperCase()} from Roster Manager.`;
       const result=expected==='pending'&&newStatus!=='pending'?await reviewPendingPayment(studentId,newStatus,note,captureFeeReview(feeMap[studentId])):await updateFeeStatus(studentId,newStatus,note,undefined,expected==='unrecorded'?null:expected);
+      const confirmedFee=await getFeeStatus(studentId);
+      if(confirmedFee?.student_id!==studentId||confirmedFee.status!==newStatus)throw new Error('The requested payment status is not confirmed. Refresh and review the current payment record.');
       let warning=result.auditNoteSaved?'':'Payment saved, but the optional audit note could not be recorded.';
       if(newStatus==='paid'){
         try{
           await clearPaidStudentFeeLock(studentId);
           setRoster(prev=>prev.map(r=>r.id===entry.id?{...r,fee_suspended:false,awaiting_termination:false}:r));
           setDetailEntry(prev=>prev?.id===entry.id?{...prev,fee_suspended:false,awaiting_termination:false}:prev);
-        }catch(err){warning+=' Payment saved, but fee lock release was not confirmed. Refresh roster.';}
+        }catch(err){const latest=await getFeeStatus(studentId);if(latest?.student_id!==studentId||latest.status!=='paid')throw new Error('Payment status changed while verifying. Refresh and review the current payment record.');warning+=' Payment saved, but fee lock release was not confirmed. Refresh roster.';}
       }
       if(warning)toast.error(warning.trim());
       else toast.success(`Access for ${entry.full_name} set to ${newStatus.toUpperCase()}.`);
@@ -725,6 +754,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
 
     const profileIdForFee = p?.id || entry.profile_id || entry.id;
     const currentFeeStatus = feeStatusFor(entry);
+    feeChoiceTouched.current=false;
     setEditStudentFeeStatus((['checking','unknown','unrecorded'].includes(currentFeeStatus)?'unpaid':currentFeeStatus) as 'unpaid' | 'pending' | 'paid');
 
     const mode = p.plan_type==='custom'?'custom':'all';
@@ -772,6 +802,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
     }
     if(!beginMutation(editStudentEntry))return;
     setEditStudentSaving(true);
+    let profileSaved=false;
     try {
       const { data: entry, error: entryError } = await (supabase as any).from('roster')
         .select('id,profile_id,role,full_name').eq('id',editStudentEntry.id).single();
@@ -794,24 +825,30 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
           if(error || data?.full_name!==nameTrim) throw new Error('Roster name synchronization not confirmed. Refresh before retrying.');
         }
       }
-      if(originalFee.current && originalFee.current!==editStudentFeeStatus) {
-        if(!feeDataVerified)throw new Error('Fee status unavailable. Refresh before changing payment.');
-        await requireRosterStudentProfile(editStudentEntry);
-        const result=originalFee.current==='pending'&&editStudentFeeStatus!=='pending'?await reviewPendingPayment(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',originalFeeReview.current):await updateFeeStatus(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',undefined,originalFee.current);
-        originalFee.current=editStudentFeeStatus;
-        if(editStudentFeeStatus==='paid'){
-          try{await clearPaidStudentFeeLock(profile.id);}catch{toast.error('Payment saved; fee lock release could not be verified. Review roster.');}
+      profileSaved=true;
+      const payment=await verifyRosterFeeIntent({touched:feeChoiceTouched.current,verified:feeDataVerified,
+        studentId:profile.id,original:originalFee.current,selected:editStudentFeeStatus,
+        write:async()=>{
+          if(!feeDataVerified)throw new Error('Fee status unavailable. Refresh before changing payment.');
+          await requireRosterStudentProfile(editStudentEntry);
+          return originalFee.current==='pending'&&editStudentFeeStatus!=='pending'?await reviewPendingPayment(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',originalFeeReview.current):await updateFeeStatus(profile.id,editStudentFeeStatus,'Admin updated payment status via roster.',undefined,originalFee.current);
+        },read:async()=>{await requireRosterStudentProfile(editStudentEntry);return getFeeStatus(profile.id);}});
+      if(payment.kind==='none')toast.success('Student profile changes saved. Payment status was not changed.');
+      else {
+        if(payment.kind==='changed'&&payment.status==='paid'){
+          try{await clearPaidStudentFeeLock(profile.id);}catch{const latest=await getFeeStatus(profile.id);if(latest?.student_id!==profile.id||latest.status!=='paid')throw new Error('Payment status changed while verifying. Refresh and review the current payment record.');toast.error('Payment status was verified as paid; fee lock release could not be verified. Review roster.');}
         }
-        if(!result.auditNoteSaved)toast.error('Payment saved; optional audit note was not confirmed.');
-      } else if(!originalFee.current && editStudentFeeStatus!=='unpaid') {
-        throw new Error('Payment status unavailable. Refresh before changing it.');
+        originalFee.current=payment.status;
+        feeChoiceTouched.current=false;
+        if(!payment.auditNoteSaved)toast.error('Payment saved; optional audit note was not confirmed.');
+        toast.success(payment.kind==='changed'?`Student profile and payment status (${payment.status.toUpperCase()}) saved and verified.`:`Student profile saved. Payment status remains ${payment.status.toUpperCase()} (verified; no change).`);
       }
-      toast.success('Student profile changes saved.');
       setEditStudentModalOpen(false);
     } catch (err: any) {
       console.error('handleSaveStudentProfile error:', err);
-      setEditStudentError(err.message || 'Failed to update student profile.');
-      toast.error(err.message || 'Failed to save student profile.');
+      const message=profileSaved?`Profile changes saved; payment change was not confirmed. ${err.message||'Refresh before retrying.'}`:err.message||'Failed to update student profile.';
+      setEditStudentError(message);
+      toast.error(message);
     } finally {
       setEditStudentSaving(false);finishMutation();
     }
@@ -880,7 +917,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
 
       return true;
     });
-  }, [roster, activeSection, statusFilter, searchTerm, profilesMap, feeMap, offerings, profileArchiveMap,feeDataVerified,loading]);
+  }, [roster, activeSection, statusFilter, searchTerm, profilesMap, feeMap, offerings, profileArchiveMap,feeDataVerified,feeLoading,loading]);
 
   // Board offerings for teacher provisioning
   const regularBoards = useMemo(() => {
@@ -943,7 +980,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
       />
 
       {loadError&&<div role="alert" className="p-4 mb-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-sm flex flex-wrap items-center justify-between gap-2"><div><strong className="block">{loadError}</strong>{hasSnapshot?'Showing last confirmed accounts.':'No verified directory has loaded.'}</div><button type="button" className="rounded-xl bg-white border border-amber-300 px-3 py-2 min-h-11 font-semibold" onClick={()=>void loadData()}>Try again</button></div>}
-      {hasSnapshot&&!feeDataVerified&&!loadError&&<p role="status" className="p-3 mb-3 rounded-xl bg-amber-50 text-amber-800 text-xs">{loading?'Checking fee records; payment changes are temporarily paused.':'Fee records are unavailable; payment changes are paused.'} {!loading&&<button type="button" className="font-semibold underline" onClick={()=>void loadData()}>Try again</button>}</p>}
+      {showRosterFeeFailure(hasSnapshot,feeDataVerified,feeLoading,loadError)&&<p role="status" className="p-3 mb-3 rounded-xl bg-amber-50 text-amber-800 text-xs">Fee records are unavailable; payment changes are paused. <button type="button" className="font-semibold underline" onClick={()=>void loadData()}>Try again</button></p>}
       {hasSnapshot&&!archiveAvailable&&<p role="status" className="p-3 mb-3 rounded-xl bg-amber-50 text-amber-800 text-xs">Teacher archive status unavailable; archiving unlinked profiles is paused.</p>}
       {/* ── UNIFIED SEGMENTED TAB BAR WITH COUNTS ── */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-5">
@@ -1133,11 +1170,15 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                       showPayment={!isTeacher}
                       isSuspended={isSuspended}
                       isActive={isActive}
+                      accountChecking={loading}
                       feeStatusVal={feeStatusVal}
                       isPendingPayment={isPendingPayment}
                       size="sm"
                     />
                   </div>
+                  {isStudent&&((isPendingAccount&&feeStatusVal!=='paid')||isSuspended)&&<p className="text-xs text-zinc-600 dark:text-neutral-300">
+                    {isPendingAccount?(loading?'Checking account status':hasProfile?'Registration pending':'Account not linked'):''}{isSuspended?`${isPendingAccount?' · ':''}Fee: ${rosterFeeStatusLabel(feeStatusVal||'unknown')}`:''}
+                  </p>}
 
                   {/* Metadata Row */}
                   {isStudent && (
@@ -1426,10 +1467,14 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                             showPayment={!isTeacher}
                             isSuspended={isSuspended}
                             isActive={isActive}
+                            accountChecking={loading}
                             feeStatusVal={feeStatusVal}
                             isPendingPayment={isPendingPayment}
                             size="md"
                           />
+                          {isStudent&&((isPendingAccount&&feeStatusVal!=='paid')||isSuspended)&&<span className="text-xs text-zinc-600 dark:text-neutral-300">
+                            {isPendingAccount?(loading?'Checking account status':hasProfile?'Registration pending':'Account not linked'):''}{isSuspended?`${isPendingAccount?' · ':''}Fee: ${rosterFeeStatusLabel(feeStatusVal||'unknown')}`:''}
+                          </span>}
                         </div>
                       </td>
 
@@ -1608,7 +1653,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-500 dark:text-neutral-400 uppercase tracking-wider">Account Status</span>
                   {detailEntry.role==='student' ? <span className="text-xs font-semibold text-zinc-800 dark:text-neutral-200">
-                    {detailEntry.suspended ? 'Suspended' : detailEntry.directory_conflict ? 'Account link needs review' : !linkedRosterProfile(detailEntry,profilesMap) ? 'Account not linked' : !linkedRosterProfile(detailEntry,profilesMap)?.onboarding_complete ? 'Registration pending' : 'Registration complete'}
+                    {loading ? 'Checking account status' : detailEntry.suspended ? 'Suspended' : detailEntry.directory_conflict ? 'Account link needs review' : !linkedRosterProfile(detailEntry,profilesMap) ? 'Account not linked' : !linkedRosterProfile(detailEntry,profilesMap)?.onboarding_complete ? 'Registration pending' : 'Registration complete'}
                   </span> : <StatusBadge
                     role={detailEntry.role}
                     showPayment={false}
@@ -1653,7 +1698,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                     </div>
                     <div className="flex justify-between text-xs">
                       <span className="text-zinc-500">Fee Status:</span>
-                      <span className="font-bold uppercase text-purple-700 dark:text-purple-400">
+                      <span className="font-bold text-right text-purple-700 dark:text-purple-400">
                         {rosterFeeStatusLabel(feeStatusFor(detailEntry))}
                       </span>
                     </div>
@@ -2180,13 +2225,14 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
 
                 {/* Institutional Fee & Access Status */}
                 <div className="pt-2 border-t border-zinc-100 dark:border-neutral-800">
-                  <label className="text-xs font-bold text-zinc-700 dark:text-neutral-300 mb-2 block uppercase">Institutional Access Status</label>
+                  <label className="text-xs font-bold text-zinc-700 dark:text-neutral-300 mb-2 block uppercase">Payment Status</label>
+                  <p className="mb-2 text-xs text-zinc-600 dark:text-neutral-300">Select a payment status only if you intend to verify or change it. Saving academic details alone does not change payment.</p>
                   {(!originalFee.current||!feeDataVerified)&&<p className="mb-2 text-xs text-zinc-600 dark:text-neutral-300">{feeDataVerified?'No verified fee record for this student.':'Fee status unavailable. Academic changes can still be saved.'}</p>}
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
-                      disabled={!originalFee.current||!feeDataVerified}
-                      onClick={() => setEditStudentFeeStatus('unpaid')}
+                      disabled={!originalFee.current||!feeDataVerified||!directoryUsable}
+                      onClick={() => {feeChoiceTouched.current=true;setEditStudentFeeStatus('unpaid');}}
                       className={`min-h-[44px] p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                         originalFee.current && feeDataVerified && editStudentFeeStatus === 'unpaid'
                           ? 'border-amber-500 bg-amber-50 text-amber-900 font-bold'
@@ -2199,8 +2245,8 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
 
                     <button
                       type="button"
-                      disabled={!originalFee.current||!feeDataVerified}
-                      onClick={() => setEditStudentFeeStatus('pending')}
+                      disabled={!originalFee.current||!feeDataVerified||!directoryUsable}
+                      onClick={() => {feeChoiceTouched.current=true;setEditStudentFeeStatus('pending');}}
                       className={`min-h-[44px] p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                         originalFee.current && feeDataVerified && editStudentFeeStatus === 'pending'
                           ? 'border-purple-600 bg-purple-50 text-purple-900 font-bold'
@@ -2213,8 +2259,8 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
 
                     <button
                       type="button"
-                      disabled={!originalFee.current||!feeDataVerified}
-                      onClick={() => setEditStudentFeeStatus('paid')}
+                      disabled={!originalFee.current||!feeDataVerified||!directoryUsable}
+                      onClick={() => {feeChoiceTouched.current=true;setEditStudentFeeStatus('paid');}}
                       className={`min-h-[44px] p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                         originalFee.current && feeDataVerified && editStudentFeeStatus === 'paid'
                           ? 'border-emerald-600 bg-emerald-50 text-emerald-900 font-bold'
