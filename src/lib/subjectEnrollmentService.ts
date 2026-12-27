@@ -26,7 +26,7 @@ const LOCAL_STORAGE_PLANS_KEY = 'scholario_student_subject_plans';
  * Read admin-configurable subject fee and auto-upgrade threshold settings.
  * Checks server API first, falls back to localStorage, then defaults.
  */
-export async function getSubjectPricingSettings(): Promise<SubjectPricingSettings> {
+export async function getSubjectPricingSettings(requireServer=false): Promise<SubjectPricingSettings> {
   try {
     const res = await fetch('/api/fee-settings');
     if (res.ok) {
@@ -48,6 +48,7 @@ export async function getSubjectPricingSettings(): Promise<SubjectPricingSetting
     console.warn('[subjectEnrollmentService:getSubjectPricingSettings] Network notice:', err);
   }
 
+  if(requireServer)throw new Error('Shared subject pricing is unavailable. Local estimates are not verified settings.');
   // Fallback to localStorage
   try {
     const cached = localStorage.getItem(LOCAL_STORAGE_SETTINGS_KEY);
@@ -88,16 +89,14 @@ export function getCachedSubjectPricingSettings(): SubjectPricingSettings {
  * Admin: Update subject pricing settings (per-subject fee and threshold).
  * Persists to server file store and localStorage.
  */
-export async function updateSubjectPricingSettings(settings: SubjectPricingSettings): Promise<SubjectPricingSettings> {
+export async function updateSubjectPricingSettings(settings: SubjectPricingSettings,requireServer=false): Promise<SubjectPricingSettings> {
   const cleanSettings: SubjectPricingSettings = {
     per_subject_fee: Math.max(0, Number(settings.per_subject_fee) || 0),
     auto_upgrade_threshold: Math.max(1, Number(settings.auto_upgrade_threshold) || 3),
   };
 
-  try {
-    localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(cleanSettings));
-  } catch {
-    // ignore
+  if(!requireServer){
+    try { localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(cleanSettings)); } catch {}
   }
 
   try {
@@ -107,13 +106,18 @@ export async function updateSubjectPricingSettings(settings: SubjectPricingSetti
       body: JSON.stringify(cleanSettings),
     });
     if (res.ok) {
-      const data = (await res.json()) as { settings?: SubjectPricingSettings };
+      const data = (await res.json()) as { success?:boolean; settings?: SubjectPricingSettings };
+      if(requireServer){
+        if(data.success!==true||data.settings?.per_subject_fee!==cleanSettings.per_subject_fee||data.settings?.auto_upgrade_threshold!==cleanSettings.auto_upgrade_threshold)throw new Error('Shared subject pricing save not confirmed.');
+        try{localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY,JSON.stringify(data.settings));}catch{}
+      }
       return data.settings || cleanSettings;
     }
   } catch (err) {
     console.warn('[subjectEnrollmentService:updateSubjectPricingSettings] Server sync notice:', err);
   }
 
+  if(requireServer)throw new Error('Shared subject pricing save not confirmed. No local-only change was applied.');
   return cleanSettings;
 }
 

@@ -69,7 +69,7 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
     item.proof_filename?.toLowerCase().endsWith('.pdf');
 
   // Fix duplicate "Gr. Grade 9"
-  const cleanClassName = item.class_name?.replace(/Gr\.\s*Grade/gi, 'Grade') || 'Grade 9';
+  const cleanClassName = item.class_name?.replace(/Gr\.\s*Grade/gi, 'Grade') || 'Class unavailable';
 
   const handleConfirmApprove = async () => {
     setShowApproveConfirm(false);
@@ -95,7 +95,7 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-[#1A1A1A] rounded-2xl border border-[#E5E5E5] dark:border-[#2D2D2D] p-5 sm:p-6 transition-all duration-200 hover:shadow-md">
+    <div className="sch-fee-review-card bg-white dark:bg-[#1A1A1A] rounded-2xl border border-[#E5E5E5] dark:border-[#2D2D2D] p-5 sm:p-6 transition-all duration-200 hover:shadow-md">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column (7 cols): Student Meta & Billing Breakdown */}
         <div className="lg:col-span-7 space-y-4">
@@ -289,7 +289,7 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
                     No receipt uploaded
                   </h4>
                   <p className="text-[11px] text-amber-900/80 dark:text-amber-300/80 leading-relaxed">
-                    Proof sent via WhatsApp or manual direct bank transfer.
+                    No in-app receipt is attached. Independently verify any proof received separately before approving.
                   </p>
                 </div>
               </div>
@@ -359,7 +359,7 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
                 Approve Payment for {item.full_name}?
               </h3>
               <p className="text-xs text-[#737373] dark:text-[#A3A3A3] leading-relaxed">
-                This will mark the student's status as <strong>Paid</strong> for <strong>PKR {item.amount.toLocaleString()}</strong> and immediately unlock all live classes, subject vaults, and timetables.
+                This will mark the student's status as <strong>Paid</strong> for <strong>PKR {item.amount.toLocaleString()}</strong> and request the existing fee-lock release. Check the roster if access does not update.
               </p>
             </div>
             <div className="flex items-center justify-end gap-2.5 pt-2">

@@ -3649,7 +3649,7 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
   });
 }
 
-export async function getFeeAuditLogs(studentId: string): Promise<any[]> {
+export async function getFeeAuditLogs(studentId: string, reportLoadFailure=false): Promise<any[]> {
   if (!studentId) return [];
   const { data, error } = await (supabase as any)
     .from('fee_audit_trail')
@@ -3657,6 +3657,7 @@ export async function getFeeAuditLogs(studentId: string): Promise<any[]> {
     .eq('student_id', studentId)
     .order('changed_at', { ascending: false });
   if (error) {
+    if(reportLoadFailure)throw error;
     console.warn('[db:getFeeAuditLogs] error:', error);
     return [];
   }
