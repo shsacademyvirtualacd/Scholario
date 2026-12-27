@@ -1,3 +1,5 @@
+import ExaminationBoardTagEditor from '../../components/common/ExaminationBoardTagEditor';
+import { EXAMINATION_BOARDS, examinationBoardLabel, isProvincialCurriculum, matchesExaminationBoard } from '../../lib/examinationBoards';
 import React, { useState, useEffect, useMemo } from 'react';
 import { UI_VERSION_BADGE } from '../../utils/version';
 import { Link } from 'react-router-dom';
@@ -40,6 +42,7 @@ export const StudentsAdminPage: React.FC = () => {
 
   // Search, Filters & Sorting
   const [searchTerm, setSearchTerm] = useState('');
+  const [examBoardFilter,setExamBoardFilter]=useState('all');
   const [boardFilter, setBoardFilter] = useState<string>('all');
   const [gradeFilter, setGradeFilter] = useState<string>('all');
   const [streamFilter, setStreamFilter] = useState<string>('all');
@@ -224,6 +227,7 @@ export const StudentsAdminPage: React.FC = () => {
         (s.full_name || '').toLowerCase().includes(searchLower) ||
         (s.phone && s.phone.includes(searchLower)) ||
         sBoard.includes(searchLower) ||
+        (isProvincialCurriculum(s.board_id) && examinationBoardLabel(s.board_id,s.examination_board).toLowerCase().includes(searchLower)) ||
         sGrade.includes(searchLower) ||
         sStream.includes(searchLower);
 
@@ -239,6 +243,8 @@ export const StudentsAdminPage: React.FC = () => {
           return false;
         }
       }
+
+      if (!matchesExaminationBoard(s.board_id,s.examination_board,examBoardFilter)) return false;
 
       // Grade filter
       if (gradeFilter !== 'all') {
@@ -300,7 +306,7 @@ export const StudentsAdminPage: React.FC = () => {
     });
 
     return result;
-  }, [students, enrollments, offerings, searchTerm, boardFilter, gradeFilter, streamFilter, referralFilter, atRiskOnly, sortBy, attendanceStats.studentMap]);
+  }, [students, enrollments, offerings, searchTerm, boardFilter, examBoardFilter, gradeFilter, streamFilter, referralFilter, atRiskOnly, sortBy, attendanceStats.studentMap]);
 
   // Action handlers
   const handleViewTrigger = (student: Profile) => {
@@ -606,6 +612,13 @@ export const StudentsAdminPage: React.FC = () => {
                 </select>
               </div>
 
+              <label className="flex items-center gap-1.5 rounded-xl border border-neutral-200 px-3 min-h-[44px] text-xs font-bold">
+                Exam board
+                <select value={examBoardFilter} onChange={e=>setExamBoardFilter(e.target.value)} className="max-w-[180px] bg-transparent min-h-[44px]">
+                  <option value="all">All examination boards</option><option value="unknown">Not specified</option>
+                  {EXAMINATION_BOARDS.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </label>
               {/* Grade Dropdown */}
               <div className="flex items-center gap-1.5 bg-neutral-50 dark:bg-neutral-800 px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 min-h-[44px]">
                 <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">Grade:</span>
@@ -703,7 +716,7 @@ export const StudentsAdminPage: React.FC = () => {
               >
                 <SlidersHorizontal size={14} className="text-amber-500" />
                 <span>Filter & Sort</span>
-                {(boardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || referralFilter !== 'all' || atRiskOnly) && (
+                {(boardFilter !== 'all' || examBoardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || referralFilter !== 'all' || atRiskOnly) && (
                   <span className="w-2 h-2 rounded-full bg-[#F4C430]" />
                 )}
               </button>
@@ -716,7 +729,7 @@ export const StudentsAdminPage: React.FC = () => {
               Showing {filteredStudents.length} of {totalCount} students
             </span>
 
-            {(boardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || referralFilter !== 'all' || atRiskOnly || searchTerm) && (
+            {(boardFilter !== 'all' || examBoardFilter !== 'all' || gradeFilter !== 'all' || streamFilter !== 'all' || referralFilter !== 'all' || atRiskOnly || searchTerm) && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 {boardFilter !== 'all' && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold">
@@ -726,6 +739,7 @@ export const StudentsAdminPage: React.FC = () => {
                     </button>
                   </span>
                 )}
+                {examBoardFilter !== 'all' && <button type="button" className="rounded-lg bg-neutral-100 px-2 py-1" onClick={()=>setExamBoardFilter('all')}>Exam board: {EXAMINATION_BOARDS.find(b=>b.id===examBoardFilter)?.name||'Not specified'} · Clear</button>}
                 {gradeFilter !== 'all' && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-[11px] font-bold">
                     Grade: {gradeFilter}
@@ -761,7 +775,7 @@ export const StudentsAdminPage: React.FC = () => {
                 <button
                   onClick={() => {
                     setSearchTerm('');
-                    setBoardFilter('all');
+                    setBoardFilter('all'); setExamBoardFilter('all');
                     setGradeFilter('all');
                     setStreamFilter('all');
                     setReferralFilter('all');
@@ -913,6 +927,7 @@ export const StudentsAdminPage: React.FC = () => {
                     <span className="text-[11px] font-bold text-neutral-600 dark:text-neutral-300">
                       {stats.boardAndGrade}
                     </span>
+                    {isProvincialCurriculum(student.board_id)&&<span className="text-xs text-neutral-600">{examinationBoardLabel(student.board_id,student.examination_board)}</span>}
                   </div>
 
                   {/* Attendance Performance */}
@@ -1006,6 +1021,11 @@ export const StudentsAdminPage: React.FC = () => {
                 </div>
 
                 <div>
+                  <label className="block text-[11px] font-bold text-neutral-400 uppercase mb-1">Individual exam board</label>
+                  <select value={examBoardFilter} onChange={e=>setExamBoardFilter(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-neutral-200 px-3 mb-4">
+                    <option value="all">All examination boards</option><option value="unknown">Not specified</option>
+                    {EXAMINATION_BOARDS.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
                   <label className="block text-[11px] font-bold text-neutral-400 uppercase mb-1">Grade</label>
                   <select
                     value={gradeFilter}
@@ -1089,7 +1109,7 @@ export const StudentsAdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setBoardFilter('all');
+                    setBoardFilter('all'); setExamBoardFilter('all');
                     setGradeFilter('all');
                     setStreamFilter('all');
                     setReferralFilter('all');
@@ -1121,7 +1141,7 @@ export const StudentsAdminPage: React.FC = () => {
           }}
           title="Student Profile Details"
         >
-          {selectedStudent && <StudentDetailPanel student={selectedStudent} />}
+          {selectedStudent && <><ExaminationBoardTagEditor key={selectedStudent.id+String(selectedStudent.examination_board)} profile={selectedStudent} onSaved={tag=>{setSelectedStudent(old=>old?{...old,examination_board:tag}:old);setStudents(old=>old.map(s=>s.id===selectedStudent.id?{...s,examination_board:tag}:s));}}/><StudentDetailPanel student={selectedStudent}/></>}
         </AdminDrawer>
       </div>
     </AdminShell>
