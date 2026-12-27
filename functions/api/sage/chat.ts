@@ -7,6 +7,7 @@ import {
   searchFallbackKnowledgeBase,
 } from '../../../src/lib/knowledgeBaseService';
 import { resolveSageActor, sageAccessResponse } from '../../_lib/sageAccess';
+import { getSageNoteContext } from '../../_lib/sageNoteContext';
 
 function withModelTimeout<T>(promise: Promise<T>, ms: number, modelId: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -204,81 +205,9 @@ If the user asks questions such as "what am I looking at?", "how do I use this p
         try {
           let matchedChunks: any[] = [];
 
-          if (supabase) {
-            // 1. Try vector similarity search via match_knowledge_base RPC (non-blocking 3s cap)
-            try {
-              const embedRes = await withModelTimeout(
-                ai.models.embedContent({
-                  model: 'gemini-embedding-001',
-                  contents: userQueryText,
-                  config: { outputDimensionality: 768 },
-                }),
-                3000,
-                'gemini-embedding-001'
-              );
-              const queryEmbedding =
-                embedRes.embeddings?.[0]?.values || (embedRes as any).embedding?.values;
-
-              if (queryEmbedding && Array.isArray(queryEmbedding)) {
-                const { data: rpcData, error: rpcErr } = await supabase.rpc(
-                  'match_knowledge_base',
-                  {
-                    query_embedding: queryEmbedding,
-                    match_threshold: 0.28,
-                    match_count: 4,
-                  }
-                );
-                if (rpcErr) {
-                  console.warn('[Sage RAG] match_knowledge_base RPC warning:', rpcErr.message);
-                } else if (Array.isArray(rpcData) && rpcData.length > 0) {
-                  matchedChunks = rpcData;
-                }
-              }
-            } catch (embedOrRpcErr: any) {
-              console.warn(
-                '[Sage RAG] Vector lookup skipped, falling back to Note Vault / local knowledge:',
-                embedOrRpcErr?.message || String(embedOrRpcErr)
-              );
-            }
-
-            // 2. Also check Note Vault (`notes` table) for matching chapter/title if vector search returned no chunks
-            if (matchedChunks.length === 0) {
-              try {
-                const { data: noteRows, error: notesErr } = await supabase
-                  .from('notes')
-                  .select('title, chapter_name, file_type, offering:class_offerings(class:classes(name), subject:subjects(name))')
-                  .order('created_at', { ascending: false })
-                  .limit(15);
-
-                if (notesErr) {
-                  console.warn('[Sage RAG] Note Vault query warning:', notesErr.message);
-                } else if (Array.isArray(noteRows) && noteRows.length > 0) {
-                  const qLower = userQueryText.toLowerCase();
-                  const terms = qLower
-                    .replace(/[^a-z0-9\s]/g, ' ')
-                    .split(/\s+/)
-                    .filter((w) => w.length > 2);
-
-                  const relevantNotes = (noteRows as any[])
-                    .filter((n) => {
-                      const hay = `${n.title || ''} ${n.chapter_name || ''} ${n.offering?.subject?.name || ''} ${n.offering?.class?.name || ''}`.toLowerCase();
-                      return terms.length === 0 || terms.some((t) => hay.includes(t));
-                    })
-                    .slice(0, 3);
-
-                  if (relevantNotes.length > 0) {
-                    matchedChunks = relevantNotes.map((n) => ({
-                      title: `${n.offering?.subject?.name || 'Subject'}: ${n.title}`,
-                      category: 'notes',
-                      content_chunk: `Note Vault Material — Subject: ${n.offering?.subject?.name || 'General'} (${n.offering?.class?.name || 'Grade 9-12'}), Chapter: "${n.chapter_name || 'General'}", Title: "${n.title}" (${String(n.file_type || 'pdf').toUpperCase()}).`,
-                    }));
-                  }
-                }
-              } catch (noteLookupErr: any) {
-                console.warn('[Sage RAG] Note Vault fallback lookup warning:', noteLookupErr?.message);
-              }
-            }
-          }
+          // Use only verified, scoped catalogue metadata. The live vector index is
+          // empty and lacks a safe access policy; do not spend provider quota on it.
+          matchedChunks = await getSageNoteContext(actor, userQueryText);
 
           // 3. Always fall back to verified institutional knowledge base if DB returned nothing
           if (matchedChunks.length === 0) {
@@ -287,7 +216,7 @@ If the user asks questions such as "what am I looking at?", "how do I use this p
 
           if (matchedChunks.length > 0) {
             ragContextPrompt = `\nRELEVANT INSTITUTIONAL KNOWLEDGE BASE & NOTE VAULT CONTEXT (RAG):
-Authoritative reference materials retrieved for this inquiry:
+Reference context retrieved for this inquiry (catalogue entries do not include document contents):
 ${matchedChunks
   .map(
     (c, i) =>
