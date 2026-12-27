@@ -525,7 +525,7 @@ export const PriceManagerPage: React.FC = () => {
                                   </div>
                                 </div>
 
-                                {/* Right: Compact Price Input (PKR ... /term) */}
+                                {/* Right: Compact Price Input (PKR ... /month) */}
                                 <div className="flex items-center gap-1.5 self-end sm:self-center">
                                   <span className="text-[11px] font-bold text-neutral-400 uppercase">PKR</span>
                                   <input
@@ -540,7 +540,7 @@ export const PriceManagerPage: React.FC = () => {
                                         : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100'
                                     }`}
                                   />
-                                  <span className="text-[10px] text-neutral-400 uppercase">/term</span>
+                                  <span className="text-[10px] text-neutral-400 uppercase">/month</span>
                                 </div>
                               </div>
                             );
