@@ -6,6 +6,7 @@ import { displayRupees, feeEventDate, formatFeeDate } from '../../components/com
 import '../../components/common/fee-workspace.css';
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { isPrivateReceiptUrlForStudent, receiptMimes } from '../../lib/privateReceipt';
 import {
   getFeeStatus,
   updateFeeStatus,
@@ -48,6 +49,14 @@ const StudentCheckoutContent:React.FC=()=>{
   // Stepper proof state
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const receiptSelection=useRef(0);
+  const [preparingReceipt,setPreparingReceipt]=useState(false);
+  useEffect(()=>()=>{receiptSelection.current++;},[]);
+  useEffect(()=>{
+    if(!receiptFile?.type.startsWith('image/')){setReceiptPreview(null);return;}
+    const preview=URL.createObjectURL(receiptFile);setReceiptPreview(preview);
+    return()=>URL.revokeObjectURL(preview);
+  },[receiptFile]);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -186,14 +195,15 @@ const StudentCheckoutContent:React.FC=()=>{
   };
 
   // Upload receipt with progress tracking
-  const uploadReceiptWithProgress = (file: File, studentId: string): Promise<{ url: string; filename: string; file_type: string; uploaded_at: string }> => {
+  const uploadReceiptWithProgress = async (file: File, studentId: string): Promise<{ url: string; filename: string; file_type: string; uploaded_at: string }> => {
+    const {data:{session},error:sessionError}=await supabase.auth.getSession();
+    if(sessionError||!session?.access_token||session.user.id!==studentId)throw new Error('Sign in to your student account again before uploading.');
     return new Promise((resolve, reject) => {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('student_id', studentId);
-
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/fees/receipt/upload');
+      xhr.setRequestHeader('Authorization','Bearer '+session.access_token);
+      xhr.setRequestHeader('Content-Type',file.type);
+      xhr.setRequestHeader('X-Receipt-Filename',encodeURIComponent(file.name));
       xhr.timeout = 45000;
 
       xhr.upload.onprogress = (ev) => {
@@ -207,12 +217,12 @@ const StudentCheckoutContent:React.FC=()=>{
         if (xhr.status >= 200 && xhr.status < 300) {
           try {
             const data = JSON.parse(xhr.responseText);
-            if (typeof data.url !== 'string' || !data.url.trim()) throw new Error('Receipt upload was not confirmed');
+            if(data.success!==true||!isPrivateReceiptUrlForStudent(data.url,studentId)||!receiptMimes.includes(data.file_type)||typeof data.filename!=='string'||!data.filename||!Number.isFinite(Date.parse(data.uploaded_at)))throw new Error('Receipt upload was not confirmed');
             resolve({
               url: data.url,
-              filename: data.filename || file.name,
-              file_type: data.file_type || file.type,
-              uploaded_at: data.uploaded_at || new Date().toISOString(),
+              filename:data.filename,
+              file_type:data.file_type,
+              uploaded_at:data.uploaded_at,
             });
           } catch {
             reject(new Error('Invalid response from server.'));
@@ -229,41 +239,34 @@ const StudentCheckoutContent:React.FC=()=>{
 
       xhr.onerror = () => reject(new Error('Network error during receipt upload.'));
       xhr.ontimeout = () => reject(new Error('Upload timed out after 45 seconds.'));
-      xhr.send(formData);
+      xhr.send(file);
     });
   };
 
   // Handle Receipt File Selection
   const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf'];
-    if (!allowed.includes(file.type.toLowerCase())) {
-      toast.error('Unsupported file format. Please upload PNG, JPG, or PDF.');
+    const file=e.target.files?.[0];
+    if(!file)return;
+    e.target.value='';
+    const selection=++receiptSelection.current;
+    setReceiptFile(null);setReceiptPreview(null);setPreparingReceipt(false);
+    const allowed=['image/png','image/jpeg','image/jpg','image/webp','application/pdf'];
+    if(!allowed.includes(file.type.toLowerCase())){
+      toast.error('Unsupported file format. Please upload PNG, JPG, WEBP or PDF.');
       return;
     }
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Receipt exceeds 5 MB limit. Please select a smaller file.');
+    if(!file.size||file.size>5*1024*1024){
+      toast.error('Receipt must be between 1 byte and 5 MB.');
       return;
     }
-
-    try {
-      const processed = file.type.startsWith('image/') ? await compressReceiptImage(file) : file;
-      setReceiptFile(processed);
-
-      if (processed.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setReceiptPreview(reader.result as string);
-        };
-        reader.readAsDataURL(processed);
-      } else {
-        setReceiptPreview(null);
-      }
-    } catch {
-      setReceiptFile(file);
+    setPreparingReceipt(true);
+    try{
+      const processed=file.type.startsWith('image/')?await compressReceiptImage(file):file;
+      if(receiptSelection.current===selection)setReceiptFile(processed);
+    }catch{
+      if(receiptSelection.current===selection)setReceiptFile(file);
+    }finally{
+      if(receiptSelection.current===selection)setPreparingReceipt(false);
     }
   };
 
@@ -279,7 +282,7 @@ const StudentCheckoutContent:React.FC=()=>{
 
   // Submit Proof Action
   const handleMarkAsSent = async () => {
-    if (!feeStatus || !canSubmitTuitionProof(feeStatus.status) || updating || uploadingReceipt) return;
+    if (!feeStatus || !canSubmitTuitionProof(feeStatus.status) || updating || uploadingReceipt || preparingReceipt) return;
     if (!profile) return;
     try {
       setUpdating(true);
@@ -426,16 +429,16 @@ const StudentCheckoutContent:React.FC=()=>{
                   <h3 className="font-extrabold text-base">Payment proof</h3><p className="sch-fee-caption">Attach a receipt if you have one, or use the verified desk if you already sent proof separately. An upload does not approve payment automatically.</p>
                   <label className="block border border-dashed border-slate-300 rounded-xl p-4 text-center bg-slate-50 cursor-pointer focus-within:ring-2 focus-within:ring-amber-400">
                     <input type="file" accept="image/*,application/pdf" onChange={handleReceiptFileChange} disabled={updating||uploadingReceipt} className="sr-only"/>
-                    <UploadCloud size={24} className="mx-auto mb-2 text-[#92701c]"/><span className="block text-sm font-bold break-words">{receiptFile?receiptFile.name:'Choose payment receipt'}</span><span className="text-xs text-slate-500">PNG, JPG, WEBP or PDF · Max 5 MB</span>
+                    <UploadCloud size={24} className="mx-auto mb-2 text-[#92701c]"/><span className="block text-sm font-bold break-words">{preparingReceipt?'Preparing receipt…':receiptFile?receiptFile.name:'Choose payment receipt'}</span><span className="text-xs text-slate-500">PNG, JPG, WEBP or PDF · Max 5 MB</span>
                   </label>
                   {uploadingReceipt&&<div className="space-y-1 text-xs"><span>Uploading receipt… {uploadProgress}%</span><div className="h-2 rounded-full bg-slate-200"><div className="h-full rounded-full bg-[#f4c430] transition-all duration-300" style={{width:uploadProgress+'%'}}/></div></div>}
                   {receiptFile&&<div className="rounded-xl border border-slate-200 p-3 space-y-2">
                     {receiptPreview?<img src={receiptPreview} alt="Receipt preview" className="max-h-48 mx-auto object-contain rounded-lg"/>:<p className="flex gap-2 items-center text-xs break-all"><FileText size={19}/>{receiptFile.name}</p>}
-                    <button type="button" disabled={updating||uploadingReceipt} className="min-h-[44px] font-bold text-xs text-rose-700" onClick={()=>{setReceiptFile(null);setReceiptPreview(null);}}>Remove file</button>
+                    <button type="button" disabled={updating||uploadingReceipt} className="min-h-[44px] font-bold text-xs text-rose-700" onClick={()=>{receiptSelection.current++;setReceiptFile(null);setReceiptPreview(null);setPreparingReceipt(false);}}>Remove file</button>
                   </div>}
                   {needsReplacementProof(feeStatus)&&<p className="text-xs text-amber-800">Previous proof is preserved. Submit a fresh receipt or contact the verification desk for assistance.</p>}
                   {whatsappLink?<a href={whatsappLink} target="_blank" rel="noreferrer" className="text-xs font-bold text-emerald-700 min-h-[44px] flex items-center gap-2"><Share2 size={15}/> Send proof to the verification desk on WhatsApp</a>:<p className="text-xs text-slate-500">Verification desk contact unavailable. Contact administration through Scholario.</p>}
-                  <button type="button" disabled={currentStatus==='paid'||currentStatus==='pending'||updating||uploadingReceipt} onClick={handleMarkAsSent} className="sch-fee-gold rounded-xl w-full min-h-[46px] flex items-center justify-center gap-2">
+                  <button type="button" disabled={currentStatus==='paid'||currentStatus==='pending'||updating||uploadingReceipt||preparingReceipt} onClick={handleMarkAsSent} className="sch-fee-gold rounded-xl w-full min-h-[46px] flex items-center justify-center gap-2">
                     {updating||uploadingReceipt?<><Loader2 size={16} className="animate-spin"/> Submitting proof…</>:<> {receiptFile?'Submit payment proof':"I've sent my proof"} <ArrowRight size={16}/></>}
                   </button>
                   <p className="text-xs text-slate-500">Read the <Link to="/policies/fees" className="font-bold underline">fee policy</Link> and <Link to="/refund" className="font-bold underline">refund policy</Link>.</p>
