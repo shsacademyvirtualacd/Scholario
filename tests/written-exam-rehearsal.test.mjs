@@ -286,3 +286,21 @@ test('ordinary imported exam: Save Ready/early/closed denied, exact live private
  const graded=await grade('teacher');assert.equal(graded.status,200);
  assert.equal((await graded.json()).submission.marks_obtained,8);
 });
+
+test('actual worker fee-settings route reads defaults and persists only authorized shared settings',async()=>{
+ const configObjects=new Map();
+ const bucket={get:async key=>configObjects.has(key)?{json:async()=>JSON.parse(configObjects.get(key))}:null,
+ put:async(key,value)=>{configObjects.set(key,value);return {key};}};
+ const isolatedEnv={...env,NOTES_BUCKET:bucket};
+ const call=(method='GET',token)=>worker.fetch(new Request('https://scholario-fixture.invalid/api/fee-settings',{
+   method,headers:{...(token?{Authorization:'Bearer '+token}:{})},...(method==='POST'?{body:JSON.stringify({per_subject_fee:1800,auto_upgrade_threshold:4})}:{})
+ }),isolatedEnv,{waitUntil(){}});
+ assert.deepEqual(await (await call()).json(),{per_subject_fee:1000,auto_upgrade_threshold:3});
+ assert.equal((await call('POST')).status,401);
+ assert.equal((await call('POST','student')).status,403);
+ assert.equal(configObjects.size,0);
+ assert.equal((await call('POST','admin')).status,200);
+ assert.deepEqual(await (await call()).json(),{per_subject_fee:1800,auto_upgrade_threshold:4});
+ assert.equal(configObjects.size,1);
+ assert.deepEqual([...configObjects.keys()],['system-config/subject-pricing-v1.json']);
+});

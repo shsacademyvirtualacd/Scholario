@@ -132,3 +132,59 @@ test('PDF bytes validated and unique write-once path, no upload on invalid file,
  assert.doesNotMatch(student,/getTestPaperSignedUrl|createSignedUrl/);
  assert.match(student,/Open & submit/);assert.match(student,/30000/);
 });
+
+test('role-authorized timetable remains visible when local identity/stream metadata is incomplete or stale',async()=>{
+ calls=[];
+ // The mocked SELECT represents rows the exact server RLS already authorized.
+ // In particular, this published entry is unassigned but matches an actual
+ // teacher offering. The client may not invent a teacher assignment.
+ const matching={...editable,id:'matching-offering',teacher_id:null,teacher_user_id:null,stream:'Medical'};
+ rows=[matching,{...matching,id:'hidden-draft',status:'draft'}];
+ const teacher=await svc.listFbiseEntriesForTeacher('teacher',null,{grades:[],subjects:[],streams:['Computer']});
+ assert.deepEqual(teacher.map(row=>row.id),['matching-offering']);
+ assert.equal(teacher[0].teacher_user_id,null);
+ assert.equal(teacher[0].teacher_id,null);
+ assert.deepEqual(calls.filter(c=>c.read).map(c=>c.read),['test_schedule_entries','teachers']);
+ // Student receives only the authenticated server projection, including
+ // timetable metadata before a paper is attached or open.
+ const redacted={...matching,linked_test_id:null,paper_file_path:null,test_url:null,material_url:null,instructions:null};
+ calls=[];
+ rpcResults.fbise_student_schedule=reply([redacted]);
+ const student=await svc.listFbiseEntriesForStudent({grade:null,boardId:'old-board',stream:'Computer'});
+ assert.equal(student.length,1);
+ assert.equal(student[0].subject,'Physics');
+ assert.equal(student[0].linked_test_id,null);
+ assert.equal(student[0].paper_file_path,null);
+ assert.equal(student[0].test_url,null);
+ assert.equal(student[0].material_url,null);
+ assert.equal(student[0].instructions,null);
+ assert.deepEqual(calls.map(c=>c.rpc),['fbise_student_schedule']);
+ rpcResults.fbise_student_schedule=reply([]);
+ assert.deepEqual(await svc.listFbiseEntriesForStudent({grade:'9',boardId:'fbise',stream:'Medical'}),[]);
+});
+
+test('explicit ready publication uses revision-only RPC and exact clock gate, no source update or upload',async()=>{
+ const exam={...editable,session_date:'2026-12-28',starts_at:'2026-12-28T11:00:00.000Z',ends_at:'2026-12-28T12:30:00.000Z',total_marks:30,setup_status:'ready',test_url:'https://example.com/paper'};
+ const start=Date.parse(exam.starts_at),end=Date.parse(exam.ends_at);
+ assert.equal(svc.canPublishReadyFbiseEntry(exam,start-1),false);
+ assert.equal(svc.canPublishReadyFbiseEntry(exam,end+1),false);
+ assert.equal(svc.canPublishReadyFbiseEntry({...exam,setup_status:'pending_setup'},start),false);
+ assert.equal(svc.canPublishReadyFbiseEntry({...exam,session_date:'2026-12-27'},start),false);
+ assert.equal(svc.canPublishReadyFbiseEntry({...exam,ends_at:'2026-12-28T12:31:00Z'},start),false);
+ assert.equal(svc.canPublishReadyFbiseEntry(exam,start),true);
+ assert.equal(svc.canPublishReadyFbiseEntry(exam,end),true);
+ const realNow=Date.now;
+ try{
+   Date.now=()=>start-1;calls=[];
+   await assert.rejects(svc.publishReadyFbiseEntry(exam),/scheduled window/);
+   assert.deepEqual(calls,[]);
+   Date.now=()=>start;rpcResults.fbise_publish_ready_entry=reply({...exam,status:'live',setup_status:'live',updated_at:'2026-12-28T11:00:01Z'});
+   const receipt=await svc.publishReadyFbiseEntry(exam);
+   assert.equal(receipt.status,'live');
+   assert.deepEqual(calls,[{rpc:'fbise_publish_ready_entry',args:{p_id:exam.id,p_expected_updated_at:exam.updated_at}}]);
+   rpcResults.fbise_publish_ready_entry=reply({...receipt,test_url:'https://example.com/wrong-paper'});
+   await assert.rejects(svc.publishReadyFbiseEntry(exam),/receipt not confirmed/);
+   rpcResults.fbise_publish_ready_entry={data:null,error:{code:'42501',message:'Assigned examiner required'}};
+   await assert.rejects(svc.publishReadyFbiseEntry(exam),/permission to access or update/);
+ }finally{Date.now=realNow;}
+});

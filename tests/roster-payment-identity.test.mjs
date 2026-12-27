@@ -168,3 +168,26 @@ test('rate saves preserve existing destinations and do not insert hardcoded wall
  assert.doesNotMatch(checkout,/config\.paymentAccounts/);assert.match(checkout,/feeConfig\.payment_instructions/);
  assert.match(checkout,/If already paid, you can still submit proof below/);
 });
+
+test('profile subject plan overrides stale browser cache; verified per-subject pricing is required for payment instructions',async()=>{
+ const originalFetch=globalThis.fetch;
+ const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ const storedPlan={subjects:['Physics'],plan_type:'custom'};
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>JSON.stringify({[id]:storedPlan}),setItem(){}}});
+ const config={id:'class-fee',class_id:'c',amount:3000,payment_instructions:'Fixture account',whatsapp_number:'03001234567'};
+ responses={fee_configs:ops=>data(has(ops,'is')?[{...config,class_id:null,amount:0}]:[config]),profiles:()=>data({subjects:['Physics','Biology'],plan_type:'all'})};
+ try{
+  globalThis.fetch=async()=>Response.json({per_subject_fee:1000,auto_upgrade_threshold:3});
+  let result=await db.resolveGradeFeeConfig('9','c','fbise',undefined,id);
+  assert.equal(result.amount,3000);assert.equal(result.plan_type,'all');
+  responses.profiles=()=>data({subjects:['Physics','Biology'],plan_type:'custom'});
+  result=await db.resolveGradeFeeConfig('9','c','fbise',undefined,id);
+  assert.equal(result.amount,1900);assert.equal(result.paymentDetailsVerified,true);
+  globalThis.fetch=async()=>new Response('{}',{status:503});
+  result=await db.resolveGradeFeeConfig('9','c','fbise',undefined,id);
+  assert.equal(result.paymentDetailsVerified,false);assert.equal(result.payment_instructions,'');
+  responses.profiles=()=>({data:null,error:Error('fixture failed')});
+  result=await db.resolveGradeFeeConfig('9','c','fbise',undefined,id);
+  assert.equal(result.paymentDetailsVerified,false);
+ }finally{globalThis.fetch=originalFetch;if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else delete globalThis.localStorage;}
+});

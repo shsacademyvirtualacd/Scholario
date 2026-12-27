@@ -734,7 +734,9 @@ test('PortalModal and TestSetupModal enforce portal, mobile sheet, tabs, helper 
   assert.match(setupSrc, /Choose a paper you already uploaded/);
   assert.match(setupSrc, /Upload a PDF, max 10 MB/);
   assert.match(setupSrc, /Students will see this link at test time/);
-  assert.match(setupSrc, /Save Ready = hidden from students; Publish Live = accessible during the scheduled time/);
+  assert.match(setupSrc, /Save Ready = paper hidden; timetable remains visible\. Publish Live = paper accessible during the scheduled time/);
+  assert.match(setupSrc, /teacherCanPublishReady/);
+  assert.match(setupSrc, /await publishReadyFbiseEntry\(entry\)/);
   assert.match(setupSrc, /Add a paper, PDF or link/);
   assert.match(setupSrc, /Enter a valid https:\/\/ link/);
   assert.doesNotMatch(setupSrc, /dark:/);

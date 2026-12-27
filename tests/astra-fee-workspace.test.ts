@@ -28,12 +28,12 @@ test('strict shared pricing failures never report local-only saves or modify cac
   globalThis.fetch=async()=>new Response('missing',{status:404});
   await assert.rejects(getSubjectPricingSettings(true),/Shared subject pricing/);
   assert.deepEqual(await getSubjectPricingSettings(),{per_subject_fee:1000,auto_upgrade_threshold:3});
-  await assert.rejects(updateSubjectPricingSettings({per_subject_fee:1200,auto_upgrade_threshold:4},true),/not confirmed/);
+  await assert.rejects(updateSubjectPricingSettings({per_subject_fee:1200,auto_upgrade_threshold:4},true,async()=> 'fixture-token'),/not confirmed/);
   assert.equal(writes,0);
   globalThis.fetch=async()=>Response.json({success:true,settings:{per_subject_fee:1100,auto_upgrade_threshold:4}});
-  await assert.rejects(updateSubjectPricingSettings({per_subject_fee:1200,auto_upgrade_threshold:4},true),/not confirmed/);assert.equal(writes,0);
+  await assert.rejects(updateSubjectPricingSettings({per_subject_fee:1200,auto_upgrade_threshold:4},true,async()=> 'fixture-token'),/not confirmed/);assert.equal(writes,0);
   globalThis.fetch=async()=>Response.json({success:true,settings:{per_subject_fee:1200,auto_upgrade_threshold:4}});
-  assert.deepEqual(await updateSubjectPricingSettings({per_subject_fee:1200,auto_upgrade_threshold:4},true),{per_subject_fee:1200,auto_upgrade_threshold:4});assert.equal(writes,1);
+  assert.deepEqual(await updateSubjectPricingSettings({per_subject_fee:1200,auto_upgrade_threshold:4},true,async()=> 'fixture-token'),{per_subject_fee:1200,auto_upgrade_threshold:4});assert.equal(writes,1);
  }finally{globalThis.fetch=existingFetch;if(priorStorage)Object.defineProperty(globalThis,'localStorage',priorStorage);else delete (globalThis as any).localStorage;}
 });
 test('retained receipt safeguards and role-scoped controls in the Astra fee layout',()=>{
