@@ -15,6 +15,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { ReceiptViewerData } from '../ReceiptViewerModal';
+import { isPrivateReceiptUrlForStudent } from '../../../lib/privateReceipt';
 
 export interface PendingFeeItem {
   student_id: string;
@@ -63,11 +64,8 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
   const [auditComment, setAuditComment] = useState('');
 
   const hasProof = Boolean(item.proof_url);
-  const isPdf =
-    item.proof_file_type?.includes('pdf') ||
-    item.proof_url?.toLowerCase().includes('.pdf') ||
-    item.proof_filename?.toLowerCase().endsWith('.pdf');
-
+  const privatelyAccessible=isPrivateReceiptUrlForStudent(item.proof_url,item.student_id);
+  const isPdf=item.proof_file_type==='application/pdf';
   // Fix duplicate "Gr. Grade 9"
   const cleanClassName = item.class_name?.replace(/Gr\.\s*Grade/gi, 'Grade') || 'Class unavailable';
 
@@ -199,84 +197,19 @@ export const AdminPendingCard: React.FC<AdminPendingCardProps> = ({
             {/* Proof Display State */}
             {hasProof && item.proof_url ? (
               <div className="rounded-2xl border border-[#E5E5E5] dark:border-[#333] bg-[#FAFAFA] dark:bg-[#1E1E1E] p-3 space-y-2.5">
-                {isPdf ? (
-                  /* PDF File Card */
-                  <div className="flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-[#252525] border border-[#E5E5E5] dark:border-[#333]">
-                    <div className="w-10 h-10 rounded-lg bg-red-100 dark:bg-red-950/50 text-red-600 flex items-center justify-center shrink-0">
-                      <FileText size={22} />
-                    </div>
-                    <div className="flex-1 truncate">
-                      <span className="text-xs font-bold text-[#111111] dark:text-white truncate block">
-                        {item.proof_filename || 'receipt.pdf'}
-                      </span>
-                      <span className="text-[10px] text-[#737373] dark:text-[#A3A3A3]">
-                        PDF Document • {item.proof_uploaded_at ? new Date(item.proof_uploaded_at).toLocaleDateString() : 'Uploaded'}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  /* Image Thumbnail */
-                  <div className="relative group rounded-xl overflow-hidden bg-black/5 dark:bg-black/30 border border-[#E5E5E5] dark:border-[#333] max-h-48 flex items-center justify-center">
-                    <img
-                      src={item.proof_url}
-                      alt={`Receipt from ${item.full_name}`}
-                      className="w-full h-40 object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenReceiptViewer({
-                            url: item.proof_url!,
-                            studentName: item.full_name,
-                            filename: item.proof_filename || 'payment_receipt',
-                            fileType: item.proof_file_type || 'image/jpeg',
-                            uploadedAt: item.proof_uploaded_at || item.updated_at,
-                          })
-                        }
-                        className="px-3 py-1.5 rounded-lg bg-white/90 text-xs font-bold text-[#111111] hover:bg-white flex items-center gap-1.5 shadow-md"
-                      >
-                        <Maximize2 size={13} />
-                        <span>View full</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* File Meta & Action Buttons */}
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-[10px] text-[#737373] dark:text-[#A3A3A3] truncate max-w-[140px]">
-                    {item.proof_filename || 'Receipt attached'}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenReceiptViewer({
-                          url: item.proof_url!,
-                          studentName: item.full_name,
-                          filename: item.proof_filename || 'receipt',
-                          fileType: isPdf ? 'application/pdf' : 'image/jpeg',
-                          uploadedAt: item.proof_uploaded_at || item.updated_at,
-                        })
-                      }
-                      className="px-2.5 py-1.5 rounded-lg bg-[#F5F5F5] dark:bg-[#2C2C2C] hover:bg-[#E5E5E5] dark:hover:bg-[#383838] text-[11px] font-bold text-[#111111] dark:text-white transition-colors flex items-center gap-1 cursor-pointer"
-                    >
-                      <Maximize2 size={12} />
-                      <span>{isPdf ? 'Open PDF' : 'View full'}</span>
-                    </button>
-                    <a
-                      href={item.proof_url.includes('/view/') ? item.proof_url.replace('/view/', '/dl/') : item.proof_url}
-                      download={item.proof_filename || 'payment_receipt'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1.5 rounded-lg bg-[#F5F5F5] dark:bg-[#2C2C2C] hover:bg-[#E5E5E5] dark:hover:bg-[#383838] text-[#111111] dark:text-white transition-colors cursor-pointer"
-                      title="Download receipt file"
-                    >
-                      <Download size={13} />
-                    </a>
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-white border border-[#E5E5E5]">
+                  <div className="w-10 h-10 rounded-lg bg-amber-50 text-amber-800 flex items-center justify-center shrink-0"><FileText size={22}/></div>
+                  <div className="min-w-0 flex-1">
+                    <span className="text-xs font-bold truncate block">{item.proof_filename||'Payment receipt'}</span>
+                    <span className="text-[11px] text-gray-600">{isPdf?'PDF document':'Receipt attachment'}</span>
                   </div>
                 </div>
+                {privatelyAccessible?<button type="button" onClick={()=>onOpenReceiptViewer({
+                  url:item.proof_url!,studentId:item.student_id,studentName:item.full_name,
+                  filename:item.proof_filename||'receipt',fileType:item.proof_file_type||undefined,uploadedAt:item.proof_uploaded_at||item.updated_at
+                })} className="w-full min-h-[44px] rounded-xl border text-xs font-bold flex items-center justify-center gap-2">
+                  <Maximize2 size={14}/> Open private receipt
+                </button>:<p className="text-xs text-amber-900 leading-relaxed">This older receipt reference cannot be verified through private storage. The original record is preserved. Review the independently received proof before approving.</p>}
               </div>
             ) : (
               /* No Receipt Uploaded / WhatsApp State */
