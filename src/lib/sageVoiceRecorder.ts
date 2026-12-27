@@ -228,18 +228,15 @@ export class SageVoiceRecorder {
 export async function transcribeAudioWithGemini(
   base64Audio: string,
   mimeType: string,
-  userToken?: string
+  userToken?: string,
+  signal?: AbortSignal
 ): Promise<string> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (userToken) {
-    headers['Authorization'] = `Bearer ${userToken}`;
-  }
+  if(!userToken)throw new Error('Please sign in to use Sage voice.');
+  const headers: Record<string,string>={'Content-Type':'application/json',Authorization:`Bearer ${userToken}`};
 
   const res = await fetch('/api/sage/transcribe', {
     method: 'POST',
-    headers,
+    headers,signal,
     body: JSON.stringify({
       audio_base64: base64Audio,
       mime_type: mimeType,
