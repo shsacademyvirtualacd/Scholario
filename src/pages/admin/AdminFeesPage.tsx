@@ -821,7 +821,7 @@ const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
 
         {/* Fullscreen Payment Receipt Viewer Modal */}
         <ReceiptViewerModal
-          data={receiptModalData}
+          data={receiptModalData && adminId && !queryErrors.pending && pendingList.some(row=>row.student_id===receiptModalData.studentId&&row.proof_url===receiptModalData.url)?receiptModalData:null}
           onClose={() => setReceiptModalData(null)}
         />
       </div>
