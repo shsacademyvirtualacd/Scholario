@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import type { Announcement } from '../types';
-import { isDashboardNoticeDismissed, isDismissalCurrent } from './dashboardNoticeDismissal';
+import { noticeInboxService } from './noticeInbox';
+import type { Role } from '../types';
 
 // ─── Default Fallback Announcements ─────────────────────────────────────────
 // Used when database table is freshly provisioned or in offline/demo modes.
@@ -151,106 +152,63 @@ export async function getActiveDashboardAnnouncements(
   userRole: string,
   userId?: string
 ): Promise<Announcement[]> {
-  try {
-    const nowIso = new Date().toISOString();
-    const { data: rawAnnouncements, error: annErr } = await supabase
-      .from('announcements')
-      .select('*')
-      .eq('announcement_type', 'dashboard')
-      .eq('is_active', true)
-      .lte('starts_at', nowIso)
-      .order('starts_at', { ascending: false });
-
-    if (annErr) throw annErr;
-    const announcements = ((rawAnnouncements || []) as Announcement[]).filter((ann) => {
-      if (ann.ends_at && new Date(ann.ends_at).getTime() <= Date.now()) return false;
-      const roles = Array.isArray(ann.target_roles) ? ann.target_roles : ['all'];
-      return roles.includes('all') || roles.includes(userRole);
-    });
-
-    if (announcements.length === 0) return [];
-
-    // Check dismissals
-    const dismissedAt = new Map<string, string>();
-
-    if (userId) {
-      try {
-        const { data: dismissals, error: disErr } = await supabase
-          .from('announcement_dismissals')
-          .select('announcement_id,dismissed_at')
-          .eq('user_id', userId);
-
-        if (!disErr && dismissals) {
-          dismissals.forEach((d: any) => dismissedAt.set(d.announcement_id, d.dismissed_at));
-        }
-      } catch (e) {
-        console.warn('[announcementService] Error querying dismissals table:', e);
-      }
-
-    }
-
-    // Filter out dismissed
-    return announcements.filter(a => !userId || (!isDashboardNoticeDismissed(userId, a) && !isDismissalCurrent(dismissedAt.get(a.id), a)));
-  } catch (err) {
-    console.error('[announcementService] getActiveDashboardAnnouncements error:', err);
-    return [];
-  }
+  if(!userId||!['student','teacher','admin'].includes(userRole))return [];
+  try{return await noticeInboxService.active(userId,userRole as Role);}
+  catch{return [];} // Unknown acknowledgement state must never replay notices.
 }
 
-/**
- * Permanently dismiss a dashboard announcement for this user account.
- */
+/** Own-account, scope-checked acknowledgement; duplicate device writes are idempotent. */
 export async function dismissDashboardAnnouncement(
   announcementId: string,
-  userId: string
+  userId: string,
+  role: Role
 ): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('announcement_dismissals')
-    .upsert(
-      { announcement_id: announcementId, user_id: userId, dismissed_at: new Date().toISOString() },
-      { onConflict: 'announcement_id,user_id' }
-    );
-  if (error) throw error;
+  await noticeInboxService.acknowledge(userId,role,[announcementId]);
 }
 
 // ─── Admin Management Methods ───────────────────────────────────────────────
+
+async function requireNoticeAdmin(){
+  const auth=await supabase.auth.getUser();
+  const owner=auth.data?.user?.id;
+  if(auth.error||!owner)throw Error('Sign in to an admin account first.');
+  const result=await (supabase as any).from('profiles').select('id,role').eq('id',owner).single();
+  if(result.error||result.data?.id!==owner||result.data.role!=='admin')throw Error('Notice administration could not be verified.');
+}
 
 /**
  * Fetch all announcements for admin panel with dismissal count statistics.
  */
 export async function getAdminAnnouncements(): Promise<Announcement[]> {
   try {
+    await requireNoticeAdmin();
     // 1. Fetch announcements
     const { data: announcements, error } = await supabase
       .from('announcements')
-      .select('*, creator:profiles(*), class:classes(*), stream:streams(*)')
+      .select('*, creator:profiles(full_name), class:classes(grade), stream:streams(name)')
       .order('created_at', { ascending: false });
 
     if (error) throw error;
     if (!announcements) return [];
 
-    // 2. Fetch dismissal counts
-    let dismissalCounts: Record<string, number> = {};
-    try {
-      const { data: dismissals } = await supabase
-        .from('announcement_dismissals')
-        .select('announcement_id');
-
-      if (dismissals) {
-        dismissals.forEach((row: any) => {
-          dismissalCounts[row.announcement_id] = (dismissalCounts[row.announcement_id] || 0) + 1;
-        });
-      }
-    } catch {
-      // ignore if dismissals table is not yet created
+    // Count each dashboard notice exactly without downloading account IDs
+    // or treating a capped/failed query as zero acknowledgements.
+    const counts = new Map<string,number>();
+    const dashboardRows = (announcements as any[]).filter(a=>a.announcement_type==='dashboard');
+    for(let offset=0;offset<dashboardRows.length;offset+=8){
+      await Promise.all(dashboardRows.slice(offset,offset+8).map(async (ann)=>{
+        try{
+          const {count,error}=await (supabase as any).from('announcement_dismissals')
+            .select('id',{count:'exact',head:true}).eq('announcement_id',ann.id);
+          if(!error&&Number.isSafeInteger(count)&&count>=0)counts.set(ann.id,count);
+        }catch{/* unverified, not zero */}
+      }));
     }
-
-    return (announcements as any[]).map((ann) => ({
-      ...ann,
-      dismissal_count: dismissalCounts[ann.id] || 0,
-      target_roles: Array.isArray(ann.target_roles) ? ann.target_roles : ['all'],
-      announcement_type: ann.announcement_type || 'dashboard',
-      is_active: ann.is_active !== undefined ? ann.is_active : true,
+    return (announcements as any[]).map(ann=>({
+      ...ann,dismissal_count:counts.get(ann.id),
+      target_roles:Array.isArray(ann.target_roles)?ann.target_roles:['all'],
+      announcement_type:ann.announcement_type||'dashboard',
+      is_active:ann.is_active!==undefined?ann.is_active:true,
     })) as Announcement[];
   } catch (err) {
     console.error('[announcementService] getAdminAnnouncements error:', err);
@@ -264,6 +222,8 @@ export async function getAdminAnnouncements(): Promise<Announcement[]> {
 export async function saveAnnouncement(
   payload: Partial<Announcement>
 ): Promise<Announcement> {
+  await requireNoticeAdmin();
+  if(!payload.title?.trim()||!payload.body?.trim())throw Error('Notice title and message are required.');
   const insertData: any = {
     title: payload.title?.trim(),
     body: payload.body?.trim(),
@@ -287,25 +247,39 @@ export async function saveAnnouncement(
   }
 
   if (payload.id) {
-    // Update
+    // This composer does not edit class/stream scope. Never widen it to a
+    // system-wide notice on a text-only edit or publish a class notice publicly.
+    const prior=await (supabase as any).from('announcements')
+      .select('id,announcement_type,scope,class_id,stream_id,created_by,updated_at')
+      .eq('id',payload.id).single();
+    if(prior.error||prior.data?.id!==payload.id)throw Error('Original notice could not be verified. Refresh before editing.');
+    if(prior.data.scope==='class'&&insertData.announcement_type==='public')throw Error('Class notices cannot become public notices.');
+    if(!['system','class'].includes(prior.data.scope)||!['dashboard','public'].includes(prior.data.announcement_type))throw Error('Notice scope could not be verified.');
+    delete insertData.scope;
+    delete insertData.class_id;
+    delete insertData.stream_id;
+    delete insertData.created_by;
+    if(prior.data.announcement_type==='dashboard'&&insertData.announcement_type==='dashboard')delete insertData.updated_at;
     const { data, error } = await (supabase as any)
       .from('announcements')
       .update(insertData)
       .eq('id', payload.id)
-      .select('*, creator:profiles(*), class:classes(*), stream:streams(*)')
+      .eq('scope',prior.data.scope)
+      .eq('announcement_type',prior.data.announcement_type)
+      .select('*, creator:profiles(full_name), class:classes(grade), stream:streams(name)')
       .single();
 
-    if (error) throw error;
+    if(error||data?.id!==payload.id)throw error||Error('Notice update was not confirmed.');
     return data as Announcement;
   } else {
     // Insert
     const { data, error } = await (supabase as any)
       .from('announcements')
       .insert([insertData])
-      .select('*, creator:profiles(*), class:classes(*), stream:streams(*)')
+      .select('*, creator:profiles(full_name), class:classes(grade), stream:streams(name)')
       .single();
 
-    if (error) throw error;
+    if(error||!data?.id)throw error||Error('Notice creation was not confirmed.');
     return data as Announcement;
   }
 }
@@ -315,39 +289,38 @@ export async function saveAnnouncement(
  */
 export async function toggleAnnouncementActive(
   id: string,
-  isActive: boolean
+  isActive: boolean,
+  type: 'public'|'dashboard'='dashboard'
 ): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('announcements')
-    .update({ is_active: isActive, updated_at: new Date().toISOString() })
-    .eq('id', id);
-
-  if (error) throw error;
+  await requireNoticeAdmin();
+  const patch=type==='public'?{is_active:isActive,updated_at:new Date().toISOString()}:{is_active:isActive};
+  const {data,error}=await (supabase as any).from('announcements').update(patch).eq('id',id).select('id,is_active').single();
+  if(error||data?.id!==id||data.is_active!==isActive)throw error||Error('Notice status was not confirmed.');
 }
 
 /**
  * Delete an announcement permanently.
  */
 export async function deleteAnnouncementById(id: string): Promise<void> {
-  const { error } = await supabase
-    .from('announcements')
-    .delete()
-    .eq('id', id);
-
-  if (error) throw error;
+  await requireNoticeAdmin();
+  const {data,error}=await (supabase as any).from('announcements').delete().eq('id',id).select('id').single();
+  if(error||data?.id!==id)throw error||Error('Notice removal was not confirmed.');
 }
 
 /**
  * Reset dismissals for an announcement so it reappears for all accounts.
  */
 export async function resetAnnouncementDismissals(id: string): Promise<void> {
+  await requireNoticeAdmin();
   const version = new Date().toISOString();
-  const result=await (supabase as any).from('announcements').update({updated_at:version}).eq('id',id).select('id').single();
-  if(result.error || result.data?.id!==id) throw Error('Notice reset unconfirmed');
+  const result=await (supabase as any).from('announcements').update({updated_at:version}).eq('id',id).eq('announcement_type','dashboard').select('id,updated_at').single();
+  if(result.error || result.data?.id!==id || !Number.isFinite(Date.parse(result.data.updated_at)) || Date.parse(result.data.updated_at)<Date.parse(version)) throw Error('Notice reset unconfirmed');
   const { error } = await supabase
     .from('announcement_dismissals')
     .delete()
     .eq('announcement_id', id);
 
-  if (error) throw error;
+  if(error)throw error;
+  const remaining=await (supabase as any).from('announcement_dismissals').select('id',{count:'exact',head:true}).eq('announcement_id',id);
+  if(remaining.error||remaining.count!==0)throw Error('Reset could not be fully confirmed. Refresh the notice before retrying.');
 }
