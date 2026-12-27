@@ -1,454 +1,148 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  Bell,
-  CheckCircle2,
-  Calendar,
-  AlertCircle,
-  Video,
-  Shield,
-  Trash2,
-  ExternalLink,
-  RefreshCw,
-  Clock
-} from 'lucide-react';
-import { useAuth } from '../../features/auth/AuthContext';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import {
-  NotificationRow,
-  getNotificationsForUser,
-  markNotificationRead,
-  markAllNotificationsRead
-} from '../../lib/db';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {useNavigate,Link} from 'react-router-dom';
+import {Bell,Calendar,CheckCheck,ChevronRight,ClipboardCheck,Clock,FileText,Info,Loader2,Megaphone,Settings2,Shield,Video,Wallet,AlertCircle} from 'lucide-react';
+import {useAuth} from '../../features/auth/AuthContext';
+import {supabase,isSupabaseConfigured} from '../../lib/supabase';
+import {type NotificationRow,getNotificationsForUser,markAllNotificationsRead} from '../../lib/db';
 import StudentShell from '../../components/student/StudentShell';
 import TeacherShell from '../../components/teacher/TeacherShell';
 import AdminShell from '../../components/admin/AdminShell';
-import { NotificationPermissionBanner } from '../../components/student/NotificationPermissionBanner';
-import { toast } from 'sonner';
+import {NotificationPermissionBanner} from '../../components/student/NotificationPermissionBanner';
+import {toast} from 'sonner';
+import {type InboxFilter,type NotificationRole,safeInbox,ownsNotification,filterInbox,groupInbox,notificationCategory,notificationTime,notificationDestination} from '../../lib/notificationWorkspaceModel';
+import './notification-workspace.css';
 
-export const NotificationsPage: React.FC = () => {
-  const { profile } = useAuth();
-  const navigate = useNavigate();
-  const role = profile?.role || 'student';
-
-  const [notifications, setNotifications] = useState<NotificationRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'unread' | 'classes' | 'announcements'>('all');
-
-  const fetchNotifications = async () => {
-    if (!profile?.id) return;
-    try {
-      setLoading(true);
-      const data = await getNotificationsForUser(profile.id);
-      setNotifications(data);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
-      console.error('[NotificationsPage] Failed to load notifications:', err);
-      toast.error('Could not load notifications');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotifications();
-
-    if (!profile?.id) return;
-
-    let channel: any = null;
-    if (isSupabaseConfigured) {
-      // Realtime subscription on notifications table for instant updates
-      channel = supabase
-        .channel(`realtime-notifications-page-${profile.id}`)
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'notifications',
-            filter: `recipient_id=eq.${profile.id}`,
-          },
-          (payload) => {
-            if (payload.eventType === 'INSERT') {
-              setNotifications((prev) => [payload.new as NotificationRow, ...prev]);
-            } else if (payload.eventType === 'UPDATE') {
-              setNotifications((prev) =>
-                prev.map((n) => (n.id === payload.new.id ? (payload.new as NotificationRow) : n))
-              );
-            } else if (payload.eventType === 'DELETE') {
-              setNotifications((prev) => prev.filter((n) => n.id !== payload.old.id));
-            }
-          }
-        )
-        .subscribe();
-    }
-
-    const onVisible = () => { if (document.visibilityState === "visible") void fetchNotifications(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-      if (channel) {
-        supabase.removeChannel(channel);
-      }
-    };
-  }, [profile?.id]);
-
-  const handleToggleRead = async (id: string, currentReadStatus: boolean) => {
-    // Optimistic update
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: !currentReadStatus } : n))
-    );
-
-    try {
-      if (!currentReadStatus) {
-        await markNotificationRead(id);
-      } else {
-        const {data, error} = await (supabase as any).from('notifications')
-          .update({is_read: false}).eq('id', id).select('id').single();
-        if (error || data?.id !== id) throw new Error('Unread state was not saved.');
-      }
-    } catch (err) {
-      toast.error('Could not save notification status. Please retry.');
-      // Revert optimistic update
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, is_read: currentReadStatus } : n))
-      );
-      toast.error('Failed to update status');
-    }
-  };
-
-  const handleMarkAllRead = async () => {
-    if (!profile?.id) return;
-    const previous = [...notifications];
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-
-    try {
-      await markAllNotificationsRead(profile.id);
-      toast.success('All notifications marked as read');
-    } catch (err) {
-      console.error('[NotificationsPage] Mark all read error:', err);
-      setNotifications(previous);
-      toast.error(err instanceof Error ? err.message : 'Failed to mark all as read');
-    }
-  };
-
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const previous = [...notifications];
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-
-    try {
-      const { error } = await supabase.from('notifications').delete().eq('id', id);
-      if (error) throw error;
-      toast.success('Notification removed');
-    } catch (err) {
-      console.error('[NotificationsPage] Delete error:', err);
-      setNotifications(previous);
-      toast.error('Failed to delete notification');
-    }
-  };
-
-  const handleOpenTarget = (notif: NotificationRow) => {
-    if (!notif.is_read) {
-      handleToggleRead(notif.id, false);
-    }
-
-    if (notif.url) {
-      if (notif.url.startsWith('http://') || notif.url.startsWith('https://')) {
-        window.open(notif.url, '_blank');
-      } else {
-        navigate(notif.url);
-      }
-      return;
-    }
-
-    // Default fallback routes by type & role
-    if (notif.type === 'class_started') {
-      navigate(role === 'teacher' ? '/teacher/schedule' : role === 'admin' ? '/admin/schedule' : '/student/schedule');
-    } else if (notif.type === 'teacher_reminder') {
-      navigate('/teacher/schedule');
-    } else if (notif.type === 'admin_live_alert') {
-      navigate('/admin/schedule');
-    } else if (notif.type === 'announcement') {
-      navigate(`/${role}/announcements`);
-    } else {
-      navigate(`/${role}/schedule`);
-    }
-  };
-
-  const formatTimestamp = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
-      return date.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return isoString;
-    }
-  };
-
-  const filteredNotifications = notifications.filter((notif) => {
-    if (filter === 'unread') return !notif.is_read;
-    if (filter === 'classes') {
-      return (
-        notif.type === 'class_started' ||
-        notif.type === 'teacher_reminder' ||
-        notif.type === 'admin_live_alert' ||
-        notif.type === 'class_reminder'
-      );
-    }
-    if (filter === 'announcements') {
-      return notif.type === 'announcement';
-    }
-    return true;
-  });
-
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
-
-  const content = (
-    <div className="space-y-5 max-w-5xl mx-auto pb-12">
-      {/* Top Banner for Web Push Permission */}
-      <NotificationPermissionBanner role={role} />
-
-      {/* Header Panel */}
-      <div className="bg-[#171C26] border border-[#262C38] rounded-3xl p-5 md:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 flex items-center justify-center shrink-0 border border-amber-200 dark:border-amber-800/60 shadow-2xs">
-              <Bell size={24} className="text-[#111111] dark:text-[#F4C430]" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
-                  Notifications & Alerts
-                </h1>
-                {unreadCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-[#F4BF28] text-[#171C26]">
-                    {unreadCount} unread
-                  </span>
-                )}
-              </div>
-              <p className="text-xs md:text-sm text-[#D1D5DB] mt-1 font-medium">
-                Live class alerts, schedule updates, and system broadcasts.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            {loadFailed && <button type="button" onClick={fetchNotifications} className="rounded-xl px-4 py-2 font-bold text-sm bg-white/10 text-white">Try again</button>}
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all shadow-xs"
-              >
-                <CheckCircle2 size={14} className="text-[#F4C430]" />
-                <span>Mark all as read</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 mt-6 pt-6 border-t border-white/15">
-          <button
-            type="button"
-            onClick={() => setFilter('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              filter === 'all'
-                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
-                : 'bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            All ({notifications.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('unread')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              filter === 'unread'
-                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
-                : 'bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            Unread ({unreadCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('classes')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              filter === 'classes'
-                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
-                : 'bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            Live Classes & Reminders
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilter('announcements')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              filter === 'announcements'
-                ? 'bg-[#F4BF28] text-[#171C26] shadow-xs'
-                : 'bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            Announcements
-          </button>
-        </div>
-      </div>
-
-      {/* Notifications List */}
-      <div className="space-y-3">
-        {loading && notifications.length === 0 ? (
-          <div className="bg-white dark:bg-zinc-900 border border-[#E5E5E5] dark:border-zinc-800 rounded-3xl p-12 text-center">
-            <div className="w-8 h-8 rounded-full border-2 border-amber-500 border-t-transparent animate-spin mx-auto mb-3" />
-            <p className="text-sm font-semibold text-[#737373] dark:text-zinc-400">Loading notifications…</p>
-          </div>
-        ) : filteredNotifications.length === 0 ? (
-          <div className="bg-white dark:bg-zinc-900 border border-[#E5E5E5] dark:border-zinc-800 rounded-3xl p-12 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3 border border-amber-200 dark:border-amber-900/40">
-              <Bell size={24} />
-            </div>
-            <h3 className="text-base font-bold text-[#111111] dark:text-zinc-100">
-              {filter === 'unread' ? 'No unread notifications' : 'No notifications found'}
-            </h3>
-            <p className="text-xs text-[#737373] dark:text-zinc-400 mt-1 max-w-sm mx-auto">
-              {filter === 'unread'
-                ? 'You are all caught up! New alerts for live classes and schedules will appear here.'
-                : 'When classes start or announcements are broadcast, alerts will show up here.'}
-            </p>
-          </div>
-        ) : (
-          filteredNotifications.map((notif) => {
-            const isCrucial = notif.severity === 'crucial';
-            const isClass =
-              notif.type === 'class_started' ||
-              notif.type === 'teacher_reminder' ||
-              notif.type === 'admin_live_alert';
-
-            return (
-              <div
-                key={notif.id}
-                onClick={() => handleOpenTarget(notif)}
-                className={`group cursor-pointer rounded-2xl border transition-all p-4.5 sm:p-5 flex items-start gap-4 ${
-                  notif.is_read
-                    ? 'bg-white dark:bg-zinc-900 border-[#E5E5E5] dark:border-zinc-800 hover:border-[#CCCCCC] dark:hover:border-zinc-700'
-                    : isCrucial
-                    ? 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-900/50 shadow-xs'
-                    : isClass
-                    ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-300 dark:border-amber-900/50 shadow-xs'
-                    : 'bg-[#FFF9E8] border-amber-200 shadow-xs'
-                }`}
-              >
-                {/* Icon */}
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                    notif.type === 'class_started'
-                      ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/50'
-                      : notif.type === 'teacher_reminder'
-                      ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/50'
-                      : notif.type === 'admin_live_alert'
-                      ? 'bg-purple-100 dark:bg-purple-950/50 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800/50'
-                      : isCrucial
-                      ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800/50'
-                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
-                  }`}
-                >
-                  {notif.type === 'class_started' ? (
-                    <Video size={18} />
-                  ) : notif.type === 'teacher_reminder' ? (
-                    <Clock size={18} />
-                  ) : notif.type === 'admin_live_alert' ? (
-                    <Shield size={18} />
-                  ) : isCrucial ? (
-                    <AlertCircle size={18} />
-                  ) : (
-                    <Calendar size={18} />
-                  )}
-                </div>
-
-                {/* Content */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {!notif.is_read && (
-                      <span className="w-2 h-2 rounded-full bg-amber-500 inline-block shrink-0" />
-                    )}
-                    <h3 className="text-sm font-bold text-[#111111] dark:text-zinc-100">
-                      {notif.title}
-                    </h3>
-                    {notif.type === 'class_started' && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                        Live Now
-                      </span>
-                    )}
-                    {notif.type === 'teacher_reminder' && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300">
-                        10-Min Reminder
-                      </span>
-                    )}
-                    {notif.type === 'admin_live_alert' && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300">
-                        Class Monitoring
-                      </span>
-                    )}
-                    <span className="text-[11px] text-[#A3A3A3] dark:text-zinc-500 font-semibold ml-auto">
-                      {formatTimestamp(notif.created_at)}
-                    </span>
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-[#525252] dark:text-zinc-300 mt-1 leading-relaxed font-medium">
-                    {notif.body || notif.message}
-                  </p>
-
-                  {/* Actions row */}
-                  <div className="flex flex-wrap items-center gap-3 mt-3 pt-2.5 border-t border-black/5 dark:border-white/5">
-                    {notif.url && (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-400 group-hover:underline">
-                        <span>Open details</span>
-                        <ExternalLink size={12} />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleRead(notif.id, notif.is_read);
-                      }}
-                      className="text-xs font-semibold text-[#737373] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-zinc-200 transition-colors ml-auto"
-                    >
-                      {notif.is_read ? 'Mark as unread' : 'Mark as read'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDelete(notif.id, e)}
-                      title="Delete"
-                      className="p-1 rounded-lg text-[#A3A3A3] hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-
-  if (role === 'admin') {
-    return <AdminShell>{content}</AdminShell>;
-  }
-  if (role === 'teacher') {
-    return <TeacherShell>{content}</TeacherShell>;
-  }
-  return <StudentShell>{content}</StudentShell>;
+export const NotificationsPage:React.FC=()=>{
+  const {profile,user}=useAuth();
+  const owner=profile?.id===user?.id?profile?.id||'':'';
+  const role:NotificationRole=profile?.role==='admin'?'admin':profile?.role==='teacher'?'teacher':'student';
+  return <Inbox key={owner+'|'+role} owner={owner} role={role}/>;
 };
 
+const filters:{id:InboxFilter;label:string}[]=[{id:'all',label:'All'},{id:'unread',label:'Unread'},{id:'classes',label:'Classes'},{id:'announcements',label:'Announcements'}];
+const Inbox:React.FC<{owner:string;role:NotificationRole}>=({owner,role})=>{
+  const navigate=useNavigate();
+  const [rows,setRows]=useState<NotificationRow[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [loadFailed,setLoadFailed]=useState(false);
+  const [filter,setFilter]=useState<InboxFilter>('all');
+  const [opened,setOpened]=useState<string|null>(null);
+  const [removeId,setRemoveId]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
+  const working=useRef(false),generation=useRef(0),active=useRef(true);
+  const [now,setNow]=useState(Date.now);
+  const fetchNotifications=useCallback(async()=>{
+    if(!owner){setLoadFailed(true);setLoading(false);return false;}
+    const request=++generation.current;
+    setLoading(true);
+    try{
+      const result=await getNotificationsForUser(owner);
+      if(!active.current||request!==generation.current)return false;
+      setRows(safeInbox(result,owner));setLoadFailed(false);return true;
+    }catch{
+      if(active.current&&request===generation.current)setLoadFailed(true);
+      return false;
+    }finally{if(active.current&&request===generation.current)setLoading(false);}
+  },[owner]);
+
+  useEffect(()=>{
+    active.current=true;void fetchNotifications();
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const defer=()=>{if(!active.current)return;generation.current++;if(timer)clearTimeout(timer);timer=setTimeout(()=>{if(active.current)void fetchNotifications();},300);};
+    // Both column names are used by existing notifications. Refetch authoritative rows,
+    // coalescing duplicate change events rather than applying stale optimistic snapshots.
+    const channel=owner&&isSupabaseConfigured?supabase.channel('notification-inbox-'+owner)
+      .on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'recipient_id=eq.'+owner},defer)
+      .on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+owner},defer).subscribe():null;
+    const visible=()=>{if(document.visibilityState==='visible'){setNow(Date.now());defer();}};
+    document.addEventListener('visibilitychange',visible);
+    const minute=setInterval(()=>setNow(Date.now()),60000);
+    return()=>{active.current=false;generation.current++;if(timer)clearTimeout(timer);clearInterval(minute);document.removeEventListener('visibilitychange',visible);if(channel)void supabase.removeChannel(channel);};
+  },[owner,fetchNotifications]);
+
+  const change=async(operation:()=>Promise<void>,success?:string)=>{
+    if(!owner||working.current||!active.current)return false;
+    working.current=true;setBusy(true);generation.current++;
+    let saved=false;
+    try{await operation();saved=true;if(active.current&&success)toast.success(success);}
+    catch(e){if(active.current)toast.error(e instanceof Error?e.message:'Notification change was not confirmed.');}
+    finally{
+      if(active.current){await fetchNotifications();setBusy(false);}
+      working.current=false;
+    }
+    return saved;
+  };
+  const updateRead=async(row:NotificationRow,read:boolean)=>{
+    if(!ownsNotification(row,owner))throw Error('Notification account unavailable.');
+    const {data,error}=await (supabase as any).from('notifications').update({is_read:read}).eq('id',row.id)
+      .or('recipient_id.eq.'+owner+',user_id.eq.'+owner).select('id,is_read').single();
+    if(error||data?.id!==row.id||data?.is_read!==read)throw Error('Notification status was not confirmed.');
+  };
+  const toggleRead=(row:NotificationRow)=>change(()=>updateRead(row,!row.is_read));
+  const remove=(row:NotificationRow)=>change(async()=>{
+    if(!ownsNotification(row,owner))throw Error('Notification account unavailable.');
+    const {data,error}=await (supabase as any).from('notifications').delete().eq('id',row.id)
+      .or('recipient_id.eq.'+owner+',user_id.eq.'+owner).select('id').single();
+    if(error||data?.id!==row.id)throw Error('Notification removal was not confirmed.');
+    setOpened(null);setRemoveId(null);
+  },'Notification removed');
+  const openTarget=async(row:NotificationRow)=>{
+    const target=notificationDestination(row,role);
+    // Keep the user gesture for external tabs; no opener or referrer access.
+    if(target.kind==='external')window.open(target.url,'_blank','noopener,noreferrer');
+    if(!row.is_read)void change(()=>updateRead(row,true));
+    if(target.kind==='internal')navigate(target.url);
+  };
+
+  const unread=rows.filter(row=>!row.is_read).length,groups=groupInbox(filterInbox(rows,filter),now);
+  const rowContent=(row:NotificationRow)=>{
+    const cat=notificationCategory(row),Icon=cat==='class'?Video:cat==='announcement'?Megaphone:cat==='test'?ClipboardCheck:cat==='payment'?Wallet:cat==='privacy'?Shield:FileText;
+    const expanded=opened===row.id;
+    return <article key={row.id} className="sch-inbox-row" data-unread={!row.is_read}>
+      <button type="button" className="sch-inbox-item" aria-expanded={expanded} onClick={()=>{setOpened(expanded?null:row.id);setRemoveId(null);}}>
+        <span className="sch-inbox-icon" data-kind={cat}><Icon size={20}/></span>
+        <span className="sch-inbox-text"><strong>{!row.is_read&&<i className="sch-inbox-dot" aria-label="Unread"/>}{row.title||'Notification'}</strong>
+          <small>{row.severity==='crucial'?'Important · ':''}{notificationTime(row.created_at,now)}</small></span>
+        <ChevronRight size={17} className={expanded?'sch-inbox-arrow sch-inbox-open':'sch-inbox-arrow'}/>
+      </button>
+      {expanded&&<div className="sch-inbox-detail">
+        <p>{row.body||row.message||'Open details to review this notification.'}</p>
+        <div className="sch-inbox-actions">
+          <button type="button" className="sch-inbox-primary" disabled={busy||loadFailed} onClick={()=>void openTarget(row)}>Open details <ChevronRight size={15}/></button>
+          <button type="button" disabled={busy||loadFailed} onClick={()=>void toggleRead(row)}>{row.is_read?'Mark unread':'Mark read'}</button>
+          {removeId!==row.id?<button type="button" disabled={busy||loadFailed} onClick={()=>setRemoveId(row.id)}>Remove</button>:<><button type="button" className="sch-inbox-danger" disabled={busy||loadFailed} onClick={()=>void remove(row)}>Confirm remove</button><button type="button" onClick={()=>setRemoveId(null)}>Cancel</button></>}
+        </div>
+      </div>}
+    </article>;
+  };
+  const content=<div className="sch-inbox">
+    <header className="sch-inbox-heading">
+      <div><span className="sch-inbox-eyebrow">Workspace activity</span><h1>Notifications</h1>
+        <p>Your recent alerts and announcements. {rows.length===50?'Showing the latest 50.':''}</p></div>
+      <a href="#sch-inbox-preferences" className="sch-inbox-preference-link"><Settings2 size={18}/> Preferences</a>
+    </header>
+    <NotificationPermissionBanner role={role}/>
+    {loadFailed&&<div role="alert" className="sch-inbox-error"><AlertCircle size={18}/><span>Notifications could not be verified. {rows.length?'Your last loaded alerts are shown.':'No inbox data available.'}</span><button type="button" disabled={loading} onClick={()=>void fetchNotifications()}>Try again</button></div>}
+    <div className="sch-inbox-layout">
+      <div className="sch-inbox-list">
+        <div className="sch-inbox-controls">
+          <div role="group" aria-label="Filter notifications" className="sch-inbox-filters">{filters.map(f=><button type="button" key={f.id} aria-pressed={filter===f.id} onClick={()=>{setFilter(f.id);setOpened(null);setRemoveId(null);}}>{f.label}{f.id==='all'&&!loadFailed?' ('+rows.length+')':f.id==='unread'&&!loadFailed?' ('+unread+')':''}</button>)}</div>
+          <button type="button" className="sch-inbox-mark" disabled={busy||loading||loadFailed||!unread} onClick={()=>void change(async()=>{const previouslyUnread=new Set(rows.filter(row=>!row.is_read).map(row=>row.id));await markAllNotificationsRead(owner);const confirmed=safeInbox(await getNotificationsForUser(owner),owner);if(confirmed.some(row=>previouslyUnread.has(row.id)&&!row.is_read))throw Error('Some notifications remain unread. Try again.');},'Notifications marked as read')}><CheckCheck size={16}/> Mark all read</button>
+        </div>
+        {loading&&!rows.length?<div role="status" className="sch-inbox-panel sch-inbox-empty"><Loader2 size={25} className="animate-spin"/><p>Loading notifications…</p></div>:
+        (!groups.today.length&&!groups.earlier.length)?<div className="sch-inbox-panel sch-inbox-empty"><span className="sch-inbox-icon" data-kind="other"><Bell size={23}/></span><h2>{loadFailed?'Inbox unavailable':filter==='all'?'No notifications yet':filter==='unread'?'No unread alerts':'No matching notifications'}</h2><p>{loadFailed?'Try again when your connection is available.':'New activity and announcements will appear here.'}</p></div>:
+        <>{groups.today.length>0&&<section className="sch-inbox-panel"><div className="sch-inbox-section-header"><h2>Today</h2><small>Pakistan time</small></div>{groups.today.map(rowContent)}</section>}
+        {groups.earlier.length>0&&<section className="sch-inbox-panel"><div className="sch-inbox-section-header"><h2>Earlier</h2></div>{groups.earlier.map(rowContent)}</section>}</>}
+      </div>
+      <aside id="sch-inbox-preferences" className="sch-inbox-rail">
+        <section className="sch-inbox-panel"><div className="sch-inbox-section-header"><h2>Preferences</h2></div>
+          <Link className="sch-inbox-item" to={'/'+role+'/profile'}><span className="sch-inbox-icon" data-kind="privacy"><Settings2 size={20}/></span><span className="sch-inbox-text"><strong>Notification settings</strong><small>Manage device alerts and privacy</small></span><ChevronRight size={16}/></Link>
+          <Link className="sch-inbox-item" to={role==='admin'?'/admin/notices':'/'+role+'/announcements'}><span className="sch-inbox-icon" data-kind="announcement"><Megaphone size={20}/></span><span className="sch-inbox-text"><strong>Announcements</strong><small>Read academy updates</small></span><ChevronRight size={16}/></Link>
+        </section>
+        <section className="sch-inbox-panel sch-inbox-guide"><span className="sch-inbox-icon" data-kind="class"><Info size={20}/></span><h2>Read once</h2><p>Mark alerts read to keep your inbox organized. You can still open them later and review school notices in Announcements.</p></section>
+      </aside>
+    </div>
+  </div>;
+  return role==='admin'?<AdminShell>{content}</AdminShell>:role==='teacher'?<TeacherShell>{content}</TeacherShell>:<StudentShell>{content}</StudentShell>;
+};
 export default NotificationsPage;
