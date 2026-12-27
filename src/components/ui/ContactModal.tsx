@@ -256,7 +256,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
 
               {/* Card 1: Call / WhatsApp */}
               <a
-                href="tel:+9230586969050"
+                href="tel:+923058969050"
                 className="p-3.5 rounded-[18px] bg-white/70 dark:bg-[#1C1C1C]/70 backdrop-blur-sm border border-black/[0.06] dark:border-white/[0.08] hover:border-[#F2C230]/60 hover:shadow-[0_4px_16px_rgba(242,194,48,0.15)] flex items-center gap-3.5 transition-all group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
               >
                 <div className="w-10 h-10 rounded-xl bg-[#F2C230]/15 dark:bg-[#F2C230]/20 text-[#D4A017] dark:text-[#F2C230] flex items-center justify-center shrink-0 group-hover:bg-[#F2C230] group-hover:text-[#111111] transition-colors">
@@ -267,7 +267,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
                     Call / WhatsApp
                   </p>
                   <p className="text-xs sm:text-sm font-extrabold text-[#111111] dark:text-white mt-0.5 truncate group-hover:text-[#D4A017] dark:group-hover:text-[#F2C230] transition-colors">
-                    +92 305 86969050
+                    +92 305 8969050
                   </p>
                 </div>
               </a>
@@ -346,7 +346,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
             {/* Mobile (under 640px): 1 row of 3 (icon + short label) */}
             <div className="grid grid-cols-3 gap-2 sm:hidden mb-5">
               <a
-                href="tel:+9230586969050"
+                href="tel:+923058969050"
                 className="h-13 min-h-[48px] rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.1] hover:border-[#F2C230] flex flex-col items-center justify-center gap-1 text-center transition-all active:scale-[0.98] group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
               >
                 <Phone size={15} className="text-[#D4A017] dark:text-[#F2C230]" />
@@ -370,7 +370,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
             {/* Tablet (640px to 1023px): 1 row of 3 with full text */}
             <div className="hidden sm:grid lg:hidden grid-cols-3 gap-3 mb-6">
               <a
-                href="tel:+9230586969050"
+                href="tel:+923058969050"
                 className="p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.1] hover:border-[#F2C230] transition-all flex items-center gap-2.5 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F2C230]"
               >
                 <div className="w-8 h-8 rounded-xl bg-[#F2C230]/20 text-[#D4A017] dark:text-[#F2C230] flex items-center justify-center shrink-0">
@@ -381,7 +381,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({ open, onClose }) => 
                     Phone
                   </span>
                   <span className="text-xs font-bold text-[#111111] dark:text-white truncate block mt-0.5">
-                    +92 305 86969050
+                    +92 305 8969050
                   </span>
                 </div>
               </a>
