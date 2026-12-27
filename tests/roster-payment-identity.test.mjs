@@ -70,7 +70,9 @@ test('roster and fee pages preserve last review data, mark unverified, include d
  const roster=readFileSync('src/pages/admin/RosterManagerPage.tsx','utf8');
  const fees=readFileSync('src/pages/admin/AdminFeesPage.tsx','utf8');
  assert.match(roster,/feeDataVerified/);
- assert.match(roster,/onAny: fetchEnrichmentData/);
+ assert.match(roster,/table:'fee_statuses',onAny:loadData/);
+ assert.match(roster,/setFeeDataVerified\(false\)/);
+ assert.match(roster,/seq!==directorySequence\.current/);
  assert.match(roster,/requireRosterStudentProfile\(entry\)/);
  assert.match(roster,/clearPaidStudentFeeLock\(studentId\)/);
  assert.doesNotMatch(fees,/getPendingFeeStatuses\(\)\.catch\(\(\) => \[\]\)/);
