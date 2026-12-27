@@ -4,6 +4,7 @@ export const URDU_GRAMMAR_DOWNLOAD = 'FBISE Urdu Grammar and Composition - Class
 export const ENGLISH_GRAMMAR_SKU = 'english-grammar-composition-2027';
 export const ENGLISH_GRAMMAR_DOWNLOAD = 'FBISE English Grammar and Composition - Classes 9 and 10 - 2027 - Muhammad Sohaib Ulfat';
 export const PDF_PRICE = 999;
+export const GUEST_RECOVERY_DOWNLOAD_LIMIT = 5;
 export function isPremiumBooklet(sku: string) { return sku === URDU_GRAMMAR_SKU || sku === ENGLISH_GRAMMAR_SKU; }
 export function gradeOf(sku: string) { return Number(/^g(\d+)-/.exec(sku)?.[1] || 9); }
 export function bookletGrades(sku: string) { return isPremiumBooklet(sku) ? [9,10] : [gradeOf(sku)]; }
