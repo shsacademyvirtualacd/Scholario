@@ -1,3 +1,4 @@
+import { monthlyDefaultFee } from './tuitionPolicy';
 // ─────────────────────────────────────────────────────────────────────────────
 // Scholario — Educational Boards & Class Taxonomy (Single Source of Truth)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -696,34 +697,9 @@ export function getBoardDef(boardId?: string | null): BoardDef {
   return BOARDS.find((b) => b.id === norm) || BOARDS[0];
 }
 
-/** Default monthly/term tuition price by grade and stream (aligned with database fee_configs) */
+/** Published monthly tuition defaults; database class overrides remain intact. */
 export function getDefaultPrice(grade: string, boardId?: string, streamName?: string): number {
-  const normBoard = (boardId || '').toLowerCase();
-  if (normBoard === 'alevel') {
-    return 6500;
-  }
-  if (normBoard === 'olevel') {
-    return 5000;
-  }
-  if (normBoard === 'punjab' || normBoard === 'kpk' || normBoard === 'balochistan') {
-    return ['11', '12'].includes(grade) ? 4000 : 3000;
-  }
-  const isIelts =
-    normBoard === 'ielts' ||
-    grade === 'IELTS' ||
-    grade === 'ielts' ||
-    (streamName && streamName.toLowerCase().includes('ielts'));
-
-  if (isIelts) {
-    if (
-      (streamName && (streamName.toLowerCase().includes('general') || streamName.toLowerCase().includes('gt'))) ||
-      grade === '12'
-    ) {
-      return 3000;
-    }
-    return 2500;
-  }
-  return ['11', '12'].includes(grade) ? 4000 : 3000;
+  return monthlyDefaultFee(grade, boardId?.toLowerCase(), streamName);
 }
 
 /** All unique subject names used across the entire taxonomy */

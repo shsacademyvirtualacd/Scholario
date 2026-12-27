@@ -661,7 +661,7 @@ export function parseSpreadsheetDateToISO(value: unknown): string {
   }
 
   if (typeof value === 'number' && Number.isFinite(value) && value > 20000 && value < 80000) {
-    const ssf = (XLSX as any).SSF || (XLSX as any).default?.SSF;
+    const ssf = XLSX.SSF;
     if (ssf && typeof ssf.parse_date_code === 'function') {
       const parsed = ssf.parse_date_code(value);
       if (parsed && parsed.y && parsed.m && parsed.d) {
