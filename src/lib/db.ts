@@ -4119,113 +4119,40 @@ export async function createAnnouncement(payload: any): Promise<any> {
 }
 
 export async function deleteAnnouncement(id: string): Promise<void> {
-  try {
-    const { data } = await (supabase as any).from('site_announcements').select('id').eq('id', id).maybeSingle();
-    if (data?.id) {
-      await deleteSiteAnnouncement(id);
-      return;
-    }
-  } catch {}
-
-  const { error } = await supabase
-    .from('announcements')
-    .delete()
-    .eq('id', id);
-  if (error) throw error;
+  const {data,error}=await (supabase as any).from('site_announcements').select('id').eq('id',id).maybeSingle();
+  if(error)throw error;
+  if(data?.id===id){await deleteSiteAnnouncement(id);return;}
+  const result=await (supabase as any).from('announcements').delete().eq('id',id).select('id').single();
+  if(result.error||result.data?.id!==id)throw Error('Announcement deletion could not be confirmed.');
 }
 
-// =============================================================================
-// SITE ANNOUNCEMENTS (Top Banner System)
-// =============================================================================
-
-export const DEFAULT_SITE_ANNOUNCEMENT: SiteAnnouncement = {
-  id: '00000000-0000-4000-a000-000000000099',
-  title: 'Issues resolved!',
-  message: 'Please check every part of your dashboard. If you find any issue, contact +923222314436.',
-  type: 'success',
-  audience: ['student', 'teacher', 'admin'],
-  start_at: '2026-01-01T00:00:00.000Z',
-  end_at: null,
-  is_active: true,
-  is_dismissible: true,
-  created_by: null,
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
-};
-
-/**
- * Fetch active site-wide banner announcements matching the current user role and current time.
- */
-export async function getActiveSiteAnnouncements(userRole?: string, strict = false): Promise<SiteAnnouncement[]> {
-  try {
-    const nowIso = new Date().toISOString();
-    const query = (supabase as any)
-      .from('site_announcements')
-      .select('*')
-      .eq('is_active', true)
-      .lte('start_at', nowIso)
-      .order('created_at', { ascending: false });
-
-    const { data, error } = await query;
-    if (error) {
-      console.warn('[db:getActiveSiteAnnouncements] Query warning (table may be freshly created):', error.message);
-      if (strict) throw error;
-      const defValid = DEFAULT_SITE_ANNOUNCEMENT.is_active &&
-        (!userRole || DEFAULT_SITE_ANNOUNCEMENT.audience.includes(userRole as any));
-      return defValid ? [DEFAULT_SITE_ANNOUNCEMENT] : [];
-    }
-
-    const rows: SiteAnnouncement[] = (data || []).filter((item: SiteAnnouncement) => {
-      if (!item.is_active) return false;
-      const nowTime = Date.now();
-      if (item.start_at && new Date(item.start_at).getTime() > nowTime) return false;
-      if (item.end_at && new Date(item.end_at).getTime() < nowTime) return false;
-      if (userRole && Array.isArray(item.audience) && !item.audience.includes(userRole as any)) {
-        return false;
-      }
-      return true;
-    });
-
-    if (!strict && rows.length === 0 && (!data || data.length === 0)) {
-      const defValid = !userRole || DEFAULT_SITE_ANNOUNCEMENT.audience.includes(userRole as any);
-      if (defValid) return [DEFAULT_SITE_ANNOUNCEMENT];
-    }
-
-    return rows;
-  } catch (err) {
-    console.warn('[db:getActiveSiteAnnouncements] Failed to fetch site announcements:', err);
-    if (strict) throw err;
-    return [DEFAULT_SITE_ANNOUNCEMENT];
-  }
+async function verifyBannerAccount(role?: string,expectedOwner?:string) {
+  const auth=await supabase.auth.getUser();
+  const owner=auth.data?.user?.id;
+  if(auth.error||!owner||(expectedOwner&&owner!==expectedOwner))throw Error('Sign in again to access announcements.');
+  const {data,error}=await (supabase as any).from('profiles').select('id,role').eq('id',owner).maybeSingle();
+  if(error||data?.id!==owner||!data.role||(role&&data.role!==role))throw Error('Announcement account could not be verified.');
+  return {owner,role:data.role};
 }
 
-/**
- * Admin: List all site banner announcements (active, inactive, future scheduled, expired)
- */
-export async function listAllSiteAnnouncements(): Promise<SiteAnnouncement[]> {
-  try {
-    const { data, error } = await (supabase as any)
-      .from('site_announcements')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.warn('[db:listAllSiteAnnouncements] Supabase select notice:', error.message);
-      return [DEFAULT_SITE_ANNOUNCEMENT];
-    }
-    if (!data || data.length === 0) {
-      return [DEFAULT_SITE_ANNOUNCEMENT];
-    }
-    return data as SiteAnnouncement[];
-  } catch (err) {
-    console.warn('[db:listAllSiteAnnouncements] Error:', err);
-    return [DEFAULT_SITE_ANNOUNCEMENT];
-  }
+/** Only actual active banners for a verified role. No sample fallback. */
+export async function getActiveSiteAnnouncements(userRole?: string, _strict = true, expectedOwner?:string): Promise<SiteAnnouncement[]> {
+  const account=await verifyBannerAccount(userRole,expectedOwner);
+  const {data,error}=await (supabase as any).from('site_announcements')
+    .select('*').eq('is_active',true).contains('audience',[account.role]).lte('start_at',new Date().toISOString()).order('created_at',{ascending:false});
+  if(error||!Array.isArray(data))throw Error('Live banners could not be verified.');
+  const now=Date.now();
+  return data.filter((row:SiteAnnouncement)=>row.is_active===true&&Array.isArray(row.audience)&&row.audience.includes(account.role as any)&&Date.parse(row.start_at)<=now&&(!row.end_at||Date.parse(row.end_at)>now));
 }
 
-/**
- * Admin: Create a new site banner announcement
- */
+/** Admin: real records, including inactive and expired. */
+export async function listAllSiteAnnouncements(expectedOwner?:string): Promise<SiteAnnouncement[]> {
+  await verifyBannerAccount('admin',expectedOwner);
+  const {data,error}=await (supabase as any).from('site_announcements').select('*').order('created_at',{ascending:false}).limit(200);
+  if(error||!Array.isArray(data))throw Error('Banner list could not be verified.');
+  return data;
+}
+
 export async function createSiteAnnouncement(payload: {
   title?: string | null;
   message: string;
@@ -4236,70 +4163,32 @@ export async function createSiteAnnouncement(payload: {
   is_active?: boolean;
   is_dismissible?: boolean;
   created_by?: string | null;
-}): Promise<SiteAnnouncement> {
-  const row = {
-    title: payload.title?.trim() || null,
-    message: payload.message.trim(),
-    type: payload.type || 'success',
-    audience: payload.audience && payload.audience.length > 0 ? payload.audience : ['student', 'teacher', 'admin'],
-    start_at: payload.start_at || new Date().toISOString(),
-    end_at: payload.end_at || null,
-    is_active: payload.is_active ?? true,
-    is_dismissible: payload.is_dismissible ?? true,
-    created_by: payload.created_by || null,
+},expectedOwner?:string): Promise<SiteAnnouncement> {
+  const {owner}=await verifyBannerAccount('admin',expectedOwner);
+  if(payload.audience?.length===0)throw Error('Select an audience.');
+  const row={
+    title:payload.title?.trim()||null,message:payload.message.trim(),type:payload.type||'info',
+    audience:payload.audience||['student','teacher','admin'],start_at:payload.start_at||new Date().toISOString(),
+    end_at:payload.end_at||null,is_active:payload.is_active??true,is_dismissible:payload.is_dismissible??true,created_by:owner
   };
-
-  const { data, error } = await (supabase as any)
-    .from('site_announcements')
-    .insert([row])
-    .select('*')
-    .single();
-
-  if (error) {
-    throw new Error(`[db:createSiteAnnouncement] ${error.message}`);
-  }
-  return data as SiteAnnouncement;
+  const {data,error}=await (supabase as any).from('site_announcements').insert([row]).select('*').single();
+  if(error||!data?.id)throw Error('Banner creation could not be confirmed.');
+  return data;
 }
 
-/**
- * Admin: Update an existing site banner announcement
- */
-export async function updateSiteAnnouncement(
-  id: string,
-  payload: Partial<SiteAnnouncement>
-): Promise<SiteAnnouncement> {
-  const updates: any = {
-    ...payload,
-    updated_at: new Date().toISOString(),
-  };
-  delete updates.id;
-  delete updates.created_at;
-
-  const { data, error } = await (supabase as any)
-    .from('site_announcements')
-    .update(updates)
-    .eq('id', id)
-    .select('*')
-    .single();
-
-  if (error) {
-    throw new Error(`[db:updateSiteAnnouncement] ${error.message}`);
-  }
-  return data as SiteAnnouncement;
+export async function updateSiteAnnouncement(id:string,payload:Partial<SiteAnnouncement>,expectedOwner?:string):Promise<SiteAnnouncement>{
+  await verifyBannerAccount('admin',expectedOwner);
+  const {id:_id,created_at:_createdAt,created_by:_createdBy,...requested}=payload;
+  if(requested.audience?.length===0)throw Error('Select an audience.');
+  const {data,error}=await (supabase as any).from('site_announcements').update({...requested,updated_at:new Date().toISOString()}).eq('id',id).select('*').single();
+  if(error||data?.id!==id||(requested.is_active!==undefined&&data.is_active!==requested.is_active))throw Error('Banner update could not be confirmed.');
+  return data;
 }
 
-/**
- * Admin: Delete a site banner announcement
- */
-export async function deleteSiteAnnouncement(id: string): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('site_announcements')
-    .delete()
-    .eq('id', id);
-
-  if (error) {
-    throw new Error(`[db:deleteSiteAnnouncement] ${error.message}`);
-  }
+export async function deleteSiteAnnouncement(id:string,expectedOwner?:string):Promise<void>{
+  await verifyBannerAccount('admin',expectedOwner);
+  const {data,error}=await (supabase as any).from('site_announcements').delete().eq('id',id).select('id').single();
+  if(error||data?.id!==id)throw Error('Banner deletion could not be confirmed.');
 }
 
 // Aliases matching prompt specifications
