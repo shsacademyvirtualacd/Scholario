@@ -182,7 +182,7 @@ test('profile subject plan overrides stale browser cache; verified per-subject p
   assert.equal(result.amount,3000);assert.equal(result.plan_type,'all');
   responses.profiles=()=>data({subjects:['Physics','Biology'],plan_type:'custom'});
   result=await db.resolveGradeFeeConfig('9','c','fbise',undefined,id);
-  assert.equal(result.amount,1900);assert.equal(result.paymentDetailsVerified,true);
+  assert.equal(result.amount,2000);assert.equal(result.paymentDetailsVerified,true);
   globalThis.fetch=async()=>new Response('{}',{status:503});
   result=await db.resolveGradeFeeConfig('9','c','fbise',undefined,id);
   assert.equal(result.paymentDetailsVerified,false);assert.equal(result.payment_instructions,'');

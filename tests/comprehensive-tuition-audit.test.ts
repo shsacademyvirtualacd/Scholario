@@ -8,7 +8,7 @@ import { parseEnrollmentSelection, selectionSearch, rememberEnrollment, readEnro
 import { overlapsRegistration } from '../src/components/home/tangoCollision';
 import { handleFeeSettings } from '../functions/api/fee-settings';
 
-test('monthly published defaults and explicit per-subject discount, bundles not discounted',()=>{
+test('monthly published defaults and full per-subject prices, explicit packages preserved',()=>{
   assert.equal(monthlyDefaultFee('9','fbise'),3000);
   assert.equal(monthlyDefaultFee('Grade 12','punjab'),4000);
   assert.equal(monthlyDefaultFee('10','ielts','Academic'),2500);
@@ -17,17 +17,17 @@ test('monthly published defaults and explicit per-subject discount, bundles not 
   assert.match(readFileSync('src/pages/student/StudentCheckoutPage.tsx','utf8'),/resolveGradeFeeConfig\(grade, classId, boardId, profile\.stream/);
   const base={baseClassFee:3000,boardId:'fbise',enrollmentMode:'custom' as const};
   assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics']}).fee,1000);
-  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology']}).fee,1900);
-  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology','Chemistry']}).fee,2850);
-  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology','Chemistry','Mathematics']}).fee,3000);
-  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology','Chemistry','Mathematics']}).plan_type,'all');
+  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology']}).fee,2000);
+  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology','Chemistry']}).fee,3000);
+  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology','Chemistry','Mathematics']}).fee,4000);
+  assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology','Chemistry','Mathematics']}).plan_type,'custom');
   assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:[],enrollmentMode:'custom'}).fee,0);
   assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics','Biology'],enrollmentMode:'all'}).fee,3000);
   assert.equal(calculateSubjectEnrollmentFee({...base,selectedSubjects:['Physics',' physics ','Biology']}).subjectCount,2);
-  assert.equal(calculateSubjectEnrollmentFee({...base,boardId:'olevel',selectedSubjects:['Physics','Biology'],perSubjectFee:1500,enrollmentMode:'all'}).fee,9500);
-  assert.equal(calculateSubjectEnrollmentFee({...base,boardId:'alevel',selectedSubjects:['Physics','Biology','Chemistry']}).fee,18525);
+  assert.equal(calculateSubjectEnrollmentFee({...base,boardId:'olevel',selectedSubjects:['Physics','Biology'],perSubjectFee:1500,enrollmentMode:'all'}).fee,10000);
+  assert.equal(calculateSubjectEnrollmentFee({...base,boardId:'alevel',selectedSubjects:['Physics','Biology','Chemistry']}).fee,19500);
   assert.equal(subjectRate('fbise',1700),1700);
-  assert.equal(individualSubjectQuote(['Physics','Biology'],1700).fee,3230);
+  assert.equal(individualSubjectQuote(['Physics','Biology'],1700).fee,3400);
   assert.equal(calculateSubjectEnrollmentFee({...base,boardId:'ielts',selectedSubjects:['Reading','Writing']}).fee,3000);
 });
 
