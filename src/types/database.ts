@@ -402,6 +402,10 @@ export interface TeacherAttendanceRating {
 // ─── roster ──────────────────────────────────
 export interface RosterEntry {
   id: string;
+  /** Derived only: multiple directory rows claim the same linked identity. */
+  directory_conflict?:boolean;
+  /** Read-only directory row, not a row in the roster table. */
+  directory_only?:boolean;
   unlinked_teacher_profile?: boolean;
   /** Derived ghost teacher directory record; not a roster table column. */
   unlinked_teacher_directory?: boolean;
