@@ -1,3 +1,5 @@
+import ExaminationBoardSelect from '../../common/ExaminationBoardSelect';
+import { normalizeExaminationBoard, examinationBoardLabel, isProvincialCurriculum } from '../../../lib/examinationBoards';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   User,
@@ -105,6 +107,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
   const [selectedBoardId, setSelectedBoardId] = useState<BoardId>(
     (BOARDS.find(b=>b.id===queryBoard)?.id as BoardId) || 'fbise'
   );
+  const [examinationBoard, setExaminationBoard] = useState<string|null>(enrollmentIntent?.examinationBoard||normalizeExaminationBoard(queryBoard,profile?.examination_board)||null);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
 
   // ─── Form State: Step 3 (Stream & Subjects) ───
@@ -169,6 +172,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
           if (Array.isArray(draft.joiningGoals)) setJoiningGoals(draft.joiningGoals);
           if (typeof draft.joiningGoalsOther === 'string') setJoiningGoalsOther(draft.joiningGoalsOther);
           if (draft.selectedBoardId) setSelectedBoardId(draft.selectedBoardId);
+          if ('examinationBoard' in draft) setExaminationBoard(normalizeExaminationBoard(draft.selectedBoardId,draft.examinationBoard));
           if (draft.selectedClassId) setSelectedClassId(draft.selectedClassId);
           if (draft.selectedStreamId) setSelectedStreamId(draft.selectedStreamId);
           if (draft.planMode) setPlanMode(draft.planMode);
@@ -196,6 +200,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
         joiningGoals,
         joiningGoalsOther,
         selectedBoardId,
+        examinationBoard,
         selectedClassId,
         selectedStreamId,
         planMode,
@@ -217,6 +222,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     joiningGoals,
     joiningGoalsOther,
     selectedBoardId,
+    examinationBoard,
     selectedClassId,
     selectedStreamId,
     planMode,
@@ -540,6 +546,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
         avatar_url: user.user_metadata?.avatar_url ?? null,
         phone: phoneValidation.normalized,
         board_id: selectedBoardId,
+        examination_board: normalizeExaminationBoard(selectedBoardId,examinationBoard,currentGradeString),
         class_id: cleanClassId,
         stream_id: isUUID(cleanStreamId) ? cleanStreamId : null,
         stream: selectedStreamName,
@@ -1023,7 +1030,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                         <button
                           key={b.id}
                           type="button"
-                          onClick={() => setSelectedBoardId(b.id as BoardId)}
+                          onClick={() => { if(selectedBoardId!==b.id)setExaminationBoard(null); setSelectedBoardId(b.id as BoardId); }}
                           className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative min-h-[52px] ${
                             isSel
                               ? 'border-[#7C3AED] bg-violet-50/70 dark:bg-amber-950/40 ring-2 ring-[#7C3AED]/30 shadow-xs'
@@ -1058,7 +1065,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                         <button
                           key={b.id}
                           type="button"
-                          onClick={() => setSelectedBoardId(b.id as BoardId)}
+                          onClick={() => { if(selectedBoardId!==b.id)setExaminationBoard(null); setSelectedBoardId(b.id as BoardId); }}
                           className={`p-3 rounded-2xl border text-left transition-all cursor-pointer relative min-h-[52px] ${
                             isSel
                               ? 'border-[#7C3AED] bg-violet-50/70 dark:bg-amber-950/40 ring-2 ring-[#7C3AED]/30 shadow-xs'
@@ -1102,7 +1109,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                           key={g.grade}
                           type="button"
                           onClick={() => {
-                            if (clsMatch) setSelectedClassId(clsMatch.id);
+                            if (clsMatch) { setSelectedClassId(clsMatch.id); setExaminationBoard(old=>normalizeExaminationBoard(selectedBoardId,old,String(g.grade))); }
                           }}
                           className={`p-3 rounded-2xl border text-center transition-all cursor-pointer min-h-[48px] flex flex-col justify-center items-center ${
                             isSel
@@ -1117,6 +1124,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   </div>
                 </div>
               )}
+              <ExaminationBoardSelect group={selectedBoardId} grade={selectedClassId?currentGradeString:queryGrade} value={examinationBoard} onChange={setExaminationBoard} />
             </section>
           )}
 
@@ -1349,7 +1357,8 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     </button>
                   </div>
                   <div className="text-xs space-y-1 text-slate-600 dark:text-slate-400">
-                    <div><strong>Board:</strong> {getBoardDef(selectedBoardId).name}</div>
+                    <div><strong>Curriculum:</strong> {getBoardDef(selectedBoardId).name}</div>
+                    {isProvincialCurriculum(selectedBoardId) && <div><strong>Examination board:</strong> {examinationBoardLabel(selectedBoardId,examinationBoard,currentGradeString)}</div>}
                     {selectedBoardId !== 'ielts' && (
                       <div><strong>Grade:</strong> {formatGradeDisplay(currentGradeString, selectedBoardId)}</div>
                     )}
