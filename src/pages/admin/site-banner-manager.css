@@ -1,0 +1,13 @@
+.sch-site-banners .sch-banner-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sch-banner-stats>div{border:1px solid #e2e1df;border-radius:16px;background:#fff;padding:15px;display:grid;gap:6px;min-width:0}
+.sch-banner-stats span{font-size:.77rem;font-weight:700;color:#687282}.sch-banner-stats strong{font-size:1.7rem;line-height:1.2;color:#191e2a}
+.sch-site-banners .sch-admin-notice-row .sch-notice-excerpt{-webkit-line-clamp:1;font-size:.73rem}
+.sch-site-banners .sch-notice-facts dt,.sch-site-banners h2{display:flex;align-items:center;gap:6px}.sch-site-banners .sch-notice-facts dd{min-width:0;overflow-wrap:anywhere}
+.sch-banner-editor{scroll-margin-top:100px;animation:sch-notice-enter .4s ease-out both}.sch-banner-form{display:grid;gap:16px;min-width:0}
+.sch-banner-form label,.sch-banner-form legend{font-size:.8rem;font-weight:750;color:#354052}.sch-banner-form label:not(.sch-banner-check){display:grid;gap:7px;min-width:0}
+.sch-banner-form input:not([type=checkbox]),.sch-banner-form textarea,.sch-banner-form select{width:100%;min-width:0;border:1px solid #dfe2e6;background:#f9fafb;color:#191e2a;border-radius:10px;padding:11px;font-size:.85rem;font-weight:500;min-height:44px}.sch-banner-form textarea{min-height:105px;resize:vertical}.sch-banner-form small{color:#687282;font-weight:500}
+.sch-banner-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px}.sch-banner-choices button{border:1px solid #e0e1e4;background:#f6f7f8;border-radius:10px;padding:9px 13px;font-size:.78rem;font-weight:700;min-height:42px;text-transform:capitalize;transition:background .25s}.sch-banner-choices button[aria-pressed=true]{background:#191e2a;color:#f4c430;border-color:#191e2a}
+.sch-banner-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sch-banner-check{display:flex;align-items:center;gap:9px;min-height:38px}.sch-banner-check input{width:18px;height:18px;accent-color:#e4b33f}.sch-banner-preview{display:grid;gap:10px;border:1px solid #e5e4e2;background:#faf9f7;border-radius:14px;padding:13px}.sch-banner-preview p{font-size:.8rem;color:#687282}
+.sch-site-banners [role=alert] a{overflow-wrap:anywhere;min-width:0;display:inline}.sch-site-banners [role=alert]{overflow-wrap:anywhere}
+@media(max-width:480px){.sch-site-banners .sch-banner-stats{gap:6px}.sch-banner-stats>div{padding:10px}.sch-banner-stats strong{font-size:1.4rem}.sch-banner-dates{grid-template-columns:minmax(0,1fr)}.sch-site-banners .sch-admin-notice-row>svg{display:none}.sch-banner-choices button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.sch-banner-editor{animation:none}}
