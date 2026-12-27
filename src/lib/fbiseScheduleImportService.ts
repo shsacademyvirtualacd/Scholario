@@ -588,6 +588,11 @@ export function formatFbiseError(err: any, fallback: string): string {
     const constraint = match ? match[1] : 'ux_tse_dedupe';
     return `Some rows duplicate existing schedule entries ("${constraint}"). Review duplicates and try again.`;
   }
+  if (code === '22023') {
+    if (raw === 'Invalid schedule date, time, marks, scope or status') return 'The schedule contains invalid details. Review the board, phase, date, time and marks before saving.';
+    if (raw === 'Teacher assignment is unverified' || raw === 'Teacher account is unverified') return 'The assigned teacher account could not be verified. Review the teacher assignment.';
+    if (raw === 'Invalid HTTPS URL') return 'Use a valid HTTPS link, or remove the optional link.';
+  }
   if (code === '42501' || /row-level security|permission denied/i.test(raw)) {
     return 'You do not have permission to access or update these schedule rows yet.';
   }
