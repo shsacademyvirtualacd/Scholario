@@ -1,5 +1,6 @@
-import {teacherIdentity,readCompleteDirectory} from '../../lib/adminDirectory';
-import React, { useState, useEffect, useMemo } from 'react';
+import {teacherIdentity,teacherWorkload} from '../../lib/adminDirectory';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {useAuth} from '../../features/auth/AuthContext';
 import { UI_VERSION_BADGE } from '../../utils/version';
 import { Link } from 'react-router-dom';
 import {
@@ -12,7 +13,6 @@ import {
   UserCheck,
   Clock,
   SlidersHorizontal,
-  X,
   Phone,
   Mail,
 } from 'lucide-react';
@@ -22,20 +22,21 @@ import AdminDrawer from '../../components/admin/AdminDrawer';
 import TeacherDetailPanel from '../../components/admin/teachers/TeacherDetailPanel';
 import ConfirmModal from '../../components/admin/ConfirmModal';
 import {
-  getAllTeachers,
-  getAllOfferings,
-  getAllSlots,
-  getAllEnrollments,
+  getAdminFacultyDirectory,
   setTeacherAccountAccess,
   setTeacherDirectoryArchive,
 } from '../../lib/db';
-import { supabase } from '../../lib/supabase';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { useMobile } from '../../hooks/useMobile';
 import { toast } from 'sonner';
 import type { Teacher, ClassOffering, ClassSlot, Enrollment, RosterEntry } from '../../types';
 
 export const TeachersPage: React.FC = () => {
+  const {profile,session}=useAuth();const owner=session?.user?.id;
+  if(!owner||profile?.id!==owner||profile.role!=='admin')return <AdminShell><div role="status" className="p-5">Preparing your verified faculty workspace…</div></AdminShell>;
+  return <TeachersAccount key={owner} owner={owner}/>;
+};
+const TeachersAccount:React.FC<{owner:string}>=({owner})=>{
   const isMobile = useMobile();
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [offerings, setOfferings] = useState<ClassOffering[]>([]);
@@ -44,6 +45,13 @@ export const TeachersPage: React.FC = () => {
   const [roster, setRoster] = useState<RosterEntry[]>([]);
   const [profiles, setProfiles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasSnapshot,setHasSnapshot]=useState(false);
+  const [loadError,setLoadError]=useState('');
+  const sequence=useRef(0),ready=useRef(false),writing=useRef(false),alive=useRef(true);
+  const confirmed=useRef<{teachers:Teacher[];roster:RosterEntry[];profiles:any[]}>({teachers:[],roster:[],profiles:[]});
+  const [actionBusy,setActionBusy]=useState(false);
+  const usable=hasSnapshot&&!loading&&!loadError&&!actionBusy;
+
 
   // Filters & search
   const [searchTerm, setSearchTerm] = useState('');
@@ -57,39 +65,27 @@ export const TeachersPage: React.FC = () => {
   // Destructive modal states
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [actionTeacher, setActionTeacher] = useState<Teacher | null>(null);
+  const actionExpectedStatus=useRef<string|null>(null);
   const [actionType, setActionType] = useState<'suspend' | 'restore' | 'archive' | 'unarchive'>('suspend');
 
-  // Load data
+  // Read one complete directory. Older realtime results cannot overwrite a later load.
   const loadAllData = async () => {
-    try {
-      setLoading(true);
-      const [tData, oData, sData, eData, rData, pRes] = await Promise.all([
-        getAllTeachers(),
-        getAllOfferings(),
-        getAllSlots(),
-        getAllEnrollments(),
-        readCompleteDirectory<RosterEntry>((from,to)=>(supabase as any).from('roster').select('*',{count:'exact'}).order('id').range(from,to)),
-        (async () => {
-          return readCompleteDirectory<any>((from,to)=>supabase.from('profiles').select('id, full_name, role, onboarding_complete, avatar_url, phone',{count:'exact'}).order('id').range(from,to));
-        })(),
-      ]);
-
-      setTeachers(tData || []);
-      setOfferings(oData || []);
-      setSlots(sData || []);
-      setEnrollments(eData || []);
-      setRoster(rData || []);
-      setProfiles(pRes || []);
-    } catch (err) {
-      console.error('[TeachersPage] Error loading data:', err);
-    } finally {
-      setLoading(false);
-    }
+    if(writing.current||!alive.current)return;
+    const seq=++sequence.current;ready.current=false;setLoading(true);setLoadError('');
+    try{
+      const data=await getAdminFacultyDirectory(owner);
+      if(!alive.current||seq!==sequence.current)return;
+      confirmed.current={teachers:data.teachers,roster:data.roster,profiles:data.profiles};
+      setTeachers(data.teachers);setOfferings(data.offerings);setSlots(data.slots);setEnrollments(data.enrollments);
+      setRoster(data.roster);setProfiles(data.profiles);setHasSnapshot(true);ready.current=true;
+      setSelectedTeacher(prev=>prev?data.teachers.find(t=>t.id===prev.id)||null:null);
+    }catch(err){
+      if(!alive.current||seq!==sequence.current)return;
+      console.error('[TeachersPage] Directory read failed:',err);
+      setLoadError('Faculty data could not be verified. Last confirmed records are preserved.');
+    }finally{if(alive.current&&seq===sequence.current)setLoading(false);}
   };
-
-  useEffect(() => {
-    loadAllData();
-  }, []);
+  useEffect(()=>{alive.current=true;void loadAllData();return()=>{alive.current=false;ready.current=false;sequence.current++;};},[owner]);
 
   // Realtime updates
   useRealtimeTable({
@@ -97,48 +93,18 @@ export const TeachersPage: React.FC = () => {
     onAny: loadAllData,
   });
 
-  useRealtimeTable({
-    table: 'roster',
-    onAny: loadAllData,
-  });
+  useRealtimeTable({table:'roster',onAny:loadAllData});
+  useRealtimeTable({table:'profiles',onAny:loadAllData});
+  useRealtimeTable({table:'enrollments',onAny:loadAllData});
+  useRealtimeTable({table:'class_offerings',onAny:loadAllData});
+  useRealtimeTable({table:'class_slots',onAny:loadAllData});
 
   // Helper to resolve teacher status
   const getTeacherStatus=(teacher:Teacher)=>teacherIdentity(teacher,roster,profiles).status;
 
-  // Workload calculations per teacher
-  const getWorkload = (teacherId: string) => {
-    const teacherOfferings = offerings.filter((o) => {
-      const tId = o.teacher_id || o.teacher?.id;
-      return tId === teacherId;
-    });
-
-    const offeringIds = teacherOfferings.map((o) => o.id);
-    const classesCount = slots.filter((s) => offeringIds.includes(s.offering_id || '')).length;
-    const studentCount = new Set(enrollments.filter(e=>offeringIds.includes(e.offering_id || '')).map(e=>e.student_id).filter(Boolean)).size;
-
-    const rawSubjects = teacherOfferings.map((o) => o.subject || o.subject_name || '');
-    const hasIelts = teacherOfferings.some((o) => {
-      const b = (o.board_id || o.board || o.class?.board_id || '').toLowerCase();
-      const s = (o.subject_name || o.subject || '').toLowerCase();
-      return b === 'ielts' || s.includes('ielts');
-    });
-
-    const nonIeltsSubjects = rawSubjects.filter((s) => {
-      const sLower = s.toLowerCase();
-      return !sLower.includes('ielts') && s !== '';
-    });
-
-    const uniqueSubjects = Array.from(new Set(nonIeltsSubjects));
-    if (hasIelts) {
-      uniqueSubjects.unshift('IELTS Preparation');
-    }
-
-    return {
-      classesCount,
-      studentCount,
-      uniqueSubjects,
-      offerings: teacherOfferings,
-    };
+  const getWorkload=(teacherId:string)=>{
+    const teacher=teachers.find(t=>t.id===teacherId);
+    return teacher?teacherWorkload(teacher,offerings,slots,enrollments,profiles,roster):{classesCount:0,studentCount:0,uniqueSubjects:[],offerings:[],slots:[]};
   };
 
   // Teacher stats
@@ -188,22 +154,28 @@ export const TeachersPage: React.FC = () => {
   };
 
   const handleToggleAccess = (teacher: Teacher) => {
+    if(!ready.current||writing.current){toast.error('Faculty data is not verified. Please wait or retry.');return;}
     if(teacher.directory_archived_at) return;
     const status = getTeacherStatus(teacher);
-    setActionTeacher(teacher);
+    actionExpectedStatus.current=status;setActionTeacher(teacher);
     setActionType(status === 'suspended' ? 'restore' : 'suspend');
     setConfirmModalOpen(true);
   };
 
   const handleDeleteTeacher = (teacher: Teacher) => {
-    setActionTeacher(teacher);
+    if(!ready.current||writing.current){toast.error('Faculty data is not verified. Please wait or retry.');return;}
+    actionExpectedStatus.current=getTeacherStatus(teacher);setActionTeacher(teacher);
     setActionType(teacher.directory_archived_at ? 'unarchive' : 'archive');
     setConfirmModalOpen(true);
   };
 
   const executeAction = async () => {
-    if (!actionTeacher) return;
-
+    if (!actionTeacher||writing.current||!ready.current) {toast.error('Verify the faculty directory before changing access.');return;}
+    const current=confirmed.current.teachers.find(t=>t.id===actionTeacher.id);
+    if(!current||current.user_id!==actionTeacher.user_id||current.directory_archived_at!==actionTeacher.directory_archived_at||teacherIdentity(current,confirmed.current.roster,confirmed.current.profiles).status!==actionExpectedStatus.current){
+      toast.error('Teacher identity or status changed. Reopen the action.');setConfirmModalOpen(false);void loadAllData();return;
+    }
+    writing.current=true;ready.current=false;sequence.current++;setActionBusy(true);
     try {
       if (actionType === 'archive' || actionType === 'unarchive') {
         const archive=actionType==='archive';
@@ -229,8 +201,7 @@ export const TeachersPage: React.FC = () => {
     } catch (err: any) {
       console.error('[TeachersPage] Action error:', err);
       toast.error(err.message || 'Operation failed. Please try again.');
-      await loadAllData();
-    }
+    }finally{writing.current=false;setActionBusy(false);if(alive.current)void loadAllData();}
   };
 
   return (
@@ -254,15 +225,16 @@ export const TeachersPage: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <Link
-              to="/admin/roster"
+              to="/admin/roster?section=teachers"
               className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold bg-amber-400 hover:bg-amber-500 text-neutral-900 transition-colors shadow-xs"
             >
               <Users className="w-4 h-4" />
-              <span>Open in Roster</span>
+              <span>Open faculty roster</span>
             </Link>
           </div>
         </div>
 
+        {loadError&&<div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 flex flex-wrap items-center justify-between gap-3"><div><strong className="block">Faculty directory unavailable</strong>{hasSnapshot?'Showing last confirmed data. Changes are paused.':'No verified directory has loaded yet.'}</div><button type="button" onClick={()=>void loadAllData()} className="rounded-xl border border-amber-300 bg-white px-4 py-2 min-h-11 font-semibold">Try again</button></div>}
         {/* ── 4 STAT CARDS (ALIGNED WITH ROSTER) ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {/* Card 1: Total */}
@@ -276,12 +248,10 @@ export const TeachersPage: React.FC = () => {
             <div className="text-2xl sm:text-3xl font-bold text-neutral-900 dark:text-neutral-100">
               {loading ? (
                 <div className="h-8 w-14 bg-neutral-200 dark:bg-neutral-800 animate-pulse rounded" />
-              ) : (
-                totalCount
-              )}
+              ) : (hasSnapshot ? totalCount : '—')}
             </div>
             <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-              Registered platform tutors
+              Faculty directory entries
             </p>
           </div>
 
@@ -296,12 +266,10 @@ export const TeachersPage: React.FC = () => {
             <div className="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-emerald-400">
               {loading ? (
                 <div className="h-8 w-14 bg-neutral-200 dark:bg-neutral-800 animate-pulse rounded" />
-              ) : (
-                activeCount
-              )}
+              ) : (hasSnapshot ? activeCount : '—')}
             </div>
             <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-              Signed in & currently teaching
+              Linked teaching accounts
             </p>
           </div>
 
@@ -316,12 +284,10 @@ export const TeachersPage: React.FC = () => {
             <div className="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400">
               {loading ? (
                 <div className="h-8 w-14 bg-neutral-200 dark:bg-neutral-800 animate-pulse rounded" />
-              ) : (
-                notSignedInCount
-              )}
+              ) : (hasSnapshot ? notSignedInCount : '—')}
             </div>
             <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-              Provisioned awaiting login
+              Awaiting verified account link
             </p>
           </div>
 
@@ -336,9 +302,7 @@ export const TeachersPage: React.FC = () => {
             <div className="text-2xl sm:text-3xl font-bold text-red-600 dark:text-red-400">
               {loading ? (
                 <div className="h-8 w-14 bg-neutral-200 dark:bg-neutral-800 animate-pulse rounded" />
-              ) : (
-                suspendedCount
-              )}
+              ) : (hasSnapshot ? suspendedCount : '—')}
             </div>
             <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-400 mt-1">
               Access deactivated or on leave
@@ -357,7 +321,7 @@ export const TeachersPage: React.FC = () => {
                 placeholder="Search teachers by name, email, or phone..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-8 py-2 min-h-[44px] text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/80 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400"
+                className="w-full pl-9 pr-16 py-2 min-h-[44px] text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700/80 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400 text-neutral-900 dark:text-neutral-100 placeholder-neutral-400"
               />
               {searchTerm && (
                 <button
@@ -365,7 +329,7 @@ export const TeachersPage: React.FC = () => {
                   onClick={() => setSearchTerm('')}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <span className="text-xs font-semibold">Clear</span>
                 </button>
               )}
             </div>
@@ -426,8 +390,8 @@ export const TeachersPage: React.FC = () => {
           {/* Active Filter Summary */}
           <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 pt-1">
             <span>
-              Showing <strong className="text-neutral-900 dark:text-neutral-100">{filteredTeachers.length}</strong> of{' '}
-              {totalCount} teachers
+              Showing <strong className="text-neutral-900 dark:text-neutral-100">{hasSnapshot?filteredTeachers.length:'—'}</strong> of{' '}
+              {hasSnapshot?(statusFilter==='archived'?archivedCount:totalCount):'—'} teachers
             </span>
             <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
               <HelpCircle className="w-3.5 h-3.5 shrink-0" />
@@ -436,8 +400,10 @@ export const TeachersPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px] items-start">
+        <section className="min-w-0">
         {/* ── TEACHER DIRECTORY: SKELETON / EMPTY / TABLE / MOBILE ── */}
-        {loading ? (
+        {loading&&!hasSnapshot ? (
           <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-6 space-y-4">
             <div className="h-6 w-48 bg-neutral-200 dark:bg-neutral-800 animate-pulse rounded" />
             <div className="space-y-3">
@@ -446,7 +412,7 @@ export const TeachersPage: React.FC = () => {
               ))}
             </div>
           </div>
-        ) : filteredTeachers.length === 0 ? (
+        ) : !hasSnapshot ? null : filteredTeachers.length === 0 ? (
           <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-12 text-center space-y-3">
             <Users className="w-8 h-8 mx-auto text-neutral-400" />
             <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
@@ -590,7 +556,7 @@ export const TeachersPage: React.FC = () => {
                         <Eye className="w-3.5 h-3.5" /> Details
                       </button>
                       {(teacher.directory_archived_at || (!teacher.user_id && !teacher.email?.trim())) && <button type="button"
-                        onClick={(e)=>{e.stopPropagation();handleDeleteTeacher(teacher);}}
+                        disabled={!usable} onClick={(e)=>{e.stopPropagation();handleDeleteTeacher(teacher);}}
                         className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 min-h-[44px]">
                         {teacher.directory_archived_at?'Restore entry':'Archive entry'}
                       </button>}
@@ -611,11 +577,17 @@ export const TeachersPage: React.FC = () => {
             enrollments={enrollments}
             roster={roster}
             profiles={profiles}
-            onToggleAccess={handleToggleAccess}
-            onDelete={handleDeleteTeacher}
+            onToggleAccess={usable?handleToggleAccess:undefined}
+            onDelete={usable?handleDeleteTeacher:undefined}
           />
         )}
 
+        </section>
+        <aside className="space-y-3 xl:sticky xl:top-24">
+          <div className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm"><h2 className="font-semibold">Admission tools</h2><p className="mt-1 text-xs text-neutral-500">Manage verified roster links and teaching access.</p><Link to="/admin/roster?section=teachers" className="mt-4 flex items-center justify-between rounded-xl border border-neutral-200 p-3 text-sm font-semibold">Faculty roster <span aria-hidden="true">›</span></Link><Link to="/admin/roster?section=students" className="mt-2 flex items-center justify-between rounded-xl border border-neutral-200 p-3 text-sm font-semibold">Student roster <span aria-hidden="true">›</span></Link></div>
+          {hasSnapshot&&notSignedInCount>0&&<div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-950"><strong>{notSignedInCount} faculty {notSignedInCount===1?'account needs':'accounts need'} review</strong><p className="mt-1 text-xs">Check verified email and account link before assigning access.</p></div>}
+        </aside>
+        </div>
         {/* ── PROFILE & WORKLOAD DRAWER ── */}
         <AdminDrawer
           open={drawerOpen}
@@ -629,7 +601,8 @@ export const TeachersPage: React.FC = () => {
             <TeacherDetailPanel
               teacher={selectedTeacher}
               status={getTeacherStatus(selectedTeacher)}
-              onToggleAccess={selectedTeacher.directory_archived_at ? undefined : () => handleToggleAccess(selectedTeacher)}
+              workload={getWorkload(selectedTeacher.id)}
+              onToggleAccess={!usable||selectedTeacher.directory_archived_at ? undefined : () => handleToggleAccess(selectedTeacher)}
             />
           )}
         </AdminDrawer>
