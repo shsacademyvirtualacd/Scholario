@@ -80,7 +80,7 @@ function buildBoardKnowledgeEntry(board: BoardDef): BoardKnowledgeEntry {
       shortName: board.shortName,
       grades,
       streams,
-      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per term, with a flat 5% discount when enrolling in 2 or more subjects.`,
+      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per month, with a flat 5% discount when enrolling in 2 or more subjects.`,
     };
   }
 
@@ -92,7 +92,7 @@ function buildBoardKnowledgeEntry(board: BoardDef): BoardKnowledgeEntry {
       shortName: board.shortName,
       grades,
       streams,
-      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per term, with a flat 5% discount when enrolling in 2 or more subjects.`,
+      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per month, with a flat 5% discount when enrolling in 2 or more subjects.`,
     };
   }
 
@@ -106,7 +106,7 @@ function buildBoardKnowledgeEntry(board: BoardDef): BoardKnowledgeEntry {
       grades: ['Band 5.0–6.5 Foundation', 'Band 7.0+ Intensive', 'Crash Course (4 Weeks)', 'Executive / Weekend Batch'],
       streams: streams.length > 0 ? streams : ['IELTS Academic (University & Study Abroad)', 'IELTS General Training (Immigration & Work)'],
       subjects: Array.from(subjectSet),
-      feeStructure: `Default term tuition is PKR ${academicFee.toLocaleString()} per term for IELTS Academic and PKR ${gtFee.toLocaleString()} per term for IELTS General Training.`,
+      feeStructure: `Default monthly tuition is PKR ${academicFee.toLocaleString()} per month for IELTS Academic and PKR ${gtFee.toLocaleString()} per month for IELTS General Training.`,
     };
   }
 
@@ -120,12 +120,12 @@ function buildBoardKnowledgeEntry(board: BoardDef): BoardKnowledgeEntry {
   const feeParts: string[] = [];
   if (hasMatric) {
     feeParts.push(
-      `Matric (Grades 9–10): all subjects PKR ${matricFee.toLocaleString()}/term (PKR ${perSubFee.toLocaleString()} per subject)`
+      `Matric (Grades 9–10): all subjects PKR ${matricFee.toLocaleString()}/month (PKR ${perSubFee.toLocaleString()} per subject)`
     );
   }
   if (hasFsc) {
     feeParts.push(
-      `FSc / Intermediate (Grades 11–12): all subjects PKR ${fscFee.toLocaleString()}/term (PKR ${perSubFee.toLocaleString()} per subject)`
+      `FSc / Intermediate (Grades 11–12): all subjects PKR ${fscFee.toLocaleString()}/month (PKR ${perSubFee.toLocaleString()} per subject)`
     );
   }
 
@@ -265,7 +265,7 @@ export const ROAMING_TANGO_SECTION_BUBBLES: RoamingSectionBubble[] = [
   {
     id: 'pricing-1',
     sectionHint: 'pricing',
-    text: 'Curious about term fees or O/A Level pricing? Tap to ask! 💡',
+    text: 'Curious about monthly fees or O/A Level pricing? Tap to ask! 💡',
     topicPrompt: 'What is the fee structure for matric/intermediate boards, O/A Levels, and IELTS?',
   },
   {
@@ -377,8 +377,8 @@ VERIFIED FACTS ABOUT SHS VIRTUAL ACADEMY & SCHOLARIO:
 - Boards, Grades & Fees Covered (${ACADEMY_KNOWLEDGE_BASE.boardsAndPrograms.length} tracks from official Scholario config):
   ${PROMPT_BOARDS_LINES}
 - Pakistani Boards Fee Summary (FBISE, Punjab, Sindh, KPK, Balochistan Board / BISE Balochistan):
-  - Matric (Grades 9–10): All subjects PKR 3,000 per term, or PKR 1,000 per subject.
-  - FSc / ICS / Intermediate (Grades 11–12): All subjects PKR 4,000 per term, or PKR 1,000 per subject.
+  - Matric (Grades 9–10): All subjects PKR 3,000 per month, or PKR 1,000 per subject.
+  - FSc / ICS / Intermediate (Grades 11–12): All subjects PKR 4,000 per month, or PKR 1,000 per subject.
 - Core Platform Features:
   ${ACADEMY_KNOWLEDGE_BASE.coreFeatures.map((f) => `- ${f}`).join('\n  ')}
 - How to Join / Enroll:
@@ -443,19 +443,19 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
 
     if (asksFees) {
       if (asksFsc && !asksMatric) {
-        return `For Balochistan Board (BISE Balochistan / BISE Quetta) FSc & Intermediate (Grades 11–12), tuition is PKR ${fscFee} per term for all subjects, or PKR ${perSub} per subject 🐾. You can select Balochistan Board in our Pricing Calculator or tap Get Started to enroll!`;
+        return `For Balochistan Board (BISE Balochistan / BISE Quetta) FSc & Intermediate (Grades 11–12), tuition is PKR ${fscFee} per month for all subjects, or PKR ${perSub} per subject 🐾. You can select Balochistan Board in our Pricing Calculator or tap Get Started to enroll!`;
       }
       if (asksMatric && !asksFsc) {
-        return `For Balochistan Board (BISE Balochistan / BISE Quetta) Matric (Grades 9–10), tuition is PKR ${matricFee} per term for all subjects, or PKR ${perSub} per subject 🐾. Tap Get Started whenever you're ready to enroll!`;
+        return `For Balochistan Board (BISE Balochistan / BISE Quetta) Matric (Grades 9–10), tuition is PKR ${matricFee} per month for all subjects, or PKR ${perSub} per subject 🐾. Tap Get Started whenever you're ready to enroll!`;
       }
-      return `Balochistan Board (BISE Balochistan / BISE Quetta) fees are the same as our other Pakistani boards 🐾:\n- Matric (Grades 9–10): PKR ${matricFee} per term for all subjects, or PKR ${perSub} per subject\n- FSc / Intermediate (Grades 11–12): PKR ${fscFee} per term for all subjects, or PKR ${perSub} per subject\n- Easy bank or mobile wallet voucher verification inside the student portal within 24 business hours`;
+      return `Balochistan Board (BISE Balochistan / BISE Quetta) fees are the same as our other Pakistani boards 🐾:\n- Matric (Grades 9–10): PKR ${matricFee} per month for all subjects, or PKR ${perSub} per subject\n- FSc / Intermediate (Grades 11–12): PKR ${fscFee} per month for all subjects, or PKR ${perSub} per subject\n- Easy bank or mobile wallet voucher verification inside the student portal within 24 business hours`;
     }
 
     if (asksJoin) {
       return `Yes! You can definitely join SHS Virtual Academy from Quetta or anywhere in Balochistan 🎓🐾. All classes, notes, and tests are 100% online — just tap Get Started, choose Balochistan Board (BISE Balochistan), pick your grade (Matric 9–10 or FSc/ICS 11–12), and your dashboard will open right away.`;
     }
 
-    return `Yes! We fully teach Balochistan Board (BISE Balochistan / BISE Quetta) for Matric (Grades 9–10) and FSc / ICS / Intermediate (Grades 11–12) 🎓🐾. Fees are PKR ${matricFee}/term for all Matric subjects (PKR ${perSub}/subject) and PKR ${fscFee}/term for all FSc subjects (PKR ${perSub}/subject). Tap Get Started to choose Balochistan Board and enroll!`;
+    return `Yes! We fully teach Balochistan Board (BISE Balochistan / BISE Quetta) for Matric (Grades 9–10) and FSc / ICS / Intermediate (Grades 11–12) 🎓🐾. Fees are PKR ${matricFee}/month for all Matric subjects (PKR ${perSub}/subject) and PKR ${fscFee}/month for all FSc subjects (PKR ${perSub}/subject). Tap Get Started to choose Balochistan Board and enroll!`;
   }
 
   // 2c. Policy-specific grounded answers (Refunds, Privacy, Recordings, Rules/Conduct, AI, Child Safety, Complaints, All Policies)
@@ -512,7 +512,7 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
     const ieltsAcFee = getDefaultPrice('IELTS', 'ielts', 'IELTS Academic').toLocaleString();
     const ieltsGtFee = getDefaultPrice('IELTS', 'ielts', 'IELTS General Training').toLocaleString();
 
-    return `Here is our tuition structure on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/month for all subjects (PKR ${perSub}/subject), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/month for all subjects (PKR ${perSub}/subject)\n- Cambridge O Levels: PKR ${oLevelFee} per subject (5% discount per month for 2+ subjects)\n- Cambridge A Levels: PKR ${aLevelFee} per subject (5% discount per month for 2+ subjects)\n- IELTS Preparation: PKR ${ieltsAcFee} (Academic) and PKR ${ieltsGtFee} (General Training)\nPay via Easypaisa, JazzCash, or bank transfer — see our [Fee & Payment Policy](/policies/fees) and [Refund Policy](/refund).`;
+    return `Here is our tuition structure on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/month for all subjects (PKR ${perSub}/subject/month, 5% discount for 2+ subjects), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/month for all subjects (PKR ${perSub}/subject/month, 5% discount for 2+ subjects)\n- Cambridge O Levels: PKR ${oLevelFee} per subject per month (5% discount per month for 2+ subjects)\n- Cambridge A Levels: PKR ${aLevelFee} per subject per month (5% discount per month for 2+ subjects)\n- IELTS Preparation: PKR ${ieltsAcFee} (Academic) and PKR ${ieltsGtFee} (General Training)\nPay via Easypaisa, JazzCash, or bank transfer — see our [Fee & Payment Policy](/policies/fees) and [Refund Policy](/refund).`;
   }
 
   // Parent questions take precedence over related terms like grades or account.
