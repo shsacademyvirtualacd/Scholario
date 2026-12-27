@@ -18,6 +18,8 @@ import {
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useAuth } from '../../features/auth/AuthContext';
+import {noticeActionTarget} from '../../lib/noticeInbox';
+import {toast} from 'sonner';
 import {
   getActiveDashboardAnnouncements,
   dismissDashboardAnnouncement,
@@ -85,8 +87,7 @@ const sessionNoticeDismissals = new Set<string>();
 function isGuideNotice(role: string, notice?: Announcement) {
   return role === 'student' && !!notice && (
     notice.id === DEFAULT_STUDENT_ONBOARDING_ANNOUNCEMENT.id ||
-    notice.title?.toLowerCase().includes('quick start') ||
-    notice.title?.toLowerCase().includes('guide')
+    notice.title?.toLowerCase().includes('student quick start guide')
   );
 }
 
@@ -97,7 +98,7 @@ function isOnboardingNotice(role: string, notice?: Announcement) {
 
 export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role }) => {
   const { user, profile } = useAuth();
-  const userId = user?.id || profile?.id;
+  const userId = user?.id && user.id===profile?.id && profile.role===role ? user.id : undefined;
   const identity = userId ? `${userId}:${role}` : '';
   const navigate = useNavigate();
   const { enqueue, remove } = useDashboardFloatingAlerts();
@@ -190,7 +191,7 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
         sessionNoticeDismissals.add(id);
         if (userId) {
           rememberDashboardNoticeDismissal(userId, queuedNotice);
-          void dismissDashboardAnnouncement(queuedNotice.id, userId).catch(err => console.warn('[DashboardNoticeModal] Device dismissal saved, account sync failed', err));
+          void dismissDashboardAnnouncement(queuedNotice.id, userId,role).catch(() => toast.info('Hidden on this device. Account read status could not be synced.'));
         }
         setCurrentIndex((prev) => prev + 1);
         setGuideStep(0);
@@ -224,8 +225,8 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
       sessionNoticeDismissals.add(currentKey);
       rememberDashboardNoticeDismissal(userId, currentAnnouncement);
       setIsSubmitting(true);
-      try { await dismissDashboardAnnouncement(currentAnnouncement.id, userId); }
-      catch (err) { console.warn('[DashboardNoticeModal] Dismissal saved on this device; account sync failed:', err); }
+      try { await dismissDashboardAnnouncement(currentAnnouncement.id, userId,role); }
+      catch { toast.info('Hidden on this device. Account read status could not be synced.'); }
       finally { setIsSubmitting(false); }
     }
     if (manualGuide) setManualGuide(false);
@@ -237,16 +238,11 @@ export const DashboardNoticeModal: React.FC<DashboardNoticeModalProps> = ({ role
   };
 
   const handleActionClick = async () => {
-    const targetUrl = currentAnnouncement.action_url;
+    const target=noticeActionTarget(currentAnnouncement.action_url,role);
+    // Open permitted external links while the user's click is still active.
+    if(target?.kind==='external')window.open(target.url,'_blank','noopener,noreferrer');
     await handleDismissAndAdvance(dontShowAgain);
-
-    if (targetUrl) {
-      if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
-        window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      } else {
-        navigate(targetUrl);
-      }
-    }
+    if(target?.kind==='internal')navigate(target.url);
   };
 
   return (
