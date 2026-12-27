@@ -192,11 +192,11 @@ export function resolvePageContext(pathname: string, _search = ''): PageContextI
 /**
  * Persists the current page context to sessionStorage for Sage to read
  */
-export function recordPageContext(context: PageContextInfo): void {
+export function recordPageContext(context: PageContextInfo, owner: string): void {
   try {
     // Only record non-sage pages as previous context
-    if (!context.path.includes('/sage')) {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...context, timestamp: Date.now() }));
+    if (owner && !context.path.includes('/sage')) {
+      sessionStorage.setItem(STORAGE_KEY + '_' + owner, JSON.stringify({ ...context, timestamp: Date.now() }));
     }
   } catch (err) {
     console.warn('[PageContext] Failed to save page context:', err);
@@ -206,9 +206,10 @@ export function recordPageContext(context: PageContextInfo): void {
 /**
  * Retrieves the most recent page context
  */
-export function getLastPageContext(): PageContextInfo | null {
+export function getLastPageContext(owner: string): PageContextInfo | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!owner) return null;
+    const raw = sessionStorage.getItem(STORAGE_KEY + '_' + owner);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed as PageContextInfo;
