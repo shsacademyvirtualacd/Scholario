@@ -118,14 +118,20 @@ export const UnregisteredPage: React.FC = () => {
     initialBoard === 'alevel' || initialBoard === 'olevel' ? 'custom' : enrollmentIntent?.mode || 'all'
   );
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>(enrollmentIntent?.subjects || []);
-  const assignedPlan = user?.app_metadata.scholario_manual_student_plan as
-    { boardId?: BoardId; classId?: string; streamId?: string | null; subjectNames?: string[] } | undefined;
+  const managedAcademic = Boolean(profile?.id===user?.id && profile?.admin_academic_plan_managed_at);
+  const manualPlan = user?.app_metadata.scholario_manual_student_plan as
+    { boardId?: BoardId; classId?: string; streamId?: string | null; subjectNames?: string[]; mode?: 'all'|'custom' } | undefined;
+  // An administrator may have changed the class after initial account setup. Current verified profile wins.
+  const assignedPlan = managedAcademic && profile ? { boardId:profile.board_id as BoardId, classId:profile.class_id || undefined,
+    streamId:profile.stream_id || null, subjectNames:profile.plan_type==='custom' ? profile.subjects || [] : undefined,
+    mode:profile.plan_type==='custom' ? 'custom' as const : 'all' as const } : manualPlan;
   useEffect(() => {
     if (!assignedPlan?.boardId || !assignedPlan.classId) return;
     setSelectedBoardId(assignedPlan.boardId);
     setSelectedClassId(assignedPlan.classId);
-    setEnrollmentMode('custom');
-  }, [assignedPlan?.boardId, assignedPlan?.classId]);
+    setSelectedStreamId(assignedPlan.streamId || null);
+    setEnrollmentMode(assignedPlan.mode || 'custom');
+  }, [assignedPlan?.boardId, assignedPlan?.classId,assignedPlan?.streamId,assignedPlan?.mode]);
   const [pricingSettings, setPricingSettings] = useState<SubjectPricingSettings>(getCachedSubjectPricingSettings());
   const [showPlanComparison, setShowPlanComparison] = useState<boolean>(false);
 
@@ -374,11 +380,11 @@ export const UnregisteredPage: React.FC = () => {
     }
 
     const isCambridge = selectedBoardId === 'alevel' || selectedBoardId === 'olevel';
-    const desiredMode = isCambridge || assignedPlan?.classId ? 'custom' : enrollmentMode;
+    const desiredMode = assignedPlan?.classId ? assignedPlan.mode || 'custom' : isCambridge ? 'custom' : enrollmentMode;
     const availableSubs = getAvailableSubjects();
     const subscriptionSubjects = assignedPlan?.subjectNames || (desiredMode === 'all' ? availableSubs : selectedSubjects);
     const quote=calculateSubjectEnrollmentFee({baseClassFee, selectedSubjects:subscriptionSubjects, enrollmentMode:desiredMode, perSubjectFee:pricingSettings.per_subject_fee, threshold:pricingSettings.auto_upgrade_threshold, boardId:selectedBoardId});
-    const effectiveEnrollmentMode = assignedPlan?.classId ? 'custom' : quote.plan_type;
+    const effectiveEnrollmentMode = assignedPlan?.classId ? assignedPlan.mode || 'custom' : quote.plan_type;
     const finalSubjects = effectiveEnrollmentMode === 'all' ? availableSubs : subscriptionSubjects;
 
     if (effectiveEnrollmentMode === 'custom' && finalSubjects.length === 0) {
@@ -479,10 +485,9 @@ export const UnregisteredPage: React.FC = () => {
         full_name: fullName.trim(),
         avatar_url: user.user_metadata?.avatar_url ?? null,
         phone: phoneValidation.normalized,
-        board_id: selectedBoardId,
-        class_id: cleanClassId,
-        stream_id: assignedPlan?.streamId || (isUUID(cleanStreamId) ? cleanStreamId : null),
-        stream: selectedStreamName,
+        // Keep precisely the stored admin plan; this step collects personal details only.
+        ...(managedAcademic ? {} : { board_id:selectedBoardId, class_id:cleanClassId,
+          stream_id:assignedPlan?.streamId || (isUUID(cleanStreamId) ? cleanStreamId : null), stream:selectedStreamName }),
         onboarding_complete: Boolean(assignedPlan?.classId),
         referral_source: referralSource || null,
         referral_source_other:
@@ -831,7 +836,7 @@ export const UnregisteredPage: React.FC = () => {
               </div>
 
               {assignedPlan?.classId && <p role="note" className="rounded-xl border border-violet-300 p-3 text-sm">
-                Your school has assigned your class and courses: {assignedPlan.subjectNames?.join(', ')}. Complete your personal details and accept the policies to continue.
+                Your school has assigned your class and courses: {assignedPlan.mode==='all'?'All stream subjects':assignedPlan.subjectNames?.join(', ')}. Complete your personal details and accept the policies to continue.
               </p>}
               {error && (
                 <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#fecaca] text-xs text-[#dc2626] font-semibold flex items-center gap-2">
