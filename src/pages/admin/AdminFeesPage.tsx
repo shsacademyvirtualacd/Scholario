@@ -331,10 +331,10 @@ const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
     try {
       setSavingSubjectPricing(true);
       setError(null);
-      if (!Number.isSafeInteger(perSubjectFee) || perSubjectFee<100 || perSubjectFee%100!==0 || !Number.isInteger(autoUpgradeThreshold) || autoUpgradeThreshold<1 || autoUpgradeThreshold>10) throw new Error('Enter a valid subject fee and threshold from 1 to 10.');
+      if (!Number.isSafeInteger(perSubjectFee) || perSubjectFee<100 || perSubjectFee%100!==0) throw new Error('Enter a valid monthly subject fee.');
       if(queryErrors.pricing)throw new Error('Shared pricing settings are not available. No local-only change was made.');
       await updateSubjectPricingSettings({per_subject_fee:perSubjectFee,auto_upgrade_threshold:autoUpgradeThreshold},true);
-      showNotification('Per-subject tuition fee & auto-upgrade threshold successfully updated!');
+      showNotification('Per-subject monthly tuition fee successfully updated!');
     } catch (err: any) {
       console.error(err);
       setError(err.message || 'Failed to save subject pricing configuration.');
@@ -616,17 +616,17 @@ const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
 
               </div>)}
             {activeTab==='pricing'&&(<div className="space-y-5 max-w-4xl">
-                {/* Section 2: Per-Subject Pricing & Silent Auto-Upgrade Threshold */}
+                {/* Section 2: Per-Subject Pricing */}
                 <form onSubmit={handleSaveSubjectPricing} className="sch-fee-panel space-y-6">
                   {queryErrors.pricing&&<p role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{queryErrors.pricing.message} Configured class rates remain independently available.</p>}
                   <div className="flex items-center gap-2 border-b border-[#F5F5F5] pb-3">
                     <BookOpen size={16} className="text-[#F4C430]" />
                     <div>
                       <h2 className="font-extrabold text-[#111111] text-base">
-                        Per-Subject Tuition & Auto-Upgrade Threshold
+                        Per-Subject Monthly Tuition
                       </h2>
                       <p className="text-xs text-[#737373] mt-0.5">
-                        Configure individual subject billing rates and the threshold for automatic standard class fee pricing.
+                        Configure the monthly rate for each selected subject. The full-subject class package remains a separate choice.
                       </p>
                     </div>
                   </div>
@@ -654,31 +654,13 @@ const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
                         />
                       </div>
                       <span className="text-[10px] text-[#A3A3A3] block">
-                        Charged per subject up to the selected threshold.
+                        Charged at this monthly rate for every selected subject.
                       </span>
                     </div>
 
-                    {/* Auto-Upgrade Threshold */}
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="block text-xs font-bold text-[#262626]">
-                          Silent Auto-Upgrade Subject Threshold
-                        </label>
-                        
-                      </div>
-                      <input
-                        type="number"
-                        min="1"
-                        max="10"
-                        required
-                        value={autoUpgradeThreshold}
-                        onChange={(e) => setAutoUpgradeThreshold(Number(e.target.value))}
-                        className="input py-2 text-xs font-bold w-full"
-                        placeholder="3"
-                      />
-                      <span className="text-[10px] text-[#A3A3A3] block">
-                        Above this threshold, the standard all-subjects class rate applies.
-                      </span>
+                      <label className="block text-xs font-bold text-[#262626]">Full-subject package</label>
+                      <p className="text-xs text-[#737373]">The published class rate applies only when explicitly selected. Automatic package switching is disabled.</p>
                     </div>
                   </fieldset>
 
@@ -687,20 +669,20 @@ const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
                     <span className="text-xs font-bold text-[#111111] block">
                       Billing preview only (not a confirmed rate)
                     </span>
-                    {Number.isInteger(autoUpgradeThreshold) && autoUpgradeThreshold >= 1 && autoUpgradeThreshold <= 10 && perSubjectFee >= 100 && perSubjectFee % 100 === 0 ? (
+                    {Number.isSafeInteger(perSubjectFee) && perSubjectFee >= 100 && perSubjectFee % 100 === 0 ? (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                        {Array.from({ length: autoUpgradeThreshold }, (_, i) => i + 1).map(count => (
+                        {Array.from({ length: 4 }, (_, i) => i + 1).map(count => (
                           <div key={count} className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
                             <span className="text-[10px] text-[#737373] block">{count} {count === 1 ? 'Subject' : 'Subjects'}</span>
                             <span className="font-extrabold text-[#111111]">PKR {individualSubjectQuote(Array.from({length:count},(_,i)=>String(i)),perSubjectFee).fee.toLocaleString()}</span>
                           </div>
                         ))}
                         <div className="p-2.5 bg-[#FFFBF0] rounded-lg border border-[#FDE68A]">
-                          <span className="text-[10px] text-amber-800 font-bold block">{autoUpgradeThreshold + 1}+ Subjects</span>
+                          <span className="text-[10px] text-amber-800 font-bold block">Explicit full-subject package</span>
                           <span className="font-extrabold text-amber-900">Standard Class Rate</span>
                         </div>
                       </div>
-                    ) : <p role="alert">Enter a valid subject fee and a threshold from 1 to 10.</p>}
+                    ) : <p role="alert">Enter a valid monthly subject fee.</p>}
                   </div>
 
                   <div className="pt-4 border-t border-[#F5F5F5] flex justify-end">

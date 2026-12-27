@@ -257,14 +257,14 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Fee & Payment Policy',
     category: 'Fees & Refunds',
     icon: 'credit-card',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: 'December 27, 2026',
     summary:
-      'Complete board-wise monthly tuition structure, multi-subject discount rules, accepted payment methods, manual verification statuses, and monthly access validity.',
+      'Complete board-wise monthly tuition structure, individual and full-package pricing rules, accepted payment methods, manual verification statuses, and monthly access validity.',
     highlights: [
       'FSc / Intermediate: PKR 4,000 (all subjects) or PKR 1,000 per subject.',
       'Matric (Grades 9–10): PKR 3,000 (all subjects) or PKR 1,000 per subject.',
       'O Levels: PKR 5,000/subject · A Levels: PKR 6,500/subject.',
-      '5% monthly discount automatically applies when enrolling in more than one subject.',
+      'Individual tuition is the published monthly rate multiplied by the number of selected subjects.',
     ],
     sections: [
       {
@@ -278,11 +278,11 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
           'Matric (Grades 9–10 — all Pakistani boards): PKR 3,000/month for all subjects, or PKR 1,000/month per individual subject.',
           'Cambridge A Levels (AS / A2): PKR 6,500/month per subject.',
           'Cambridge O Levels (O1–O3): PKR 5,000/month per subject.',
-          'Multi-Subject Discount: A 5% discount per month applies when enrolling in more than one subject on per-subject plans.',
+          'Individual subjects are charged at the stated rate for each subject, with no automatic discount or package switch. The published full-subject package requires an explicit selection.',
         ],
         callout: {
           title: 'Exact Voucher Calculation',
-          body: 'Your exact payable amount and any applicable 5% multi-subject discount are displayed clearly inside the Tuition & Fees checkout page before you transfer any funds.',
+          body: 'Your exact payable amount is displayed clearly inside the Tuition & Fees checkout page before you transfer any funds.',
           tone: 'gold',
         },
       },

@@ -1,7 +1,8 @@
-// Published Fee & Payment Policy (2026.1): monthly rates, 5% on 2+ individual subjects.
+// Published Fee & Payment Policy: exact monthly per-subject pricing; no automatic discounts.
 export const MONTHLY_BILLING_LABEL = 'per month';
 export const STANDARD_SUBJECT_RATE = 1000;
-export const MULTI_SUBJECT_DISCOUNT = 0.05;
+
+// Keep the legacy settings field for compatibility with existing private stored config; it is not a pricing rule.
 export const DEFAULT_SUBJECT_SETTINGS = { per_subject_fee: STANDARD_SUBJECT_RATE, auto_upgrade_threshold: 3 } as const;
 export const CAMBRIDGE_RATES = { olevel: 5000, alevel: 6500 } as const;
 export const ADMISSIONS_WHATSAPP_NUMBER = '923058969050';
@@ -22,14 +23,13 @@ export function monthlyDefaultFee(grade: string, board?: string, stream?: string
 export function individualSubjectQuote(subjects: readonly string[], rate: number) {
   const subjectCount = new Set(subjects.map(s => s.trim().toLowerCase()).filter(Boolean)).size;
   const rawFee = subjectCount * rate;
-  const discountPercent = subjectCount >= 2 ? MULTI_SUBJECT_DISCOUNT * 100 : 0;
-  const discountAmount = Math.round(rawFee * discountPercent / 100);
-  return {subjectCount, rawFee, discountPercent, discountAmount, fee:rawFee-discountAmount};
+  return {subjectCount, rawFee, discountPercent:0, discountAmount:0, fee:rawFee};
 }
 export function validateSubjectSettings(value: unknown): {per_subject_fee:number; auto_upgrade_threshold:number}|null {
   if(!value || typeof value !== 'object') return null;
   const {per_subject_fee,auto_upgrade_threshold}=value as Record<string,unknown>;
   if(typeof per_subject_fee !== 'number' || !Number.isSafeInteger(per_subject_fee) || per_subject_fee < 100 || per_subject_fee % 100 !== 0 ||
      typeof auto_upgrade_threshold !== 'number' || !Number.isInteger(auto_upgrade_threshold) || auto_upgrade_threshold<1 || auto_upgrade_threshold>10) return null;
+  // Allow-list only these two fields; external discount flags cannot influence quotes.
   return {per_subject_fee,auto_upgrade_threshold};
 }

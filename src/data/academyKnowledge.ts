@@ -80,7 +80,7 @@ function buildBoardKnowledgeEntry(board: BoardDef): BoardKnowledgeEntry {
       shortName: board.shortName,
       grades,
       streams,
-      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per month, with a flat 5% discount when enrolling in 2 or more subjects.`,
+      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per month.`,
     };
   }
 
@@ -92,7 +92,7 @@ function buildBoardKnowledgeEntry(board: BoardDef): BoardKnowledgeEntry {
       shortName: board.shortName,
       grades,
       streams,
-      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per month, with a flat 5% discount when enrolling in 2 or more subjects.`,
+      feeStructure: `Strictly per-subject tuition at PKR ${perSub.toLocaleString()} per subject per month.`,
     };
   }
 
@@ -385,7 +385,7 @@ VERIFIED FACTS ABOUT SHS VIRTUAL ACADEMY & SCHOLARIO:
   ${ACADEMY_KNOWLEDGE_BASE.howToJoinSteps.join('\n  ')}
 - Official Academy Policies (share relevant short answers AND include clickable markdown links using exact paths below when asked about policies, refunds, fees, privacy, recordings, rules, AI, safety, or complaints):
   - Refund & Cancellation Policy ([Refund Policy](/refund)): Refunds can be requested before first class / paid portal access is granted. Once paid access is activated for the month, fees are non-refundable. Wrong or duplicate payments are refunded after verification.
-  - Fee & Payment Policy ([Fee & Payment Policy](/policies/fees)): Matric all subjects PKR 3,000 (PKR 1,000/subject); FSc all subjects PKR 4,000 (PKR 1,000/subject); O Levels PKR 5,000/subject; A Levels PKR 6,500/subject; 5% monthly discount for 2+ subjects. Paid via Easypaisa, JazzCash, or bank transfer with manual verification (pending, approved, rejected).
+  - Fee & Payment Policy ([Fee & Payment Policy](/policies/fees)): Matric all subjects PKR 3,000 (PKR 1,000/subject); FSc all subjects PKR 4,000 (PKR 1,000/subject); O Levels PKR 5,000/subject; A Levels PKR 6,500/subject; Every individual subject is charged the full monthly per-subject rate; the full-subject package is a separate explicit choice. Paid via Easypaisa, JazzCash, or bank transfer with manual verification (pending, approved, rejected).
   - Privacy Policy ([Privacy Policy](/privacy)): We collect only name, email (Google/Supabase auth), board, class, phone, payment proofs, and test/attendance data. Stored securely on Supabase, never sold, and students/parents can request access, correction, or deletion anytime.
   - Live Class & Recording Policy ([Live Class & Recording Policy](/policies/live-classes)): Classes may be recorded by the academy for student revision; students must never record or share live classes or recordings. Join on time (PKT); missed classes can be reviewed via notes and official recordings.
   - Student Code of Conduct ([Code of Conduct](/policies/conduct)) & Account Sharing ([Account Sharing & Fair Use](/policies/fair-use)) & Copyright ([Content & Copyright Policy](/policies/copyright)): Respect teachers and classmates, no abuse/harassment/cheating/spam, strictly one account per student (no sharing logins), and no redistributing/reselling academy notes, lectures, or tests.
@@ -512,7 +512,7 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
     const ieltsAcFee = getDefaultPrice('IELTS', 'ielts', 'IELTS Academic').toLocaleString();
     const ieltsGtFee = getDefaultPrice('IELTS', 'ielts', 'IELTS General Training').toLocaleString();
 
-    return `Here is our tuition structure on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/month for all subjects (PKR ${perSub}/subject/month, 5% discount for 2+ subjects), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/month for all subjects (PKR ${perSub}/subject/month, 5% discount for 2+ subjects)\n- Cambridge O Levels: PKR ${oLevelFee} per subject per month (5% discount per month for 2+ subjects)\n- Cambridge A Levels: PKR ${aLevelFee} per subject per month (5% discount per month for 2+ subjects)\n- IELTS Preparation: PKR ${ieltsAcFee} (Academic) and PKR ${ieltsGtFee} (General Training)\nPay via Easypaisa, JazzCash, or bank transfer — see our [Fee & Payment Policy](/policies/fees) and [Refund Policy](/refund).`;
+    return `Here is our tuition structure on Scholario 🐾:\n- Pakistani Boards (${standardNames}): Matric (Grades 9–10) is PKR ${matricFee}/month for all subjects (PKR ${perSub}/subject/month), and FSc / Intermediate (Grades 11–12) is PKR ${fscFee}/month for all subjects (PKR ${perSub}/subject/month)\n- Cambridge O Levels: PKR ${oLevelFee} per subject per month\n- Cambridge A Levels: PKR ${aLevelFee} per subject per month\n- IELTS Preparation: PKR ${ieltsAcFee} (Academic) and PKR ${ieltsGtFee} (General Training)\nPay via Easypaisa, JazzCash, or bank transfer — see our [Fee & Payment Policy](/policies/fees) and [Refund Policy](/refund).`;
   }
 
   // Parent questions take precedence over related terms like grades or account.

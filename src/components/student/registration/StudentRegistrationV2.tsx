@@ -1391,7 +1391,6 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   <span>Base Tuition Fee</span>
                   <span className="font-bold">PKR {baseTuitionFee.toLocaleString()} / month</span>
                 </div>
-                {!!quote.discountAmount && <div className="flex justify-between text-xs text-emerald-700"><span>5% multi-subject discount</span><span>−PKR {quote.discountAmount.toLocaleString()}</span></div>}
                 <div className="pt-2 border-t border-violet-200/80 dark:border-amber-800/80 flex justify-between items-baseline">
                   <span className="text-sm font-black text-slate-900 dark:text-white">Payable Tuition Total</span>
                   <div className="text-right">

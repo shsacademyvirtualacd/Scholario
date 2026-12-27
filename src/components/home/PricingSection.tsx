@@ -176,7 +176,7 @@ const PricingSection: React.FC = () => {
       ? `Cambridge ${selectedBoardId === 'alevel' ? 'A Levels' : 'O Levels'} (Per-Subject Plan)`
       : 'Academic Plan';
     planDescription = isCambridge
-      ? `Strictly per-subject tuition. Enroll in individual subjects at PKR ${displayPrice.toLocaleString('en-US')} per subject per month, with a flat 5% discount automatically applied when taking 2 or more subjects.`
+      ? `Strictly per-subject tuition. Enroll in individual subjects at PKR ${displayPrice.toLocaleString('en-US')} per subject per month.`
       : `Structured daily classes, syllabus schedules, and interactive note vaults for ${gradeLabel}.`;
     activeBadgeLabel = `${shortBoardName} · ${gradeLabel}`;
     registerUrl = `/register?board=${selectedBoardId}&grade=${gradeVal}${selectedStream?.name ? '&stream='+encodeURIComponent(selectedStream.name) : ''}`;
@@ -422,12 +422,12 @@ const PricingSection: React.FC = () => {
                   </span>
                 </div>
 
-                {/* 5% Multi-Subject Discount Note for Cambridge */}
+                {/* Per-subject rate note for Cambridge */}
                 {isCambridge && (
                   <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C3AED]/15 border border-[#7C3AED]/30 text-xs text-[#7C3AED] font-semibold">
                     <span>★</span>
                     <span>
-                      Strictly per subject • Flat <strong>5% discount</strong> applies for 2+ subjects
+                      Fixed monthly rate for each selected subject
                     </span>
                   </div>
                 )}
@@ -520,7 +520,7 @@ const PricingSection: React.FC = () => {
                   >
                     <span>
                       {isCambridge
-                        ? 'Per-Subject Tuition Calculator & Multi-Subject Discount'
+                        ? 'Per-Subject Tuition Calculator'
                         : 'Compare Full Package vs Per-Subject'}
                     </span>
                     <ArrowRight size={13} className="text-[#7C3AED] group-hover:translate-x-1 transition-transform" />

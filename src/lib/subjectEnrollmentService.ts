@@ -7,7 +7,7 @@ import { DEFAULT_SUBJECT_SETTINGS, subjectRate, individualSubjectQuote, isCambri
 
 export interface SubjectPricingSettings {
   per_subject_fee: number; // default: 1000 PKR
-  auto_upgrade_threshold: number; // default: 3 (4+ triggers All Subjects silently)
+  auto_upgrade_threshold: number; // legacy wire-format field only; never affects tuition
 }
 
 export interface StudentSubjectPlan {
@@ -22,7 +22,7 @@ const LOCAL_STORAGE_SETTINGS_KEY = 'scholario_subject_pricing_settings';
 const LOCAL_STORAGE_PLANS_KEY = 'scholario_student_subject_plans';
 
 /**
- * Read admin-configurable subject fee and auto-upgrade threshold settings.
+ * Read admin-configurable subject fee settings (legacy threshold retained for storage compatibility).
  * Checks server API first, falls back to localStorage, then defaults.
  */
 export async function getSubjectPricingSettings(requireServer=false): Promise<SubjectPricingSettings> {
@@ -72,7 +72,7 @@ export function getCachedSubjectPricingSettings(): SubjectPricingSettings {
 }
 
 /**
- * Admin: Update subject pricing settings (per-subject fee and threshold).
+ * Admin: Update monthly subject fee; legacy threshold is preserved for compatibility.
  * Persists to server file store and localStorage.
  */
 export async function updateSubjectPricingSettings(
@@ -241,12 +241,9 @@ function savePlanToLocalCache(studentId: string, plan: StudentSubjectPlan) {
  * Calculate tuition fee and effective plan based on selected subjects and admin settings.
  *
  * Rules:
- * - If 0 subjects or 'all' plan selected directly:
- *   fee = baseClassFee, plan_type = 'all'
- * - If student selects 1 to threshold (default 3) subjects:
- *   fee = count * perSubjectFee (default Rs. 1,000/subject), plan_type = 'custom'
- * - If student selects > threshold (default 3, i.e. 4+):
- *   silently auto-upgrades to "All Subjects" and charges baseClassFee without user notification!
+ * - Explicit all-subject plan (or the legacy omitted-mode empty selection) uses the published package fee.
+ * - Custom plans always charge distinct selected subject count × applicable monthly rate.
+ * - No selected count or stored threshold can silently switch an individual plan to a package.
  */
 export function calculateSubjectEnrollmentFee(params: {
   baseClassFee?: number;
@@ -254,6 +251,7 @@ export function calculateSubjectEnrollmentFee(params: {
   selectedSubjects: string[];
   totalAvailableSubjects?: number;
   perSubjectFee?: number;
+  /** Legacy compatibility only; ignored so automatic plan-switching cannot return. */
   threshold?: number;
   isAllPlanDirectlySelected?: boolean;
   enrollmentMode?: 'all' | 'custom';
@@ -275,7 +273,6 @@ export function calculateSubjectEnrollmentFee(params: {
     baseClassFee,
     baseTuitionFee,
     selectedSubjects,
-    threshold = DEFAULT_SETTINGS.auto_upgrade_threshold,
     isAllPlanDirectlySelected = false,
     enrollmentMode,
     boardId,
@@ -286,12 +283,11 @@ export function calculateSubjectEnrollmentFee(params: {
   const rate = subjectRate(normBoard, params.perSubjectFee ?? DEFAULT_SETTINGS.per_subject_fee);
   const individual = individualSubjectQuote(selectedSubjects, rate);
   const effectiveBaseFee = baseClassFee ?? baseTuitionFee ?? (isCambridge ? rate : 0);
-  const directAll = isAllPlanDirectlySelected || enrollmentMode === 'all';
-  const autoUpgrade = !isCambridge && normBoard !== 'ielts' && !directAll && individual.subjectCount > threshold;
-  const all = !isCambridge && (normBoard === 'ielts' || directAll || autoUpgrade || (individual.subjectCount === 0 && enrollmentMode !== 'custom'));
+  const directAll = enrollmentMode === 'all' || (enrollmentMode === undefined && isAllPlanDirectlySelected);
+  const all = !isCambridge && (normBoard === 'ielts' || directAll || (individual.subjectCount === 0 && enrollmentMode !== 'custom'));
   if (all) {
     return {fee:effectiveBaseFee, finalFee:effectiveBaseFee, plan_type:'all', subjectCount:individual.subjectCount,
-      isAutoUpgraded:autoUpgrade,ratePerSubject:rate,discountPercent:0,discountAmount:0,rawFee:effectiveBaseFee};
+      isAutoUpgraded:false,ratePerSubject:rate,discountPercent:0,discountAmount:0,rawFee:effectiveBaseFee};
   }
   return {...individual, finalFee:individual.fee, plan_type:'custom', isAutoUpgraded:false, ratePerSubject:rate};
 }
