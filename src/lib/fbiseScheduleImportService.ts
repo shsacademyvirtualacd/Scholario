@@ -1165,7 +1165,7 @@ export async function saveFbiseScheduleSettings(settings: Partial<FbiseScheduleS
 }
 
 // Teacher setup uses verified settings and the exact PKT schedule. A live/closed
-// examination cannot be edited via setup and publication remains admin-only.
+// examination cannot be edited via setup. Publication is a separate operation.
 export function canTeacherPrepareEntry(entry:FbiseScheduleEntry,settings:FbiseScheduleSettings|null,now=Date.now()):boolean{
   if(!settings||entry.status!=='published'||!['pending_setup','ready','overdue'].includes(entry.setup_status))return false;
   const bounds=importedExamBounds(entry);
@@ -1173,6 +1173,29 @@ export function canTeacherPrepareEntry(entry:FbiseScheduleEntry,settings:FbiseSc
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
   return isTeacherWindowOpenPKT(entry.test_date,settings.window_days_before,today)&&
     (settings.allow_sunday_override||!isSundayDatePKT(entry.test_date));
+}
+
+// UI eligibility only. The publish RPC verifies actor, ready source, exact SQL
+// timestamp bounds and revision under a row lock. This never grants assignment.
+export function canPublishReadyFbiseEntry(entry:FbiseScheduleEntry,now=Date.now()):boolean{
+  if(entry.status!=='published'||entry.setup_status!=='ready'||entry.total_marks==null||
+     !entry.test_date||entry.test_date!==entry.session_date||!entry.starts_at||!entry.ends_at||
+     !entry.updated_at||!(entry.paper_file_path||entry.linked_test_id||entry.test_url))return false;
+  const bounds=importedExamBounds(entry);
+  return !!bounds&&bounds.start<=now&&now<=bounds.end;
+}
+
+export async function publishReadyFbiseEntry(entry:FbiseScheduleEntry):Promise<FbiseScheduleEntry>{
+  if(!canPublishReadyFbiseEntry(entry))throw Error('Only a verified ready paper may be published during its scheduled window. Refresh before retrying.');
+  const {data,error}=await db.rpc('fbise_publish_ready_entry',{p_id:entry.id,p_expected_updated_at:entry.updated_at});
+  if(error)throw Error(formatFbiseError(error,'Publication was not confirmed. Refresh before retrying.'));
+  const row=Array.isArray(data)?(data.length===1?data[0]:null):data;
+  if(!row?.id||row.id!==entry.id||!row.updated_at||row.updated_at===entry.updated_at||
+    row.status!=='live'||row.setup_status!=='live'||
+    (row.linked_test_id??null)!==(entry.linked_test_id??null)||
+    (row.test_url??null)!==(entry.test_url??null)||
+    (row.paper_file_path??null)!==(entry.paper_file_path??null))throw Error('Publication receipt not confirmed. Refresh before retrying.');
+  return row as FbiseScheduleEntry;
 }
 
 export async function listFbiseBatches(): Promise<FbiseScheduleBatch[]> {
@@ -1328,8 +1351,8 @@ export function filterTeacherScheduleEntriesWithStats(
 
 export async function listFbiseEntriesForTeacher(
   teacherUserId: string,
-  teacherRecordId?: string | null,
-  scope?: { grades?: string[]; streams?: string[]; subjects?: string[] }
+  _teacherRecordId?: string | null,
+  _scope?: { grades?: string[]; streams?: string[]; subjects?: string[] }
 ): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) throw new Error('Schedule database unavailable.');
   if (!teacherUserId) return [];
@@ -1344,8 +1367,13 @@ export async function listFbiseEntriesForTeacher(
   // Some older rows use teachers.id, not auth.uid. Resolve the verified own
   // teacher record(s), never infer assignment from a teacher's name or grade.
   const ownIds=new Set<string>(own.error?[]:(own.data||[]).map((r:any)=>String(r.id)));
-  const rows=res.data.map(row=>row.teacher_id&&ownIds.has(row.teacher_id)?{...row,teacher_user_id:teacherUserId}:row);
-  return filterTeacherScheduleEntriesWithStats(rows,teacherUserId,teacherRecordId,scope).entries;
+  // The authenticated SELECT is already constrained by fbise_teacher_scope
+  // to explicit assignment or one exact authorized offering. Independent
+  // client grade/subject/stream metadata can be incomplete or stale.
+  // Keep published rows returned by that policy; do not infer new ownership.
+  const rows=res.data.filter(row=>isPublishedScheduleStatus(row.status)).map(row=>
+    row.teacher_id&&ownIds.has(row.teacher_id)&&!row.teacher_user_id?{...row,teacher_user_id:teacherUserId}:row);
+  return sortScheduleEntriesAscending(rows);
 }
 
 export async function listFbiseEntriesForTeacherWithStats(
@@ -1420,21 +1448,21 @@ export function filterStudentScheduleEntriesWithStats(
   };
 }
 
-export async function listFbiseEntriesForStudent(student: {
+export async function listFbiseEntriesForStudent(_student: {
   boardId?: string | null;
   grade?: string | null;
   stream?: string | null;
   subjects?: string[] | null;
 }): Promise<FbiseScheduleEntry[]> {
   if (!isSupabaseConfigured) throw new Error('Schedule database unavailable.');
-  const grade=normalizeFbiseGrade(student.grade);
-  if(!grade)return [];
   // No SELECT * fallback: students receive an authenticated, clock-gated
   // projection which strips paper/link fields until the exact window is open.
   const {data,error}=await db.rpc('fbise_student_schedule');
   if(error||!Array.isArray(data))throw Error(formatFbiseError(error,'Could not load your test schedule.'));
-  const stream=resolveStudentNormalizedStream(student.stream,student.subjects);
-  return sortScheduleEntriesAscending((data as FbiseScheduleEntry[]).filter(row=>doesEntryMatchStudent(row,{...student,grade,stream})));
+  // The authenticated RPC verifies current profile/class, board, grade,
+  // stream, subject entitlement, and section access on the server. Do not
+  // discard authorized metadata using a stale copy of the profile in the UI.
+  return sortScheduleEntriesAscending((data as FbiseScheduleEntry[]).filter(row=>isPublishedScheduleStatus(row.status)));
 }
 
 export async function listFbiseEntriesForStudentWithStats(student: {
