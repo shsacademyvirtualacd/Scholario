@@ -225,6 +225,7 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 
 import { adminToolDeclarations, executeAdminDataQuery } from './src/lib/adminDataTools';
+import { resolveSageActor, sageAccessResponse } from './functions/_lib/sageAccess';
 import {
   savePushSubscription,
   removePushSubscription,
@@ -593,6 +594,18 @@ async function startServer() {
 
   // Sage AI Chat endpoint (with SSE streaming)
   app.post('/api/sage/chat', async (req, res) => {
+    let actor;
+    try {
+      const request = new Request('https://scholario.me/api/sage/chat', {
+        method: 'POST',
+        headers: { Authorization: String(req.headers.authorization || '') },
+      });
+      actor = await resolveSageActor(request, process.env, req.body?.userRole);
+    } catch (error) {
+      const denied = sageAccessResponse(error);
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.status(denied.status).json(await denied.json());
+    }
     // Set headers for SSE streaming
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -601,7 +614,9 @@ async function startServer() {
     res.flushHeaders?.();
 
     try {
-      const { messages, userRole = 'student', userName, grade, stream, page_context } = req.body;
+      const { messages, grade, stream, page_context } = req.body;
+      const userRole = actor.role;
+      const userName = actor.fullName;
 
       if (!messages || !Array.isArray(messages) || messages.length === 0) {
         res.write(`data: ${JSON.stringify({ error: 'Messages array is required' })}\n\n`);
@@ -629,12 +644,7 @@ ACCESS CONTROL & PRIVACY RULE: You are in general-purpose academic assistant mod
           }${stream ? ` (${stream} stream)` : ''}. Assist with academic questions, step-by-step problem solving, revision notes, conceptual explanations, and exam preparation.
 ACCESS CONTROL & PRIVACY RULE: You are an academic study assistant and DO NOT have access to administrative database records or private platform data. If the student asks data-specific questions about real platform data (such as how many students are enrolled, other students' records, or private administrative settings), politely explain that this information isn't available to them here and suggest checking with an administrator or their student dashboard instead.`;
 
-      const authHeader = (req.headers.authorization || req.headers['authorization']) as string | undefined;
-      const requestSupabase = authHeader
-        ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-            global: { headers: { Authorization: authHeader } },
-          })
-        : supabaseServer;
+      const requestSupabase = actor.db;
 
       // ── Page-Aware Context Injection ─────────────────────
       let pageContextPrompt = '';
