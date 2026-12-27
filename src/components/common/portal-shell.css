@@ -226,8 +226,6 @@
   }
   .portal-workspace .portal-desktop-sidebar > nav {
     padding: 16px 10px;
-    scrollbar-width: thin !important;
-    scrollbar-color: #d9d5cb transparent;
   }
   .portal-workspace .portal-desktop-nav-item {
     padding-block: 9px;

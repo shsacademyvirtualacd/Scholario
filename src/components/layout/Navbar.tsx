@@ -160,18 +160,12 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               className="flex items-center gap-2.5 shrink-0 rounded-2xl p-1 -ml-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] active:scale-95 transition-transform"
               aria-label="Scholario — Home"
             >
-              {/* Logo icon tile with subtle gold-tinted background and border (not cropped) */}
-              <div
-                style={{
-                  backgroundColor: 'rgba(124, 58, 237,0.12)',
-                  borderColor: 'rgba(124, 58, 237,0.35)',
-                }}
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] border p-1 shrink-0 shadow-xs flex items-center justify-center"
-              >
+              {/* Match the footer's black rounded logo tile at navbar scale. */}
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[13px] sm:rounded-[14px] bg-[#111111] p-[5px] shadow-sm flex items-center justify-center shrink-0">
                 <img
                   src="/logo.svg"
                   alt="Scholario"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-cover rounded-[9px] sm:rounded-[10px]"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = '/favicon.svg';
                   }}

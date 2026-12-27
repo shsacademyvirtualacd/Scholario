@@ -154,22 +154,18 @@
     color: #1E1B2E;
   }
 
+  /* Hide visual scrollbar chrome, not scrolling. Applies to pages,
+     nested scroll areas, dropdowns, horizontal lists and portal drawers. */
+  :root,
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: #F5F5F5;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: #D4D4D4;
-    border-radius: 3px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: #A3A3A3;
+    display: none;
+    width: 0;
+    height: 0;
   }
 }
 
