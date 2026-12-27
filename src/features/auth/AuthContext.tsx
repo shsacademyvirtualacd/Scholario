@@ -150,7 +150,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw error;
     }
     const prof = (data as any) ?? null;
-    if (prof && (!prof.subjects || !prof.plan_type) && typeof window !== 'undefined') {
+    if (prof && !prof.admin_academic_plan_managed_at && !prof.plan_type && !prof.subjects && typeof window !== 'undefined') {
       try {
         const cachedPlans = localStorage.getItem('scholario_student_subject_plans');
         if (cachedPlans) {
