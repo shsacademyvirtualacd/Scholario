@@ -104,7 +104,7 @@ const StudentCheckoutContent:React.FC=()=>{
       setStudentBoardId(boardId);
       setStudentGrade(grade);
 
-      const resolvedCfg = await resolveGradeFeeConfig(grade, classId, boardId, undefined, profile.id);
+      const resolvedCfg = await resolveGradeFeeConfig(grade, classId, boardId, profile.stream||undefined, profile.id);
       const status = await getFeeStatus(profile.id);
       const history=await getFeeAuditLogs(profile.id,true).then(logs=>({ok:true,logs}),()=>({ok:false,logs:[]}));
       if(request!==requestGeneration.current)return;

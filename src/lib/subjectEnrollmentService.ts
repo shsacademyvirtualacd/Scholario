@@ -1,3 +1,5 @@
+import { DEFAULT_SUBJECT_SETTINGS, subjectRate, individualSubjectQuote, isCambridgeBoard, validateSubjectSettings } from './tuitionPolicy';
+
 // ─────────────────────────────────────────────
 // Scholario — Subject Enrollment & Pricing Service
 // Admin-configurable per-subject pricing & subject access control
@@ -14,10 +16,7 @@ export interface StudentSubjectPlan {
   updated_at?: string;
 }
 
-const DEFAULT_SETTINGS: SubjectPricingSettings = {
-  per_subject_fee: 1000,
-  auto_upgrade_threshold: 3,
-};
+const DEFAULT_SETTINGS: SubjectPricingSettings = DEFAULT_SUBJECT_SETTINGS;
 
 const LOCAL_STORAGE_SETTINGS_KEY = 'scholario_subject_pricing_settings';
 const LOCAL_STORAGE_PLANS_KEY = 'scholario_student_subject_plans';
@@ -31,16 +30,9 @@ export async function getSubjectPricingSettings(requireServer=false): Promise<Su
     const res = await fetch('/api/fee-settings');
     if (res.ok) {
       const data = (await res.json()) as Record<string, unknown>;
-      if (typeof data.per_subject_fee === 'number' && typeof data.auto_upgrade_threshold === 'number') {
-        const validated: SubjectPricingSettings = {
-          per_subject_fee: data.per_subject_fee,
-          auto_upgrade_threshold: data.auto_upgrade_threshold,
-        };
-        try {
-          localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(validated));
-        } catch {
-          // ignore localStorage errors
-        }
+      const validated = validateSubjectSettings(data);
+      if (validated) {
+        try { localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(validated)); } catch {}
         return validated;
       }
     }
@@ -54,10 +46,7 @@ export async function getSubjectPricingSettings(requireServer=false): Promise<Su
     const cached = localStorage.getItem(LOCAL_STORAGE_SETTINGS_KEY);
     if (cached) {
       const parsed = JSON.parse(cached);
-      return {
-        per_subject_fee: typeof parsed.per_subject_fee === 'number' ? parsed.per_subject_fee : DEFAULT_SETTINGS.per_subject_fee,
-        auto_upgrade_threshold: typeof parsed.auto_upgrade_threshold === 'number' ? parsed.auto_upgrade_threshold : DEFAULT_SETTINGS.auto_upgrade_threshold,
-      };
+      return validateSubjectSettings(parsed) || DEFAULT_SETTINGS;
     }
   } catch {
     // ignore
@@ -74,10 +63,7 @@ export function getCachedSubjectPricingSettings(): SubjectPricingSettings {
     const cached = localStorage.getItem(LOCAL_STORAGE_SETTINGS_KEY);
     if (cached) {
       const parsed = JSON.parse(cached);
-      return {
-        per_subject_fee: typeof parsed.per_subject_fee === 'number' ? parsed.per_subject_fee : DEFAULT_SETTINGS.per_subject_fee,
-        auto_upgrade_threshold: typeof parsed.auto_upgrade_threshold === 'number' ? parsed.auto_upgrade_threshold : DEFAULT_SETTINGS.auto_upgrade_threshold,
-      };
+      return validateSubjectSettings(parsed) || DEFAULT_SETTINGS;
     }
   } catch {
     // ignore
@@ -89,36 +75,35 @@ export function getCachedSubjectPricingSettings(): SubjectPricingSettings {
  * Admin: Update subject pricing settings (per-subject fee and threshold).
  * Persists to server file store and localStorage.
  */
-export async function updateSubjectPricingSettings(settings: SubjectPricingSettings,requireServer=false): Promise<SubjectPricingSettings> {
-  const cleanSettings: SubjectPricingSettings = {
-    per_subject_fee: Math.max(0, Number(settings.per_subject_fee) || 0),
-    auto_upgrade_threshold: Math.max(1, Number(settings.auto_upgrade_threshold) || 3),
-  };
-
-  if(!requireServer){
-    try { localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(cleanSettings)); } catch {}
+export async function updateSubjectPricingSettings(
+  settings: SubjectPricingSettings,
+  _requireServer = false,
+  tokenProvider: () => Promise<string | undefined> = async () => {
+    const { supabase } = await import('./supabase');
+    return (await supabase.auth.getSession()).data.session?.access_token;
   }
-
+): Promise<SubjectPricingSettings> {
+  const cleanSettings = validateSubjectSettings(settings);
+  if (!cleanSettings) throw new Error('Invalid shared subject pricing.');
   try {
+    const token = await tokenProvider();
+    if (!token) throw new Error('Sign in to save pricing.');
     const res = await fetch('/api/fee-settings', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify(cleanSettings),
     });
     if (res.ok) {
       const data = (await res.json()) as { success?:boolean; settings?: SubjectPricingSettings };
-      if(requireServer){
-        if(data.success!==true||data.settings?.per_subject_fee!==cleanSettings.per_subject_fee||data.settings?.auto_upgrade_threshold!==cleanSettings.auto_upgrade_threshold)throw new Error('Shared subject pricing save not confirmed.');
-        try{localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY,JSON.stringify(data.settings));}catch{}
+      if(data.success === true && data.settings?.per_subject_fee===cleanSettings.per_subject_fee && data.settings?.auto_upgrade_threshold===cleanSettings.auto_upgrade_threshold) {
+        try { localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(cleanSettings)); } catch {}
+        return cleanSettings;
       }
-      return data.settings || cleanSettings;
     }
   } catch (err) {
     console.warn('[subjectEnrollmentService:updateSubjectPricingSettings] Server sync notice:', err);
   }
-
-  if(requireServer)throw new Error('Shared subject pricing save not confirmed. No local-only change was applied.');
-  return cleanSettings;
+  throw new Error('Shared subject pricing save not confirmed. No local-only change was applied.');
 }
 
 /**
@@ -297,95 +282,16 @@ export function calculateSubjectEnrollmentFee(params: {
   } = params;
 
   const normBoard = String(boardId || '').trim().toLowerCase();
-  const isALevel = normBoard === 'alevel';
-  const isOLevel = normBoard === 'olevel';
-
-  // Determine rate per subject
-  let effectivePerSubjectFee = params.perSubjectFee ?? DEFAULT_SETTINGS.per_subject_fee;
-  if (isALevel) {
-    effectivePerSubjectFee = params.perSubjectFee && params.perSubjectFee > 1000 ? params.perSubjectFee : 6500;
-  } else if (isOLevel) {
-    effectivePerSubjectFee = params.perSubjectFee && params.perSubjectFee > 1000 ? params.perSubjectFee : 5000;
+  const isCambridge = isCambridgeBoard(normBoard);
+  const rate = subjectRate(normBoard, params.perSubjectFee ?? DEFAULT_SETTINGS.per_subject_fee);
+  const individual = individualSubjectQuote(selectedSubjects, rate);
+  const effectiveBaseFee = baseClassFee ?? baseTuitionFee ?? (isCambridge ? rate : 0);
+  const directAll = isAllPlanDirectlySelected || enrollmentMode === 'all';
+  const autoUpgrade = !isCambridge && normBoard !== 'ielts' && !directAll && individual.subjectCount > threshold;
+  const all = !isCambridge && (normBoard === 'ielts' || directAll || autoUpgrade || (individual.subjectCount === 0 && enrollmentMode !== 'custom'));
+  if (all) {
+    return {fee:effectiveBaseFee, finalFee:effectiveBaseFee, plan_type:'all', subjectCount:individual.subjectCount,
+      isAutoUpgraded:autoUpgrade,ratePerSubject:rate,discountPercent:0,discountAmount:0,rawFee:effectiveBaseFee};
   }
-
-  const effectiveBaseFee = baseClassFee ?? baseTuitionFee ?? (isALevel ? 6500 : isOLevel ? 5000 : 0);
-  const isAllDirect = isAllPlanDirectlySelected || enrollmentMode === 'all';
-  const count = selectedSubjects.length;
-
-  // Handle Cambridge A/O Levels modular per-subject pricing (STRICTLY per-subject, NO bundle / all-subjects plan)
-  if (isALevel || isOLevel) {
-    if (count === 0) {
-      return {
-        fee: 0,
-        finalFee: 0,
-        plan_type: 'custom',
-        subjectCount: 0,
-        isAutoUpgraded: false,
-        ratePerSubject: effectivePerSubjectFee,
-        discountPercent: 0,
-        discountAmount: 0,
-        rawFee: 0,
-      };
-    }
-
-    const rawFee = count * effectivePerSubjectFee;
-    // Discount logic: 1 subject = 0% discount; 2+ subjects = FLAT 5% discount on the total
-    const discountPercent = count >= 2 ? 0.05 : 0;
-    const discountAmount = Math.round(rawFee * discountPercent);
-    const discountedFee = rawFee - discountAmount;
-
-    return {
-      fee: discountedFee,
-      finalFee: discountedFee,
-      plan_type: 'custom',
-      subjectCount: count,
-      isAutoUpgraded: false,
-      ratePerSubject: effectivePerSubjectFee,
-      discountPercent: discountPercent * 100, // 0 or 5
-      discountAmount,
-      rawFee,
-    };
-  }
-
-  if (isAllDirect || selectedSubjects.length === 0) {
-    return {
-      fee: effectiveBaseFee,
-      finalFee: effectiveBaseFee,
-      plan_type: 'all',
-      subjectCount: selectedSubjects.length,
-      isAutoUpgraded: false,
-      ratePerSubject: effectivePerSubjectFee,
-      discountPercent: 0,
-      discountAmount: 0,
-      rawFee: effectiveBaseFee,
-    };
-  }
-
-  if (count <= threshold) {
-    const customFee = count * effectivePerSubjectFee;
-    return {
-      fee: customFee,
-      finalFee: customFee,
-      plan_type: 'custom',
-      subjectCount: count,
-      isAutoUpgraded: false,
-      ratePerSubject: effectivePerSubjectFee,
-      discountPercent: 0,
-      discountAmount: 0,
-      rawFee: customFee,
-    };
-  }
-
-  // Count is > threshold (i.e. 4+ subjects) -> Silent auto-upgrade to All Subjects
-  return {
-    fee: effectiveBaseFee,
-    finalFee: effectiveBaseFee,
-    plan_type: 'all',
-    subjectCount: count,
-    isAutoUpgraded: true, // Internal flag; do NOT surface upgrade message to student
-    ratePerSubject: effectivePerSubjectFee,
-    discountPercent: 0,
-    discountAmount: 0,
-    rawFee: effectiveBaseFee,
-  };
+  return {...individual, finalFee:individual.fee, plan_type:'custom', isAutoUpgraded:false, ratePerSubject:rate};
 }

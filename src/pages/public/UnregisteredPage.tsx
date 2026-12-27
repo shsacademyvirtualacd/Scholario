@@ -17,6 +17,8 @@ import {
   calculateSubjectEnrollmentFee,
   SubjectPricingSettings,
 } from '../../lib/subjectEnrollmentService';
+import { readEnrollment, clearEnrollment } from '../../lib/enrollmentSelection';
+import { subjectRate } from '../../lib/tuitionPolicy';
 import PlanComparisonPage from './PlanComparisonPage';
 import { StudentRegistrationV2 } from '../../components/student/registration/StudentRegistrationV2';
 import { isFeatureV2Enabled } from '../../lib/academicConfig';
@@ -34,8 +36,9 @@ export const UnregisteredPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const isMobile = useMobile();
 
-  const queryBoard = searchParams.get('board');
-  const queryGrade = searchParams.get('grade');
+  const [enrollmentIntent] = useState(()=>readEnrollment(searchParams));
+  const queryBoard = enrollmentIntent?.board || searchParams.get('board');
+  const queryGrade = enrollmentIntent?.grade || searchParams.get('grade');
 
   const [taxonomy, setTaxonomy] = useState<any>(null);
 
@@ -109,12 +112,12 @@ export const UnregisteredPage: React.FC = () => {
     : 'fbise') as BoardId;
   const [selectedBoardId, setSelectedBoardId] = useState<BoardId>(initialBoard);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
-  const [selectedStreamId, setSelectedStreamId] = useState<string | null>(null);
+  const [selectedStreamId, setSelectedStreamId] = useState<string | null>(enrollmentIntent?.stream||null);
   const [baseClassFee, setBaseClassFee] = useState<number>(3000);
   const [enrollmentMode, setEnrollmentMode] = useState<'all' | 'custom'>(
-    initialBoard === 'alevel' || initialBoard === 'olevel' ? 'custom' : 'all'
+    initialBoard === 'alevel' || initialBoard === 'olevel' ? 'custom' : enrollmentIntent?.mode || 'all'
   );
-  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>(enrollmentIntent?.subjects || []);
   const assignedPlan = user?.app_metadata.scholario_manual_student_plan as
     { boardId?: BoardId; classId?: string; streamId?: string | null; subjectNames?: string[] } | undefined;
   useEffect(() => {
@@ -154,7 +157,7 @@ export const UnregisteredPage: React.FC = () => {
           const ieltsClass = tax.classes.find((c: any) => c.board_id === 'ielts');
           if (ieltsClass) {
             setSelectedClassId(ieltsClass.id);
-            setSelectedStreamId('IELTS Preparation');
+            setSelectedStreamId(enrollmentIntent?.board==='ielts'&&enrollmentIntent.stream?enrollmentIntent.stream:'IELTS Preparation');
           }
         } else {
           // Default class to selected board's target grade or first class
@@ -178,7 +181,7 @@ export const UnregisteredPage: React.FC = () => {
   // Helper to resolve available subjects for selected stream
   const getAvailableSubjects = (): string[] => {
     if (selectedBoardId === 'ielts') {
-      return ['IELTS Listening', 'IELTS Reading', 'IELTS Writing', 'IELTS Speaking'];
+      return getGradesForBoard('ielts')[0]?.streams.find(st=>st.name===selectedStreamId)?.subjects || ['IELTS Listening', 'IELTS Reading', 'IELTS Writing', 'IELTS Speaking'];
     }
     if (!selectedClassId || !selectedStreamId || !taxonomy) return [];
 
@@ -227,7 +230,7 @@ export const UnregisteredPage: React.FC = () => {
       const ieltsClass = taxonomy.classes.find((c: any) => c.board_id === 'ielts');
       if (ieltsClass) {
         setSelectedClassId(ieltsClass.id);
-        setSelectedStreamId('IELTS Preparation');
+        setSelectedStreamId(enrollmentIntent?.board==='ielts'&&enrollmentIntent.stream?enrollmentIntent.stream:'IELTS Preparation');
       }
     } else {
       const currentClass = taxonomy.classes.find((c: any) => c.id === selectedClassId);
@@ -242,47 +245,32 @@ export const UnregisteredPage: React.FC = () => {
     }
   }, [selectedBoardId, taxonomy, assignedPlan?.classId]);
 
+  const priceGeneration=React.useRef(0);
   const refreshLivePrice = () => {
-    if (selectedBoardId === 'ielts') {
-      const cls = taxonomy?.classes?.find((c: any) => c.board_id === 'ielts') || { id: 'ielts-IELTS', grade: 'IELTS' };
-      resolveGradeFeeConfig('IELTS', cls.id, 'ielts')
-        .then((cfg) => {
-          const val = (cfg && typeof cfg.amount === 'number' && cfg.amount > 0) ? cfg.amount : 5000;
-          setBaseClassFee(val);
-        })
-        .catch(() => {
-          setBaseClassFee(5000);
-        });
-      return;
-    }
-
-    if (selectedClassId && taxonomy) {
-      const cls = taxonomy.classes.find((c: any) => c.id === selectedClassId);
-      if (cls) {
-        resolveGradeFeeConfig(cls.grade || '10', cls.id, selectedBoardId)
-          .then((cfg) => {
-            const val = (cfg && typeof cfg.amount === 'number' && cfg.amount > 0)
-              ? cfg.amount
-              : (cls.grade ? getDefaultPrice(cls.grade, selectedBoardId) : 3000);
-            setBaseClassFee(val);
-          })
-          .catch(() => {
-            const val = cls.grade ? getDefaultPrice(cls.grade, selectedBoardId) : 3000;
-            setBaseClassFee(val);
-          });
-      }
-    }
+    const generation=++priceGeneration.current;
+    const cls=taxonomy?.classes?.find((c:any)=>c.id===selectedClassId);
+    if(!cls)return;
+    const grade=String(cls.grade||queryGrade||'10');
+    const defaultFee=getDefaultPrice(grade,selectedBoardId,selectedStreamId||undefined);
+    setBaseClassFee(defaultFee);
+    resolveGradeFeeConfig(grade,cls.id,selectedBoardId,selectedStreamId||undefined)
+      .then(cfg=>{if(generation===priceGeneration.current)setBaseClassFee(cfg.amount>0?cfg.amount:defaultFee);})
+      .catch(()=>{if(generation===priceGeneration.current)setBaseClassFee(defaultFee);});
   };
 
   // Reset stream and calculate live price when class or board changes
   useEffect(() => {
     if (selectedBoardId === 'ielts') {
-      setSelectedStreamId('IELTS Preparation');
+      setSelectedStreamId(enrollmentIntent?.board==='ielts'&&enrollmentIntent.stream?enrollmentIntent.stream:'IELTS Preparation');
     } else {
-      setSelectedStreamId(null);
+      setSelectedStreamId(prev=>{
+        const grade=taxonomy?.classes?.find((c:any)=>c.id===selectedClassId)?.grade;
+        const valid=taxonomy?.streams?.some((s:any)=>s.class_id===selectedClassId&&(s.id===prev||s.name===prev))||getGradesForBoard(selectedBoardId).find(g=>String(g.grade)===String(grade))?.streams.some(s=>s.name===prev);
+        return valid?prev:enrollmentIntent?.board===selectedBoardId&&String(grade)===enrollmentIntent.grade?enrollmentIntent.stream:null;
+      });
     }
-    refreshLivePrice();
   }, [selectedClassId, selectedBoardId, taxonomy]);
+  useEffect(()=>{refreshLivePrice();return()=>{priceGeneration.current++;};},[selectedClassId,selectedBoardId,selectedStreamId,taxonomy]);
 
   // Realtime subscription to fee_configs updates
   useRealtimeTable({
@@ -386,9 +374,12 @@ export const UnregisteredPage: React.FC = () => {
     }
 
     const isCambridge = selectedBoardId === 'alevel' || selectedBoardId === 'olevel';
-    const effectiveEnrollmentMode = isCambridge || assignedPlan?.classId ? 'custom' : enrollmentMode;
+    const desiredMode = isCambridge || assignedPlan?.classId ? 'custom' : enrollmentMode;
     const availableSubs = getAvailableSubjects();
-    const finalSubjects = assignedPlan?.subjectNames || (effectiveEnrollmentMode === 'all' ? availableSubs : selectedSubjects);
+    const subscriptionSubjects = assignedPlan?.subjectNames || (desiredMode === 'all' ? availableSubs : selectedSubjects);
+    const quote=calculateSubjectEnrollmentFee({baseClassFee, selectedSubjects:subscriptionSubjects, enrollmentMode:desiredMode, perSubjectFee:pricingSettings.per_subject_fee, threshold:pricingSettings.auto_upgrade_threshold, boardId:selectedBoardId});
+    const effectiveEnrollmentMode = assignedPlan?.classId ? 'custom' : quote.plan_type;
+    const finalSubjects = effectiveEnrollmentMode === 'all' ? availableSubs : subscriptionSubjects;
 
     if (effectiveEnrollmentMode === 'custom' && finalSubjects.length === 0) {
       setError(isCambridge ? 'Please select at least one Cambridge subject to enroll.' : 'Please select at least one subject to enroll, or choose All Subjects.');
@@ -558,6 +549,7 @@ export const UnregisteredPage: React.FC = () => {
       await refreshProfile();
 
       // 7. Route directly to checkout
+      clearEnrollment();
       navigate('/student/checkout', { replace: true });
       toast.success('Registration completed successfully.');
 
@@ -608,6 +600,7 @@ export const UnregisteredPage: React.FC = () => {
         taxonomy={taxonomy}
         queryBoard={queryBoard}
         queryGrade={queryGrade}
+        enrollmentIntent={enrollmentIntent}
       />
     );
   }
@@ -658,6 +651,7 @@ export const UnregisteredPage: React.FC = () => {
         initialEnrollmentMode={enrollmentMode}
         baseClassFee={baseClassFee}
         perSubjectFee={pricingSettings.per_subject_fee}
+        threshold={pricingSettings.auto_upgrade_threshold}
         onSelectPlan={(mode, subs) => {
           setEnrollmentMode(mode);
           setSelectedSubjects(subs);
@@ -1249,7 +1243,7 @@ export const UnregisteredPage: React.FC = () => {
                       const isALevel = selectedBoardId === 'alevel';
                       const isOLevel = selectedBoardId === 'olevel';
                       const isCambridge = isALevel || isOLevel;
-                      const effectivePerSubRate = isALevel ? 6500 : isOLevel ? 5000 : pricingSettings.per_subject_fee;
+                      const effectivePerSubRate = subjectRate(selectedBoardId,pricingSettings.per_subject_fee);
 
                       return (
                         <div className="space-y-3 pt-4 border-t border-[#F5F5F5] animate-in fade-in duration-300">
@@ -1282,7 +1276,7 @@ export const UnregisteredPage: React.FC = () => {
                                     Cambridge {isALevel ? 'A Levels' : 'O Levels'} — Per-Subject Enrollment
                                   </span>
                                   <span className="text-[11px] text-[#92700A]">
-                                    PKR {effectivePerSubRate.toLocaleString()} per subject per term • Flat 5% discount applied automatically on 2 or more subjects
+                                    PKR {effectivePerSubRate.toLocaleString()} per subject per month • Flat 5% discount applied automatically on 2 or more subjects
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -1479,13 +1473,13 @@ export const UnregisteredPage: React.FC = () => {
                   const isOLevel = selectedBoardId === 'olevel';
                   const isCambridge = isALevel || isOLevel;
                   const targetSubs = assignedPlan?.subjectNames || ((isCambridge || enrollmentMode === 'custom') ? selectedSubjects : availSubs);
-                  const effectivePerSubRate = isALevel ? 6500 : isOLevel ? 5000 : pricingSettings.per_subject_fee;
+                  const effectivePerSubRate = subjectRate(selectedBoardId,pricingSettings.per_subject_fee);
                   const pricingCalc = calculateSubjectEnrollmentFee({
                     baseClassFee: baseClassFee,
                     selectedSubjects: targetSubs,
                     perSubjectFee: effectivePerSubRate,
                     threshold: pricingSettings.auto_upgrade_threshold,
-                    isAllPlanDirectlySelected: !isCambridge && enrollmentMode === 'all',
+                    enrollmentMode: isCambridge ? 'custom' : enrollmentMode,
                     boardId: selectedBoardId,
                   });
                   const effectiveFee = pricingCalc.fee;
@@ -1508,8 +1502,8 @@ export const UnregisteredPage: React.FC = () => {
                                 PKR {effectiveFee.toLocaleString()}{' '}
                                 <span className="text-xs font-bold text-violet-700">
                                   {isCambridge
-                                    ? `(${targetSubs.length} ${targetSubs.length === 1 ? 'subject' : 'subjects'} @ PKR ${effectivePerSubRate.toLocaleString()} / subject / term)`
-                                    : '/ term'}
+                                    ? `(${targetSubs.length} ${targetSubs.length === 1 ? 'subject' : 'subjects'} @ PKR ${effectivePerSubRate.toLocaleString()} / subject / month)`
+                                    : '/ month'}
                                 </span>
                               </span>
                             </div>
@@ -1543,6 +1537,7 @@ export const UnregisteredPage: React.FC = () => {
                             ) : targetSubs.length <= pricingSettings.auto_upgrade_threshold ? (
                               <span>
                                 {targetSubs.length} Subject{targetSubs.length === 1 ? '' : 's'} Enrollment ({targetSubs.length} × PKR {pricingSettings.per_subject_fee.toLocaleString()}).
+                                {!!pricingCalc.discountAmount && <span className="block text-emerald-800">5% multi-subject discount (−PKR {pricingCalc.discountAmount.toLocaleString()})</span>}
                               </span>
                             ) : (
                               <span>

@@ -130,7 +130,6 @@ export const TeacherSchedulePage: React.FC = () => {
       {/* Page Header */}
       <header className="workspace-schedule-header">
         <div><h1>Teaching schedule</h1><p>Upcoming weekly classes and room links · Pakistan time (PKT)</p></div>
-        <button type="button" className="workspace-today" onClick={()=>selectDay(pktnow.dayIndex)}>Today</button>
       </header>
 
       <NotificationPermissionBanner role="teacher" />

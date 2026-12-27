@@ -1,3 +1,4 @@
+import { individualSubjectQuote } from '../../lib/tuitionPolicy';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Settings, ShieldCheck, Clock, Search, Check,
@@ -570,7 +571,7 @@ const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
                                 placeholder="0 (Unset)"
                                 className="input py-1.5 text-xs bg-white border-[#E5E5E5] rounded-lg font-bold font-mono w-28 text-right"
                               />
-                              <span className="text-[10px] font-black text-[#A3A3A3] uppercase">/term</span>
+                              <span className="text-[10px] font-black text-[#A3A3A3] uppercase">/month</span>
 
                               <button
                                 type="button"
@@ -691,7 +692,7 @@ const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
                         {Array.from({ length: autoUpgradeThreshold }, (_, i) => i + 1).map(count => (
                           <div key={count} className="p-2.5 bg-white rounded-lg border border-[#E5E5E5]">
                             <span className="text-[10px] text-[#737373] block">{count} {count === 1 ? 'Subject' : 'Subjects'}</span>
-                            <span className="font-extrabold text-[#111111]">PKR {(perSubjectFee * count).toLocaleString()}</span>
+                            <span className="font-extrabold text-[#111111]">PKR {individualSubjectQuote(Array.from({length:count},(_,i)=>String(i)),perSubjectFee).fee.toLocaleString()}</span>
                           </div>
                         ))}
                         <div className="p-2.5 bg-[#FFFBF0] rounded-lg border border-[#FDE68A]">

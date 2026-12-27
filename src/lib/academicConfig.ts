@@ -1,3 +1,4 @@
+import { ADMISSIONS_WHATSAPP_LOCAL, ADMISSIONS_WHATSAPP_DISPLAY, ADMISSIONS_WHATSAPP_HREF, CAMBRIDGE_RATES, MONTHLY_BILLING_LABEL } from './tuitionPolicy';
 /**
  * Academic Configuration — Single Source of Truth
  *
@@ -51,11 +52,11 @@ export const DEFAULT_ACADEMIC_CONFIG: AcademicConfig = {
   sessionLabel: '2026–27',
   admissionsOpen: true,
   announcementVersion: '2026-v2',
-  billingLabel: 'per month',
-  whatsappNumber: '03058969050',
-  whatsappFormatted: '+92 305 86969050',
+  billingLabel: MONTHLY_BILLING_LABEL,
+  whatsappNumber: ADMISSIONS_WHATSAPP_LOCAL,
+  whatsappFormatted: ADMISSIONS_WHATSAPP_DISPLAY,
   whatsappGroupLink: 'https://chat.whatsapp.com/L3EYfjDXFNOGTzZjAjRuvg',
-  whatsappDirectLink: 'https://wa.me/9230586969050',
+  whatsappDirectLink: ADMISSIONS_WHATSAPP_HREF,
   feeGroups: {
     matric: {
       id: 'matric',
@@ -80,7 +81,7 @@ export const DEFAULT_ACADEMIC_CONFIG: AcademicConfig = {
       name: 'Cambridge O Levels',
       gradeLabel: 'O1, O2, O3',
       allSubjectsFee: 5000,
-      perSubjectFee: 2500,
+      perSubjectFee: CAMBRIDGE_RATES.olevel,
       gradeKeys: ['O1', 'O2', 'O3', 'olevel'],
       description: 'Cambridge IGCSE & O-Level syllabus prep with topical past papers and exam drills.',
     },
@@ -89,7 +90,7 @@ export const DEFAULT_ACADEMIC_CONFIG: AcademicConfig = {
       name: 'Cambridge A Levels',
       gradeLabel: 'AS & A2',
       allSubjectsFee: 6500,
-      perSubjectFee: 3500,
+      perSubjectFee: CAMBRIDGE_RATES.alevel,
       gradeKeys: ['AS', 'A2', 'alevel'],
       description: 'Rigorous Advanced Level modular instruction with step-by-step guidance.',
     },
@@ -133,7 +134,7 @@ export function getAcademicConfig(): AcademicConfig {
     const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_ACADEMIC_CONFIG, ...parsed };
+      return { ...DEFAULT_ACADEMIC_CONFIG, ...parsed, billingLabel: MONTHLY_BILLING_LABEL, whatsappNumber: ADMISSIONS_WHATSAPP_LOCAL, whatsappFormatted: ADMISSIONS_WHATSAPP_DISPLAY, whatsappDirectLink: ADMISSIONS_WHATSAPP_HREF };
     }
   } catch {}
   return DEFAULT_ACADEMIC_CONFIG;

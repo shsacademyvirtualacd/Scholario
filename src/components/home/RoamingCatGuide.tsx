@@ -1,3 +1,4 @@
+import { overlapsRegistration, REGISTRATION_CTA_SELECTOR } from './tangoCollision';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -785,6 +786,7 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
       'textarea',
       'select',
       'button',
+      REGISTRATION_CTA_SELECTOR,
       '[role="tab"]',
       '#hero-get-started-btn',
       '#hero-signin-btn',
@@ -1316,6 +1318,36 @@ export const PublicTangoGuide: React.FC<PublicTangoGuideProps> = ({
       return next;
     });
   };
+
+  // Waypoints alone cannot keep a moving mascot/controls/restore pill away from
+  // buttons while scrolling. Use actual rendered bounds, including the greeting.
+  // Visibility (not display) retains geometry and removes hidden controls from hit
+  // testing and keyboard navigation; the mascot resumes as soon as space returns.
+  useEffect(()=>{
+    if(!enabled||!isPublicRoute||typeof window==='undefined')return;
+    let frame=0;
+    const check=()=>{
+      const overlay=wrapperRef.current||document.querySelector<HTMLElement>('[data-testid="roaming-tango-restore-btn"]');
+      if(!overlay)return;
+      if(window.innerWidth>=1024 || chatOpen){overlay.style.visibility='';return;}
+      const overlayRects=[overlay.getBoundingClientRect(),...Array.from(overlay.querySelectorAll('button,[role="button"],.tango-controls-bar')).map(el=>el.getBoundingClientRect())];
+      const blocked=Array.from(document.querySelectorAll(REGISTRATION_CTA_SELECTOR)).some(el=>{
+        if(overlay.contains(el))return false;
+        const bounds=el.getBoundingClientRect();
+        return bounds.right>bounds.left && bounds.bottom>bounds.top && bounds.bottom>0 && bounds.top<window.innerHeight &&
+          overlayRects.some(rect=>overlapsRegistration(rect,bounds));
+      });
+      overlay.style.visibility=blocked?'hidden':'';
+    };
+    const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(check);};
+    check();
+    // Scroll/resize check immediately; interval also covers animated movement,
+    // layout shifts and fixed CTA bars without polling any backend.
+    window.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule);
+    const timer=window.setInterval(check,100);
+    return()=>{cancelAnimationFrame(frame);window.clearInterval(timer);window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);};
+  },[enabled,isPublicRoute,isMinimized,chatOpen,greetingVisible]);
 
   if (!enabled || !isPublicRoute) return null;
 

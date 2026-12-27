@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ArrowRight, Zap, Info, ChevronDown, ChevronUp } from 'lucide-react';
 import { BOARDS, getGradesForBoard, getDefaultPrice, BoardId, formatGradeDisplay } from '../../lib/taxonomy';
+import { rememberPricingView, readPricingView } from '../../lib/enrollmentSelection';
+import { subjectRate } from '../../lib/tuitionPolicy';
 import { getAllLiveFeeConfigs } from '../../lib/db';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 
@@ -14,10 +16,11 @@ import { useRealtimeTable } from '../../hooks/useRealtimeTable';
  * 4 · Your plan (one combined summary card with compact subject chips & pricing)
  */
 const PricingSection: React.FC = () => {
-  const [selectedBoardId, setSelectedBoardId] = useState<BoardId>('fbise');
-  const [selectedGradeValue, setSelectedGradeValue] = useState('10');
-  const [selectedSchoolStream, setSelectedSchoolStream] = useState('');
-  const [selectedIeltsStream, setSelectedIeltsStream] = useState<'Academic' | 'General Training'>('Academic');
+  const [initialPricing]=useState(readPricingView);
+  const [selectedBoardId, setSelectedBoardId] = useState<BoardId>((initialPricing?.board as BoardId)||'fbise');
+  const [selectedGradeValue, setSelectedGradeValue] = useState(initialPricing?.grade||'10');
+  const [selectedSchoolStream, setSelectedSchoolStream] = useState(initialPricing?.stream||'');
+  const [selectedIeltsStream, setSelectedIeltsStream] = useState<'Academic' | 'General Training'>(initialPricing?.stream==='General Training'?'General Training':'Academic');
   const [livePrices, setLivePrices] = useState<Record<string, number>>({});
   const [showAllSubjects, setShowAllSubjects] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -34,6 +37,11 @@ const PricingSection: React.FC = () => {
   const gradeStreams = gradeDef?.streams ?? [];
   const selectedStream = gradeStreams.find((stream) => stream.name === selectedSchoolStream) || gradeStreams[0];
   const showStreamSelector = gradeStreams.length > 1;
+
+  useEffect(()=>{
+    rememberPricingView({board:selectedBoardId,grade:isIelts?'IELTS':gradeDef?.grade||selectedGradeValue,
+      stream:isIelts?selectedIeltsStream:selectedStream?.name||'',mode:isCambridge?'custom':'all',subjects:[]});
+  },[selectedBoardId,selectedGradeValue,selectedIeltsStream,selectedStream?.name,gradeDef?.grade,isIelts,isCambridge]);
 
   const loadAllPrices = useCallback(async () => {
     try {
@@ -161,17 +169,17 @@ const PricingSection: React.FC = () => {
 
     const key = `${selectedBoardId}-${gradeVal}`;
     const livePrice = livePrices[key] ?? (selectedBoardId === 'fbise' ? livePrices[gradeVal] : undefined);
-    displayPrice = livePrice ?? getDefaultPrice(gradeVal, selectedBoardId);
+    displayPrice = isCambridge ? subjectRate(selectedBoardId) : livePrice ?? getDefaultPrice(gradeVal, selectedBoardId);
 
     const gradeLabel = formatGradeDisplay(gradeVal, selectedBoardId);
     planTitle = isCambridge
       ? `Cambridge ${selectedBoardId === 'alevel' ? 'A Levels' : 'O Levels'} (Per-Subject Plan)`
       : 'Academic Plan';
     planDescription = isCambridge
-      ? `Strictly per-subject tuition. Enroll in individual subjects at PKR ${displayPrice.toLocaleString('en-US')} per subject per term, with a flat 5% discount automatically applied when taking 2 or more subjects.`
+      ? `Strictly per-subject tuition. Enroll in individual subjects at PKR ${displayPrice.toLocaleString('en-US')} per subject per month, with a flat 5% discount automatically applied when taking 2 or more subjects.`
       : `Structured daily classes, syllabus schedules, and interactive note vaults for ${gradeLabel}.`;
     activeBadgeLabel = `${shortBoardName} · ${gradeLabel}`;
-    registerUrl = `/register?board=${selectedBoardId}&grade=${gradeVal}`;
+    registerUrl = `/register?board=${selectedBoardId}&grade=${gradeVal}${selectedStream?.name ? '&stream='+encodeURIComponent(selectedStream.name) : ''}`;
   }
 
   // Pre-configured URL to pre-load selected board, class and stream on Compare Plans page
@@ -211,7 +219,6 @@ const PricingSection: React.FC = () => {
     return getShortBoardName(board.id);
   };
 
-  const isMatricOrIntermediate = !isCambridge && !isIelts && ['9', '10', '11', '12'].includes(selectedGradeValue);
   const displayedSubjects = showAllSubjects ? activeSubjects : activeSubjects.slice(0, 6);
   const remainingSubjectsCount = activeSubjects.length - 6;
 
@@ -411,7 +418,7 @@ const PricingSection: React.FC = () => {
                         : 'text-[#D4D4D4] bg-[#222222] border-white/10'
                     }`}
                   >
-                    {isCambridge ? 'per subject per term' : isMatricOrIntermediate ? 'per month' : '/term'}
+                    {isCambridge ? 'per subject per month' : 'per month'}
                   </span>
                 </div>
 
@@ -528,7 +535,7 @@ const PricingSection: React.FC = () => {
         <div className="max-w-2xl mx-auto mt-8 flex items-start gap-2.5 p-3.5 sm:p-4 rounded-2xl bg-black/[0.03] dark:bg-white/[0.04] border border-black/[0.06] dark:border-white/[0.08] text-[13px] text-[#737373] dark:text-[#A3A3A3] leading-[1.5]">
           <Info size={16} className="text-[#7C3AED] shrink-0 mt-0.5" />
           <span>
-            Figures are in Pakistani Rupees (PKR). See the <a href="#revision-test-session" className="font-semibold text-violet-700 underline underline-offset-2">Revision &amp; Test Session</a> for monthly Matric and FSc/ICS fees. Cambridge plans are priced separately per subject per term.
+            Figures are in Pakistani Rupees (PKR). See the <a href="#revision-test-session" className="font-semibold text-violet-700 underline underline-offset-2">Revision &amp; Test Session</a> for monthly Matric and FSc/ICS fees. Cambridge plans are priced separately per subject per month.
           </span>
         </div>
 
@@ -559,7 +566,7 @@ const PricingSection: React.FC = () => {
                 {animatedPrice.toLocaleString('en-US')}
               </span>
               <span className="text-[10px] text-[#737373] font-medium">
-                {isCambridge ? '/sub' : isMatricOrIntermediate ? '/month' : '/term'}
+                {isCambridge ? '/sub/month' : '/month'}
               </span>
             </div>
           </div>

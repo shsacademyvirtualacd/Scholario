@@ -1,3 +1,4 @@
+import { subjectRate, monthlyDefaultFee } from './tuitionPolicy';
 import { readCompleteDirectory,mergeRosterDirectory } from './adminDirectory';
 import { resolveVerifiedPaymentDestination,checkoutWhatsAppNumber,parseWholeRupee } from './checkoutPresentation';
 import { noteDownloadName } from './noteDownloadName';
@@ -29,9 +30,6 @@ export * from './avatarService';
 export * from './chatService';
 export * from './subjectEnrollmentService';
 import {
-  getStudentSubjectPlan,
-  getStudentSubjectPlanSync,
-  getAllStudentSubjectPlans,
   saveStudentSubjectPlan,
   getSubjectPricingSettings,
   calculateSubjectEnrollmentFee
@@ -3167,21 +3165,9 @@ export async function resolveGradeFeeConfig(
   if ((amount === null || amount <= 0) && config && typeof config.amount === 'number' && config.amount > 0) {
     amount = config.amount;
   }
-  if (amount === null || amount <= 0) {
-    if (targetBoard === 'ielts' || grade === 'IELTS' || grade === 'ielts') {
-      const isGt = streamName && (streamName.toLowerCase().includes('general') || streamName.toLowerCase().includes('gt'));
-      amount = isGt || grade === '12' ? 3000 : 2500;
-    } else if (targetBoard === 'alevel') {
-      amount = 6500;
-    } else if (targetBoard === 'olevel') {
-      amount = 5000;
-    } else {
-      const fallbackPrice = ['11', '12'].includes(grade) ? 4000 : 3000;
-      amount = fallbackPrice;
-    }
-  }
+  if (amount === null || amount <= 0) amount=monthlyDefaultFee(grade,targetBoard,streamName);
 
-  const destination=resolveVerifiedPaymentDestination(config,classConfig,universalReadOK,classReadOK);
+  let destination=resolveVerifiedPaymentDestination(config,classConfig,universalReadOK,classReadOK);
 
   let finalAmount = amount;
   let planType: 'custom' | 'all' = 'all';
@@ -3190,41 +3176,24 @@ export async function resolveGradeFeeConfig(
 
   if (studentId) {
     try {
-      const plan = await getStudentSubjectPlan(studentId);
-      const isCambridge = targetBoard === 'alevel' || targetBoard === 'olevel';
-
-      let effectiveSubjects = (plan?.subjects && plan.subjects.length > 0) ? plan.subjects : null;
-      let effectivePlanType = plan?.plan_type || (isCambridge ? 'custom' : 'all');
-
-      if (!effectiveSubjects) {
-        // Fallback: check profile in database
-        const { data: prof } = await (supabase as any)
-          .from('profiles')
-          .select('subjects, plan_type')
-          .eq('id', studentId)
-          .maybeSingle();
-        if (prof?.subjects && Array.isArray(prof.subjects) && prof.subjects.length > 0) {
-          effectiveSubjects = prof.subjects;
-          effectivePlanType = prof.plan_type || (isCambridge ? 'custom' : 'all');
-        }
-      }
-
-      if ((effectivePlanType === 'custom' || isCambridge) && Array.isArray(effectiveSubjects) && effectiveSubjects.length > 0) {
-        const settings = await getSubjectPricingSettings();
-        perSubFee = targetBoard === 'alevel' ? 6500 : targetBoard === 'olevel' ? 5000 : settings.per_subject_fee;
-        studentSubjects = effectiveSubjects;
-        const feeCalc = calculateSubjectEnrollmentFee({
-          baseClassFee: amount,
-          selectedSubjects: effectiveSubjects,
-          perSubjectFee: perSubFee,
-          threshold: settings.auto_upgrade_threshold,
-          boardId: targetBoard,
-        });
-        finalAmount = feeCalc.fee;
-        planType = feeCalc.plan_type;
+      // The actual profile is authoritative. An old browser-local plan must
+      // never override an administrator's persisted subject enrollment.
+      const {data:prof,error:planError}=await (supabase as any).from('profiles').select('subjects, plan_type').eq('id',studentId).maybeSingle();
+      if(planError||!prof)throw new Error('Student plan unavailable');
+      const cambridge=targetBoard==='alevel'||targetBoard==='olevel';
+      const mode=cambridge?'custom':prof.plan_type||'all';
+      if(mode==='custom'){
+        if(!Array.isArray(prof.subjects)||!prof.subjects.length)throw new Error('Selected subjects unavailable');
+        const settings=await getSubjectPricingSettings(true);
+        perSubFee=subjectRate(targetBoard,settings.per_subject_fee);
+        studentSubjects=prof.subjects;
+        const feeCalc=calculateSubjectEnrollmentFee({baseClassFee:amount,selectedSubjects:prof.subjects,
+          perSubjectFee:perSubFee,threshold:settings.auto_upgrade_threshold,boardId:targetBoard,enrollmentMode:'custom'});
+        finalAmount=feeCalc.fee;planType=feeCalc.plan_type;
       }
     } catch (err) {
-      console.warn('[db:resolveGradeFeeConfig] Custom subject plan resolution notice:', err);
+      console.warn('[db:resolveGradeFeeConfig] Subject pricing not verified:',err);
+      destination={...destination,paymentDetailsVerified:false,payment_instructions:'',whatsapp_number:'',paymentDetailsMessage:'Tuition pricing could not be verified. Please retry or contact administration.'};
     }
   }
 
@@ -3484,10 +3453,9 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
   }
 
   // Concurrent lookups for single source of truth resolution:
-  const [allFeeConfigsRes, allClassesRes, allPlans, pricingSettings, rosterRes, auditRes] = await Promise.all([
+  const [allFeeConfigsRes, allClassesRes, pricingSettings, rosterRes, auditRes] = await Promise.all([
     (supabase as any).from('fee_configs').select('class_id, amount'),
     (supabase as any).from('classes').select('id, grade, board_id'),
-    getAllStudentSubjectPlans().catch(() => ({})),
     getSubjectPricingSettings().catch(() => ({ per_subject_fee: 1000, auto_upgrade_threshold: 3 })),
     (supabase as any).from('roster').select('profile_id, email, full_name'),
     (supabase as any).from('fee_audit_trail').select('student_id, notes, changed_at').order('changed_at', { ascending: false }).limit(200),
@@ -3545,22 +3513,18 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
     // Base class fee
     let baseFee = classId && feeMap.has(classId) ? feeMap.get(classId)! : null;
     if (baseFee === null || baseFee <= 0) {
-      baseFee = ['11', '12'].includes(grade) ? 4000 : 3000;
+      baseFee = monthlyDefaultFee(grade,rawBoard,prof?.stream);
     }
 
     // Determine student's active subjects & plan type
-    const storedPlan = (allPlans as Record<string, any>)[studentId] || getStudentSubjectPlanSync(studentId);
     let activeSubjects: string[] = [];
     let planType: 'custom' | 'all' = 'all';
 
     const isCambridge = rawBoard === 'alevel' || rawBoard === 'olevel';
 
-    if (storedPlan && Array.isArray(storedPlan.subjects) && storedPlan.subjects.length > 0) {
-      activeSubjects = storedPlan.subjects.filter(Boolean);
-      planType = storedPlan.plan_type || (isCambridge ? 'custom' : 'custom');
-    } else if (prof?.subjects && Array.isArray(prof.subjects) && prof.subjects.length > 0) {
+    if (prof?.subjects && Array.isArray(prof.subjects) && prof.subjects.length > 0) {
       activeSubjects = prof.subjects.filter(Boolean);
-      planType = prof.plan_type || (isCambridge ? 'custom' : 'custom');
+      planType = isCambridge?'custom':prof.plan_type||'all';
     } else if (isCambridge && enrolledSubjects.length > 0) {
       activeSubjects = enrolledSubjects;
       planType = 'custom';
@@ -3575,7 +3539,7 @@ export async function getPendingFeeStatuses(): Promise<any[]> {
     // Fee calculation using the central calculateSubjectEnrollmentFee engine
     let calculatedClassFee = baseFee;
     if ((planType === 'custom' || isCambridge) && activeSubjects.length > 0) {
-      const perSubRate = rawBoard === 'alevel' ? 6500 : rawBoard === 'olevel' ? 5000 : pricingSettings.per_subject_fee;
+      const perSubRate = subjectRate(rawBoard,pricingSettings.per_subject_fee);
       const calc = calculateSubjectEnrollmentFee({
         baseClassFee: baseFee,
         selectedSubjects: activeSubjects,

@@ -20,6 +20,9 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { calculateSubjectEnrollmentFee, getCachedSubjectPricingSettings, getSubjectPricingSettings } from '../../../lib/subjectEnrollmentService';
+import { isCambridgeBoard, monthlyDefaultFee, MONTHLY_BILLING_LABEL, subjectRate, admissionsWhatsApp } from '../../../lib/tuitionPolicy';
+import { clearEnrollment, type EnrollmentSelection } from '../../../lib/enrollmentSelection';
 import { CURRENT_POLICY_VERSION } from '../../../config/policies';
 import { useAuth } from '../../../features/auth/AuthContext';
 import { supabase } from '../../../lib/supabase';
@@ -49,12 +52,14 @@ interface StudentRegistrationV2Props {
   taxonomy: any;
   queryBoard?: string | null;
   queryGrade?: string | null;
+  enrollmentIntent?: EnrollmentSelection | null;
 }
 
 export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
   taxonomy,
   queryBoard,
   queryGrade,
+  enrollmentIntent,
 }) => {
   const { signOut, user, profile, registrationAllowed, refreshProfile } = useAuth();
   const navigate = useNavigate();
@@ -98,14 +103,14 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
 
   // ─── Form State: Step 2 (Board & Grade) ───
   const [selectedBoardId, setSelectedBoardId] = useState<BoardId>(
-    (queryBoard as BoardId) || 'fbise'
+    (BOARDS.find(b=>b.id===queryBoard)?.id as BoardId) || 'fbise'
   );
   const [selectedClassId, setSelectedClassId] = useState<string>('');
 
   // ─── Form State: Step 3 (Stream & Subjects) ───
-  const [selectedStreamId, setSelectedStreamId] = useState<string>('');
-  const [planMode, setPlanMode] = useState<'all' | 'custom'>('all');
-  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  const [selectedStreamId, setSelectedStreamId] = useState<string>(enrollmentIntent?.stream || '');
+  const [planMode, setPlanMode] = useState<'all' | 'custom'>(isCambridgeBoard(String(queryBoard))?'custom':enrollmentIntent?.mode || 'all');
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>(enrollmentIntent?.subjects || []);
   const [expandedStreams, setExpandedStreams] = useState<Record<string, boolean>>({});
 
   // ─── Form State: Step 4 (Consent) ───
@@ -148,7 +153,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     }
 
     // 2. Load draft safely from localStorage
-    if (draftKey) {
+    if (draftKey && !enrollmentIntent) {
       try {
         const savedDraft = localStorage.getItem(draftKey);
         if (savedDraft) {
@@ -231,6 +236,8 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     );
 
     if (boardClasses.length > 0) {
+      const existing = boardClasses.find((c: any) => c.id === selectedClassId);
+      if(existing)return;
       if (queryGrade) {
         const match = boardClasses.find(
           (c: any) => String(c.grade).toLowerCase() === String(queryGrade).toLowerCase()
@@ -240,10 +247,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
           return;
         }
       }
-      const existing = boardClasses.find((c: any) => c.id === selectedClassId);
-      if (!existing) {
-        setSelectedClassId(boardClasses[0].id);
-      }
+      setSelectedClassId(boardClasses[0].id);
     } else {
       setSelectedClassId('');
     }
@@ -271,22 +275,22 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     return [{ id: 'general', name: 'General', subjects: [] }];
   }, [selectedClassId, taxonomy, boardGrades]);
 
-  // ─── Initialize Stream ID when classStreams change ───
+  const isCambridge=isCambridgeBoard(selectedBoardId);
+  useEffect(()=>{if(isCambridge)setPlanMode('custom');},[isCambridge]);
   useEffect(() => {
-    if (classStreams.length > 0) {
-      const match = classStreams.find(
-        (s: any) => s.id === selectedStreamId || s.name === selectedStreamId
-      );
-      if (!match) {
-        const first = classStreams[0];
-        setSelectedStreamId(first.id || first.name);
-        setSelectedSubjects(first.subjects || []);
-      }
-    } else {
-      setSelectedStreamId('General');
-      setSelectedSubjects([]);
-    }
-  }, [classStreams, selectedStreamId]);
+    if (!selectedClassId || !classStreams.length) return;
+    const match=classStreams.find((s:any)=>s.id===selectedStreamId||s.name===selectedStreamId);
+    const target=match||classStreams.find((s:any)=>s.name===enrollmentIntent?.stream)||classStreams[0];
+    const targetId=target.id||target.name;
+    if(selectedStreamId!==targetId)setSelectedStreamId(targetId);
+    setSelectedSubjects(prev=>{
+      const available:string[]=target.subjects||[];
+      const filtered=prev.filter(sub=>available.includes(sub));
+      if(planMode==='all')return available.length===prev.length&&available.every((sub,i)=>sub===prev[i])?prev:available;
+      if(match)return filtered.length===prev.length?prev:filtered;
+      return filtered.length?filtered:available;
+    });
+  }, [classStreams, selectedStreamId, selectedClassId, planMode, enrollmentIntent?.stream]);
 
   // Update selected subjects when stream changes in 'all' mode
   const handleSelectStream = (streamId: string) => {
@@ -310,32 +314,26 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
     return cls?.grade ? String(cls.grade) : '10';
   }, [taxonomy, selectedClassId]);
 
-  const baseTuitionFee = useMemo(() => {
-    if (selectedBoardId === 'ielts') {
-      return config.feeGroups.ielts.allSubjectsFee;
-    }
-    if (selectedBoardId === 'alevel') {
-      return planMode === 'all'
-        ? config.feeGroups.alevel.allSubjectsFee
-        : selectedSubjects.length * config.feeGroups.alevel.perSubjectFee;
-    }
-    if (selectedBoardId === 'olevel') {
-      return planMode === 'all'
-        ? config.feeGroups.olevel.allSubjectsFee
-        : selectedSubjects.length * config.feeGroups.olevel.perSubjectFee;
-    }
-    const isFsc = ['11', '12'].includes(currentGradeString);
-    if (isFsc) {
-      return planMode === 'all'
-        ? config.feeGroups.fsc.allSubjectsFee
-        : selectedSubjects.length * config.feeGroups.fsc.perSubjectFee;
-    }
-    return planMode === 'all'
-      ? config.feeGroups.matric.allSubjectsFee
-      : selectedSubjects.length * config.feeGroups.matric.perSubjectFee;
-  }, [selectedBoardId, planMode, selectedSubjects.length, currentGradeString, config]);
-
-  const payableFee = baseTuitionFee;
+  const [pricingSettings,setPricingSettings]=useState(getCachedSubjectPricingSettings);
+  useEffect(()=>{let active=true;getSubjectPricingSettings().then(s=>{if(active)setPricingSettings(s);});return()=>{active=false;};},[]);
+  const defaultFee=monthlyDefaultFee(currentGradeString,selectedBoardId,selectedStreamId);
+  const pricingKey=[selectedBoardId,selectedClassId,selectedStreamId].join('|');
+  const [livePrice,setLivePrice]=useState<{key:string;amount:number}|null>(null);
+  useEffect(()=>{
+    let active=true;
+    if(selectedClassId)resolveGradeFeeConfig(currentGradeString,selectedClassId,selectedBoardId,selectedStreamId)
+      .then(cfg=>{if(active && cfg.amount>0)setLivePrice({key:pricingKey,amount:cfg.amount});})
+      .catch(()=>{if(active)setLivePrice(null);});
+    return()=>{active=false;};
+  },[pricingKey,currentGradeString,selectedClassId,selectedBoardId,selectedStreamId]);
+  const classRate=livePrice?.key===pricingKey?livePrice.amount:defaultFee;
+  const quote=calculateSubjectEnrollmentFee({baseClassFee:classRate,selectedSubjects,
+    perSubjectFee:subjectRate(selectedBoardId,pricingSettings.per_subject_fee),
+    threshold:pricingSettings.auto_upgrade_threshold,enrollmentMode:isCambridge?'custom':planMode,boardId:selectedBoardId});
+  const baseTuitionFee=quote.rawFee??quote.fee;
+  const payableFee=quote.fee;
+  const finalPlanMode=quote.plan_type;
+  const finalSubjects=finalPlanMode==='all'?(classStreams.find((st:any)=>st.id===selectedStreamId||st.name===selectedStreamId)?.subjects || selectedSubjects):selectedSubjects;
 
   // ─── Step Validation ───
   const referralSourceValid = useMemo(() => {
@@ -604,8 +602,8 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
         isUUID(cleanStreamId) ? cleanStreamId : null,
         [],
         fullName.trim(),
-        selectedSubjects,
-        planMode
+        finalSubjects,
+        finalPlanMode
       );
 
       // 6. Clear saved draft on success
@@ -616,6 +614,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
       }
 
       // 8. Refresh profile and navigate directly to Checkout
+      clearEnrollment();
       await refreshProfile();
       toast.success('Registration completed! Review your tuition dues to proceed.');
       navigate('/student/checkout', { replace: true });
@@ -631,7 +630,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
   // ─── SBTE WhatsApp Inquiry ───
   const handleSendSbteInquiry = () => {
     const text = `Hello Admissions Office, I would like to inquire about registering for a custom/diploma program with SHS Virtual Academy:\n• Board: ${sbteBoardName || 'SBTE / Other'}\n• Program: ${sbteProgramName || 'Technical / Professional Diploma'}\n• Desired Subjects: ${sbteSubjects || 'Multiple'}\n• Student Email: ${user?.email || 'N/A'}`;
-    window.open(`https://wa.me/9230586969050?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    window.open(admissionsWhatsApp(text), '_blank', 'noopener,noreferrer');
     setShowSbteModal(false);
   };
 
@@ -1207,8 +1206,8 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide block">
                   Tuition Plan
                 </span>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
+                <div className={isCambridge?"grid grid-cols-1 gap-3":"grid grid-cols-2 gap-3"}>
+                  {!isCambridge && <button
                     type="button"
                     onClick={() => {
                       setPlanMode('all');
@@ -1223,9 +1222,9 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   >
                     <div className="text-xs font-black text-slate-900 dark:text-white">All Subjects Package</div>
                     <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold mt-0.5">
-                      PKR {baseTuitionFee.toLocaleString()} /{config.billingLabel}
+                      PKR {classRate.toLocaleString()} / month
                     </div>
-                  </button>
+                  </button>}
 
                   <button
                     type="button"
@@ -1244,7 +1243,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                 </div>
 
                 {/* Custom Subjects Checkboxes */}
-                {planMode === 'custom' && (
+                {(planMode === 'custom' || isCambridge) && (
                   <div className="p-4 bg-slate-50 dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 animate-in fade-in duration-150">
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
                       Select Your Subjects ({selectedSubjects.length} chosen):
@@ -1355,7 +1354,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                       <div><strong>Grade:</strong> {formatGradeDisplay(currentGradeString, selectedBoardId)}</div>
                     )}
                     <div><strong>Stream:</strong> {selectedStreamId}</div>
-                    <div><strong>Plan:</strong> {planMode === 'all' ? 'All Subjects Package' : 'Custom Subjects'}</div>
+                    <div><strong>Plan:</strong> {finalPlanMode === 'all' ? 'All Subjects Package' : 'Custom Subjects'}</div>
                   </div>
                 </div>
               </div>
@@ -1363,10 +1362,10 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               {/* Enrolled Subjects Pills */}
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                  Enrolled Subjects ({selectedSubjects.length}):
+                  Enrolled Subjects ({finalSubjects.length}):
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {selectedSubjects.map((sub) => (
+                  {finalSubjects.map((sub:string) => (
                     <span
                       key={sub}
                       className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
@@ -1381,8 +1380,9 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               <div className="p-4 rounded-2xl bg-violet-50/70 dark:bg-amber-950/30 border border-violet-200 dark:border-amber-900 space-y-2.5">
                 <div className="flex justify-between text-xs text-slate-700 dark:text-slate-300">
                   <span>Base Tuition Fee</span>
-                  <span className="font-bold">PKR {baseTuitionFee.toLocaleString()} /{config.billingLabel}</span>
+                  <span className="font-bold">PKR {baseTuitionFee.toLocaleString()} / month</span>
                 </div>
+                {!!quote.discountAmount && <div className="flex justify-between text-xs text-emerald-700"><span>5% multi-subject discount</span><span>−PKR {quote.discountAmount.toLocaleString()}</span></div>}
                 <div className="pt-2 border-t border-violet-200/80 dark:border-amber-800/80 flex justify-between items-baseline">
                   <span className="text-sm font-black text-slate-900 dark:text-white">Payable Tuition Total</span>
                   <div className="text-right">
@@ -1390,7 +1390,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                       PKR {payableFee.toLocaleString()}
                     </span>
                     <span className="text-[11px] text-slate-500 font-medium block">
-                      /{config.billingLabel} (manual payment via Easypaisa / JazzCash)
+                      {MONTHLY_BILLING_LABEL} (manual payment via Easypaisa / JazzCash)
                     </span>
                   </div>
                 </div>
@@ -1552,7 +1552,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
               <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-between items-baseline">
                 <span className="text-xs font-black text-slate-900 dark:text-white">Payable</span>
                 <span className="text-base font-black text-slate-950 dark:text-white">
-                  PKR {payableFee.toLocaleString()} <span className="text-[10px] text-slate-400 font-normal">/{config.billingLabel}</span>
+                  PKR {payableFee.toLocaleString()} <span className="text-[10px] text-slate-400 font-normal">{MONTHLY_BILLING_LABEL}</span>
                 </span>
               </div>
             </div>
@@ -1573,7 +1573,7 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
           </span>
           <span className="text-sm font-black text-slate-950 dark:text-white">
             PKR {payableFee.toLocaleString()}
-            <span className="text-[10px] font-normal text-slate-500"> /{config.billingLabel}</span>
+            <span className="text-[10px] font-normal text-slate-500"> {MONTHLY_BILLING_LABEL}</span>
           </span>
         </div>
 
@@ -1659,9 +1659,9 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                   </div>
                   <div className="text-right shrink-0">
                     <span className="text-xs font-black text-slate-900 dark:text-white block">
-                      PKR {fg.allSubjectsFee.toLocaleString()}
+                      PKR {(fg.id==='alevel'||fg.id==='olevel'?subjectRate(fg.id):fg.allSubjectsFee).toLocaleString()}
                     </span>
-                    <span className="text-[10px] text-slate-500">/{config.billingLabel}</span>
+                    <span className="text-[10px] text-slate-500">{fg.id==='alevel'||fg.id==='olevel'?'per subject ':''}{MONTHLY_BILLING_LABEL}</span>
                   </div>
                 </div>
               ))}

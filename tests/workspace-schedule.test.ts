@@ -36,3 +36,19 @@ test('attendance design uses real confirmed, on-time and pending records without
   assert.match(a,/onSelectDay=\{handleDayClick\}/);
   assert.match(a,/setPolicyOpen\(true\)/);
 });
+
+test('teacher schedule has one Today action in the calendar, not a duplicate in its page heading',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const page=readFileSync('src/pages/teacher/TeacherSchedulePage.tsx','utf8');
+  const shared=readFileSync('src/components/common/ScheduleWorkspace.tsx','utf8');
+  const header=page.match(/<header className="workspace-schedule-header">[\s\S]*?<\/header>/)?.[0];
+  assert.ok(header);
+  assert.doesNotMatch(header,/<button|workspace-today/);
+  assert.match(page,/<ScheduleDayPanel days=\{calendarDays\} activeDay=\{activeDay\} select=\{selectDay\}/);
+  assert.equal((shared.match(/className="workspace-today"/g)||[]).length,1);
+  assert.match(shared,/onClick=\{\(\)=>select\(today.index\)\}>Today<\/button>/);
+  assert.match(shared,/day.today\?'Today':'Selected day'/);
+  const days=workspaceScheduleDays(sunday,[],'next-occurrence');
+  assert.equal(days.find(d=>d.index===sunday.dayIndex)?.today,true);
+  assert.equal(days.find(d=>d.index===0)?.today,false);
+});

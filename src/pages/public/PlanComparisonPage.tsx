@@ -8,10 +8,13 @@ import {
   Layers,
   HelpCircle
 } from 'lucide-react';
-import { getSubjectPricingSettings, SubjectPricingSettings } from '../../lib/subjectEnrollmentService';
+import { getSubjectPricingSettings, SubjectPricingSettings, calculateSubjectEnrollmentFee } from '../../lib/subjectEnrollmentService';
 import { resolveGradeFeeConfig, getTaxonomy } from '../../lib/db';
 import { BOARDS, getGradesForBoard, getDefaultPrice } from '../../lib/taxonomy';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { subjectRate, individualSubjectQuote } from '../../lib/tuitionPolicy';
+import { rememberEnrollment, selectionSearch, parseEnrollmentSelection, rememberPricingView } from '../../lib/enrollmentSelection';
+import { useAuth } from '../../features/auth/AuthContext';
 import RevisionTestSession from '../../components/home/RevisionTestSession';
 
 export interface PlanComparisonProps {
@@ -25,6 +28,7 @@ export interface PlanComparisonProps {
   initialEnrollmentMode?: 'all' | 'custom';
   baseClassFee?: number;
   perSubjectFee?: number;
+  threshold?: number;
   onSelectPlan?: (mode: 'all' | 'custom', subjects: string[]) => void;
   onBack?: () => void;
 }
@@ -37,13 +41,15 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
   streamName: propStreamName,
   availableSubjects: propSubjects,
   initialSelectedSubjects,
-  initialEnrollmentMode: _initialEnrollmentMode = 'all',
+  initialEnrollmentMode = 'all',
   baseClassFee: propBaseFee,
   perSubjectFee: propPerSubFee,
+  threshold: propThreshold,
   onSelectPlan,
   onBack,
 }) => {
   const navigate = useNavigate();
+  const { session } = useAuth();
   const [searchParams] = useSearchParams();
 
   // If used standalone via route, resolve params from query string
@@ -55,8 +61,8 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
   const activeGrade = propGrade || queryGrade;
 
   const [pricingSettings, setPricingSettings] = useState<SubjectPricingSettings>({
-    per_subject_fee: propPerSubFee || 1000,
-    auto_upgrade_threshold: 3,
+    per_subject_fee: propPerSubFee ?? 1000,
+    auto_upgrade_threshold: propThreshold ?? 3,
   });
   const [baseFee, setBaseFee] = useState<number>(propBaseFee || getDefaultPrice(activeGrade, activeBoardId, propStreamName || queryStream) || 3000);
   const [availableSubjects, setAvailableSubjects] = useState<string[]>(propSubjects || []);
@@ -64,9 +70,11 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
   
   // Per-subject interactive state
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>(() => {
-    if (initialSelectedSubjects && initialSelectedSubjects.length > 0) {
+    if (initialSelectedSubjects && (initialEnrollmentMode === 'custom' || initialSelectedSubjects.length > 0)) {
       return initialSelectedSubjects;
     }
+    const passed = parseEnrollmentSelection(searchParams)?.subjects || [];
+    if (passed.length) return passed;
     if (propSubjects && propSubjects.length > 0) {
       return propSubjects.slice(0, 2);
     }
@@ -75,8 +83,8 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
 
   // Load admin-configurable subject pricing
   useEffect(() => {
-    if (propPerSubFee && propPerSubFee > 0) {
-      setPricingSettings(prev => ({ ...prev, per_subject_fee: propPerSubFee }));
+    if (propPerSubFee !== undefined && propThreshold !== undefined) {
+      setPricingSettings({per_subject_fee: propPerSubFee, auto_upgrade_threshold: propThreshold});
     } else {
       getSubjectPricingSettings()
         .then((cfg) => {
@@ -84,7 +92,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
         })
         .catch(console.warn);
     }
-  }, [propPerSubFee]);
+  }, [propPerSubFee, propThreshold]);
 
   // Load admin-configurable base class fee if not passed as prop
   useEffect(() => {
@@ -93,7 +101,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
       return;
     }
 
-    resolveGradeFeeConfig(activeGrade, propClassId, activeBoardId)
+    resolveGradeFeeConfig(activeGrade, propClassId, activeBoardId, propStreamName || queryStream)
       .then((cfg) => {
         if (cfg && typeof cfg.amount === 'number' && cfg.amount > 0) {
           setBaseFee(cfg.amount);
@@ -110,9 +118,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
   useEffect(() => {
     if (propSubjects && propSubjects.length > 0) {
       setAvailableSubjects(propSubjects);
-      if (selectedSubjects.length === 0) {
-        setSelectedSubjects(propSubjects.slice(0, 2));
-      }
+      setSelectedSubjects(prev=>initialSelectedSubjects!==undefined?prev.filter(s=>propSubjects.includes(s)):prev.length?prev.filter(s=>propSubjects.includes(s)):propSubjects.slice(0,2));
       return;
     }
 
@@ -159,9 +165,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
         if (selectedSt) {
           setResolvedStreamName(selectedSt.name);
           setAvailableSubjects(selectedSt.subjects);
-          if (selectedSubjects.length === 0) {
-            setSelectedSubjects(selectedSt.subjects.slice(0, 2));
-          }
+          setSelectedSubjects(prev=>prev.length?prev.filter(s=>selectedSt.subjects.includes(s)):selectedSt.subjects.slice(0,2));
         }
       })
       .catch((err) => {
@@ -177,9 +181,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
         if (selectedSt) {
           setResolvedStreamName(selectedSt.name);
           setAvailableSubjects(selectedSt.subjects);
-          if (selectedSubjects.length === 0) {
-            setSelectedSubjects(selectedSt.subjects.slice(0, 2));
-          }
+          setSelectedSubjects(prev=>prev.length?prev.filter(s=>selectedSt.subjects.includes(s)):selectedSt.subjects.slice(0,2));
         }
       });
   }, [activeBoardId, activeGrade, propClassId, propStreamId, propStreamName, queryStream, propSubjects]);
@@ -203,44 +205,34 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
   const isOLevel = activeBoardId === 'olevel';
 
   // Calculations for live comparison
-  const effectivePerSubRate = isALevel
-    ? 6500
-    : isOLevel
-    ? 5000
-    : pricingSettings.per_subject_fee;
-  const rawTotal = selectedSubjects.length * effectivePerSubRate;
-  const discountPercent = (isALevel || isOLevel) && selectedSubjects.length >= 2 ? 0.05 : 0;
-  const discountAmount = Math.round(rawTotal * discountPercent);
-  const runningTotal = rawTotal - discountAmount;
-  const totalAvailableCount = availableSubjects.length || 8;
-  const fullIndividualRate = totalAvailableCount * effectivePerSubRate;
-  
-  // Dynamic savings calculations
+  const effectivePerSubRate = subjectRate(activeBoardId, pricingSettings.per_subject_fee);
+  const selectedQuote = calculateSubjectEnrollmentFee({baseClassFee:baseFee,selectedSubjects,perSubjectFee:effectivePerSubRate,
+    enrollmentMode:'custom',threshold:pricingSettings.auto_upgrade_threshold,boardId:activeBoardId});
+  const {rawFee:rawTotal=0,discountAmount=0,fee:runningTotal}=selectedQuote;
+  const totalAvailableCount = availableSubjects.length;
+  const fullIndividualRate = individualSubjectQuote(availableSubjects,effectivePerSubRate).fee;
   const bundleSavings = Math.max(0, fullIndividualRate - baseFee);
   const liveComparisonDiff = runningTotal - baseFee;
 
   const currentBoardDef = BOARDS.find((b) => b.id === activeBoardId) || BOARDS[0];
 
+  const choosePlan = (mode:'all'|'custom',subjects:string[]) => {
+    if(onSelectPlan){ onSelectPlan(mode,subjects); return; }
+    const selection={board:activeBoardId,grade:String(activeGrade),stream:resolvedStreamName,mode,subjects};
+    rememberEnrollment(selection);
+    navigate((session?'/unregistered':'/register')+'?'+selectionSearch(selection));
+  };
   const handleChooseCustomPlan = () => {
-    if (onSelectPlan) {
-      onSelectPlan('custom', selectedSubjects.length > 0 ? selectedSubjects : availableSubjects.slice(0, 2));
-    } else {
-      navigate(`/unregistered?board=${activeBoardId}&grade=${activeGrade}&mode=custom`);
-    }
+    if(!selectedSubjects.length)return;
+    choosePlan(selectedQuote.plan_type,selectedQuote.plan_type==='all'?availableSubjects:selectedSubjects);
   };
-
-  const handleChooseFullPlan = () => {
-    if (onSelectPlan) {
-      onSelectPlan('all', availableSubjects);
-    } else {
-      navigate(`/unregistered?board=${activeBoardId}&grade=${activeGrade}&mode=all`);
-    }
-  };
+  const handleChooseFullPlan = () => choosePlan('all',availableSubjects);
 
   const handleGoBack = () => {
     if (onBack) {
       onBack();
     } else {
+      rememberPricingView({board:activeBoardId,grade:String(activeGrade),stream:resolvedStreamName,mode:isALevel||isOLevel?'custom':'all',subjects:[]});
       if (window.history.length > 1) {
         navigate(-1);
       } else {
@@ -307,7 +299,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                   Tuition Fee Rate
                 </span>
                 <div className="text-2xl font-black text-[#111111] font-mono">
-                  PKR {effectivePerSubRate.toLocaleString()} <span className="text-xs font-semibold text-[#737373]">/ subject / term</span>
+                  PKR {effectivePerSubRate.toLocaleString()} <span className="text-xs font-semibold text-[#737373]">/ subject / month</span>
                 </div>
                 <p className="text-xs text-[#737373] mt-1">
                   Fixed per-subject rate for Cambridge {isALevel ? 'A Levels' : 'O Levels'}. Only pay for enrolled subjects.
@@ -385,7 +377,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                         <span className="text-xs font-bold truncate">{sub}</span>
                       </div>
                       <span className={`text-[11px] font-mono shrink-0 whitespace-nowrap ${isSelected ? 'text-[#7C3AED] font-bold' : 'text-[#737373]'}`}>
-                        PKR {effectivePerSubRate.toLocaleString()} / term
+                        PKR {effectivePerSubRate.toLocaleString()} / month
                       </span>
                     </button>
                   );
@@ -400,7 +392,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                       Total Tuition Due (Live Calculation)
                     </span>
                     <div className="text-2xl font-black text-[#111111] font-mono">
-                      PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-violet-900">/ term</span>
+                      PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-violet-900">/ month</span>
                     </div>
                   </div>
                   <div className="text-left sm:text-right">
@@ -502,7 +494,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                     <div>
                       <span className="text-[10px] font-bold text-[#A3A3A3] uppercase tracking-wider block">Standard Subject Rate</span>
                       <div className="text-lg font-black text-[#111111] font-mono">
-                        PKR {effectivePerSubRate.toLocaleString()} <span className="text-xs font-semibold text-[#737373]">/ subject / term</span>
+                        PKR {effectivePerSubRate.toLocaleString()} <span className="text-xs font-semibold text-[#737373]">/ subject / month</span>
                       </div>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-1 rounded-md bg-white border border-[#E5E5E5] text-[#525252] self-start sm:self-center whitespace-nowrap shrink-0">
@@ -561,7 +553,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                               <span className="text-xs font-bold truncate">{sub}</span>
                             </div>
                             <span className={`text-[10px] sm:text-[11px] font-mono shrink-0 whitespace-nowrap ${isSelected ? 'text-[#7C3AED] font-bold' : 'text-[#737373]'}`}>
-                              PKR {effectivePerSubRate.toLocaleString()} / term
+                              PKR {effectivePerSubRate.toLocaleString()} / month
                             </span>
                           </button>
                         );
@@ -575,7 +567,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                         Running Total (Live Updating)
                       </span>
                       <div className="text-xl font-black text-[#111111] font-mono">
-                        PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-violet-900">/ term</span>
+                        PKR {runningTotal.toLocaleString()} <span className="text-xs font-bold text-violet-900">/ month</span>
                       </div>
                     </div>
                     <div className="text-left sm:text-right">
@@ -583,7 +575,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                         {selectedSubjects.length} of {totalAvailableCount} Subjects
                       </span>
                       <span className="text-[10px] text-violet-700 block">
-                        {selectedSubjects.length === 0 ? 'None chosen' : `${selectedSubjects.length} × PKR ${effectivePerSubRate.toLocaleString()}`}
+                        {selectedSubjects.length === 0 ? 'None chosen' : selectedQuote.isAutoUpgraded ? 'All-subject package rate' : `${selectedSubjects.length} × PKR ${effectivePerSubRate.toLocaleString()}${discountAmount ? ` − PKR ${discountAmount.toLocaleString()} (5% discount)` : ''}`}
                       </span>
                     </div>
                   </div>
@@ -592,6 +584,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                 <div className="pt-6 border-t border-[#F5F5F5] mt-6">
                   <button
                     id="btn-choose-per-subject"
+                    disabled={!selectedSubjects.length}
                     type="button"
                     onClick={handleChooseCustomPlan}
                     className="btn btn-secondary w-full py-3 font-extrabold text-xs flex items-center justify-center gap-2 rounded-xl transition-all interactive cursor-pointer"
@@ -646,7 +639,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                       <span className="text-3xl sm:text-4xl font-black tracking-tight text-white font-mono">
                         {baseFee.toLocaleString()}
                       </span>
-                      <span className="text-xs font-semibold text-[#A3A3A3]">/ term</span>
+                      <span className="text-xs font-semibold text-[#A3A3A3]">/ month</span>
                     </div>
                     <div className="text-xs font-bold text-[#7C3AED] mt-1 flex items-center gap-1.5">
                       <Check size={13} strokeWidth={3} />

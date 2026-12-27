@@ -12,7 +12,7 @@ import { getPKTTodayString } from '../../lib/testSessionService';
 import TestSetupModal from './TestSetupModal';
 import {
   FBISE_GRADE_CHIP_STYLE,
-  canTeacherPrepareEntry, getFbiseScheduleSettings, getTeacherWindowOpenDatePKT,
+  canTeacherPrepareEntry, canPublishReadyFbiseEntry, getFbiseScheduleSettings, getTeacherWindowOpenDatePKT,
   FBISE_PHASE_CHIP_STYLE,
   FBISE_PHASE_LABELS,
   FBISE_SESSION_CHIP_STYLE,
@@ -199,7 +199,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
   }, [filtered,todayKey]);
 
   const openSetupModal = (entry: FbiseScheduleEntry) => {
-    if(!isAssigned(entry)||!canTeacherPrepareEntry(entry,settings))return;
+    if(!isAssigned(entry)||(!canTeacherPrepareEntry(entry,settings)&&!canPublishReadyFbiseEntry(entry)))return;
     setActiveTask(entry);
   };
 
@@ -337,6 +337,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                     const isLiveSetup = isImportedExamOpen(entry, nowMs);
                     const expired=entry.status==='closed'||entry.setup_status==='completed'||Boolean(importedExamBounds(entry)&&nowMs>importedExamBounds(entry)!.end);
                     const canPrepare=isAssigned(entry)&&canTeacherPrepareEntry(entry,settings,nowMs);
+                    const canPublish=isAssigned(entry)&&canPublishReadyFbiseEntry(entry,nowMs);
                     const countdown = formatRelativeCountdownPKT(entry, nowMs);
                     const normalizedPhase = getNormalizedEntryPhase(entry);
                     const phaseStyle = FBISE_PHASE_CHIP_STYLE[normalizedPhase] || FBISE_PHASE_CHIP_STYLE.custom;
@@ -431,12 +432,12 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
                           <button
                             type="button"
                             onClick={() => openSetupModal(entry)}
-                            disabled={!canPrepare}
-                            title={!isAssigned(entry)?'Only the assigned teacher can prepare this test':settings?'Setup opens '+getTeacherWindowOpenDatePKT(entry.test_date,settings.window_days_before)+' PKT; closes at test start':'Settings unavailable'}
+                            disabled={!canPrepare&&!canPublish}
+                            title={!isAssigned(entry)?'Only the assigned teacher can prepare or publish this test':canPublish?'Publish the prepared paper during its scheduled exam window':settings?'Setup opens '+getTeacherWindowOpenDatePKT(entry.test_date,settings.window_days_before)+' PKT; closes at test start':'Settings unavailable'}
                             className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700 transition cursor-pointer"
                           >
                             <PlusCircle className="w-4 h-4" />
-                            {!isAssigned(entry)?'Not assigned':!canPrepare?'Setup unavailable':hasTest ? 'Update Test' : 'Add Test'}
+                            {!isAssigned(entry)?'Not assigned':canPublish?'Publish Live':!canPrepare?'Setup unavailable':hasTest ? 'Update Test' : 'Add Test'}
                           </button>
                         </div>
                       </article>
@@ -454,6 +455,7 @@ export const FbiseScheduleTeacherPanel: React.FC<FbiseScheduleTeacherPanelProps>
         entry={activeTask}
         actorUserId={teacherUserId}
         actorCanPublish={false}
+        teacherCanPublishReady={Boolean(activeTask&&isAssigned(activeTask))}
         teacherSettings={settings}
         availableTests={availableTests}
         onClose={() => setActiveTask(null)}

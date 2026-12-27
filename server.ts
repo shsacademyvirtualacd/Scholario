@@ -26,6 +26,7 @@ import {
   stripTangoStarsUnicode,
   truncateByCodePoints,
 } from './src/data/academyKnowledge';
+import { handleFeeSettings } from './functions/api/fee-settings';
 import { handleAuthEmail } from './functions/api/auth-email';
 import { handleManualStudent } from './functions/api/admin/manual-student';
 import { handleWrittenTestsRequest } from './functions/_lib/writtenTestsHandler';
@@ -497,28 +498,6 @@ async function startServer() {
     }
   }
 
-  function getFeeSettingsData() {
-    ensureDataDir();
-    if (fs.existsSync(SETTINGS_FILE)) {
-      try {
-        const raw = fs.readFileSync(SETTINGS_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
-        return {
-          per_subject_fee: typeof parsed.per_subject_fee === 'number' ? parsed.per_subject_fee : 1000,
-          auto_upgrade_threshold: typeof parsed.auto_upgrade_threshold === 'number' ? parsed.auto_upgrade_threshold : 3
-        };
-      } catch (e) {
-        console.warn('[server:getFeeSettings] Read error:', e);
-      }
-    }
-    return { per_subject_fee: 1000, auto_upgrade_threshold: 3 };
-  }
-
-  function saveFeeSettingsData(settings: { per_subject_fee: number; auto_upgrade_threshold: number }) {
-    ensureDataDir();
-    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2), 'utf-8');
-  }
-
   function getStudentPlansData(): Record<string, { subjects: string[]; plan_type: 'custom' | 'all'; updated_at: string }> {
     ensureDataDir();
     if (fs.existsSync(PLANS_FILE)) {
@@ -545,26 +524,20 @@ async function startServer() {
     return plans[studentId];
   }
 
-  // Get Admin-Configurable Fee Settings
-  app.get('/api/fee-settings', (_req, res) => {
-    res.json(getFeeSettingsData());
-  });
-
-  // Update Admin-Configurable Fee Settings
-  app.post('/api/fee-settings', (req, res) => {
-    try {
-      const { per_subject_fee, auto_upgrade_threshold } = req.body;
-      const current = getFeeSettingsData();
-      const updated = {
-        per_subject_fee: typeof per_subject_fee === 'number' && per_subject_fee >= 0 ? per_subject_fee : current.per_subject_fee,
-        auto_upgrade_threshold: typeof auto_upgrade_threshold === 'number' && auto_upgrade_threshold >= 1 ? auto_upgrade_threshold : current.auto_upgrade_threshold
-      };
-      saveFeeSettingsData(updated);
-      res.json({ success: true, settings: updated });
-    } catch (err: any) {
-      console.error('[server /api/fee-settings POST error]:', err);
-      res.status(500).json({ error: err?.message || 'Failed to update fee settings' });
-    }
+  // Same validation and authorization as Worker; local file only for self-hosted development.
+  app.all('/api/fee-settings', async (req,res) => {
+    const protocol=req.protocol;
+    const host=req.get('host') || 'localhost';
+    const headers=new Headers();
+    for(const [k,v] of Object.entries(req.headers))if(typeof v==='string')headers.set(k,v);
+    headers.delete('content-length');
+    const request=new Request(protocol+'://'+host+'/api/fee-settings',{method:req.method,headers,
+      ...(!['GET','HEAD'].includes(req.method)?{body:JSON.stringify(req.body??null)}:{})});
+    const result=await handleFeeSettings(request,process.env,{
+      read: async()=>{ try{return JSON.parse(await fs.promises.readFile(SETTINGS_FILE,'utf8'));}catch(e:any){if(e.code==='ENOENT')return null;throw e;} },
+      write: async(settings)=>{ensureDataDir();const tmp=SETTINGS_FILE+'.'+crypto.randomUUID()+'.tmp';await fs.promises.writeFile(tmp,JSON.stringify(settings),'utf8');await fs.promises.rename(tmp,SETTINGS_FILE);return true;}
+    });
+    res.status(result.status).set('Cache-Control','no-store').json(await result.json());
   });
 
   // Get all student subject plans

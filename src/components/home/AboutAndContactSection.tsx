@@ -82,8 +82,8 @@ export const AboutAndContactSection: React.FC<AboutAndContactSectionProps> = ({
                 </div>
                 <div className="flex items-center gap-3">
                   <Phone size={16} className="text-[#7C3AED] shrink-0" />
-                  <a href="tel:+9230586969050" className="hover:text-[#6D28D9] transition-colors">
-                    +92 305 86969050
+                  <a href="tel:+923058969050" className="hover:text-[#6D28D9] transition-colors">
+                    +92 305 8969050
                   </a>
                 </div>
               </div>

@@ -41,6 +41,7 @@ import { readWrittenExamSchedules, withinWrittenSchedule } from '../functions/_l
 import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from '../functions/api/student-class-meeting';
 import { handleStudentDataRights } from '../functions/api/student-data-rights';
+import { handleFeeSettings } from '../functions/api/fee-settings';
 import { handleFeeReceipt } from '../functions/api/fee-receipts';
 
 export interface Env {
@@ -163,6 +164,7 @@ export default {
       if (!valid) return Response.json({ error: 'Push notifications are not configured' }, { status: 503, headers });
       return Response.json({ publicKey }, { headers });
     }
+    if (normalizedPath === '/api/fee-settings') return handleFeeSettings(request, env);
     if (normalizedPath.startsWith('/api/fees/receipt/')) return handleFeeReceipt(request,env);
     if (normalizedPath.startsWith('/api/store/')) return storeApi(request, env);
     if (normalizedPath === '/api/account/export-data' || normalizedPath === '/api/account/request-deletion') {

@@ -142,7 +142,7 @@ const ProfilePageContent: React.FC = () => {
       if (!actualGrade && !profile.class_id) return;
       const resolvedFee = await resolveGradeFeeConfig(
         actualGrade || '',
-        profile.class_id, (profile.board_id as any) || 'fbise', undefined, owner
+        profile.class_id, (profile.board_id as any) || 'fbise', profile.stream||undefined, owner
       );
       if (generation === detailsGeneration.current) setFeeConfig(resolvedFee);
     } catch (err) {
