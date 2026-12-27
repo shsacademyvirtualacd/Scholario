@@ -1,4 +1,4 @@
-import { readCompleteDirectory } from './adminDirectory';
+import { readCompleteDirectory,mergeRosterDirectory } from './adminDirectory';
 import { resolveVerifiedPaymentDestination,checkoutWhatsAppNumber,parseWholeRupee } from './checkoutPresentation';
 import { noteDownloadName } from './noteDownloadName';
 import { captureSubmissionReview, submissionFileReviewKey, submissionFileReviewQuery, type SubmissionReview } from './submissionReview';
@@ -273,6 +273,30 @@ export async function completeStudentOnboarding(
 // =============================================================================
 // TEACHERS
 // =============================================================================
+
+export async function requireDirectoryAdmin(owner:string):Promise<void>{
+  const verified=await supabase.auth.getUser();
+  if(verified.error||verified.data?.user?.id!==owner)throw new Error('Sign in again to load the directory.');
+  const role=await (supabase as any).from('profiles').select('id,role').eq('id',owner).maybeSingle();
+  if(role.error||role.data?.id!==owner||role.data.role!=='admin')throw new Error('Administrator access could not be verified.');
+}
+export async function getCompleteAdminOfferings():Promise<ClassOffering[]>{
+  const rows=await readCompleteDirectory<any>((from,to)=>supabase.from('class_offerings').select('*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*)',{count:'exact'}).order('id').range(from,to));
+  return rows.map(mapOffering).sort((a,b)=>(a.subject_name||'').localeCompare(b.subject_name||''));
+}
+export async function getAdminFacultyDirectory(owner:string){
+  await requireDirectoryAdmin(owner);
+  const [teachers,offerings,rawSlots,enrollments,roster,profiles]=await Promise.all([
+    readCompleteDirectory<Teacher>((from,to)=>supabase.from('teachers').select('*',{count:'exact'}).order('id').range(from,to)),
+    getCompleteAdminOfferings(),
+    readCompleteDirectory<any>((from,to)=>supabase.from('class_slots').select('*, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))',{count:'exact'}).order('id').range(from,to)),
+    readCompleteDirectory<Enrollment>((from,to)=>supabase.from('enrollments').select('id,student_id,offering_id',{count:'exact'}).order('id').range(from,to)),
+    readCompleteDirectory<RosterEntry>((from,to)=>supabase.from('roster').select('*',{count:'exact'}).order('id').range(from,to)),
+    readCompleteDirectory<any>((from,to)=>supabase.from('profiles').select('id,full_name,role,onboarding_complete,avatar_url,phone',{count:'exact'}).order('id').range(from,to)),
+  ]);
+  const slots=rawSlots.filter(s=>s.is_deleted!==true).map(s=>({...s,offering:mapOffering(s.offering)})) as ClassSlot[];
+  return {teachers:teachers.sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'')),offerings,slots,enrollments,roster,profiles};
+}
 
 /** Admin + Teacher: get all teachers */
 export async function getAllTeachers(): Promise<Teacher[]> {
@@ -2858,34 +2882,7 @@ export async function getAllRoster():Promise<RosterEntry[]>{
   readCompleteDirectory<Teacher>((from,to)=>supabase.from('teachers').select('*',{count:'exact'}).order('id').range(from,to)),
   readCompleteDirectory<{id:string;teacher_id:string|null}>((from,to)=>(supabase as any).from('class_offerings').select('id,teacher_id',{count:'exact'}).order('id').range(from,to))
  ]);
- const all=rosterEntries.map(r=>({...r}));
- const byProfile=new Map(all.filter(r=>r.profile_id).map(r=>[r.profile_id!,r]));
- for(const p of profiles){
-  const entry=byProfile.get(p.id);
-  if(entry){
-   if(!(entry.role==='teacher'&&p.role==='student'))entry.role=p.role||entry.role;
-   entry.full_name=p.full_name||entry.full_name;
-   if(p.class_id&&!entry.class_ids.includes(p.class_id))entry.class_ids=[...entry.class_ids,p.class_id];
-  }else{
-   const x:RosterEntry={id:p.id,email:'No linked roster email',full_name:p.full_name||'Unnamed Account',role:p.role||'student',class_ids:p.class_id?[p.class_id]:[],profile_id:p.id,suspended:false,created_at:p.created_at||new Date().toISOString(),unlinked_teacher_profile:p.role==='teacher'};
-   all.push(x);byProfile.set(p.id,x);
-  }
- }
- for(const t of teachers){
-  if(t.directory_archived_at)continue;
-  const email=normalizeCanonicalEmail(t.email);
-  const candidates=all.filter(r=>r.role==='teacher'&&email&&normalizeCanonicalEmail(r.email)===email&&(!t.user_id||!r.profile_id||r.profile_id===t.user_id));
-  const byId=t.user_id?byProfile.get(t.user_id):profiles.some(p=>p.id===t.id&&p.role==='teacher')?byProfile.get(t.id):undefined;
-  const e=(byId?.role==='teacher'?byId:undefined)||(candidates.length===1?candidates[0]:undefined);
-  const assigned=rawOfferings.filter(o=>o.teacher_id===t.id).map(o=>o.id);
-  if(e){
-   e.full_name=t.full_name||e.full_name;e.unlinked_teacher_profile=false;
-   if(email&&e.email==='No linked roster email')e.email=email;
-   if(t.user_id&&!e.profile_id)e.profile_id=t.user_id;
-   e.class_ids=[...new Set([...(e.class_ids||[]),...assigned])];
-  }else all.push({id:t.id,email:email||'No linked roster email',full_name:t.full_name||'Teacher',role:'teacher',class_ids:assigned,profile_id:t.user_id||null,suspended:!t.is_active,created_at:t.created_at||new Date().toISOString(),unlinked_teacher_directory:!t.user_id&&!email&&!profiles.some(p=>p.id===t.id)});
- }
- return all;
+ return mergeRosterDirectory(rosterEntries,profiles,teachers,rawOfferings);
 }
 
 export async function addRosterEntry(
