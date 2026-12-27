@@ -4,7 +4,6 @@ import {
   Info,
   AlertTriangle,
   AlertOctagon,
-  X,
   Phone,
   ExternalLink,
 } from 'lucide-react';
@@ -14,30 +13,7 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { getActiveSiteAnnouncements } from '../../lib/db';
 import type { SiteAnnouncement, SiteAnnouncementType } from '../../types';
-
-const DISMISSED_STORAGE_KEY = 'scholario_dismissed_site_announcements';
-
-// Helper: load and save dismissed IDs with their updated_at timestamps
-function getDismissedMap(account: string): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(`${DISMISSED_STORAGE_KEY}:${account}`) || localStorage.getItem(DISMISSED_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveDismissed(account: string, id: string, updatedAt: string) {
-  if (typeof window === 'undefined') return;
-  try {
-    const map = getDismissedMap(account);
-    map[id] = updatedAt;
-    localStorage.setItem(`${DISMISSED_STORAGE_KEY}:${account}`, JSON.stringify(map));
-  } catch (err) {
-    console.warn('[AnnouncementBanner] Failed to save dismissal in localStorage:', err);
-  }
-}
+import {canShowBanner,siteBannerDismissals} from '../../lib/siteBanners';
 
 // Formats message by auto-detecting URLs and phone numbers
 export const FormattedMessage: React.FC<{ text: string; className?: string }> = ({ text, className = '' }) => {
@@ -65,7 +41,7 @@ export const FormattedMessage: React.FC<{ text: string; className?: string }> = 
             href={matchText}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-semibold underline underline-offset-2 decoration-current hover:opacity-85 transition-opacity"
+            className="inline items-center gap-1 font-semibold break-all underline underline-offset-2 decoration-current hover:opacity-85 transition-opacity"
             onClick={(e) => e.stopPropagation()}
           >
             <span>{matchText}</span>
@@ -170,7 +146,7 @@ export const AnnouncementBannerItem: React.FC<{
       role="alert"
       className={`relative w-full rounded-b-lg px-3.5 sm:px-6 py-2.5 sm:py-3 transition-all duration-300 ease-out flex items-center justify-between gap-3 min-h-[48px] overflow-hidden ${
         typeConfig.container
-      } ${isDismissing ? 'opacity-0 -translate-y-4 max-h-0 py-0 overflow-hidden' : 'opacity-100 translate-y-0 max-h-40'}`}
+      } ${isDismissing ? 'opacity-0 -translate-y-4 max-h-0 py-0 overflow-hidden' : 'opacity-100 translate-y-0'}`}
     >
       <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
         {/* Type Icon with subtle pulse for urgent */}
@@ -181,7 +157,7 @@ export const AnnouncementBannerItem: React.FC<{
         {/* Content text */}
         <div className="flex-1 text-xs sm:text-sm leading-snug flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {announcement.title && (
-            <span className="font-bold tracking-tight shrink-0">
+            <span className="font-bold tracking-tight break-words min-w-0">
               {announcement.title}
             </span>
           )}
@@ -198,7 +174,7 @@ export const AnnouncementBannerItem: React.FC<{
           aria-label="Dismiss announcement"
           title="Dismiss"
         >
-          <X size={16} />
+          <span className="text-xs font-semibold">Dismiss</span>
         </button>
       )}
     </div>
@@ -207,7 +183,7 @@ export const AnnouncementBannerItem: React.FC<{
 
 export const AnnouncementBanner: React.FC = () => {
   const { user, profile } = useAuth();
-  const account = user?.id || profile?.id;
+  const account = user?.id && user.id === profile?.id ? user.id : null;
   const userRole = profile?.role;
   const { enqueue, remove } = useDashboardFloatingAlerts();
   const [detail, setDetail] = useState<SiteAnnouncement | null>(null);
@@ -225,7 +201,7 @@ export const AnnouncementBanner: React.FC = () => {
     const alertId = (item: SiteAnnouncement) => `site-announcement:${identity}:${item.id}:${item.updated_at || item.created_at}`;
     const dismiss = (item: SiteAnnouncement) => {
       if (!active || !item.is_dismissible) return;
-      saveDismissed(identity, item.id, item.updated_at || item.created_at);
+      siteBannerDismissals.dismiss(identity,item.id);
       issued.delete(alertId(item));
       remove(alertId(item));
       if (detailRef.current?.id === item.id) setDetail(null);
@@ -234,16 +210,10 @@ export const AnnouncementBanner: React.FC = () => {
     const fetchBanners = async () => {
       const request = ++revision;
       try {
-        const announcements = await getActiveSiteAnnouncements(userRole, true);
+        const announcements = await getActiveSiteAnnouncements(userRole, true, account);
         if (!active || request !== revision) return;
-        const dismissedMap = getDismissedMap(identity);
         const visible = announcements.filter((item) => {
-          if (!item.is_active || (Array.isArray(item.audience) && !item.audience.includes(userRole as SiteAnnouncement['audience'][number]))) return false;
-          if (item.start_at && new Date(item.start_at).getTime() > Date.now()) return false;
-          if (item.end_at && new Date(item.end_at).getTime() <= Date.now()) return false;
-          if (!item.is_dismissible) return true;
-          const dismissedAt = dismissedMap[item.id];
-          return !dismissedAt || new Date(item.updated_at || item.created_at).getTime() > new Date(dismissedAt).getTime();
+          return canShowBanner(item,userRole)&&(!item.is_dismissible||!siteBannerDismissals.has(identity,item.id));
         }).sort((a, b) => {
           // Important messages precede routine announcements.
           if (a.type === 'urgent' && b.type !== 'urgent') return -1;
@@ -308,10 +278,10 @@ export const AnnouncementBanner: React.FC = () => {
   }, [account, userRole, enqueue, remove]);
 
   const handleDetailDismiss = () => {
-    if (!account || !userRole || !detail?.is_dismissible) return;
+    if (!account || !userRole || detailOwner !== `${account}:${userRole}` || !detail?.is_dismissible) return;
     const identity = `${account}:${userRole}`;
     const id = `site-announcement:${identity}:${detail.id}:${detail.updated_at || detail.created_at}`;
-    saveDismissed(identity, detail.id, detail.updated_at || detail.created_at);
+    siteBannerDismissals.dismiss(identity,detail.id);
     registered.current.delete(id);
     remove(id);
     setDetail(null);
@@ -326,7 +296,7 @@ export const AnnouncementBanner: React.FC = () => {
       subtitle={typeConfig.label}
       onClose={() => detail.is_dismissible ? handleDetailDismiss() : setDetail(null)}
       footer={detail.is_dismissible ? (
-        <button type="button" className="rounded-xl px-4 py-3 font-semibold text-sm text-white bg-violet-700" onClick={handleDetailDismiss}>
+        <button type="button" className="rounded-xl px-4 py-3 font-semibold text-sm text-white bg-[#191e2a]" onClick={handleDetailDismiss}>
           Dismiss announcement
         </button>
       ) : undefined}
