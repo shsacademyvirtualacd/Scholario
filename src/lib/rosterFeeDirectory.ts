@@ -57,5 +57,35 @@ export function rosterFeeStatusLabel(status: string): string {
   if(status==='checking')return 'Checking status';
   if(status==='unknown')return 'Status unavailable';
   if(status==='unrecorded')return 'No fee record';
+  if(status==='pending')return 'Pending payment review';
+  if(status==='paid')return 'Paid';
+  if(status==='unpaid')return 'Unpaid';
   return status;
+}
+
+export function showRosterFeeFailure(hasSnapshot:boolean, verified:boolean, checking:boolean, directoryError:string):boolean {
+  return hasSnapshot&&!verified&&!checking&&!directoryError;
+}
+
+/** Profile edits do not imply payment consent. An explicit same-status choice
+ * still requires a fresh exact readback; a changed choice uses the existing
+ * verified payment/receipt mutation before readback. */
+export async function verifyRosterFeeIntent(input: {
+  touched:boolean; verified:boolean; studentId:string;
+  original: string; selected:RosterFeeRow['status'];
+  write:()=>Promise<{auditNoteSaved:boolean}>;
+  read:()=>Promise<Pick<RosterFeeRow,'student_id'|'status'>|null>;
+}):Promise<{kind:'none'}|{kind:'unchanged'|'changed';status:RosterFeeRow['status'];auditNoteSaved:boolean}> {
+  if(!input.touched)return {kind:'none'};
+  if(!input.verified||!input.studentId||!['paid','pending','unpaid'].includes(input.original))throw new Error('Fee status unavailable. Refresh before changing payment.');
+  const changed=input.original!==input.selected;
+  const result=changed?await input.write():{auditNoteSaved:true};
+  const current=await input.read();
+  if(current?.student_id!==input.studentId||current.status!==input.selected)throw new Error('The requested payment status is not confirmed. Refresh and review the current payment record.');
+  return {kind:changed?'changed':'unchanged',status:current.status,auditNoteSaved:result.auditNoteSaved};
+}
+
+/** Paid is a financial fact even when the registration workflow is still pending. */
+export function rosterPaidBadgeLabel(activeAccount:boolean):string {
+  return activeAccount?'Active · Paid':'Paid · registration pending';
 }
