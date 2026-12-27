@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Settings, ShieldCheck, Clock, Search, Check,
   AlertCircle, Save, Loader2, Coins, BookOpen,
   CheckCircle2,
-  AlertTriangle, RefreshCw
+  AlertTriangle, ChevronRight
 } from 'lucide-react';
 import AdminShell from '../../components/admin/AdminShell';
-import SectionHeader from '../../components/ui/SectionHeader';
+import { displayRupees, formatFeeDate, filterFeeQueue, reviewQueueSummary } from '../../components/common/feeWorkspaceModel';
+import '../../components/common/fee-workspace.css';
+import { useAuth } from '../../features/auth/AuthContext';
 import { 
   getUniversalFeeConfig, saveUniversalFeeConfig, 
   getPendingFeeStatuses, reviewPendingPayment, adminRejectPayment, clearPaidStudentFeeLock,
@@ -24,14 +26,19 @@ import {
   updateSubjectPricingSettings,
 } from '../../lib/subjectEnrollmentService';
 import { toast } from 'sonner';
-import { isRedesignEnabled } from '../../lib/featureFlags';
 import { AdminPendingCard } from '../../components/admin/fees/AdminPendingCard';
 import { ReceiptViewerModal, ReceiptViewerData } from '../../components/admin/ReceiptViewerModal';
 
 export const AdminFeesPage: React.FC = () => {
-  const isMobile = useMobile();
-  // Tabs
-  const [activeTab, setActiveTab] = useState<'pending' | 'configs'>('pending');
+  const {profile}=useAuth();
+  return <AdminFeesContent key={profile?.id||'signed-out'} adminId={profile?.role==='admin'?profile.id:''}/>;
+};
+const AdminFeesContent:React.FC<{adminId:string}>=({adminId})=>{
+  const isMobile=useMobile();
+  const pendingGeneration=useRef(0);
+  const [activeTab,setActiveTab]=useState<'pending'|'configs'|'pricing'>('pending');
+  const [queueBoard,setQueueBoard]=useState('all');
+  const [openReviewId,setOpenReviewId]=useState<string|null>(null);
   const [receiptModalData, setReceiptModalData] = useState<ReceiptViewerData | null>(null);
 
   // Loaders & Errors
@@ -44,6 +51,7 @@ export const AdminFeesPage: React.FC = () => {
     pending?: { message: string; code?: string; details?: string };
     configs?: { message: string; code?: string; details?: string };
     classes?: { message: string; code?: string; details?: string };
+    pricing?: {message:string;code?:string;details?:string};
   }>({});
   const [successNotif, setSuccessNotif] = useState<string | null>(null);
 
@@ -55,7 +63,7 @@ export const AdminFeesPage: React.FC = () => {
 
   // Config Form States
   const [instructions, setInstructions] = useState<string>('');
-  const [whatsappNum, setWhatsappNum] = useState<string>('+92 3222314436');
+  const [whatsappNum, setWhatsappNum] = useState<string>('');
   const [whatsappError, setWhatsappError] = useState<string | null>(null);
   const [whatsappTouched, setWhatsappTouched] = useState<boolean>(false);
   const [suggestedFix, setSuggestedFix] = useState<string | null>(null);
@@ -110,6 +118,8 @@ export const AdminFeesPage: React.FC = () => {
   };
 
   const loadData = async () => {
+    if(!adminId){setLoading(false);setError('Sign in as an administrator.');return;}
+    const request=++pendingGeneration.current;
     try {
       setLoading(true);
       setError(null);
@@ -117,6 +127,7 @@ export const AdminFeesPage: React.FC = () => {
         pending?: { message: string; code?: string; details?: string };
         configs?: { message: string; code?: string; details?: string };
         classes?: { message: string; code?: string; details?: string };
+        pricing?: {message:string;code?:string;details?:string};
       } = {};
 
       const [
@@ -128,11 +139,11 @@ export const AdminFeesPage: React.FC = () => {
         getPendingFeeStatuses(),
         getUniversalFeeConfig(),
         getClassesWithFeeConfigs(),
-        getSubjectPricingSettings(),
+        getSubjectPricingSettings(true),
       ]);
 
       if (pendingRes.status === 'fulfilled') {
-        setPendingList(pendingRes.value || []);
+        if(request===pendingGeneration.current)setPendingList(pendingRes.value || []);
       } else {
         const err = pendingRes.reason;
         console.error('[AdminFeesPage:loadData] Pending fee status query error:', {
@@ -154,8 +165,8 @@ export const AdminFeesPage: React.FC = () => {
           setInstructions(configData.payment_instructions);
           setWhatsappNum(configData.whatsapp_number);
         } else {
-          setInstructions('Easypaisa:\nNumber: 03335292094\nName: Sadia Fatima\n\nJazzCash:\nNumber: 03058969050\nName: Haseena Bibi');
-          setWhatsappNum('03222314436');
+          setInstructions('');
+          setWhatsappNum('');
         }
       } else {
         const err = configRes.reason;
@@ -188,9 +199,9 @@ export const AdminFeesPage: React.FC = () => {
       if (subjectPricingRes.status === 'fulfilled' && subjectPricingRes.value) {
         setPerSubjectFee(subjectPricingRes.value.per_subject_fee);
         setAutoUpgradeThreshold(subjectPricingRes.value.auto_upgrade_threshold);
-      }
+      }else errors.pricing={message:'Shared subject pricing is not verified. Local-only settings cannot be saved as shared rates.'};
 
-      setQueryErrors(errors);
+      setQueryErrors(prev=>({...errors,...(request!==pendingGeneration.current?{pending:prev.pending}:{})}));
 
       const errKeys = Object.keys(errors) as (keyof typeof errors)[];
       if (errKeys.length > 0) {
@@ -200,6 +211,7 @@ export const AdminFeesPage: React.FC = () => {
         setError(`Database Error: ${detailStr}`);
       }
     } catch (err: any) {
+      if(request===pendingGeneration.current)setQueryErrors(prev=>({...prev,pending:{message:'Payment queue could not be verified.'},configs:{message:'Payment setup could not be verified.'},classes:{message:'Class rates could not be verified.'},pricing:{message:'Subject pricing could not be verified.'}}));
       console.error('[AdminFeesPage:loadData] Unexpected failure:', err);
       setError(err?.message || 'Unexpected failure occurred while loading fee data.');
     } finally {
@@ -209,18 +221,22 @@ export const AdminFeesPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [adminId]);
 
   // Do not replace the last verified review list with an empty list on failure.
   useRealtimeTable({
     table: 'fee_statuses',
     debounceMs: 200,
     onAny: async () => {
+      if(!adminId)return;
+      const request=++pendingGeneration.current;
       try{
         const fresh=await getPendingFeeStatuses();
+        if(request!==pendingGeneration.current)return;
         setPendingList(fresh);
         setQueryErrors(prev=>({...prev,pending:undefined}));
       }catch(err:any){
+        if(request!==pendingGeneration.current)return;
         setQueryErrors(prev=>({...prev,pending:{message:err?.message||'Payment review list unavailable. Refresh before changing payment.'}}));
       }
     },
@@ -298,6 +314,7 @@ export const AdminFeesPage: React.FC = () => {
     try {
       setSaving(true);
       setError(null);
+      if(queryErrors.configs)throw new Error('Verify the current payment setup before saving.');
       if(!instructions.trim())throw new Error('Enter verified payment account instructions.');
       await saveUniversalFeeConfig(instructions.trim(), phoneValidation.normalized);
       showNotification('Universal fee configuration successfully saved!');
@@ -314,7 +331,8 @@ export const AdminFeesPage: React.FC = () => {
       setSavingSubjectPricing(true);
       setError(null);
       if (!Number.isSafeInteger(perSubjectFee) || perSubjectFee<100 || perSubjectFee%100!==0 || !Number.isInteger(autoUpgradeThreshold) || autoUpgradeThreshold<1 || autoUpgradeThreshold>10) throw new Error('Enter a valid subject fee and threshold from 1 to 10.');
-      await updateSubjectPricingSettings({per_subject_fee:perSubjectFee,auto_upgrade_threshold:autoUpgradeThreshold});
+      if(queryErrors.pricing)throw new Error('Shared pricing settings are not available. No local-only change was made.');
+      await updateSubjectPricingSettings({per_subject_fee:perSubjectFee,auto_upgrade_threshold:autoUpgradeThreshold},true);
       showNotification('Per-subject tuition fee & auto-upgrade threshold successfully updated!');
     } catch (err: any) {
       console.error(err);
@@ -335,6 +353,7 @@ export const AdminFeesPage: React.FC = () => {
       catch (err) { setError(err instanceof Error ? err.message : 'Payment saved; fee lock release could not be verified. Review roster.'); }
       
       // Update local state
+      pendingGeneration.current++;
       setPendingList(prev => prev.filter(item => item.student_id !== studentId));
       setAuditNotes(prev => {
         const copy = { ...prev };
@@ -373,27 +392,20 @@ export const AdminFeesPage: React.FC = () => {
     }));
   };
 
-  // Filter list
-  const filteredPending = pendingList.filter(item => 
-    item.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.class_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (Array.isArray(item.subjects) && item.subjects.some((s: string) => s.toLowerCase().includes(searchTerm.toLowerCase())))
-  );
-
+  const filteredPending=filterFeeQueue(pendingList,searchTerm,queueBoard);
+  const summary=reviewQueueSummary(pendingList,!loading&&!queryErrors.pending);
   const filteredClasses = selectedBoardFilter === 'all'
     ? classesList
     : classesList.filter((c) => c.board_id === selectedBoardFilter);
 
   return (
     <AdminShell>
-      <div className="space-y-6">
+      <div className="sch-fee-workspace space-y-5">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <SectionHeader
-            title="Institutional Fee Management"
-            description="Manage active student billing, per-class tuition rates across all boards (FBISE, Punjab, Sindh, KPK, Balochistan, Cambridge O/A Levels & IELTS), and WhatsApp verification."
-          />
-        </div>
+        <header className="sch-fee-heading">
+          <div><p>ACADEMIC OPERATIONS</p><h1>Fee verification</h1><span>Manage the payment queue and shared tuition settings.</span></div>
+          {activeTab==='pending'&&<label className="sch-fee-board">Board<select value={queueBoard} onChange={e=>{setQueueBoard(e.target.value);setOpenReviewId(null);}}><option value="all">All boards</option>{BOARDS.map(b=><option key={b.id} value={b.id}>{b.shortName}</option>)}</select></label>}
+        </header>
 
         {/* Success Toast */}
         {successNotif && (
@@ -420,58 +432,16 @@ export const AdminFeesPage: React.FC = () => {
               onClick={() => loadData()}
               className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#dc2626] text-white rounded-lg text-xs font-bold hover:bg-rose-700 transition-colors shrink-0 shadow-2xs"
             >
-              <RefreshCw size={13} />
               Retry Failed Queries
             </button>
           </div>
         )}
 
-        {/* Tab Controls */}
-        <div className={`flex border-b border-[#E5E5E5] pb-px ${isMobile ? 'flex-col gap-0' : 'items-center gap-1'}`}>
-          <button
-            onClick={() => setActiveTab('pending')}
-            className={`flex items-center gap-2 transition-all duration-200 ${
-              isMobile
-                ? `px-4 py-3 text-xs font-bold border-b-2 w-full ${
-                    activeTab === 'pending'
-                      ? 'border-[#F4C430] text-[#111111] bg-amber-50/30'
-                      : 'border-transparent text-[#737373]'
-                  }`
-                : `px-4 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 ${
-                    activeTab === 'pending'
-                      ? 'border-[#F4C430] text-[#111111]'
-                      : 'border-transparent text-[#737373] hover:text-[#262626]'
-                  }`
-            }`}
-          >
-            <Clock size={14} />
-            <span>Pending Verification</span>
-            {queryErrors.pending ? (
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-200">Error</span>
-            ) : (
-              <span className="text-xs">({pendingList.length})</span>
-            )}
-          </button>
-          <button
-            onClick={() => setActiveTab('configs')}
-            className={`flex items-center gap-2 transition-all duration-200 ${
-              isMobile
-                ? `px-4 py-3 text-xs font-bold border-b-2 w-full ${
-                    activeTab === 'configs'
-                      ? 'border-[#F4C430] text-[#111111] bg-amber-50/30'
-                      : 'border-transparent text-[#737373]'
-                  }`
-                : `px-4 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 ${
-                    activeTab === 'configs'
-                      ? 'border-[#F4C430] text-[#111111]'
-                      : 'border-transparent text-[#737373] hover:text-[#262626]'
-                  }`
-            }`}
-          >
-            <Settings size={14} />
-            Fee Configuration & Rates
-          </button>
-        </div>
+        <nav className="sch-fee-nav" aria-label="Fee workspace sections">
+          <button type="button" aria-pressed={activeTab==='pending'} onClick={()=>setActiveTab('pending')}>Pending{loading||queryErrors.pending?'': ' · '+pendingList.length}</button>
+          <button type="button" aria-pressed={activeTab==='configs'} onClick={()=>setActiveTab('configs')}>Class rates</button>
+          <button type="button" aria-pressed={activeTab==='pricing'} onClick={()=>setActiveTab('pricing')}>Price manager</button>
+        </nav>
 
         {loading ? (
           <div className="card py-20 flex flex-col items-center justify-center gap-3 interactive">
@@ -480,178 +450,38 @@ export const AdminFeesPage: React.FC = () => {
           </div>
         ) : (
           <div>
-            {/* Tab 1: Pending Approvals */}
-            {activeTab === 'pending' && (
-              <div className="space-y-4">
-                {/* Search Bar */}
-                <div className="card bg-white border border-[#E5E5E5] p-4 interactive">
-                  <div className="relative w-full sm:max-w-xs">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#A3A3A3]" />
-                    <input
-                      type="text"
-                      placeholder="Search pending students by name..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="input pl-9 py-2 text-xs w-full bg-[#FAFAFA] border-[#F0F0F0]"
-                    />
-                  </div>
-                </div>
-
-                {/* Query Error State or List */}
-                {queryErrors.pending ? (
-                  <div className="bg-rose-50 border border-rose-200 rounded-2xl p-8 text-center space-y-4">
-                    <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto">
-                      <AlertTriangle size={24} />
-                    </div>
-                    <div className="max-w-md mx-auto space-y-2">
-                      <h3 className="text-sm font-black text-rose-900">Failed to Retrieve Fee Verification Records</h3>
-                      <p className="text-xs font-medium text-rose-700">
-                        {queryErrors.pending.message}
-                      </p>
-                      {(queryErrors.pending.code || queryErrors.pending.details) && (
-                        <div className="text-[11px] font-mono text-rose-800 bg-white/80 p-3 rounded-xl text-left border border-rose-200 break-all space-y-1">
-                          {queryErrors.pending.code && <div><span className="font-bold">Error Code:</span> {queryErrors.pending.code}</div>}
-                          {queryErrors.pending.details && <div><span className="font-bold">Details:</span> {queryErrors.pending.details}</div>}
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => loadData()}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700 transition-all shadow-sm"
-                      >
-                        <RefreshCw size={14} />
-                        Retry Verification Query
+            {activeTab==='pending'&&<div className="sch-fee-columns">
+              <section className="sch-fee-panel">
+                <div className="flex justify-between items-center gap-3"><h2>Payment queue</h2>{!queryErrors.pending&&<span className="text-xs text-slate-500">{filteredPending.length} displayed</span>}</div>
+                <label className="sch-fee-search"><Search size={17}/><span className="sr-only">Search pending students</span><input placeholder="Search name, class or receipt file" value={searchTerm} onChange={e=>setSearchTerm(e.target.value)}/></label>
+                {queryErrors.pending?<div role="alert" className="p-4 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-sm space-y-2"><strong>Payment queue unavailable</strong><p>{queryErrors.pending.message}</p><button type="button" onClick={()=>void loadData()} className="font-bold underline min-h-[44px]">Retry verification query</button></div>:filteredPending.length===0?<div className="py-10 text-center"><ShieldCheck size={30} className="mx-auto text-[#92701c] mb-3"/><h3 className="font-bold">{pendingList.length?'No matching payments':'No payments awaiting verification'}</h3><p className="sch-fee-caption">{pendingList.length?'Try a different board or search.':'The currently loaded queue is empty.'}</p></div>:<div className="sch-fee-queue">
+                  {filteredPending.map(item=>{
+                    const opened=openReviewId===item.student_id;
+                    return <div key={JSON.stringify([item.student_id,item.review_snapshot,item.proof_url])}>
+                      <button type="button" className="sch-fee-queue-row" aria-expanded={opened} onClick={()=>setOpenReviewId(opened?null:item.student_id)}>
+                        <span className="sch-fee-avatar" aria-hidden="true">{String(item.full_name||'Student').trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()}</span>
+                        <span className="sch-fee-queue-name"><strong>{item.full_name||'Student'}</strong><small>{item.class_name||'Class unavailable'} · {item.proof_url?'Receipt attached':'Manual review'}</small></span>
+                        <span className="sch-fee-queue-amount">{displayRupees(item.amount)}</span><ChevronRight size={17}/>
                       </button>
-                    </div>
-                  </div>
-                ) : filteredPending.length === 0 ? (
-                  <div className="card text-center py-16 interactive">
-                    <ShieldCheck size={32} className="mx-auto text-emerald-500 mb-3" />
-                    <h3 className="text-sm font-bold text-[#111111]">All caught up!</h3>
-                    <p className="text-xs text-[#737373] mt-1">There are no student fee payments awaiting verification.</p>
-                  </div>
-                ) : isRedesignEnabled() ? (
-                  <div className="grid grid-cols-1 gap-4">
-                    {filteredPending.map((item) => (
-                      <AdminPendingCard
-                        key={JSON.stringify([item.student_id,item.review_snapshot,item.proof_url])}
-                        item={item}
-                        onApprove={async (sId, note) => {
-                          if (note) handleAuditNoteChange(sId, note);
+                      {opened&&<div className="sch-fee-review-detail">
+                        <AdminPendingCard item={item} onApprove={async(sId,note)=>{
+                          if(note)handleAuditNoteChange(sId,note);
                           await handleApprovePayment(sId,note,item.review_snapshot);
-                        }}
-                        onReject={(id,reason)=>handleRejectPayment(id,reason,item.review_snapshot)}
-                        onOpenReceiptViewer={(data) => setReceiptModalData(data)}
-                        isApproving={approvingIds[item.student_id]}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-4">
-                    {filteredPending.map((item) => (
-                      <div key={item.student_id} className="bg-white rounded-2xl border border-[#E5E5E5] p-6 flex flex-col gap-4">
-                        {/* Student Meta */}
-                        <div className="space-y-2 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-sm font-extrabold text-[#111111]">{item.full_name}</span>
-                            <span className="badge badge-gray text-[10px] whitespace-nowrap">{item.class_name}</span>
-                            {item.plan_type === 'custom' && item.subjects && item.subjects.length > 0 ? (
-                              <span className="px-2 py-0.5 rounded-md bg-purple-50 border border-purple-200 text-purple-800 text-[10px] font-bold whitespace-nowrap">
-                                {item.subjects.length} Active {item.subjects.length === 1 ? 'Subject' : 'Subjects'}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-800 text-[10px] font-bold whitespace-nowrap">
-                                All Subjects Package
-                              </span>
-                            )}
-                            {item.original_amount && item.amount && item.original_amount > item.amount ? (
-                              <div className="flex items-center gap-1.5 whitespace-nowrap">
-                                <span className="text-xs line-through text-slate-400 font-bold">
-                                  PKR {item.original_amount.toLocaleString()}
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-black">
-                                  PKR {item.amount.toLocaleString()} / term
-                                </span>
-                              </div>
-                            ) : item.amount && typeof item.amount === 'number' && item.amount > 0 ? (
-                              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-black whitespace-nowrap">
-                                PKR {item.amount.toLocaleString()} / term
-                              </span>
-                            ) : null}
-                            {item.explanation_label && (
-                              <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1 bg-emerald-50/70 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                <CheckCircle2 size={11} className="text-emerald-600" />
-                                {item.explanation_label}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Active Enrolled Subjects Pills */}
-                          {item.subjects && item.subjects.length > 0 && (
-                            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                              <span className="text-[10px] text-[#737373] font-bold uppercase tracking-wider mr-1">
-                                Active Subjects:
-                              </span>
-                              {item.subjects.map((subj: string, sIdx: number) => (
-                                <span
-                                  key={sIdx}
-                                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-[#FAFAFA] border border-[#E5E5E5] text-[#262626] whitespace-nowrap"
-                                >
-                                  {subj}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-
-                          {item.email && <p className="text-xs text-[#737373]">{item.email}</p>}
-
-                          {item.submission_note && (
-                            <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 font-medium leading-relaxed mt-1">
-                              <span className="font-bold text-amber-900">Proof Submission Details: </span>
-                              {item.submission_note}
-                            </div>
-                          )}
-
-                          <div className="flex items-center gap-1.5 text-[10px] text-[#A3A3A3] font-semibold mt-1">
-                            <Clock size={11} />
-                            <span>Submitted: {new Date(item.updated_at).toLocaleString()}</span>
-                          </div>
-                        </div>
-
-                        {/* Audit Input & Verify Button */}
-                        <div className={`flex gap-3 ${isMobile ? 'flex-col' : 'flex-row items-center'}`}>
-                          <input
-                            type="text"
-                            placeholder="Optional audit log comment..."
-                            value={auditNotes[item.student_id] || ''}
-                            onChange={(e) => handleAuditNoteChange(item.student_id, e.target.value)}
-                            className="input py-2 text-xs bg-[#FAFAFA] w-full"
-                          />
-                          <button
-                            onClick={() => handleApprovePayment(item.student_id,undefined,item.review_snapshot)}
-                            disabled={approvingIds[item.student_id]}
-                            className={`btn btn-gold flex items-center justify-center gap-1.5 py-2 text-xs font-bold shrink-0 disabled:opacity-50 ${isMobile ? 'w-full px-4' : 'px-5'}`}
-                          >
-                            {approvingIds[item.student_id] ? (
-                              <Loader2 size={14} className="animate-spin shrink-0" />
-                            ) : (
-                              <Check size={14} />
-                            )}
-                            Approve & Mark Paid
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+                        }} onReject={(id,reason)=>handleRejectPayment(id,reason,item.review_snapshot)} onOpenReceiptViewer={setReceiptModalData} isApproving={approvingIds[item.student_id]}/>
+                      </div>}
+                    </div>;
+                  })}
+                </div>}
+              </section>
+              <aside className="sch-fee-secondary">
+                <section className="sch-fee-panel"><h2>Queue overview</h2><dl><div className="sch-fee-pair"><dt>Waiting</dt><dd>{summary.pending??'Unavailable'}</dd></div><div className="sch-fee-pair"><dt>Receipts attached</dt><dd>{summary.withReceipt??'Unavailable'}</dd></div><div className="sch-fee-pair"><dt>Manual review</dt><dd>{summary.manual??'Unavailable'}</dd></div><div className="sch-fee-pair"><dt>Oldest dated receipt</dt><dd>{summary.oldestReceipt?formatFeeDate(summary.oldestReceipt,true):'Not available'}</dd></div></dl></section>
+                <section className="sch-fee-panel"><h2 className="flex gap-2 items-center"><ShieldCheck className="text-[#92701c]" size={20}/> Review each receipt</h2><p className="sch-fee-caption">Confirm the amount, recipient, date and transaction reference before approving or rejecting. Open a student’s row to review the actual proof and existing safeguards.</p></section>
+              </aside>
+            </div>}
 
             {/* Tab 2: Configurations */}
             {activeTab === 'configs' && (
-              <div className="space-y-8 max-w-4xl mx-auto">
+              <div className="space-y-5">
                 {/* Section 1: Per-Class Tuition Rates */}
                 <div className="bg-white rounded-2xl border border-[#E5E5E5] p-6 space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#F5F5F5] pb-4">
@@ -723,7 +553,7 @@ export const AdminFeesPage: React.FC = () => {
                                   </span>
                                 ) : (
                                   <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                    Unset (PKR 0) — will insert row
+                                    Unset (PKR 0) — not configured
                                   </span>
                                 )}
                               </div>
@@ -745,7 +575,7 @@ export const AdminFeesPage: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => handleSaveSingleClassFee(cls.id)}
-                                disabled={savingClassId === cls.id || savingClasses}
+                                disabled={savingClassId === cls.id || savingClasses || Boolean(queryErrors.classes)}
                                 title="Save this class rate"
                                 className="p-2 rounded-lg bg-slate-100 hover:bg-[#F4C430] text-slate-700 hover:text-black transition-colors disabled:opacity-50"
                               >
@@ -764,7 +594,7 @@ export const AdminFeesPage: React.FC = () => {
                     <div className="pt-4 border-t border-[#F5F5F5] flex justify-end">
                       <button
                         type="submit"
-                        disabled={savingClasses}
+                        disabled={savingClasses||Boolean(queryErrors.classes)}
                         className="btn btn-gold flex items-center justify-center gap-1.5 px-6 py-2 text-xs font-bold"
                       >
                         {savingClasses ? (
@@ -783,8 +613,11 @@ export const AdminFeesPage: React.FC = () => {
                   </form>
                 </div>
 
+              </div>)}
+            {activeTab==='pricing'&&(<div className="space-y-5 max-w-4xl">
                 {/* Section 2: Per-Subject Pricing & Silent Auto-Upgrade Threshold */}
-                <form onSubmit={handleSaveSubjectPricing} className="bg-white rounded-2xl border border-[#E5E5E5] p-6 space-y-6">
+                <form onSubmit={handleSaveSubjectPricing} className="sch-fee-panel space-y-6">
+                  {queryErrors.pricing&&<p role="alert" className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{queryErrors.pricing.message} Configured class rates remain independently available.</p>}
                   <div className="flex items-center gap-2 border-b border-[#F5F5F5] pb-3">
                     <BookOpen size={16} className="text-[#F4C430]" />
                     <div>
@@ -797,14 +630,14 @@ export const AdminFeesPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <fieldset hidden={Boolean(queryErrors.pricing)} disabled={Boolean(queryErrors.pricing)} className={queryErrors.pricing?"hidden":"grid grid-cols-1 sm:grid-cols-2 gap-6"}>
                     {/* Per-Subject Fee */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <label className="block text-xs font-bold text-[#262626]">
                           Per-Subject Tuition Fee (PKR)
                         </label>
-                        <span className="text-[10px] text-[#737373] font-medium">Default: Rs. 1,000</span>
+                        
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-black text-[#737373]">PKR</span>
@@ -830,7 +663,7 @@ export const AdminFeesPage: React.FC = () => {
                         <label className="block text-xs font-bold text-[#262626]">
                           Silent Auto-Upgrade Subject Threshold
                         </label>
-                        <span className="text-[10px] text-[#737373] font-medium">Default: 3 subjects</span>
+                        
                       </div>
                       <input
                         type="number"
@@ -846,12 +679,12 @@ export const AdminFeesPage: React.FC = () => {
                         Above this threshold, the standard all-subjects class rate applies.
                       </span>
                     </div>
-                  </div>
+                  </fieldset>
 
                   {/* Pricing Matrix Preview */}
-                  <div className="p-4 bg-[#F9F9F9] rounded-xl border border-[#E5E5E5] space-y-2">
+                  <div hidden={Boolean(queryErrors.pricing)} className={queryErrors.pricing?"hidden":"p-4 bg-[#F9F9F9] rounded-xl border border-[#E5E5E5] space-y-2"}>
                     <span className="text-xs font-bold text-[#111111] block">
-                      Billing preview for current inputs
+                      Billing preview only (not a confirmed rate)
                     </span>
                     {Number.isInteger(autoUpgradeThreshold) && autoUpgradeThreshold >= 1 && autoUpgradeThreshold <= 10 && perSubjectFee >= 100 && perSubjectFee % 100 === 0 ? (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -872,7 +705,7 @@ export const AdminFeesPage: React.FC = () => {
                   <div className="pt-4 border-t border-[#F5F5F5] flex justify-end">
                     <button
                       type="submit"
-                      disabled={savingSubjectPricing}
+                      disabled={savingSubjectPricing||Boolean(queryErrors.pricing)}
                       className="btn btn-gold flex items-center justify-center gap-1.5 px-6 py-2.5 text-xs font-bold interactive"
                     >
                       {savingSubjectPricing ? (
@@ -916,7 +749,7 @@ export const AdminFeesPage: React.FC = () => {
                         value={whatsappNum}
                         onChange={handleWhatsappChange}
                         onBlur={handleWhatsappBlur}
-                        placeholder="+92 3058969050"
+                        placeholder="+92 3XXXXXXXXX"
                         className={`input py-2 text-xs w-full transition-colors ${
                           whatsappError && whatsappTouched
                             ? 'border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500/20'
@@ -959,7 +792,7 @@ export const AdminFeesPage: React.FC = () => {
                         value={instructions}
                         onChange={(e) => setInstructions(e.target.value)}
                         className="input py-2 text-xs font-mono leading-relaxed"
-                        placeholder="Easypaisa:&#10;Number: 03335292094&#10;Name: Sadia Fatima"
+                        placeholder="Enter verified provider, account number and account title"
                       />
                     </div>
                   </div>
@@ -967,7 +800,7 @@ export const AdminFeesPage: React.FC = () => {
                   <div className="pt-4 border-t border-[#F5F5F5] flex justify-end">
                     <button
                       type="submit"
-                      disabled={saving}
+                      disabled={saving||Boolean(queryErrors.configs)}
                       className="btn btn-gold flex items-center justify-center gap-1.5 px-6 py-2.5 text-xs font-bold interactive"
                     >
                       {saving ? (
