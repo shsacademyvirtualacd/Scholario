@@ -445,17 +445,19 @@ serve(async (req: Request) => {
           const { data: enrolls } = await supabase
             .from("enrollments")
             .select("student_id")
+            .is("retired_at", null)
             .eq("offering_id", slot.offering_id);
           enrolled_student_ids = (enrolls || []).map((e: any) => e.student_id);
         }
 
-        if (enrolled_student_ids.length === 0 && slot.class_id) {
+        if (!slot.offering_id && enrolled_student_ids.length === 0 && slot.class_id) {
           const { data: classStudents } = await supabase
             .from("profiles")
-            .select("id")
+            .select("id,plan_type,admin_academic_plan_managed_at")
             .eq("role", "student")
+            .is("admin_academic_plan_managed_at", null)
             .eq("class_id", slot.class_id);
-          enrolled_student_ids = (classStudents || []).map((s: any) => s.id);
+          enrolled_student_ids = (classStudents || []).filter((s: any)=>s.plan_type!=="custom").map((s: any) => s.id);
         }
 
         const is_exam = /exam|paper|assessment|quiz/i.test(`${subjectName} ${batchName}`);
