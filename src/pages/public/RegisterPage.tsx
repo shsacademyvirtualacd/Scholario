@@ -14,6 +14,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
+import { parseEnrollmentSelection, rememberEnrollment } from '../../lib/enrollmentSelection';
 import Logo from '../../components/ui/Logo';
 import RevisionTestSession from '../../components/home/RevisionTestSession';
 import { normalizeEmail, mapAuthError, evaluatePasswordStrength } from '../../utils/authErrors';
@@ -31,6 +32,7 @@ export const RegisterPage: React.FC = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(()=>{const intent=parseEnrollmentSelection(new URLSearchParams(location.search));if(intent)rememberEnrollment(intent);},[location.search]);
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname;
 
   // Form inputs

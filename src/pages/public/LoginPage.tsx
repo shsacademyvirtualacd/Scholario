@@ -337,7 +337,7 @@ const LoginPage: React.FC = () => {
                   </Link>
 
                   <a
-                    href="https://wa.me/9230586969050?text=Hi%2C%20I%20would%20like%20assistance%20with%20SHS%20Virtual%20Academy%20admissions%20and%20roster%20access."
+                    href="https://wa.me/923058969050?text=Hi%2C%20I%20would%20like%20assistance%20with%20SHS%20Virtual%20Academy%20admissions%20and%20roster%20access."
                     target="_blank"
                     rel="noopener noreferrer"
                     className="min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#25D366]/10 hover:bg-[#25D366]/20 border border-[#25D366]/30 text-[#128C7E] dark:text-[#25D366] text-xs font-bold transition-colors"
