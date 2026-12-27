@@ -1,5 +1,7 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../env';
+import { resolveSageActor, sageAccessResponse } from '../../_lib/sageAccess';
+import { boundedSageJson, validateSageTranscription, SAGE_TRANSCRIBE_REQUEST_MAX } from '../../_lib/sageVoiceInput';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { SAGE_AI_MODELS, SAGE_MODEL_FALLBACK_CHAIN } from '../../../src/lib/knowledgeBaseService';
 
@@ -19,21 +21,12 @@ export async function onRequestOptions(): Promise<Response> {
 export async function onRequestPost(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env } = context;
 
+  let audio_base64:string,mime_type:string;
+  try{
+    await resolveSageActor(request,env,undefined,false);
+    ({audio_base64,mime_type}=validateSageTranscription(await boundedSageJson(request,SAGE_TRANSCRIBE_REQUEST_MAX)));
+  }catch(error){return sageAccessResponse(error);}
   try {
-    const body = (await request.json().catch(() => ({}))) as {
-      audio_base64?: string;
-      mime_type?: string;
-    };
-
-    const { audio_base64, mime_type = 'audio/webm' } = body;
-
-    if (!audio_base64 || typeof audio_base64 !== 'string') {
-      return new Response(
-        JSON.stringify({ error: 'audio_base64 string is required' }),
-        { status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
-      );
-    }
-
     const apiKey =
       env?.GEMINI_API_KEY ||
       (env as any)?.GOOGLE_API_KEY ||

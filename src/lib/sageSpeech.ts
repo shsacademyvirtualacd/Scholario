@@ -31,7 +31,7 @@ export interface AvatarVoiceSettings {
 
 export type AvatarVoicePreference = AvatarVoiceSettings;
 
-const VOICE_PREFS_STORAGE_KEY = 'scholario_sage_voice_prefs_v1';
+const VOICE_PREFS_STORAGE_KEY = 'scholario_sage_voice_prefs_v2';
 
 const URDU_SCRIPT_REGEX = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
@@ -218,6 +218,8 @@ interface SpeechCallbacks {
 
 class SageSpeechManager {
   private currentMessageId: string | null = null;
+  private accountOwner: string | null = null;
+  private playbackGeneration=0;
   private status: SpeechPlaybackStatus = 'idle';
   private speed: SpeechSpeed = 1;
   private activeCharacterId: SageCharacterId = 'sage-classic';
@@ -242,7 +244,6 @@ class SageSpeechManager {
   private abortController: AbortController | null = null;
 
   constructor() {
-    this.loadSavedVoicePrefs();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       this.refreshVoices();
       try {
@@ -265,42 +266,39 @@ class SageSpeechManager {
     }
   }
 
-  private loadSavedVoicePrefs() {
-    if (typeof window === 'undefined') return;
-    try {
-      const raw = localStorage.getItem(VOICE_PREFS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          this.voicePrefs = parsed;
-        }
-      }
-    } catch {}
+  public bindAccount(owner:string|null) {
+    if(this.accountOwner===owner)return;
+    this.stop();
+    this.accountOwner=owner;
+    this.voicePrefs={};
+    if(owner && typeof window!=='undefined'){
+      try{
+        const raw=localStorage.getItem(VOICE_PREFS_STORAGE_KEY+'_'+owner);
+        if(raw){const parsed=JSON.parse(raw);if(parsed&&typeof parsed==='object')this.voicePrefs=parsed;}
+      }catch{}
+      // Restore remote settings only from that same signed-in account.
+      void supabase.auth.getSession().then(({data})=>{
+        if(this.accountOwner!==owner||data.session?.user?.id!==owner)return;
+        const remote=data.session.user.user_metadata?.sage_voice_prefs;
+        if(remote&&typeof remote==='object'){this.voicePrefs={...remote,...this.voicePrefs};this.notifyVoiceListeners();}
+      }).catch(()=>{});
+    }
+    this.notifyVoiceListeners();
   }
 
   private saveVoicePrefsToStorage() {
-    if (typeof window === 'undefined') return;
-    try {
-      localStorage.setItem(VOICE_PREFS_STORAGE_KEY, JSON.stringify(this.voicePrefs));
-    } catch {}
-    // Non-blocking sync to Supabase user_metadata if user is signed in
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (data?.session?.user) {
-          supabase.auth
-            .updateUser({ data: { sage_voice_prefs: this.voicePrefs } })
-            .catch(() => {});
-        }
-      })
-      .catch(() => {});
+    const owner=this.accountOwner;
+    if(!owner||typeof window==='undefined')return;
+    try{localStorage.setItem(VOICE_PREFS_STORAGE_KEY+'_'+owner,JSON.stringify(this.voicePrefs));}catch{}
+    // Per-device persistence is isolated; never write stale settings into another
+    // account's remote metadata after a session switch.
   }
 
   public syncVoicePrefsFromUserMetadata(remotePrefs?: Record<string, AvatarVoiceSettings> | null) {
-    if (!remotePrefs || typeof remotePrefs !== 'object') return;
+    if (!this.accountOwner || !remotePrefs || typeof remotePrefs !== 'object') return;
     this.voicePrefs = { ...this.voicePrefs, ...remotePrefs };
     try {
-      localStorage.setItem(VOICE_PREFS_STORAGE_KEY, JSON.stringify(this.voicePrefs));
+      localStorage.setItem(VOICE_PREFS_STORAGE_KEY+'_'+this.accountOwner, JSON.stringify(this.voicePrefs));
     } catch {}
     this.notifyVoiceListeners();
   }
@@ -649,6 +647,7 @@ class SageSpeechManager {
   }
 
   public stop() {
+    this.playbackGeneration++;
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
@@ -793,6 +792,7 @@ class SageSpeechManager {
     characterId: SageCharacterId = this.activeCharacterId
   ): Promise<void> {
     this.stop();
+    const generation=this.playbackGeneration;
     this.currentMessageId = messageId;
     this.activeCharacterId = characterId;
 
@@ -818,6 +818,7 @@ class SageSpeechManager {
 
     if (canUseWebSpeech) {
       await this.ensureVoicesLoaded();
+      if(this.playbackGeneration!==generation)return;
       const { voice: matchedVoice, missingUrduVoice } = this.resolveVoiceForAvatar(
         characterId,
         isUrdu
@@ -838,9 +839,10 @@ class SageSpeechManager {
           effectiveRate,
           effectivePitch
         );
-        if (started) return;
+        if (started || this.playbackGeneration!==generation) return;
       }
     }
+    if(this.playbackGeneration!==generation)return;
 
     // Fallback to server-side Gemini TTS (/api/sage/tts) — never throws if a local or cloud voice is missing
     await this.playServerTts(text, effectiveRate, effectivePitch);
@@ -853,6 +855,7 @@ class SageSpeechManager {
     rate: number,
     pitch: number
   ): Promise<boolean> {
+    const generation=this.playbackGeneration;
     return new Promise<boolean>((resolve) => {
       try {
         window.speechSynthesis.cancel();
@@ -868,6 +871,7 @@ class SageSpeechManager {
 
         let settled = false;
         const startTimeout = window.setTimeout(() => {
+          if(this.playbackGeneration!==generation){resolve(false);return;}
           if (!settled) {
             settled = true;
             try {
@@ -878,6 +882,7 @@ class SageSpeechManager {
         }, 2000);
 
         utter.onstart = () => {
+          if(this.playbackGeneration!==generation){window.clearTimeout(startTimeout);resolve(false);return;}
           if (!settled) {
             settled = true;
             window.clearTimeout(startTimeout);
@@ -889,6 +894,7 @@ class SageSpeechManager {
 
         let boundaryTick = 0;
         utter.onboundary = () => {
+          if(this.playbackGeneration!==generation){window.clearTimeout(startTimeout);resolve(false);return;}
           if (this.status === 'playing') {
             boundaryTick += 1;
             const pulse = 0.78 + 0.18 * Math.abs(Math.sin(boundaryTick * 1.7));
@@ -897,12 +903,14 @@ class SageSpeechManager {
         };
 
         utter.onend = () => {
+          if(this.playbackGeneration!==generation){window.clearTimeout(startTimeout);resolve(false);return;}
           this.clearCadenceTimer();
           this.currentMessageId = null;
           this.updateStatus('idle');
         };
 
         utter.onerror = (ev) => {
+          if(this.playbackGeneration!==generation){window.clearTimeout(startTimeout);resolve(false);return;}
           this.clearCadenceTimer();
           if (!settled) {
             settled = true;
@@ -928,17 +936,25 @@ class SageSpeechManager {
   }
 
   private async playServerTts(cleanText: string, rate = 1.0, pitch = 1.0): Promise<void> {
+    const owner=this.accountOwner,generation=this.playbackGeneration;
+    const controller=new AbortController();
+    this.abortController=controller;
+    const current=()=>this.accountOwner===owner&&this.playbackGeneration===generation&&!controller.signal.aborted;
     try {
-      this.abortController = new AbortController();
+      const {data}=await supabase.auth.getSession();
+      const session=data.session;
+      if(!current())return;
+      if(!owner||session?.user?.id!==owner||!session.access_token){this.runVisualSpeechCadence(cleanText,rate);return;}
       const response = await fetch('/api/sage/tts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json',Authorization:'Bearer '+session.access_token },
         body: JSON.stringify({
           text: cleanText.slice(0, 3200),
           voiceName: 'Kore',
         }),
-        signal: this.abortController.signal,
+        signal: controller.signal,
       });
+      if(!current())return;
 
       const contentType = (response.headers.get('content-type') || '').toLowerCase();
       if (!response.ok || contentType.includes('application/json')) {
@@ -949,13 +965,14 @@ class SageSpeechManager {
           typeof SpeechSynthesisUtterance !== 'undefined';
         if (canUseWebSpeech) {
           const started = await this.tryWebSpeech(cleanText, false, null, rate, pitch);
-          if (started) return;
+          if(started||!current())return;
         }
         this.runVisualSpeechCadence(cleanText, rate);
         return;
       }
 
       const wavBlob = await response.blob();
+      if(!current())return;
       if (!wavBlob || wavBlob.size < 48) {
         this.runVisualSpeechCadence(cleanText, rate);
         return;
@@ -990,24 +1007,28 @@ class SageSpeechManager {
       }
 
       audio.onplay = () => {
+        if(!current())return;
         this.updateStatus('playing');
         this.startAnalyserLoop();
       };
 
       audio.onended = () => {
+        if(!current())return;
         this.clearAudioElement();
         this.currentMessageId = null;
         this.updateStatus('idle');
       };
 
       audio.onerror = () => {
+        if(!current())return;
         this.clearAudioElement();
         this.runVisualSpeechCadence(cleanText, rate);
       };
 
+      if(!current())return;
       await audio.play();
     } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+      if (!current()||err?.name === 'AbortError') return;
       this.runVisualSpeechCadence(cleanText, rate);
     }
   }

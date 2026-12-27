@@ -1,5 +1,7 @@
 import type { EventContext } from '@cloudflare/workers-types';
 import type { Env } from '../../env';
+import { resolveSageActor, sageAccessResponse } from '../../_lib/sageAccess';
+import { boundedSageJson, validateSageTts, SAGE_TTS_REQUEST_MAX } from '../../_lib/sageVoiceInput';
 import { GoogleGenAI, Modality } from '@google/genai';
 import { SAGE_TTS_FALLBACK_CHAIN } from '../../../src/lib/knowledgeBaseService';
 
@@ -53,20 +55,13 @@ function base64ToUint8Array(base64: string): Uint8Array {
 export async function onRequestPost(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env } = context;
 
+  let body:{text:string;voiceName:string};
+  try{
+    await resolveSageActor(request,env,undefined,false);
+    body=validateSageTts(await boundedSageJson(request,SAGE_TTS_REQUEST_MAX));
+  }catch(error){return sageAccessResponse(error);}
   try {
-    const body = (await request.json().catch(() => ({}))) as {
-      text?: string;
-      voiceName?: string;
-    };
-
-    const rawText = (body.text || '').trim();
-    if (!rawText) {
-      return new Response(
-        JSON.stringify({ error: 'text string is required' }),
-        { status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
-      );
-    }
-
+    const rawText=body.text;
     const apiKey =
       env?.GEMINI_API_KEY ||
       (typeof process !== 'undefined' ? process.env?.GEMINI_API_KEY : undefined);

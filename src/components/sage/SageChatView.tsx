@@ -22,7 +22,6 @@ import {
   X,
   FileText,
   Compass,
-  RefreshCw,
   Database,
   Mic,
   Play,
@@ -934,6 +933,12 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
   const abortControllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => { abortControllerRef.current?.abort(); abortControllerRef.current=null; }, []);
   const voiceRecorderRef = useRef<SageVoiceRecorder | null>(null);
+  const transcribeAbort=useRef<AbortController|null>(null);
+  const alive=useRef(false);
+  useEffect(()=>{
+    alive.current=true;sageSpeech.bindAccount(owner);
+    return ()=>{alive.current=false;transcribeAbort.current?.abort();voiceRecorderRef.current?.cancelRecording();sageSpeech.bindAccount(null);};
+  },[owner]);
   const previewAudioElRef = useRef<HTMLAudioElement | null>(null);
 
   const [headerVoicePref, setHeaderVoicePref] = useState<AvatarVoicePreference>(() =>
@@ -1215,23 +1220,25 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
   };
 
   const handleSyncNotes = async () => {
+    if(!session?.access_token||session.user.id!==owner){toast.error('Please sign in again.');return;}
     setIsSyncingNotes(true);
     try {
       const res = await fetch('/api/knowledge-base/sync-notes', {
-        method: 'POST',
+        method: 'POST',headers:{Authorization:'Bearer '+session.access_token},
       });
-      const data = (await res.json()) as { synced?: number; error?: string };
-      if (res.ok) {
-        toast.success(`Knowledge Base synced! Indexed ${data.synced ?? 0} notes into vector knowledge base.`);
+      const data = (await res.json()) as { success?:boolean; synced?: number; error?: string };
+      if(!alive.current)return;
+      if (res.ok&&data.success===true&&Number.isInteger(data.synced)) {
+        toast.success(`Confirmed indexed records: ${data.synced}.`);
         avatarController.triggerSuccess();
       } else {
         toast.error(data.error || 'Failed to sync notes');
         avatarController.triggerError();
       }
     } catch {
-      toast.info('Knowledge base sync requested.');
+      if(alive.current)toast.error('Note index request could not be confirmed.');
     } finally {
-      setIsSyncingNotes(false);
+      if(alive.current)setIsSyncingNotes(false);
     }
   };
 
@@ -1477,14 +1484,18 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
     setAudioPreviewResult(null);
     setAudioPreviewUrl(null);
 
+    if(!alive.current||!session?.access_token||session.user.id!==owner){URL.revokeObjectURL(url);return;}
+    transcribeAbort.current?.abort();
+    const controller=new AbortController();transcribeAbort.current=controller;
     setIsTranscribing(true);
 
     try {
       const transcript = await transcribeAudioWithGemini(
         result.base64,
         result.mimeType,
-        session?.access_token
+        session.access_token,controller.signal
       );
+      if(!alive.current||controller.signal.aborted||transcribeAbort.current!==controller){URL.revokeObjectURL(url);return;}
 
       const cleanTranscript = (transcript || '').trim();
       if (!cleanTranscript) {
@@ -1500,6 +1511,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
         mimeType: result.mimeType,
       });
     } catch (transcribeErr: any) {
+      if(!alive.current||controller.signal.aborted)return;
       console.error('[Sage Voice Transcription Error]:', transcribeErr);
       const raw = transcribeErr?.message || '';
       const isUnavailable =
@@ -1516,7 +1528,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
         toast.error(raw || "I couldn't hear anything, please try again.");
       }
     } finally {
-      setIsTranscribing(false);
+      if(transcribeAbort.current===controller){transcribeAbort.current=null;if(alive.current)setIsTranscribing(false);}
     }
   };
 
@@ -1725,6 +1737,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
 
   // ── Main Chat Send Handler ──
   const handleSend = async (userText?: string, voiceAudio?: ChatAudioData) => {
+    if(!alive.current||!session?.access_token||session.user.id!==owner)return;
     const textToSend = (userText !== undefined ? userText : input).trim();
     if (pendingAttachment && (pendingAttachment.isUploading || !pendingAttachment.base64)) {
       toast.info('Wait until the attachment is ready before sending.');
@@ -1830,6 +1843,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
         )),
         model => setActiveModelId(model),
       );
+      if(!alive.current||abortController.signal.aborted||abortControllerRef.current!==abortController)return;
       // Only a complete response can be rendered as a finished academic resource.
       const hasAcademic = hasAcademicContent(finalContent);
       const shouldCard = isPdfQuery || hasAcademic;
@@ -1858,7 +1872,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
         sageSpeech.speak(assistantMsgId, finalContent, avatarController.characterId);
       }
     } catch (err: any) {
-      if (err.name === 'AbortError') {
+      if (!alive.current||abortController.signal.aborted||abortControllerRef.current!==abortController||err.name === 'AbortError') {
         console.log('[Sage Chat] Stream cancelled by user');
         return;
       }
@@ -2127,7 +2141,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
                       disabled={isSyncingNotes}
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#111111] dark:text-zinc-200 hover:bg-[#F5F5F5] dark:hover:bg-[#27272A] transition-colors disabled:opacity-50 cursor-pointer text-left"
                     >
-                      <RefreshCw
+                      <Database
                         size={14}
                         className={
                           isSyncingNotes
@@ -2135,7 +2149,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
                             : 'text-[#D4A017] dark:text-[#F4C430] shrink-0'
                         }
                       />
-                      <span>{isSyncingNotes ? 'Syncing Note Vault...' : 'Sync RAG Note Vault'}</span>
+                      <span>{isSyncingNotes ? 'Checking Note Vault...' : 'Check note indexing'}</span>
                     </button>
                   )}
 
