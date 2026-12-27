@@ -5,6 +5,7 @@ import { Bell, Calendar, BookMarked, AlertCircle, Shield, CheckCheck } from 'luc
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { toast } from 'sonner';
+import { safeInbox, ownsNotification, notificationDestination, notificationTime } from '../../lib/notificationWorkspaceModel';
 import { useDashboardFloatingAlerts, type DashboardAlert } from './DashboardFloatingAlerts';
 import {
   NotificationRow,
@@ -20,7 +21,13 @@ export interface NotificationBellProps {
   role?: 'admin' | 'teacher' | 'student';
 }
 
-export const NotificationBell: React.FC<NotificationBellProps> = ({
+export const NotificationBell: React.FC<NotificationBellProps> = (props) => {
+  const { profile,user }=useAuth();
+  const owner=profile?.id===user?.id?profile?.id||'':'';
+  if(!owner)return null;
+  return <NotificationBellContent key={owner} {...props}/>;
+};
+const NotificationBellContent:React.FC<NotificationBellProps> = ({
   isOpen: controlledIsOpen,
   onToggle: controlledOnToggle,
   onClose: controlledOnClose,
@@ -65,6 +72,11 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed,setLoadFailed]=useState(false);
+  const [markingAll,setMarkingAll]=useState(false);
+  const fetchGeneration=useRef(0);
+  const mounted=useRef(true);
+  const allWorking=useRef(false);
   const [bellPulsing, setBellPulsing] = useState(false);
 
   // Position for desktop/tablet dropdown card
@@ -149,76 +161,66 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   }, [isOpen, handleClose]);
 
   const fetchNotifications = async () => {
-    if (!profile?.id) return;
+    const owner=profile?.id;
+    if (!owner||!mounted.current) return;
+    const request=++fetchGeneration.current;
     try {
       setLoading(true);
-      const data = await getNotificationsForUser(profile.id);
-      setNotifications(data);
-    } catch (err) {
-      console.error('[NotificationBell] Failed to load notifications:', err);
-    } finally {
-      setLoading(false);
-    }
+      const data=await getNotificationsForUser(owner);
+      if(request!==fetchGeneration.current)return;
+      setNotifications(safeInbox(data,owner));setLoadFailed(false);
+    }catch(err){
+      if(request===fetchGeneration.current)setLoadFailed(true);
+    }finally{if(request===fetchGeneration.current)setLoading(false);}
   };
 
   useEffect(() => {
-    fetchNotifications();
-
-    if (!profile?.id || !isSupabaseConfigured) return;
-
-    const owner = profile.id;
-    let active = true;
-    const alertId = (id: string) => `notification:${owner}:${id}`;
-    const channel = supabase
-      .channel(`realtime-notifications-${profile.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'notifications',
-          filter: `recipient_id=eq.${profile.id}`
-        },
-        (payload) => {
-          if (!active) return;
-          if (payload.eventType === 'INSERT') {
-            const row = payload.new as NotificationRow;
-            if (!row.id || (row.recipient_id !== owner && row.user_id !== owner)) return;
-            setNotifications(prev => [row, ...prev.filter(n => n.id !== row.id)].slice(0, 50));
-            if (!row.is_read && row.title) {
-              const kind: DashboardAlert['kind'] = row.type === 'announcement' ? 'announcement' :
-                ['class_started', 'class_reminder', 'teacher_reminder', 'admin_live_alert'].includes(row.type) ? 'class' :
-                /test|exam|mock/i.test(row.type) ? 'test' : 'notification';
-              enqueue({ id: alertId(row.id), title: row.title, body: row.body || row.message || '', kind,
-                actionLabel: 'View', onAction: () => {
-                  void markNotificationRead(row.id).then(() => {
-                    setNotifications(prev => prev.map(n => n.id === row.id ? { ...n, is_read: true } : n));
-                  }).catch(() => toast.error('Failed to update notification status.'));
-                  actionRef.current({ ...row, is_read: true });
-                }
-              });
-            }
-            if ((payload.new as any).type === 'announcement') {
-              setBellPulsing(true);
-            }
-          } else if (payload.eventType === 'UPDATE') {
-            if (payload.new.is_read && payload.new.id) remove(alertId(payload.new.id));
-            setNotifications(prev =>
-              prev.map(n => (n.id === payload.new.id ? (payload.new as NotificationRow) : n))
-            );
-          } else if (payload.eventType === 'DELETE') {
-            if (payload.old.id) remove(alertId(payload.old.id));
-            setNotifications(prev => prev.filter(n => n.id !== payload.old.id));
+    mounted.current=true;void fetchNotifications();
+    if (!profile?.id || !isSupabaseConfigured) return()=>{mounted.current=false;fetchGeneration.current++;};
+    const owner=profile.id;
+    let active=true;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const alertId=(id:string)=>'notification:'+owner+':'+id;
+    const changed=(payload:any)=>{
+      if(!active)return;
+      fetchGeneration.current++;
+      if(payload.eventType==='INSERT'){
+        const row=payload.new as NotificationRow;
+        if(ownsNotification(row,owner)){
+          setNotifications(prev=>safeInbox([row,...prev.filter(n=>n.id!==row.id)],owner));
+          if(!row.is_read&&row.title){
+            const kind:DashboardAlert['kind']=row.type==='announcement'?'announcement':
+              ['class_started','class_reminder','teacher_reminder','admin_live_alert'].includes(row.type)?'class':
+              /test|exam|mock/i.test(row.type)?'test':'notification';
+            enqueue({id:alertId(row.id),title:row.title,body:row.body||row.message||'',kind,actionLabel:'View',onAction:()=>{
+              if(!active)return;
+              void markNotificationRead(row.id).then(()=>{
+                if(!active)return;
+                remove(alertId(row.id));void fetchNotifications();
+              }).catch(()=>{if(active)toast.error('Failed to update notification status.');});
+              actionRef.current({...row,is_read:true});
+            }});
           }
+          if(row.type==='announcement')setBellPulsing(true);
         }
-      )
-      .subscribe();
-
-    return () => {
-      active = false;
-      supabase.removeChannel(channel);
+      }else if(payload.eventType==='UPDATE'){
+        const row=payload.new as NotificationRow;
+        if(ownsNotification(row,owner)){
+          if(row.is_read)remove(alertId(row.id));
+          setNotifications(prev=>safeInbox(prev.map(n=>n.id===row.id?row:n),owner));
+        }
+      }else if(payload.eventType==='DELETE'&&payload.old.id){
+        remove(alertId(payload.old.id));setNotifications(prev=>prev.filter(n=>n.id!==payload.old.id));
+      }
+      // Ignore late responses and coalesce both legacy recipient columns.
+      if(timer)clearTimeout(timer);
+      timer=setTimeout(()=>{if(active)void fetchNotifications();},450);
     };
-  }, [profile?.id, enqueue, remove]);
+    const channel=supabase.channel('realtime-notifications-'+owner)
+      .on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'recipient_id=eq.'+owner},changed)
+      .on('postgres_changes',{event:'*',schema:'public',table:'notifications',filter:'user_id=eq.'+owner},changed).subscribe();
+    return()=>{active=false;mounted.current=false;fetchGeneration.current++;if(timer)clearTimeout(timer);void supabase.removeChannel(channel);};
+  },[profile?.id,enqueue,remove]);
 
   useEffect(() => {
     if (bellPulsing) {
@@ -235,88 +237,31 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
 
   const unreadCount = notifications.filter(n => !n.is_read).length;
 
-  const toggleRead = async (id: string) => {
-    const target = notifications.find(n => n.id === id);
-    if (!target || target.is_read) return;
-
-    setNotifications(prev =>
-      prev.map(n => (n.id === id ? { ...n, is_read: true } : n))
-    );
-
-    try {
-      await markNotificationRead(id);
-    } catch (err) {
-      console.error('[NotificationBell] Failed to mark read:', err);
-      toast.error('Failed to update notification status.');
-      setNotifications(prev =>
-        prev.map(n => (n.id === id ? { ...n, is_read: false } : n))
-      );
-    }
+  const toggleRead=async(id:string)=>{
+    const row=notifications.find(n=>n.id===id),owner=profile?.id;
+    if(!row||row.is_read||!owner||!ownsNotification(row,owner))return;
+    try{await markNotificationRead(id);remove('notification:'+owner+':'+id);}
+    catch{toast.error('Failed to update notification status.');}
+    finally{void fetchNotifications();}
   };
-
-  const handleNotificationClick = (notif: NotificationRow) => {
-    if (!notif.is_read) {
-      toggleRead(notif.id);
-    }
+  const handleNotificationClick=(notif:NotificationRow)=>{
+    if(!profile?.id||!ownsNotification(notif,profile.id))return;
+    if(!notif.is_read)void toggleRead(notif.id);
     handleClose();
-
-    if (profile?.role==='teacher' && (notif.type==='class_started' || notif.type==='teacher_reminder' || notif.type==='admin_live_alert' || notif.url?.startsWith('/admin/schedule'))) {
-      navigate('/teacher/schedule');return;
-    }
-    if (notif.url) {
-      if (notif.url.startsWith('http://') || notif.url.startsWith('https://')) {
-        window.open(notif.url, '_blank', 'noopener,noreferrer');
-      } else {
-        navigate(notif.url);
-      }
-      return;
-    }
-
-    const role = profile?.role || 'student';
-    if (notif.type === 'class_started') {
-      navigate(role === 'student' ? '/student/schedule' : '/admin/schedule');
-    } else if (notif.type === 'teacher_reminder') {
-      navigate('/teacher/schedule');
-    } else if (notif.type === 'admin_live_alert') {
-      navigate('/admin/schedule');
-    } else if (notif.title === 'Schedule Update' || notif.title === 'Class Cancellation' || notif.type === 'announcement') {
-      navigate(`/${role}/announcements`);
-    } else {
-      navigate(`/${role}/schedule`);
-    }
+    const role=profile.role==='teacher'?'teacher':profile.role==='admin'?'admin':'student';
+    const target=notificationDestination(notif,role);
+    if(target.kind==='external')window.open(target.url,'_blank','noopener,noreferrer');
+    else navigate(target.url);
   };
-
-  actionRef.current = handleNotificationClick;
-
-  const markAllAsRead = async () => {
-    if (!profile?.id) return;
-    const backupNotifications = [...notifications];
-
-    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-
-    try {
-      await markAllNotificationsRead(profile.id);
-    } catch (err) {
-      console.error('[NotificationBell] Failed to mark all read:', err);
-      toast.error('Failed to mark all notifications as read.');
-      setNotifications(backupNotifications);
-    }
+  actionRef.current=handleNotificationClick;
+  const markAllAsRead=async()=>{
+    if(!profile?.id||allWorking.current||loadFailed)return;
+    allWorking.current=true;setMarkingAll(true);fetchGeneration.current++;
+    try{await markAllNotificationsRead(profile.id);}
+    catch{toast.error('Not all notifications could be marked read.');}
+    finally{if(mounted.current){await fetchNotifications();setMarkingAll(false);}allWorking.current=false;}
   };
-
-  const formatTimestamp = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
-      return date.toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    } catch {
-      return isoString;
-    }
-  };
-
+  const formatTimestamp=notificationTime;
   const isDesktopOrTablet = typeof window !== 'undefined' && window.innerWidth >= 768;
 
   const renderContentList = () => {
@@ -327,16 +272,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
             <Bell size={20} className="opacity-60" />
           </div>
           <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-300">
-            {loading ? 'Loading notifications...' : "You're all caught up."}
+            {loading?'Loading notifications…':loadFailed?'Inbox unavailable':"You're all caught up."}
           </p>
           <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1">
-            No new notifications right now.
+            {loadFailed?'Open your inbox to retry.':loading?'Checking recent activity.':'No new notifications right now.'}
           </p>
         </div>
       );
     }
 
-    return notifications.map((notif) => {
+    return <>{loadFailed&&<p role="alert" className="text-xs text-amber-800 px-2">Last loaded alerts. Open inbox to retry.</p>}{notifications.map((notif) => {
       const isCrucial = notif.severity === 'crucial';
       return (
         <button
@@ -407,7 +352,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
           </div>
         </button>
       );
-    });
+    })}</>;
   };
 
   return (
@@ -481,6 +426,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                     <button
                       type="button"
                       onClick={markAllAsRead}
+                      disabled={markingAll||loading||loadFailed}
                       className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer flex items-center gap-1"
                     >
                       <CheckCheck size={14} />
@@ -547,6 +493,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                       <button
                         type="button"
                         onClick={markAllAsRead}
+                      disabled={markingAll||loading||loadFailed}
                         className="text-xs font-semibold text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white transition-colors cursor-pointer"
                       >
                         Mark all as read
