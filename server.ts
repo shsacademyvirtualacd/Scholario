@@ -226,6 +226,8 @@ setInterval(() => {
 
 import { adminToolDeclarations, executeAdminDataQuery } from './src/lib/adminDataTools';
 import { resolveSageActor, sageAccessResponse } from './functions/_lib/sageAccess';
+import { getSageNoteContext } from './functions/_lib/sageNoteContext';
+import { validateSageTranscription, validateSageTts } from './functions/_lib/sageVoiceInput';
 import {
   savePushSubscription,
   removePushSubscription,
@@ -661,75 +663,10 @@ If the user asks questions such as "what am I looking at?", "how do I use this p
       let ragContextPrompt = '';
       const lastUserMsg = [...messages].reverse().find((m: any) => m.role === 'user');
       const userQueryText = String(lastUserMsg?.content || '').trim();
-
-      if (userQueryText) {
-        try {
-          let matchedChunks: any[] = [];
-          if (client) {
-            try {
-              // Generate embedding using Gemini embedding model (gemini-embedding-001, 768-dim)
-              const embedRes = await client.models.embedContent({
-                model: 'gemini-embedding-001',
-                contents: userQueryText,
-                config: { outputDimensionality: 768 },
-              });
-              const queryEmbedding = embedRes.embeddings?.[0]?.values || (embedRes as any).embedding?.values;
-
-              if (queryEmbedding && Array.isArray(queryEmbedding)) {
-                // Try Supabase match_knowledge_base RPC only if Supabase is configured
-                if (isSupabaseConfigured) {
-                  try {
-                    const { data: rpcData, error: rpcErr } = await requestSupabase.rpc('match_knowledge_base', {
-                      query_embedding: queryEmbedding,
-                      match_threshold: 0.28,
-                      match_count: 4,
-                    });
-                    if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
-                      matchedChunks = rpcData;
-                    }
-                  } catch (rpcCatchErr: any) {
-                    console.warn('[Sage RAG RPC Warning]:', rpcCatchErr?.message);
-                  }
-                }
-
-                // Fallback to direct pgPool query if available
-                if (matchedChunks.length === 0 && realPool) {
-                  try {
-                    const vectorStr = `[${queryEmbedding.join(',')}]`;
-                    const { rows } = await pgPool.query(
-                      `SELECT id, title, category, source_type, content_chunk,
-                              1 - (embedding <=> $1::vector) AS similarity
-                       FROM public.knowledge_base
-                       WHERE embedding IS NOT NULL
-                       ORDER BY embedding <=> $1::vector ASC
-                       LIMIT 4`,
-                      [vectorStr]
-                    );
-                    if (rows && rows.length > 0) {
-                      matchedChunks = rows;
-                    }
-                  } catch {}
-                }
-              }
-            } catch (embedErr: any) {
-              console.warn('[Sage Embedding/RPC Warning]:', embedErr?.message);
-            }
-          }
-
-          // Fallback to verified institutional knowledge base
-          if (matchedChunks.length === 0) {
-            matchedChunks = searchFallbackKnowledgeBase(userQueryText, 3);
-          }
-
-          if (matchedChunks.length > 0) {
-            ragContextPrompt = `\nRELEVANT INSTITUTIONAL KNOWLEDGE BASE CONTEXT (RAG):
-Authoritative reference materials retrieved for this inquiry:
-${matchedChunks.map((c, i) => `--- [Document ${i + 1}: ${c.title} (${c.category || 'General'})] ---\n${c.content_chunk}`).join('\n\n')}
-Use this authoritative context when answering questions regarding academy policies, grading transmutation, note vault structure, and subject curricula.`;
-          }
-        } catch (ragErr: any) {
-          console.warn('[Sage RAG Retrieval Warning]:', ragErr?.message);
-        }
+      if(userQueryText){
+        let chunks=await getSageNoteContext(actor,userQueryText);
+        if(!chunks.length)chunks=searchFallbackKnowledgeBase(userQueryText,3);
+        if(chunks.length)ragContextPrompt='\nRELEVANT INSTITUTIONAL REFERENCE CONTEXT (catalogue entries do not include document contents):\n'+chunks.map((c,i)=>`--- [Document ${i+1}: ${c.title}] ---\n${c.content_chunk}`).join('\n\n');
       }
 
       const systemInstruction = `You are Sage, the intelligent, friendly, and expert AI study and academic companion built exclusively for Scholario & SHS Virtual Academy (FBISE, Punjab, Sindh, KPK, and Balochistan Board 9th-12th grade curricula, plus Cambridge O/A Levels and IELTS: Mathematics, Physics, Chemistry, Biology, Computer Science, English, Urdu, Islamiat, and Pakistan Studies).
@@ -1015,15 +952,20 @@ Key Guidelines:
     }
   });
 
+  const legacySageAccount = async (req:any,res:any) => {
+    try {
+      const request=new Request('https://scholario.me/api/sage/voice',{method:'POST',headers:{Authorization:String(req.headers.authorization||'')}});
+      return await resolveSageActor(request,process.env,undefined,false);
+    }catch(error){const denied=sageAccessResponse(error);res.setHeader('Cache-Control','private, no-store');res.status(denied.status).json(await denied.json());return null;}
+  };
+
   // ── Sage AI Speech-to-Text Audio Transcription Endpoint (Gemini Multimodal Audio) ──
   app.post('/api/sage/transcribe', async (req, res) => {
+    if(!await legacySageAccount(req,res))return;
+    let input;
+    try{input=validateSageTranscription(req.body);}catch(error){const invalid=sageAccessResponse(error);return res.status(invalid.status).json(await invalid.json());}
     try {
-      const { audio_base64, mime_type = 'audio/webm' } = req.body;
-
-      if (!audio_base64 || typeof audio_base64 !== 'string') {
-        return res.status(400).json({ error: 'audio_base64 string is required' });
-      }
-
+      const {audio_base64,mime_type}=input;
       const client = getGeminiClient();
       if (!client) {
         return res.status(503).json({
@@ -1115,13 +1057,11 @@ Transcribe what the person said verbatim.
 
   // ── Sage AI Text-to-Speech Endpoint (/api/sage/tts) ────────────────────────
   app.post('/api/sage/tts', async (req, res) => {
+    if(!await legacySageAccount(req,res))return;
+    let input;
+    try{input=validateSageTts(req.body);}catch(error){const invalid=sageAccessResponse(error);return res.status(invalid.status).json(await invalid.json());}
     try {
-      const rawText = String(req.body?.text || '').trim();
-      const voiceName = String(req.body?.voiceName || 'Kore');
-      if (!rawText) {
-        return res.status(400).json({ error: 'text string is required' });
-      }
-
+      const {text:rawText,voiceName}=input;
       const client = getGeminiClient();
       if (!client) {
         return res.status(200).json({
@@ -1205,204 +1145,25 @@ Transcribe what the person said verbatim.
     }
   });
 
-  // ── Sage Knowledge Base Management & Ingestion Endpoints ───────────
-  app.post('/api/knowledge-base/ingest', async (req, res) => {
-    try {
-      const {
-        title,
-        category = 'policy',
-        source_type = 'policy_doc',
-        source_id,
-        metadata = {},
-        content,
-      } = req.body;
-
-      if (!title || !content || typeof content !== 'string') {
-        return res.status(400).json({ error: 'Title and content text are required' });
-      }
-
-      const client = getGeminiClient();
-      const chunks = chunkDocumentText(content, 750, 100);
-      const insertedRows: any[] = [];
-
-      for (let i = 0; i < chunks.length; i++) {
-        const chunkText = chunks[i];
-        let embedding: number[] | null = null;
-
-        if (client) {
-          try {
-            const embedRes = await client.models.embedContent({
-              model: 'gemini-embedding-001',
-              contents: chunkText,
-              config: { outputDimensionality: 768 },
-            });
-            embedding = embedRes.embeddings?.[0]?.values || (embedRes as any).embedding?.values || null;
-          } catch (e: any) {
-            console.warn('[Ingest Embedding Warning]:', e.message);
-          }
-        }
-
-        const payload: any = {
-          title,
-          category,
-          source_type,
-          source_id: source_id || `doc-${Date.now()}-${i}`,
-          metadata,
-          content_chunk: chunkText,
-          chunk_index: i,
-        };
-        if (embedding) {
-          payload.embedding = embedding;
-        }
-
-        // 1. Try Supabase insert
-        let didInsert = false;
-        if (isSupabaseConfigured) {
-          try {
-            const { data, error } = await supabaseServer.from('knowledge_base').insert(payload).select().single();
-            if (!error && data) {
-              insertedRows.push(data);
-              didInsert = true;
-            }
-          } catch {}
-        }
-
-        // 2. Fallback to direct pgPool insert
-        if (!didInsert && realPool && embedding) {
-          try {
-            const vectorStr = `[${embedding.join(',')}]`;
-            const { rows } = await realPool.query(
-              `INSERT INTO public.knowledge_base (title, category, source_type, source_id, metadata, content_chunk, chunk_index, embedding)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8::vector) RETURNING id`,
-              [title, category, source_type, payload.source_id, JSON.stringify(metadata), chunkText, i, vectorStr]
-            );
-            insertedRows.push(rows?.[0] || { id: `chunk-${i}`, title });
-            didInsert = true;
-          } catch {}
-        }
-
-        if (!didInsert) {
-          insertedRows.push({ id: `local-${i}`, title, chunk_index: i, status: 'indexed_memory' });
-        }
-      }
-
-      return res.json({
-        success: true,
-        title,
-        chunksCount: chunks.length,
-        insertedCount: insertedRows.length,
-      });
-    } catch (err: any) {
-      console.error('[KB Ingest Error]:', err);
-      return res.status(500).json({ error: err.message || 'Failed to ingest knowledge document' });
-    }
+  // The actual knowledge base is empty and anonymously readable. No writes or
+  // unscoped semantic search until a reviewed privacy migration is deployed.
+  app.post('/api/knowledge-base/ingest', async (req,res)=>{
+    const actor=await legacySageAccount(req,res);if(!actor)return;
+    if(actor.role!=='admin')return res.status(403).json({error:'Knowledge base ingestion is restricted to administrators.'});
+    return res.status(503).json({error:'Knowledge base indexing requires verified access policies.'});
   });
-
-  // Sync Note Vault materials into knowledge base
-  app.post('/api/knowledge-base/sync-notes', async (_req, res) => {
-    try {
-      if (!isSupabaseConfigured) {
-        return res.status(503).json({
-          error: 'Cannot sync Note Vault because runtime database configuration is missing: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_ANON_KEY).',
-        });
-      }
-
-      const client = getGeminiClient();
-
-      // Retrieve notes with joined offering, subject, and class metadata
-      const { data: notes, error } = await supabaseServer
-        .from('notes')
-        .select('*, offering:class_offerings(*, class:classes(*), subject:subjects(*), teacher:teachers(*))')
-        .order('created_at', { ascending: false })
-        .limit(60);
-
-      if (error || !notes || notes.length === 0) {
-        return res.json({ success: true, message: 'No notes found to sync', synced: 0 });
-      }
-
-      let synced = 0;
-      for (const note of notes) {
-        const subjectName = note.offering?.subject?.name || 'Academic Subject';
-        const className = note.offering?.class?.name || 'Senior High School';
-        const teacherName = note.offering?.teacher?.full_name || 'Faculty Instructor';
-        const chapter = note.chapter_name || 'General';
-        const summaryText = `Subject Note Vault: ${subjectName} (${className}) - Chapter: "${chapter}". Document Title: "${note.title}". Uploaded by faculty member ${teacherName}. Available for student study in Note Vault under ${note.file_type ? note.file_type.toUpperCase() : 'PDF'} format. This verified material covers core syllabus requirements, formulas, and exercise solutions.`;
-
-        let embedding: number[] | null = null;
-        if (client) {
-          try {
-            const embedRes = await client.models.embedContent({
-              model: 'gemini-embedding-001',
-              contents: summaryText,
-              config: { outputDimensionality: 768 },
-            });
-            embedding = embedRes.embeddings?.[0]?.values || (embedRes as any).embedding?.values || null;
-          } catch {}
-        }
-
-        const row: any = {
-          title: `${subjectName}: ${note.title}`,
-          category: 'notes',
-          source_type: 'note_vault',
-          source_id: note.id,
-          metadata: { subject: subjectName, class: className, chapter, note_id: note.id },
-          content_chunk: summaryText,
-          chunk_index: 0,
-        };
-        if (embedding) {
-          row.embedding = embedding;
-        }
-
-        try {
-          await supabaseServer.from('knowledge_base').insert(row);
-          synced++;
-        } catch {}
-      }
-
-      return res.json({ success: true, synced, totalNotes: notes.length });
-    } catch (err: any) {
-      console.error('[KB Sync Notes Error]:', err);
-      return res.status(500).json({ error: err.message || 'Failed to sync note vault' });
-    }
+  app.post('/api/knowledge-base/sync-notes', async (req,res)=>{
+    const actor=await legacySageAccount(req,res);if(!actor)return;
+    if(actor.role==='student')return res.status(403).json({error:'Note index management is restricted to staff.'});
+    return res.status(503).json({error:'Vector indexing is unavailable until the Note Vault access policies are verified. Scoped catalogue search remains available.'});
   });
-
-  // Vector / Semantic Knowledge Base Search endpoint
-  app.get('/api/knowledge-base/search', async (req, res) => {
-    try {
-      const q = String(req.query.q || '').trim();
-      if (!q) return res.json({ count: 0, results: [] });
-      const client = getGeminiClient();
-
-      let matched: any[] = [];
-      if (client) {
-        try {
-          const embedRes = await client.models.embedContent({
-            model: 'gemini-embedding-001',
-            contents: q,
-            config: { outputDimensionality: 768 },
-          });
-          const queryEmbedding = embedRes.embeddings?.[0]?.values || (embedRes as any).embedding?.values;
-          if (queryEmbedding && Array.isArray(queryEmbedding)) {
-            const { data, error } = await supabaseServer.rpc('match_knowledge_base', {
-              query_embedding: queryEmbedding,
-              match_threshold: 0.25,
-              match_count: 5,
-            });
-            if (!error && data && data.length > 0) {
-              matched = data;
-            }
-          }
-        } catch {}
-      }
-
-      if (matched.length === 0) {
-        matched = searchFallbackKnowledgeBase(q, 5);
-      }
-
-      return res.json({ query: q, count: matched.length, results: matched });
-    } catch (err: any) {
-      return res.status(500).json({ error: err.message });
-    }
+  app.get('/api/knowledge-base/search', async (req,res)=>{
+    const actor=await legacySageAccount(req,res);if(!actor)return;
+    const q=String(req.query.q||'').trim().slice(0,1000);
+    if(!q)return res.json({query:q,count:0,results:[]});
+    let matched=await getSageNoteContext(actor,q);
+    if(!matched.length)matched=searchFallbackKnowledgeBase(q,5);
+    return res.json({query:q,count:matched.length,results:matched});
   });
 
   // ── Live Sessions Management (Teacher & System Live Notifications) ──
