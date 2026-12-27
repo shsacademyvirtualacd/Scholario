@@ -208,7 +208,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
   const effectivePerSubRate = subjectRate(activeBoardId, pricingSettings.per_subject_fee);
   const selectedQuote = calculateSubjectEnrollmentFee({baseClassFee:baseFee,selectedSubjects,perSubjectFee:effectivePerSubRate,
     enrollmentMode:'custom',threshold:pricingSettings.auto_upgrade_threshold,boardId:activeBoardId});
-  const {rawFee:rawTotal=0,discountAmount=0,fee:runningTotal}=selectedQuote;
+  const {rawFee:rawTotal=0,fee:runningTotal}=selectedQuote;
   const totalAvailableCount = availableSubjects.length;
   const fullIndividualRate = individualSubjectQuote(availableSubjects,effectivePerSubRate).fee;
   const bundleSavings = Math.max(0, fullIndividualRate - baseFee);
@@ -224,7 +224,8 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
   };
   const handleChooseCustomPlan = () => {
     if(!selectedSubjects.length)return;
-    choosePlan(selectedQuote.plan_type,selectedQuote.plan_type==='all'?availableSubjects:selectedSubjects);
+    if(activeBoardId==='ielts'){choosePlan('all',availableSubjects);return;}
+    choosePlan('custom',selectedSubjects);
   };
   const handleChooseFullPlan = () => choosePlan('all',availableSubjects);
 
@@ -269,7 +270,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
             </div>
             <p className="text-xs text-[#737373] mt-1 max-w-2xl leading-relaxed">
               {isALevel || isOLevel
-                ? 'Cambridge qualifications operate strictly on per-subject pricing. Select the subjects you wish to study to calculate your tuition fee. A flat 5% discount applies automatically when selecting 2 or more subjects.'
+                ? 'Cambridge qualifications operate strictly on per-subject pricing. Select the subjects you wish to study to calculate your tuition fee.'
                 : 'Select the right learning structure for your goals. You can choose individual subjects or the complete curriculum package.'}
             </p>
           </div>
@@ -308,13 +309,13 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
 
               <div className="p-4 rounded-2xl bg-[#FFFBF0] border border-[#FDE68A] shadow-xs">
                 <span className="text-[10px] font-extrabold text-[#92700A] uppercase tracking-wider block mb-1">
-                  Multi-Subject Discount Policy
+                  Per-Subject Tuition Policy
                 </span>
                 <div className="text-sm font-black text-[#111111]">
-                  Flat 5% Off for 2+ Subjects
+                  Same Rate for Every Subject
                 </div>
                 <p className="text-xs text-[#92700A] mt-1 leading-relaxed">
-                  1 subject: Full price (no discount). 2 or more subjects: A flat 5% discount applies to the total tuition.
+                  Tuition is calculated at the published monthly rate for every selected subject.
                 </p>
               </div>
             </div>
@@ -413,23 +414,14 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                     <span className="text-violet-700 font-medium">
                       Please select at least 1 subject to calculate your tuition.
                     </span>
-                  ) : selectedSubjects.length === 1 ? (
-                    <span className="text-violet-900 font-medium">
-                      Single subject enrollment: Full standard price (no multi-subject discount).
-                    </span>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md border border-emerald-300 whitespace-nowrap shrink-0">
-                        Flat 5% Multi-Subject Discount Applied
-                      </span>
-                      <span className="text-xs font-bold text-emerald-900 font-mono whitespace-nowrap">
-                        -PKR {discountAmount.toLocaleString()}
-                      </span>
-                    </div>
+                    <span className="text-violet-900 font-medium">
+                      Standard monthly rate for each selected subject.
+                    </span>
                   )}
 
                   <div className="text-[11px] text-violet-700">
-                    Formula: {selectedSubjects.length >= 2 ? '(Count × Rate) × 0.95' : 'Count × Rate'}
+                    Formula: Count × Rate
                   </div>
                 </div>
               </div>
@@ -575,7 +567,7 @@ export const PlanComparisonPage: React.FC<PlanComparisonProps> = ({
                         {selectedSubjects.length} of {totalAvailableCount} Subjects
                       </span>
                       <span className="text-[10px] text-violet-700 block">
-                        {selectedSubjects.length === 0 ? 'None chosen' : selectedQuote.isAutoUpgraded ? 'All-subject package rate' : `${selectedSubjects.length} × PKR ${effectivePerSubRate.toLocaleString()}${discountAmount ? ` − PKR ${discountAmount.toLocaleString()} (5% discount)` : ''}`}
+                        {selectedSubjects.length === 0 ? 'None chosen' : `${selectedSubjects.length} × PKR ${effectivePerSubRate.toLocaleString()}`}
                       </span>
                     </div>
                   </div>

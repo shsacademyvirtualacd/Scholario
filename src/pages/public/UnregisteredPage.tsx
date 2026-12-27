@@ -1268,7 +1268,7 @@ export const UnregisteredPage: React.FC = () => {
                               className="inline-flex items-center gap-1 text-[11px] font-bold text-[#92700A] hover:underline cursor-pointer"
                             >
                               <Layers size={11} className="text-[#7C3AED]" />
-                              <span>{isCambridge ? 'View Rates & Discounts' : 'Compare Plans'}</span>
+                              <span>{isCambridge ? 'View Subject Rates' : 'Compare Plans'}</span>
                             </button>
                           </div>
 
@@ -1281,7 +1281,7 @@ export const UnregisteredPage: React.FC = () => {
                                     Cambridge {isALevel ? 'A Levels' : 'O Levels'} — Per-Subject Enrollment
                                   </span>
                                   <span className="text-[11px] text-[#92700A]">
-                                    PKR {effectivePerSubRate.toLocaleString()} per subject per month • Flat 5% discount applied automatically on 2 or more subjects
+                                    PKR {effectivePerSubRate.toLocaleString()} per subject per month
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -1527,26 +1527,12 @@ export const UnregisteredPage: React.FC = () => {
                             {isCambridge ? (
                               <span>
                                 {targetSubs.length} Subject{targetSubs.length === 1 ? '' : 's'} Selected ({targetSubs.length} × PKR {effectivePerSubRate.toLocaleString()}).
-                                {pricingCalc.discountAmount ? (
-                                  <span className="text-emerald-800 font-bold block">
-                                    5% Multi-Subject Discount (-PKR {pricingCalc.discountAmount.toLocaleString()})
-                                  </span>
-                                ) : (
-                                  <span className="text-violet-700 text-[10px] block">
-                                    (Add 1 more subject to unlock flat 5% discount)
-                                  </span>
-                                )}
                               </span>
                             ) : enrollmentMode === 'all' ? (
                               <span>All Subjects Package ({availSubs.length} subjects included).</span>
-                            ) : targetSubs.length <= pricingSettings.auto_upgrade_threshold ? (
-                              <span>
-                                {targetSubs.length} Subject{targetSubs.length === 1 ? '' : 's'} Enrollment ({targetSubs.length} × PKR {pricingSettings.per_subject_fee.toLocaleString()}).
-                                {!!pricingCalc.discountAmount && <span className="block text-emerald-800">5% multi-subject discount (−PKR {pricingCalc.discountAmount.toLocaleString()})</span>}
-                              </span>
                             ) : (
                               <span>
-                                Subject Enrollment Package ({targetSubs.length} subjects selected).
+                                {targetSubs.length} Subject{targetSubs.length === 1 ? '' : 's'} Enrollment ({targetSubs.length} × PKR {pricingSettings.per_subject_fee.toLocaleString()}).
                               </span>
                             )}
                           </>
