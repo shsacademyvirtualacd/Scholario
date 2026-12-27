@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   Calendar,
   Mail,
@@ -14,12 +14,12 @@ import {
 import { Link } from 'react-router-dom';
 import ProfileAvatar from '../../common/ProfileAvatar';
 import type { Teacher, ClassOffering, ClassSlot } from '../../../types';
-import { getOfferingsForTeacher, getSlotsForTeacher, getStudentsForTeacher } from '../../../lib/db';
 
 interface TeacherDetailPanelProps {
   teacher: Teacher;
   status?: 'active' | 'not_signed_in' | 'suspended';
   onToggleAccess?: () => void;
+  workload:{offerings:ClassOffering[];slots:ClassSlot[];studentCount:number};
 }
 
 const DAYS_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -27,28 +27,9 @@ const DAYS_NAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 export const TeacherDetailPanel: React.FC<TeacherDetailPanelProps> = ({
   teacher,
   status = 'active',
-  onToggleAccess,
+  onToggleAccess,workload,
 }) => {
-  const [offerings, setOfferings] = useState<ClassOffering[]>([]);
-  const [slots, setSlots] = useState<ClassSlot[]>([]);
-  const [studentCount, setStudentCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      getOfferingsForTeacher(teacher.id),
-      getSlotsForTeacher(teacher.id),
-      getStudentsForTeacher(teacher.id),
-    ])
-      .then(([o, s, stds]) => {
-        setOfferings(o);
-        setSlots(s);
-        setStudentCount(stds.length);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [teacher.id]);
+  const {offerings,slots,studentCount}=workload;
 
   const formatDateDisplay = (dateStr?: string | null) => {
     if (!dateStr) return 'N/A';
@@ -88,19 +69,9 @@ export const TeacherDetailPanel: React.FC<TeacherDetailPanelProps> = ({
     : null;
 
   const sortedSlots = [...slots].sort(
-    (a, b) => a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time)
+    (a, b) => a.day_of_week - b.day_of_week || String(a.start_time||'').localeCompare(String(b.start_time||''))
   );
 
-  if (loading) {
-    return (
-      <div className="py-20 text-center space-y-3">
-        <div className="w-8 h-8 border-3 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
-          Loading teacher profile and workload...
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6 w-full max-w-full overflow-hidden text-neutral-800 dark:text-neutral-200">

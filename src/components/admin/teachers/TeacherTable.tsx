@@ -1,4 +1,4 @@
-import {teacherIdentity} from '../../../lib/adminDirectory';
+import {teacherIdentity,teacherWorkload} from '../../../lib/adminDirectory';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Eye,
@@ -69,35 +69,9 @@ export const TeacherTable: React.FC<TeacherTableProps> = ({
   // Helper to resolve teacher status
   const getTeacherStatus=(teacher:Teacher)=>teacherIdentity(teacher,roster,profiles).status;
 
-  // Workload calculations
-  const getWorkload = (teacherId: string) => {
-    const teacherOfferings = offerings.filter((o) => {
-      const tId = o.teacher_id || o.teacher?.id;
-      return tId === teacherId;
-    });
-
-    const offeringIds = teacherOfferings.map((o) => o.id);
-    const classesCount = slots.filter((s) => offeringIds.includes(s.offering_id || '')).length;
-    const studentCount = new Set(enrollments.filter(e=>offeringIds.includes(e.offering_id||'')&&profiles.some(p=>p.id===e.student_id&&p.role==='student')).map(e=>e.student_id)).size;
-
-    const rawSubjects = teacherOfferings.map((o) => o.subject || o.subject_name || '');
-    const hasIelts = teacherOfferings.some((o) => {
-      const b = (o.board_id || o.board || o.class?.board_id || '').toLowerCase();
-      const s = (o.subject_name || o.subject || '').toLowerCase();
-      return b === 'ielts' || s.includes('ielts');
-    });
-
-    const nonIeltsSubjects = rawSubjects.filter((s) => {
-      const sLower = s.toLowerCase();
-      return !sLower.includes('ielts') && s !== '';
-    });
-
-    const uniqueSubjects = Array.from(new Set(nonIeltsSubjects));
-    if (hasIelts) {
-      uniqueSubjects.unshift('IELTS Preparation');
-    }
-
-    return { classesCount, studentCount, uniqueSubjects };
+  const getWorkload = (teacherId:string) => {
+    const teacher=teachers.find(t=>t.id===teacherId);
+    return teacher?teacherWorkload(teacher,offerings,slots,enrollments,profiles,roster):{classesCount:0,studentCount:0,uniqueSubjects:[]};
   };
 
   return (
