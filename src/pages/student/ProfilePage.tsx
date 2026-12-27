@@ -1,3 +1,5 @@
+import ExaminationBoardTagEditor from '../../components/common/ExaminationBoardTagEditor';
+import { isProvincialCurriculum } from '../../lib/examinationBoards';
 import '../../profile-page.css';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
@@ -417,10 +419,11 @@ const ProfilePageContent: React.FC = () => {
                   </h3>
                 </div>
 
+                {profile && <ExaminationBoardTagEditor key={profile.id+String(profile.examination_board)} profile={profile} onSaved={()=>refreshProfile()}/>}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
-                      Exam Board
+                      {isProvincialCurriculum(profile?.board_id) ? 'Curriculum group' : 'Exam Board'}
                     </span>
                     <span className="text-sm font-black text-slate-900 dark:text-white mt-1 block">
                       {boardLabel}
