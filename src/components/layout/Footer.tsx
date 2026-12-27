@@ -241,12 +241,12 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
                 <p>
                   <span className="font-bold text-black/70 block text-xs uppercase tracking-wider">Admissions / WhatsApp</span>
                   <a
-                    href="https://wa.me/9230586969050?text=Hi%2C%20I%20have%20an%20inquiry%20regarding%20SHS%20Virtual%20Academy%20admissions."
+                    href="https://wa.me/923058969050?text=Hi%2C%20I%20have%20an%20inquiry%20regarding%20SHS%20Virtual%20Academy%20admissions."
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-black underline underline-offset-2 hover:opacity-75 transition-opacity"
                   >
-                    +92 305 86969050
+                    +92 305 8969050
                   </a>
                 </p>
                 <p className="pt-1">
@@ -330,12 +330,12 @@ const Footer: React.FC<FooterProps> = ({ onOpenAbout, onOpenContact }) => {
                 <span>
                   Phone / WhatsApp:{' '}
                   <a
-                    href="https://wa.me/9230586969050?text=Hi%2C%20I%20have%20an%20inquiry%20regarding%20SHS%20Virtual%20Academy%20admissions."
+                    href="https://wa.me/923058969050?text=Hi%2C%20I%20have%20an%20inquiry%20regarding%20SHS%20Virtual%20Academy%20admissions."
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-black underline underline-offset-2 hover:opacity-75 transition-opacity"
                   >
-                    +92 305 86969050
+                    +92 305 8969050
                   </a>
                 </span>
                 <span className="hidden sm:inline" aria-hidden="true">•</span>

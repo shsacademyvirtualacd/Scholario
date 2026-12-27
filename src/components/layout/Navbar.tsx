@@ -562,13 +562,13 @@ const Navbar: React.FC<NavbarProps> = ({ onNavigate, onOpenAbout, onOpenContact 
               {/* WhatsApp Admissions link (green text stays ~90% in dark mode) */}
               <a
                 id="nav-whatsapp-link"
-                href="https://wa.me/9230586969050?text=Hi%2C%20I%20have%20an%20inquiry%20regarding%20SHS%20Virtual%20Academy%20admissions."
+                href="https://wa.me/923058969050?text=Hi%2C%20I%20have%20an%20inquiry%20regarding%20SHS%20Virtual%20Academy%20admissions."
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setMenuOpen(false)}
                 className="min-h-[40px] pt-1 text-center text-[13px] sm:text-sm font-semibold text-[#128C7E] dark:text-[#25D366]/90 hover:underline flex items-center justify-center gap-1.5 transition-colors"
               >
-                <span>WhatsApp Admissions: +92 305 86969050</span>
+                <span>WhatsApp Admissions: +92 305 8969050</span>
                 <ExternalLink size={14} className="shrink-0" />
               </a>
             </div>
