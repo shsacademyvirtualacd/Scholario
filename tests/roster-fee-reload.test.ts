@@ -35,7 +35,7 @@ test('count drift retries from zero exactly once; second drift stays blocked',as
 });
 test('actual roster read uses helper; status controls and review mutations still require verified snapshot',()=>{
  const src=readFileSync('src/pages/admin/RosterManagerPage.tsx','utf8');
- assert.match(src,/readRosterFeeDirectory\(supabase\)/);assert.match(src,/setFeeDataVerified\(fees\.ok\)/);assert.match(src,/disabled=\{!originalFee\.current\|\|!feeDataVerified\}/);assert.match(src,/if\(!feeDataVerified\)throw new Error/);assert.match(src,/reviewPendingPayment\(profile\.id,editStudentFeeStatus/);
+ assert.match(src,/readRosterFeeDirectory\(supabase\)/);assert.match(src,/setFeeDataVerified\(fees\.ok\)/);assert.match(src,/disabled=\{!originalFee\.current\|\|!feeDataVerified\|\|!directoryUsable\}/);assert.match(src,/if\(!feeDataVerified\)throw new Error/);assert.match(src,/reviewPendingPayment\(profile\.id,editStudentFeeStatus/);
  assert.match(src,/originalFee\.current && feeDataVerified && editStudentFeeStatus === 'unpaid'/);
 });
 
