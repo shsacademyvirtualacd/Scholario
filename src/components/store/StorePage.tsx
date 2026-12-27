@@ -1,4 +1,4 @@
-import { isPremiumBooklet, bookletGrades, bookletGradeLabel, tuitionIncludes, physicalPriceLabel, bookletDownloadName } from './bookletPolicy';
+import { GUEST_RECOVERY_DOWNLOAD_LIMIT, isPremiumBooklet, bookletGrades, bookletGradeLabel, tuitionIncludes, physicalPriceLabel, bookletDownloadName } from './bookletPolicy';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -130,7 +130,7 @@ function Checkout({
       </div>
       <p>
         Confirm the account title before paying. Use a separate transfer for
-        each booklet. {isPremiumBooklet(book.sku) ? 'This premium booklet is not included in tuition for any class.' : 'If you already paid tuition for this grade, sign in before purchasing.'}
+        each booklet. {isPremiumBooklet(book.sku) ? 'This premium booklet is not included in tuition for any class.' : 'If you already paid tuition for this grade, sign in before purchasing.'} {!user && `Guest recovery codes permit ${GUEST_RECOVERY_DOWNLOAD_LIMIT} PDF downloads once payment is approved.`}
       </p>
       <h3>2. Submit your payment voucher</h3>
       <form
@@ -600,7 +600,7 @@ function StoreSession() {
             </button>
           </div>
           <p>
-            {user ? 'Only orders placed with this account appear here.' : 'Guest orders stay in this tab until you close it or sign in. Save your private recovery code first. For older orders without a code, contact the academy.'}
+            {user ? 'Only orders placed with this account appear here.' : `Guest orders stay in this tab until you close it or sign in. Save your private recovery code first. Each code allows ${GUEST_RECOVERY_DOWNLOAD_LIMIT} PDF downloads after approval; order-status checks do not count. For older orders without a code or if you reach the limit, contact the academy.`}
           </p>
           {storageError && (
             <p role="alert">
