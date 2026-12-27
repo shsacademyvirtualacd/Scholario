@@ -1,3 +1,4 @@
+import { examinationBoardLabel, isProvincialCurriculum } from '../../../lib/examinationBoards';
 import React from 'react';
 import { Eye, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 import type { Profile, Enrollment, ClassOffering } from '../../../types';
@@ -158,6 +159,7 @@ export const StudentTable: React.FC<StudentTableProps> = ({
                   >
                     {stats.shortBoardAndGrade}
                   </div>
+                  {isProvincialCurriculum(student.board_id)&&<div className="text-xs text-neutral-500">{examinationBoardLabel(student.board_id,student.examination_board)}</div>}
                 </td>
 
                 {/* Phone (Hidden on tablet, available in drawer) */}
