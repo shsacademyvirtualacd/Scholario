@@ -1,4 +1,4 @@
-import { URDU_GRAMMAR_SKU, bookletGrades, bookletGradeLabel, tuitionIncludes, physicalPriceLabel, bookletDownloadName } from './bookletPolicy';
+import { isPremiumBooklet, bookletGrades, bookletGradeLabel, tuitionIncludes, physicalPriceLabel, bookletDownloadName } from './bookletPolicy';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -130,7 +130,7 @@ function Checkout({
       </div>
       <p>
         Confirm the account title before paying. Use a separate transfer for
-        each booklet. {book.sku === URDU_GRAMMAR_SKU ? 'This premium booklet is not included in tuition for any class.' : 'If you already paid tuition for this grade, sign in before purchasing.'}
+        each booklet. {isPremiumBooklet(book.sku) ? 'This premium booklet is not included in tuition for any class.' : 'If you already paid tuition for this grade, sign in before purchasing.'}
       </p>
       <h3>2. Submit your payment voucher</h3>
       <form
@@ -856,3 +856,4 @@ function StoreSession() {
   return content;
 }
 export default StorePage;
+

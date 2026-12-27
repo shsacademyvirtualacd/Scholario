@@ -1,4 +1,4 @@
-import { URDU_GRAMMAR_SKU } from './bookletPolicy';
+import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU } from './bookletPolicy';
 const subjects = [
   [
     'Physics',
@@ -99,4 +99,12 @@ books.push({
   description: 'FBISE SSC-I & SSC-II · 2027 Annual Exams · Urdu Qawaid-o-Insha · Compiled by Muhammad Sohaib Ulfat. Separate purchase required for all students.',
   cover: new URL('./urdu-grammar-composition-2027.jpg', import.meta.url).href,
 });
+books.push({
+  sku: ENGLISH_GRAMMAR_SKU, name: 'English Grammar & Composition', pages: 79,
+  group: 'Languages', color: '#f5ebd7', grade: 9,
+  title: 'Grades 9 & 10 · English Grammar & Composition (2027)',
+  description: 'FBISE SSC-I & SSC-II · 2027 Annual Exams · Compiled by Muhammad Sohaib Ulfat. Separate purchase required for all students.',
+  cover: new URL('./english-grammar-composition-2027.jpg', import.meta.url).href,
+});
 export type Book = (typeof books)[number];
+
