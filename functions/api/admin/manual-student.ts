@@ -1,3 +1,4 @@
+import { normalizeExaminationBoard } from '../../../src/lib/examinationBoards';
 import { createClient } from '@supabase/supabase-js';
 
 export interface ManualStudentEnv {
@@ -130,7 +131,7 @@ export async function handleManualStudent(request: Request, env: ManualStudentEn
       return json({ error: 'That roster entry is already linked or restricted. Nothing was changed.' }, 409);
     }
     const { data: courses, error: courseError } = await service.from('class_offerings')
-      .select('id,class_id,stream_id, subject:subjects(name), class:classes(board_id)').in('id', offeringIds);
+      .select('id,class_id,stream_id, subject:subjects(name), class:classes(board_id,grade)').in('id', offeringIds);
     if (courseError) return json({ error: 'Could not check the selected courses.' }, 503);
     if (!courses || courses.length !== offeringIds.length || new Set(courses.map(c => c.class_id)).size !== 1) {
       return json({ error: 'Choose available courses from the same class.' }, 400);
@@ -146,6 +147,8 @@ export async function handleManualStudent(request: Request, env: ManualStudentEn
     }
 
     const tag = await crypto.subtle.sign('HMAC', key, encoder.encode(JSON.stringify([email, password])));
+    const examinationBoard=normalizeExaminationBoard(courseClass.board_id,data?.examinationBoard,String(courseClass.grade||''));
+    if(data?.examinationBoard && !examinationBoard)return json({error:'Examination board does not match the assigned curriculum or grade.'},400);
     const manualPlan = { classId: courses[0].class_id, boardId: courseClass.board_id, streamId: streams[0] || null, subjectNames, offeringIds };
     const inactivePassword = ['S', '9', '!', crypto.randomUUID(), crypto.randomUUID().slice(0, 12)].join('');
     const { data: created, error } = await service.auth.admin.createUser({
@@ -176,6 +179,10 @@ export async function handleManualStudent(request: Request, env: ManualStudentEn
     if (assignError) {
       console.warn('scholario.manual_student_assignment_failed', { studentId, code: assignError.code });
       return json({ error: 'The login is not ready. Course setup failed. Do not share the password; ask the site owner to finish setup.' }, 503);
+    }
+    if(examinationBoard){
+      const {data:tagged,error:tagError}=await service.from('profiles').update({examination_board:examinationBoard}).eq('id',studentId).eq('board_id',courseClass.board_id).eq('role','student').select('id,examination_board').maybeSingle();
+      if(tagError||tagged?.examination_board!==examinationBoard)return json({error:'Roster and courses saved, but the examination board could not be saved. Login not activated.'},503);
     }
     const { error: activateError } = await service.auth.admin.updateUserById(studentId, { password, email_confirm: true });
     if (activateError) {
