@@ -12,7 +12,7 @@ type ClientFactory = (url: string, key: string, options?: any) => any;
 export type SageActor = { id: string; role: 'student'|'teacher'|'admin'; fullName: string; db: any };
 
 export function createSageAccess(connect: ClientFactory = createClient) {
-  return async (request: Request, env: Env|Record<string, unknown>, requestedRole?: unknown): Promise<SageActor> => {
+  return async (request: Request, env: Env|Record<string, unknown>, requestedRole?: unknown, privilegedAdmin = true): Promise<SageActor> => {
     const token = /^Bearer (\S+)$/i.exec(request.headers.get('Authorization') || '')?.[1];
     if (!token) throw unauthenticated();
     const runtime = env as Record<string, unknown>;
@@ -39,8 +39,8 @@ export function createSageAccess(connect: ClientFactory = createClient) {
     const role = storedRole === 'super_admin' ? 'admin' : storedRole as SageActor['role'];
     if (requestedRole !== undefined && requestedRole !== role && !(storedRole === 'super_admin' && requestedRole === 'super_admin')) throw forbidden();
     // Do not create a privileged connection before verified admin identity.
-    if (role === 'admin' && !service) throw unavailable();
-    const db = role === 'admin' ? connect(url.origin, service, { auth: config }) : userDb;
+    if (role === 'admin' && privilegedAdmin && !service) throw unavailable();
+    const db = role === 'admin' && privilegedAdmin ? connect(url.origin, service, { auth: config }) : userDb;
     return { id, role, fullName: typeof profile.data?.full_name === 'string' ? profile.data.full_name : '', db };
   };
 }
