@@ -19,7 +19,6 @@ import {
   Image as ImageIcon,
   FileText,
   Trash2,
-  X,
   Video,
   Phone,
   MoreVertical,
@@ -57,6 +56,7 @@ import { useChatPresence } from '../../hooks/useChatPresence';
 import type { Role, Profile, ChatMessage, ChatThreadWithDetails } from '../../types';
 import {
   getChatThreadsForUser,
+  getChatThreadPreview,
   getChatMessages,
   sendChatMessage,
   sendVoiceChatMessage,
@@ -64,7 +64,6 @@ import {
   sendAttachmentChatMessage,
   markChatThreadMessagesAsRead,
   getOrCreateChatThread,
-  getStudentChatContacts,
   deleteChatMessage
 } from '../../lib/chatService';
 
@@ -96,7 +95,14 @@ function areMessagesEqual(prev: ChatMessage[], next: ChatMessage[]): boolean {
   return true;
 }
 
-export const ChatView: React.FC<ChatViewProps> = ({
+export const ChatView: React.FC<ChatViewProps> = (props) => {
+  const {profile,session}=useAuth();
+  const owner=session?.user?.id;
+  if(!owner||profile?.id!==owner||profile.role!==props.role)return <div role="status" className="rounded-2xl border p-5 text-sm">Preparing your secure chat account…</div>;
+  return <ChatViewAccount key={owner+':'+props.role} {...props}/>;
+};
+
+const ChatViewAccount: React.FC<ChatViewProps> = ({
   role,
   availableContacts: initialAvailableContacts = [],
   onStartNewChatTitle = 'Start Direct Conversation',
@@ -105,8 +111,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const currentUserId = profile?.id;
 
   const [threads, setThreads] = useState<ChatThreadWithDetails[]>([]);
+  const latestThreads=useRef(threads);latestThreads.current=threads;
+  const changedThreads=useRef(new Set<string>());
+  const inboxRefreshAll=useRef(false);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [isSageActive, setIsSageActive] = useState(false);
+  const sageActiveRef=useRef(isSageActive);sageActiveRef.current=isSageActive;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [threadDrafts, setThreadDrafts] = useState<Record<string,string>>({});
   const draftKey = activeThreadId || '';
@@ -118,6 +128,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
   visibleThread.current = activeThreadId;
   const [isVoiceRecording, setIsVoiceRecording] = useState(false);
   const [loadingThreads, setLoadingThreads] = useState(true);
+  const [threadsFailed,setThreadsFailed]=useState(false);
+  const threadGeneration=useRef(0),alive=useRef(true);
+  const threadRefreshTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const messageRefreshTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;threadGeneration.current++;messageGeneration.current++;clearTimeout(threadRefreshTimer.current);clearTimeout(messageRefreshTimer.current);};},[]);
   const messageGeneration=useRef(0);
   const [messagesFailed,setMessagesFailed]=useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -132,6 +147,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [contactRoleFilter, setContactRoleFilter] = useState<'all' | 'teacher' | 'student' | 'admin'>('all');
   const [startingChatWithId, setStartingChatWithId] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [contactsFailed,setContactsFailed]=useState(false);
+  const [contactsReload,setContactsReload]=useState(0);
   const [mobileViewActiveThread, setMobileViewActiveThread] = useState(false);
   const [fetchedContacts, setFetchedContacts] = useState<Profile[]>([]);
   const [loadingModalContacts, setLoadingModalContacts] = useState(false);
@@ -143,18 +160,18 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [showContactInfoModal, setShowContactInfoModal] = useState(false);
   const [showMediaDocsModal, setShowMediaDocsModal] = useState(false);
   const [showChatThemeModal, setShowChatThemeModal] = useState(false);
-  const [chatThemeId, setChatThemeId] = useState<string>(() => getSavedChatTheme(activeThreadId || undefined));
+  const [chatThemeId, setChatThemeId] = useState<string>(() => getSavedChatTheme(activeThreadId || undefined,currentUserId));
 
   // Sync chat theme whenever active thread changes
   useEffect(() => {
-    setChatThemeId(getSavedChatTheme(activeThreadId || undefined));
+    setChatThemeId(getSavedChatTheme(activeThreadId || undefined,currentUserId));
   }, [activeThreadId]);
 
   const activeChatTheme = useMemo(() => getChatTheme(chatThemeId), [chatThemeId]);
 
   const handleSelectChatTheme = (newThemeId: string) => {
     setChatThemeId(newThemeId);
-    saveChatTheme(newThemeId, activeThreadId || undefined);
+    saveChatTheme(newThemeId,activeThreadId||undefined,currentUserId);
     const themeName = getChatTheme(newThemeId).name;
     toast.success(`Chat theme set to "${themeName}"`);
   };
@@ -174,6 +191,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   // Attachment Preview & Confirmation Step (Snapchat / WhatsApp style)
   const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment | null>(null);
+  const attachmentThreadRef=useRef<string|null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
   // Clean up object URL when pendingAttachment changes or unmounts
@@ -188,8 +206,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   // Muted Threads Persistence (localStorage)
   const [mutedThreadIds, setMutedThreadIds] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('scholario_muted_chat_threads');
-      return saved ? JSON.parse(saved) : [];
+      const saved = localStorage.getItem('scholario_muted_chat_threads:'+currentUserId);
+      const parsed=saved?JSON.parse(saved):[];return Array.isArray(parsed)?parsed.filter(value=>typeof value==='string'):[];
     } catch {
       return [];
     }
@@ -204,13 +222,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
       let updated: string[];
       if (isMuted) {
         updated = prev.filter((id) => id !== activeThreadId);
-        toast.success('Notifications unmuted for this conversation.');
+        toast.success('Conversation unmuted in this browser.');
       } else {
         updated = [...prev, activeThreadId];
-        toast.info('Notifications muted for this conversation.');
+        toast.info('Conversation marked muted in this browser.');
       }
       try {
-        localStorage.setItem('scholario_muted_chat_threads', JSON.stringify(updated));
+        localStorage.setItem('scholario_muted_chat_threads:'+currentUserId, JSON.stringify(updated));
       } catch {}
       return updated;
     });
@@ -334,22 +352,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const isLongPressActiveRef = useRef(false);
   const longPressOpenedAtRef = useRef<number>(0);
 
-  // Reactive state removal for message deletions (Zero Trace - no placeholder)
-  const handleMessageDeletedRealtime = (deletedId: string) => {
-    if (!deletedId) return;
-    setMessages(prev => prev.filter(m => m.id !== deletedId));
-    setThreads(prev => {
-      return prev.map(t => {
-        if (t.latest_message?.id === deletedId) {
-          return { ...t, latest_message: undefined };
-        }
-        return t;
-      });
-    });
-    // Silently re-sync thread preview
-    if (currentUserId) {
-      getChatThreadsForUser(currentUserId).then(setThreads).catch(() => {});
-    }
+  // Broadcasts are refresh hints, not proof of deletion.
+  const handleMessageDeletedRealtime=(deletedId:string)=>{
+    if(!deletedId||!alive.current)return;
+    refreshMessagesSoon();
+    const affected=latestThreads.current.find(t=>t.latest_message?.id===deletedId)?.id;
+    refreshThreadsSoon(affected);
   };
 
   const triggerLongPressAction = (msg: ChatMessage, x: number, y: number) => {
@@ -495,15 +503,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const targetMsg = deleteConfirmMessage;
     setIsDeletingMessage(true);
 
-    // Optimistically remove from state instantly with zero placeholder
-    handleMessageDeletedRealtime(targetMsg.id);
-
     try {
-      await deleteChatMessage(targetMsg.id, activeThreadId || undefined);
+      if(targetMsg.thread_id!==visibleThread.current)throw Error('Conversation changed. Select the message again.');
+      await deleteChatMessage(targetMsg.id,targetMsg.thread_id);
+      if(alive.current&&visibleThread.current===targetMsg.thread_id)setMessages(prev=>prev.filter(m=>m.id!==targetMsg.id));
+      handleMessageDeletedRealtime(targetMsg.id);
       setDeleteConfirmMessage(null);
     } catch (err: any) {
       console.error('Delete chat message failed:', err);
-      toast.error('Failed to delete message. Please try again.');
+      toast.error(err?.message||'Failed to delete message. Please try again.');
     } finally {
       setIsDeletingMessage(false);
     }
@@ -667,38 +675,25 @@ export const ChatView: React.FC<ChatViewProps> = ({
     isNearBottomRef.current = true;
   };
 
-  // Autonomous loading of contacts if not provided by parent
+  // The account-keyed view owns directory loading; never reuse another role's contacts.
   useEffect(() => {
-    if (initialAvailableContacts && initialAvailableContacts.length > 0) {
-      setFetchedContacts(initialAvailableContacts);
-      return;
-    }
-
-    if (!currentUserId) return;
+    if(initialAvailableContacts.length){setFetchedContacts(initialAvailableContacts);return;}
+    if(!currentUserId)return;
+    let active=true;
     setLoadingModalContacts(true);
-
-    if (role === 'admin') {
-      import('../../lib/chatService').then(({ getAdminChatContacts }) => {
-        getAdminChatContacts().then(({ students, teachers }) => {
-          setFetchedContacts([...teachers, ...students]);
-        }).catch(err => console.warn('[ChatView] Failed to fetch admin contacts:', err))
-          .finally(() => setLoadingModalContacts(false));
-      });
-    } else if (role === 'teacher') {
-      import('../../lib/chatService').then(({ getTeacherChatContacts }) => {
-        getTeacherChatContacts(currentUserId).then(({ students, admins }) => {
-          setFetchedContacts([...admins, ...students]);
-        }).catch(err => console.warn('[ChatView] Failed to fetch teacher contacts:', err))
-          .finally(() => setLoadingModalContacts(false));
-      });
-    } else if (role === 'student') {
-      getStudentChatContacts(currentUserId).then(({ teachers, admins, admin }) => {
-        const adminList = admins && admins.length > 0 ? admins : (admin ? [admin] : []);
-        setFetchedContacts([...adminList, ...teachers]);
-      }).catch(err => console.warn('[ChatView] Failed to fetch student contacts:', err))
-        .finally(() => setLoadingModalContacts(false));
-    }
-  }, [currentUserId, role, initialAvailableContacts]);
+    (async()=>{
+      try{
+        const service=await import('../../lib/chatService');
+        let contacts:Profile[]=[];
+        if(role==='admin'){const result=await service.getAdminChatContacts();contacts=[...result.teachers,...result.students];}
+        else if(role==='teacher'){const result=await service.getTeacherChatContacts(currentUserId);contacts=[...result.admins,...result.students];}
+        else {const result=await service.getStudentChatContacts(currentUserId);contacts=[...(result.admins?.length?result.admins:result.admin?[result.admin]:[]),...result.teachers];}
+        if(active){setFetchedContacts(contacts);setContactsFailed(false);}
+      }catch{if(active){setContactsFailed(true);setFetchedContacts([]);}}
+      finally{if(active)setLoadingModalContacts(false);}
+    })();
+    return()=>{active=false;};
+  },[currentUserId,role,initialAvailableContacts.length,contactsReload]);
 
   // Combined contacts list
   const activeContactsList = useMemo(() => {
@@ -708,108 +703,65 @@ export const ChatView: React.FC<ChatViewProps> = ({
     return fetchedContacts;
   }, [initialAvailableContacts, fetchedContacts]);
 
-  // 1. Initial Load of Threads & Pre-seeding for Students
+  // 1. Verified conversation list (no automatic thread creation)
   const loadThreads = async (preserveActiveId?: string) => {
-    if (!currentUserId) return;
+    if (!currentUserId||!alive.current) return;
+    const generation=++threadGeneration.current;
     try {
       // First, load all threads the user is already part of
-      let userThreads = await getChatThreadsForUser(currentUserId);
+      const userThreads=await getChatThreadsForUser(currentUserId);
 
-      if (role === 'student') {
-        // For students, ensure starter threads with admins and assigned teachers are initialized cleanly
-        try {
-          const { teachers, admins, admin } = await getStudentChatContacts(currentUserId);
-          const studentRole: Role = 'student';
-          let seededAny = false;
-
-          // Check if admin threads exist in userThreads
-          const adminList = admins && admins.length > 0 ? admins : (admin ? [admin] : []);
-          for (const adm of adminList) {
-            if (adm?.id) {
-              const hasAdminThread = userThreads.some(
-                t => t.participant_one_id === adm.id || t.participant_two_id === adm.id
-              );
-              if (!hasAdminThread) {
-                await getOrCreateChatThread(
-                  { id: currentUserId, role: studentRole },
-                  { id: adm.id, role: 'admin' }
-                ).catch(err => console.warn('[Chat] Ensure admin thread warning:', err));
-                seededAny = true;
-              }
-            }
-          }
-
-          // Ensure teacher threads exist ONLY for actually assigned teachers
-          for (const teacher of teachers) {
-            if (teacher.id) {
-              const hasTeacherThread = userThreads.some(
-                t => t.participant_one_id === teacher.id || t.participant_two_id === teacher.id
-              );
-              if (!hasTeacherThread) {
-                await getOrCreateChatThread(
-                  { id: currentUserId, role: studentRole },
-                  { id: teacher.id, role: 'teacher' }
-                ).catch(err => console.warn('[Chat] Ensure teacher thread warning:', err));
-                seededAny = true;
-              }
-            }
-          }
-
-          if (seededAny) {
-            userThreads = await getChatThreadsForUser(currentUserId);
-          }
-
-          // Filter out any stale empty threads with unassigned teachers that may have been created prior to assignment enforcement
-          const assignedTeacherIdSet = new Set(teachers.map(t => t.id));
-          const adminIdSet = new Set(adminList.map(a => a.id));
-
-          userThreads = userThreads.filter(t => {
-            const otherRole = t.other_participant?.role || (t.participant_one_role === 'student' ? t.participant_two_role : t.participant_one_role);
-            const otherId = t.other_participant?.id || (t.participant_one_id === currentUserId ? t.participant_two_id : t.participant_one_id);
-
-            // Admins are always allowed
-            if (otherRole === 'admin' || (otherId && adminIdSet.has(otherId))) return true;
-            // Assigned teachers are always allowed
-            if (otherId && assignedTeacherIdSet.has(otherId)) return true;
-            // If it's a thread with an unassigned teacher, only show if messages have already been exchanged
-            if (t.latest_message) return true;
-            return false;
-          });
-        } catch (seedErr) {
-          console.warn('[Chat] Auto-seed contacts warning:', seedErr);
-        }
-      }
-
+      // Contact discovery never creates empty conversations. The actual New Chat action creates one on demand.
+      if(generation!==threadGeneration.current||!alive.current)return null;
       setThreads(userThreads);
-
-      if (preserveActiveId) {
+      setThreadsFailed(false);
+      if(preserveActiveId&&userThreads.some(t=>t.id===preserveActiveId)&&visibleThread.current===preserveActiveId){
         setActiveThreadId(preserveActiveId);
-      } else if (userThreads.length > 0 && !activeThreadId && !isSageActive) {
-        setActiveThreadId(userThreads[0].id);
+      }else if(!visibleThread.current&&!sageActiveRef.current&&userThreads.length>0){
+        setActiveThreadId(previous=>previous||userThreads[0].id);
       }
-    } catch (err) {
-      console.error('[Chat] Failed to load threads:', err);
+      return userThreads;
+    } catch {
+      if(generation===threadGeneration.current&&alive.current)setThreadsFailed(true);
+      return null;
     } finally {
-      setLoadingThreads(false);
+      if(generation===threadGeneration.current&&alive.current)setLoadingThreads(false);
     }
   };
-
-  useEffect(() => {
-    loadThreads();
-  }, [currentUserId, role]);
+  const refreshThreadsSoon=(id?:string)=>{
+    ++threadGeneration.current;
+    if(!id||!latestThreads.current.some(t=>t.id===id))inboxRefreshAll.current=true;
+    else changedThreads.current.add(id);
+    clearTimeout(threadRefreshTimer.current);
+    threadRefreshTimer.current=setTimeout(async()=>{
+      const ids=[...changedThreads.current],all=inboxRefreshAll.current;
+      changedThreads.current.clear();inboxRefreshAll.current=false;
+      if(!alive.current||!currentUserId)return;
+      if(all||!ids.length||ids.length>8){void loadThreads();return;}
+      const generation=++threadGeneration.current;
+      try{
+        const updates=await Promise.all(ids.map(async id=>({id,...await getChatThreadPreview(currentUserId,id)})));
+        if(!alive.current||generation!==threadGeneration.current)return;
+        setThreads(prev=>prev.map(t=>{const update=updates.find(u=>u.id===t.id);return update?{...t,...update}:t;}).sort((a,b)=>Date.parse(b.latest_message?.created_at||b.created_at)-Date.parse(a.latest_message?.created_at||a.created_at)||a.id.localeCompare(b.id)));
+      }catch{if(alive.current&&generation===threadGeneration.current)setThreadsFailed(true);}
+      finally{if(alive.current&&generation===threadGeneration.current)setLoadingThreads(false);}
+    },500);
+  };
+  useEffect(() => {void loadThreads();}, [currentUserId,role]);
 
   // 2. Load Messages when Active Thread changes
   const fetchActiveMessages = async (silent = false) => {
+    const target=visibleThread.current;
     const generation=++messageGeneration.current;
-    if (!activeThreadId || !currentUserId) {
-      setMessages([]);
+    if (!target || !currentUserId) {
+      setMessages([]);setLoadingMessages(false);
       return;
     }
 
     if (!silent) setLoadingMessages(true);
     try {
-      const msgs = await getChatMessages(activeThreadId);
-      if(generation!==messageGeneration.current) return;
+      const msgs = await getChatMessages(target,currentUserId);
+      if(generation!==messageGeneration.current||!alive.current||visibleThread.current!==target) return;
       setMessagesFailed(false);
       if (silent) {
         setMessages(prev => (areMessagesEqual(prev, msgs) ? prev : msgs));
@@ -820,18 +772,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
       // If there are unread messages from other user, mark as read
       const hasUnread = msgs.some(m => m.sender_id !== currentUserId && !m.read_at);
       if (hasUnread) {
-        await markChatThreadMessagesAsRead(activeThreadId, currentUserId);
+        const remaining=await markChatThreadMessagesAsRead(target,currentUserId);
+        if(generation!==messageGeneration.current||!alive.current||visibleThread.current!==target)return;
         window.dispatchEvent(new CustomEvent('scholario-chat-read'));
-        setThreads(prev =>
-          prev.map(t => (t.id === activeThreadId ? { ...t, unread_count: 0 } : t))
-        );
+        setThreads(prev=>prev.map(t=>t.id===target?{...t,unread_count:remaining}:t));
+        refreshThreadsSoon(target);
       }
     } catch (err) {
-      if(generation===messageGeneration.current) setMessagesFailed(true);
+      if(generation===messageGeneration.current&&alive.current&&visibleThread.current===target)setMessagesFailed(true);
       console.error('[Chat] Failed to load messages:', err);
     } finally {
-      if (!silent) setLoadingMessages(false);
+      if(generation===messageGeneration.current&&alive.current)setLoadingMessages(false);
     }
+  };
+
+  const refreshMessagesSoon=()=>{
+    ++messageGeneration.current;
+    clearTimeout(messageRefreshTimer.current);
+    messageRefreshTimer.current=setTimeout(()=>{void fetchActiveMessages(true);},300);
   };
 
   useEffect(() => {
@@ -841,7 +799,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
     isNearBottomRef.current = true;
     prevMessagesLengthRef.current = 0;
     prevLastMessageIdRef.current = null;
+    clearTimeout(messageRefreshTimer.current);
     setMessages([]); setMessagesFailed(false);
+    attachmentThreadRef.current=null;setPendingAttachment(null);setActiveViewerImage(null);setDeleteConfirmMessage(null);setActionMenuMessage(null);
     fetchActiveMessages(false);
   }, [activeThreadId, currentUserId]);
 
@@ -850,14 +810,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (!currentUserId) return;
 
     const interval = setInterval(() => {
-      if (activeThreadId) {
+      if (activeThreadId&&document.visibilityState==='visible') {
         fetchActiveMessages(true);
       }
-    }, 5000);
+    }, 15000);
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        loadThreads(activeThreadId || undefined);
+        loadThreads();
         if (activeThreadId) {
           fetchActiveMessages(true);
         }
@@ -940,38 +900,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
         async (payload) => {
           const newMsg = payload.new as ChatMessage;
 
-          // If the message belongs to active thread
-          if (newMsg.thread_id === activeThreadId) {
-            setMessages(prev => {
-              if (prev.some(m => m.id === newMsg.id)) return prev;
-              return [...prev, newMsg];
-            });
-
-            // If sent by other user and currently active, mark as read
-            if (newMsg.sender_id !== currentUserId) {
-              await markChatThreadMessagesAsRead(activeThreadId, currentUserId);
-              window.dispatchEvent(new CustomEvent('scholario-chat-read'));
-            }
+          if(!alive.current)return;
+          if(newMsg.thread_id===visibleThread.current){
+            refreshMessagesSoon();
+            setMessages(prev=>prev.some(m=>m.id===newMsg.id)?prev:[...prev,newMsg]);
           }
-
-          // Update thread list preview and unread counts
-          setThreads(prev => {
-            const threadIndex = prev.findIndex(t => t.id === newMsg.thread_id);
-            if (threadIndex !== -1) {
-              const updated = [...prev];
-              const thread = { ...updated[threadIndex] };
-              thread.latest_message = newMsg;
-              if (newMsg.thread_id !== activeThreadId && newMsg.sender_id !== currentUserId) {
-                thread.unread_count = (thread.unread_count || 0) + 1;
-              }
-              updated.splice(threadIndex, 1);
-              return [thread, ...updated];
-            } else {
-              // New thread received, reload list
-              loadThreads(activeThreadId || undefined);
-              return prev;
-            }
-          });
+          if(alive.current)refreshThreadsSoon(newMsg.thread_id);
         }
       )
       .on(
@@ -982,12 +916,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
           table: 'chat_messages',
         },
         (payload) => {
+          if(!alive.current)return;
           const updatedMsg = payload.new as ChatMessage;
-          if (updatedMsg.thread_id === activeThreadId) {
+          if (updatedMsg.thread_id === visibleThread.current) {
+            refreshMessagesSoon();
             setMessages(prev =>
               prev.map(m => (m.id === updatedMsg.id ? updatedMsg : m))
             );
           }
+          refreshThreadsSoon(updatedMsg.thread_id);
         }
       )
       .on(
@@ -1081,12 +1018,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
       );
 
       // Optimistically append message if not already added by realtime
+      if(!alive.current)return;
+      if (visibleThread.current === activeThreadId) {refreshMessagesSoon();}
       if (visibleThread.current === activeThreadId) setMessages(prev => {
         if (prev.some(m => m.id === createdMsg.id)) return prev;
         return [...prev, createdMsg];
       });
 
       // Update thread in list
+      refreshThreadsSoon(activeThreadId);
       setThreads(prev => {
         const threadIndex = prev.findIndex(t => t.id === activeThreadId);
         if (threadIndex !== -1) {
@@ -1122,7 +1062,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         role,
         replyText.trim()
       );
-      setMessages((prev) => {
+      if(!alive.current)return;
+      if(visibleThread.current===activeThreadId)refreshMessagesSoon();
+      refreshThreadsSoon(activeThreadId);
+      if(visibleThread.current===activeThreadId)setMessages((prev) => {
         if (prev.some((m) => m.id === createdMsg.id)) return prev;
         return [...prev, createdMsg];
       });
@@ -1155,8 +1098,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
         durationSeconds
       );
 
-      // Optimistically append message if not already added by realtime
-      setMessages(prev => {
+      // Append only to the original visible conversation after confirmed send.
+      if(!alive.current)return;
+      if(visibleThread.current===activeThreadId)refreshMessagesSoon();
+      refreshThreadsSoon(activeThreadId);
+      if(visibleThread.current===activeThreadId)setMessages(prev => {
         if (prev.some(m => m.id === createdMsg.id)) return prev;
         return [...prev, createdMsg];
       });
@@ -1214,6 +1160,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
     // DO NOT SEND: Open preview screen for confirmation
     const previewUrl = isImage ? URL.createObjectURL(file) : undefined;
+    attachmentThreadRef.current=activeThreadId;
     setPendingAttachment({
       file,
       previewUrl,
@@ -1241,13 +1188,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
     if (pendingAttachment?.previewUrl) {
       URL.revokeObjectURL(pendingAttachment.previewUrl);
     }
+    attachmentThreadRef.current=null;
     setPendingAttachment(null);
   };
 
   // Explicit confirmation send action from preview screen
   const handleConfirmSendAttachment = async (fileToSend: File, captionText: string) => {
-    if (!activeThreadId || !currentUserId) {
-      toast.error('Please select a conversation first.');
+    if (!activeThreadId||!currentUserId||attachmentThreadRef.current!==activeThreadId) {
+      toast.error('Conversation changed. Select the attachment again.');
       return;
     }
 
@@ -1275,6 +1223,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
 
     try {
+      if(!alive.current)throw Error('Account changed. Please select the file again.');
       const uploadRes = await uploadChatAttachment(processedFile, activeThreadId, (progress) => {
         setUploadProgress(progress);
       });
@@ -1284,6 +1233,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         chatThumbnailCache.set(uploadRes.key, thumbDataUrl);
       }
 
+      if(!alive.current)throw Error('Account changed before sending the file.');
       const finalCaption = captionText.trim() ? captionText.trim() : undefined;
       const createdMsg = await sendAttachmentChatMessage(
         activeThreadId,
@@ -1294,20 +1244,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
       );
 
       // Optimistically update message list
-      setMessages((prev) => {
+      if(!alive.current)return;
+      if(visibleThread.current===activeThreadId)refreshMessagesSoon();
+      refreshThreadsSoon(activeThreadId);
+      if(visibleThread.current===activeThreadId)setMessages((prev) => {
         if (prev.some((m) => m.id === createdMsg.id)) return prev;
         return [...prev, createdMsg];
       });
 
       // Clear input content if it matched the sent caption
-      if (finalCaption && inputContent.trim() === finalCaption) {
+      if (visibleThread.current===activeThreadId&&finalCaption && inputContent.trim() === finalCaption) {
         setInputContent('');
       }
 
       // Scroll to bottom
-      setTimeout(() => {
-        scrollToBottom('smooth');
-      }, 50);
+      setTimeout(() => {if(alive.current&&visibleThread.current===activeThreadId)scrollToBottom('smooth');},50);
 
       // Update thread list with latest message
       setThreads((prev) => {
@@ -1325,7 +1276,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       if (pendingAttachment?.previewUrl) {
         URL.revokeObjectURL(pendingAttachment.previewUrl);
       }
-      setPendingAttachment(null);
+      if(attachmentThreadRef.current===activeThreadId){attachmentThreadRef.current=null;setPendingAttachment(null);}
 
       toast.success(`${isImage ? 'Image' : 'File'} sent successfully`);
     } catch (err: any) {
@@ -1360,20 +1311,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
         { id: contact.id, role: contactRole }
       );
 
-      // Optimistically add to thread list if not present
-      setThreads(prev => {
-        if (prev.some(t => t.id === thread.id)) return prev;
-        const optimisticThread: ChatThreadWithDetails = {
-          ...thread,
-          other_participant: contact,
-          latest_message: null,
-          unread_count: 0,
-        };
-        return [optimisticThread, ...prev];
-      });
-
-      // Synchronize full list and set active
-      await loadThreads(thread.id);
+      if(!alive.current)return;
+      clearTimeout(threadRefreshTimer.current);
+      const result=await loadThreads(thread.id);
+      if(!alive.current)return;
+      if(!result?.some(t=>t.id===thread.id)){setModalError('Conversation created but could not be loaded. Try opening it again.');return;}
       setIsSageActive(false);
       setActiveThreadId(thread.id);
       setMobileViewActiveThread(true);
@@ -1458,7 +1400,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
     try {
       const d = new Date(dateStr);
       const now = new Date();
-      const isToday = d.toDateString() === now.toDateString();
+      const key=(value:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(value);
+      const isToday = key(d)===key(now);
       if (isToday) {
         return d.toLocaleTimeString('en-US', {
           timeZone: 'Asia/Karachi',
@@ -1536,12 +1479,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   };
 
   return (
-    <div data-chat-view="true" className="flex flex-col h-[calc(100vh-8.5rem)] max-h-[850px] min-h-[550px] bg-white dark:bg-zinc-900 rounded-3xl border border-[#E5E5E5] dark:border-zinc-800 shadow-xs overflow-hidden">
+    <div data-chat-view="true" className="sch-chat-workspace flex flex-col h-[calc(100dvh-8.5rem)] max-h-[850px] min-h-[550px] bg-white dark:bg-zinc-900 rounded-3xl border border-[#E5E5E5] dark:border-zinc-800 shadow-xs overflow-hidden">
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         
         {/* ── Left Column: Threads / Conversation List ── */}
         <div
-          className={`w-full md:w-80 lg:w-96 flex flex-col border-r border-[#E5E5E5] dark:border-zinc-800 bg-[#FCFCFC] dark:bg-zinc-900 shrink-0 transition-all duration-200 relative ${
+          className={`sch-chat-list w-full md:w-80 lg:w-96 flex flex-col border-r border-[#E5E5E5] dark:border-zinc-800 bg-[#FCFCFC] dark:bg-zinc-900 shrink-0 transition-all duration-200 relative ${
             mobileViewActiveThread ? 'hidden md:flex' : 'flex'
           }`}
         >
@@ -1554,10 +1497,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-[#111111] dark:text-[#F4F4F5] tracking-tight leading-tight">
-                    Scholario Chat
+                    Conversations
                   </h2>
                   <p className="text-[11px] text-[#737373] dark:text-[#A1A1AA] font-medium">
-                    Private academic conversations
+                    Academy messages
                   </p>
                 </div>
               </div>
@@ -1613,15 +1556,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
           {/* Threads List */}
           <div className="flex-1 overflow-y-auto divide-y divide-[#F0F0F0] dark:divide-zinc-800/80 pb-28">
+            {threadsFailed&&<div role="alert" className="mx-3 my-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Conversations could not be refreshed. {threads.length?'Previous messages are preserved.':'No empty-state assumption was made.'} <button type="button" className="font-bold underline" onClick={()=>void loadThreads()}>Try again</button></div>}
             {loadingThreads ? (
               <div className="p-8 flex flex-col items-center justify-center gap-3 text-center">
                 <Loader2 size={24} className="animate-spin text-[#F4C430]" />
                 <span className="text-xs text-[#737373] dark:text-[#A1A1AA] font-medium">Loading conversations...</span>
               </div>
-            ) : filteredThreads.length === 0 ? (
+            ) : filteredThreads.length === 0 && threadsFailed ? null : filteredThreads.length === 0 ? (
               <div className="p-8 flex flex-col items-center justify-center gap-2 text-center text-[#737373] dark:text-[#A1A1AA]">
                 <MessageSquare size={32} className="text-[#D4D4D4] dark:text-zinc-600 stroke-[1.5]" />
-                <p className="text-xs font-semibold text-[#111111] dark:text-[#F4F4F5]">No conversations yet</p>
+                <p className="text-xs font-semibold text-[#111111] dark:text-[#F4F4F5]">{searchQuery.trim()?'No matching conversations':'No conversations yet'}</p>
                 <p className="text-[11px] text-[#A3A3A3] dark:text-zinc-400 max-w-[200px]">
                   {role === 'student'
                     ? 'Start a direct chat with your teachers or administration.'
@@ -1665,7 +1609,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         setActiveThreadId(thread.id);
                         setMobileViewActiveThread(true);
                       }}
-                      className={`w-full text-left px-3.5 py-3 flex items-center gap-3 transition-colors border-b border-[#F0F2F5] dark:border-zinc-800/80 ${
+                      aria-pressed={isSelected}
+                      className={`sch-chat-thread w-full text-left px-3.5 py-3 flex items-center gap-3 transition-colors border-b border-[#F0F2F5] dark:border-zinc-800/80 ${
                         isSelected
                           ? 'bg-[#F0F2F5] dark:bg-zinc-800 border-l-4 border-l-[#111111] dark:border-l-[#F4C430]'
                           : 'hover:bg-[#F5F6F6] dark:hover:bg-zinc-800/50 bg-transparent'
@@ -2123,7 +2068,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           }}
                           className="text-[#8696A0] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white active:opacity-60 p-0.5 outline-none select-none transition-opacity"
                         >
-                          <X size={14} />
+                          <span className="text-xs font-semibold">Clear</span>
                         </button>
                       )}
                     </div>
@@ -2510,7 +2455,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                       onClick={() => setSendError(null)}
                       className="text-rose-500 hover:text-rose-800 text-xs font-bold"
                     >
-                      ✕
+                      Dismiss
                     </button>
                   </div>
                 )}
@@ -2753,11 +2698,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 }}
                 className="text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white text-sm font-bold p-1.5 rounded-lg hover:bg-[#F5F5F5] dark:hover:bg-zinc-800 transition-colors"
               >
-                ✕
+                Close
               </button>
             </div>
 
-            {modalError && (
+            {contactsFailed&&<div role="alert" className="mx-3 my-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Contact directory unavailable. <button type="button" className="font-bold underline" onClick={()=>setContactsReload(n=>n+1)}>Try again</button></div>}
+              {modalError && (
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700 flex items-start gap-2.5 animate-in fade-in duration-200">
                 <AlertCircle size={16} className="shrink-0 mt-0.5 text-rose-600" />
                 <div className="min-w-0 flex-1">
@@ -2778,7 +2724,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                 }`}
               >
-                All ({contactCounts.all})
+                All ({contactsFailed||loadingModalContacts?'—':contactCounts.all})
               </button>
 
               {role === 'admin' && (
@@ -2792,7 +2738,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
-                    Teachers ({contactCounts.teacher})
+                    Teachers ({contactsFailed||loadingModalContacts?'—':contactCounts.teacher})
                   </button>
                   <button
                     type="button"
@@ -2803,7 +2749,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
-                    Students ({contactCounts.student})
+                    Students ({contactsFailed||loadingModalContacts?'—':contactCounts.student})
                   </button>
                 </>
               )}
@@ -2819,7 +2765,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
-                    Students ({contactCounts.student})
+                    Students ({contactsFailed||loadingModalContacts?'—':contactCounts.student})
                   </button>
                   <button
                     type="button"
@@ -2830,7 +2776,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
-                    Admin ({contactCounts.admin})
+                    Admin ({contactsFailed||loadingModalContacts?'—':contactCounts.admin})
                   </button>
                 </>
               )}
@@ -2846,7 +2792,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
-                    Teachers ({contactCounts.teacher})
+                    Teachers ({contactsFailed||loadingModalContacts?'—':contactCounts.teacher})
                   </button>
                   {contactCounts.student > 0 && (
                     <button
@@ -2858,7 +2804,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                           : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                       }`}
                     >
-                      Classmates ({contactCounts.student})
+                      Classmates ({contactsFailed||loadingModalContacts?'—':contactCounts.student})
                     </button>
                   )}
                   <button
@@ -2870,7 +2816,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                         : 'text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white'
                     }`}
                   >
-                    Admin ({contactCounts.admin})
+                    Admin ({contactsFailed||loadingModalContacts?'—':contactCounts.admin})
                   </button>
                 </>
               )}
@@ -2895,13 +2841,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <Loader2 size={20} className="animate-spin text-[#F4C430]" />
                   <span>Loading contacts...</span>
                 </div>
-              ) : filteredModalContacts.length === 0 ? (
+              ) : contactsFailed ? null : filteredModalContacts.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#737373] dark:text-[#A1A1AA]">
                   {role === 'student' && contactRoleFilter === 'teacher' ? (
                     <div className="space-y-1.5 max-w-xs mx-auto">
-                      <p className="font-semibold text-[#111111] dark:text-white">No teacher assigned yet</p>
+                      <p className="font-semibold text-[#111111] dark:text-white">No reachable assigned teacher</p>
                       <p className="text-[11px] leading-relaxed">
-                        An instructor has not yet been assigned to your enrolled courses. You can reach out to Administration Support anytime for assistance.
+                        No linked teacher contact is available for your current courses. You can contact academy administration for assistance.
                       </p>
                     </div>
                   ) : (
@@ -3062,7 +3008,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               }}
               className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[#737373] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white hover:bg-black/5 dark:hover:bg-zinc-800/80 rounded-xl transition-colors text-left cursor-pointer border-t border-black/[0.06] dark:border-zinc-800 pt-1.5"
             >
-              <X size={15} className="shrink-0 text-[#737373] dark:text-zinc-400" />
+              
               <span>Cancel</span>
             </button>
           </div>

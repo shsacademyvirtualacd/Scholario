@@ -1,7 +1,6 @@
 import React, { useState, useRef, useMemo } from 'react';
 import {
   Search,
-  X,
   Clock,
   GraduationCap,
   Smile,
@@ -162,7 +161,7 @@ export const WhatsAppEmojiPicker: React.FC<WhatsAppEmojiPickerProps> = ({
               className="text-[#54656F] hover:text-[#111B21] active:opacity-60 p-0.5 outline-none select-none transition-opacity"
               title="Clear search"
             >
-              <X size={14} />
+              <span className="text-[11px] font-semibold">Clear</span>
             </button>
           )}
         </div>
@@ -174,7 +173,7 @@ export const WhatsAppEmojiPicker: React.FC<WhatsAppEmojiPickerProps> = ({
             className="chat-icon-btn p-1.5 text-[#54656F] hover:text-[#111B21] hover:bg-black/5 rounded-lg transition-all shrink-0 outline-none select-none"
             title="Close emoji keyboard"
           >
-            <X size={18} />
+            <span className="text-xs font-semibold">Close</span>
           </button>
         )}
       </div>

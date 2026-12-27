@@ -7,7 +7,6 @@ import {
   Download,
   ZoomIn,
   ZoomOut,
-  RotateCcw,
   RotateCw,
   Forward,
   Camera,
@@ -18,8 +17,7 @@ import {
   Copy,
   Info,
   MessageSquare,
-  X,
-} from 'lucide-react';
+  } from 'lucide-react';
 
 export interface ImageViewerModalProps {
   isOpen: boolean;
@@ -436,7 +434,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
                         className="p-1.5 hover:bg-white/20 rounded-full text-white transition-all cursor-pointer outline-none"
                         title="Reset zoom"
                       >
-                        <RotateCcw size={13} />
+                        <span className="text-xs font-semibold">Reset</span>
                       </button>
                     )}
                   </div>

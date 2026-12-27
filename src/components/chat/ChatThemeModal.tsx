@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Check, Paintbrush, Palette } from 'lucide-react';
+import { Check, Paintbrush, Palette } from 'lucide-react';
 import { CHAT_THEMES } from '../../lib/chatThemes';
 import { ChatTheme } from '../../types/chatTheme';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
@@ -74,7 +74,7 @@ export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
             className="p-2 rounded-xl text-[#737373] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white hover:bg-[#F5F5F5] dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close"
           >
-            <X size={20} />
+            <span className="text-xs font-semibold px-2">Close</span>
           </button>
         </div>
 

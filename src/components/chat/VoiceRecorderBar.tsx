@@ -4,7 +4,6 @@ import {
   Send,
   Loader2,
   AlertCircle,
-  RefreshCw,
   Lock,
   ChevronUp,
   ChevronLeft
@@ -365,7 +364,7 @@ export const VoiceRecorderBar: React.FC<VoiceRecorderBarProps> = ({
             onClick={startRecording}
             className="px-2.5 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-900 font-semibold rounded-xl flex items-center gap-1 text-[11px] transition-colors"
           >
-            <RefreshCw size={12} />
+            
             <span>Retry</span>
           </button>
           <button

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  X,
   Send,
   RotateCw,
   Trash2,
@@ -203,11 +202,11 @@ export const ChatAttachmentPreviewModal: React.FC<ChatAttachmentPreviewModalProp
             id="btn-discard-attachment-preview"
             onClick={onClose}
             disabled={isUploading}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 active:bg-white/20 transition-colors disabled:opacity-40 cursor-pointer"
+            className="min-w-[64px] h-10 rounded-xl flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 active:bg-white/20 transition-colors disabled:opacity-40 cursor-pointer"
             title="Discard & go back (Esc)"
             aria-label="Close preview"
           >
-            <X size={22} />
+            <span className="text-xs font-semibold">Discard</span>
           </button>
 
           <div>
@@ -380,7 +379,7 @@ export const ChatAttachmentPreviewModal: React.FC<ChatAttachmentPreviewModalProp
               }}
               disabled={isUploading}
               placeholder="Add a caption..."
-              className="w-full bg-white/10 hover:bg-white/15 focus:bg-white/20 text-white placeholder:text-white/40 text-xs sm:text-sm px-4 py-3 rounded-full outline-hidden border border-white/10 focus:border-white/30 transition-all disabled:opacity-50 pr-9"
+              className="w-full bg-white/10 hover:bg-white/15 focus:bg-white/20 text-white placeholder:text-white/40 text-xs sm:text-sm px-4 py-3 rounded-full outline-hidden border border-white/10 focus:border-white/30 transition-all disabled:opacity-50 pr-14"
             />
             {caption.length > 0 && !isUploading && (
               <button
@@ -389,7 +388,7 @@ export const ChatAttachmentPreviewModal: React.FC<ChatAttachmentPreviewModalProp
                 className="absolute right-3 text-white/50 hover:text-white p-1 rounded-full cursor-pointer"
                 title="Clear caption"
               >
-                <X size={15} />
+                <span className="text-xs font-semibold">Clear</span>
               </button>
             )}
           </div>
