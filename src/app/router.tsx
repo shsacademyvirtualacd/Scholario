@@ -143,12 +143,12 @@ const RootRedirect: React.FC = () => {
 // ─── Router ──────────────────────────────────
 const AppRouter: React.FC = () => (
   <BrowserRouter>
-    <PageContextTracker />
     <OfflineBanner />
     <TopLoadingBar />
     <CookieConsentBanner />
     <PortalToaster />
     <AuthProvider>
+     <PageContextTracker />
      <TemporaryPasswordGate>
       <StudentSectionsProvider>
       <DashboardFloatingAlerts>

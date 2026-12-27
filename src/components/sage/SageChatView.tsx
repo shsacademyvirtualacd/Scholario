@@ -767,10 +767,22 @@ const STARTER_PROMPTS: Record<'student' | 'teacher' | 'admin', Array<{ label: st
   ],
 };
 
-export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = false, onBack }) => {
+export const SageChatView: React.FC<SageChatViewProps> = (props) => {
+  const {profile,session} = useAuth();
+  const owner = session?.user?.id;
+  if (!owner || profile?.id !== owner || profile.role !== props.role) {
+    return <div role="status" className="rounded-2xl border p-5 text-sm">Preparing your secure Sage account…</div>;
+  }
+  return <SageChatAccount key={owner + ':' + props.role} owner={owner} {...props}/>;
+};
+
+const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, embedded = false, onBack, owner }) => {
   const { profile, session } = useAuth();
+  const historyKey = `sage_chat_v2_${owner}_${role}`;
+  const voiceSettingKey = `scholario_sage_voice_v2_${owner}_${role}`;
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    const saved = sessionStorage.getItem(`sage_chat_${role}`);
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem(historyKey); } catch { /* unavailable storage */ }
     if (saved) {
       try {
         return JSON.parse(saved);
@@ -798,7 +810,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [streamingId, setStreamingId] = useState<string | null>(null);
-  const [activePageContext, setActivePageContext] = useState<PageContextInfo | null>(() => getLastPageContext());
+  const [activePageContext, setActivePageContext] = useState<PageContextInfo | null>(() => getLastPageContext(owner));
   const attachmentTasks = useRef(new LatestSageAttachment());
   useEffect(() => { const tasks = attachmentTasks.current; return () => tasks.clear(); }, []);
   const [pendingAttachment, setPendingAttachment] = useState<{
@@ -819,7 +831,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('scholario_sage_voice_enabled_v1') === 'true';
+      return localStorage.getItem(voiceSettingKey) === 'true';
     } catch {
       return false;
     }
@@ -920,6 +932,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => { abortControllerRef.current?.abort(); abortControllerRef.current=null; }, []);
   const voiceRecorderRef = useRef<SageVoiceRecorder | null>(null);
   const previewAudioElRef = useRef<HTMLAudioElement | null>(null);
 
@@ -1047,7 +1060,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
     const next = !voiceEnabled;
     setVoiceEnabled(next);
     try {
-      localStorage.setItem('scholario_sage_voice_enabled_v1', String(next));
+      localStorage.setItem(voiceSettingKey, String(next));
     } catch {
       // ignore storage errors
     }
@@ -1065,12 +1078,20 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
 
   // Sync to session storage
   useEffect(() => {
-    sessionStorage.setItem(`sage_chat_${role}`, JSON.stringify(messages));
-  }, [messages, role]);
+    try {
+      // Preserve the readable conversation, not temporary blob URLs or raw sensitive files.
+      const safe = messages.map(m => ({
+        ...m,
+        attachment: m.attachment ? {filename:m.attachment.filename,size:m.attachment.size,mime_type:m.attachment.mime_type} : undefined,
+        audio: m.audio ? {durationSeconds:m.audio.durationSeconds,transcript:m.audio.transcript,mimeType:m.audio.mimeType} : undefined,
+      }));
+      sessionStorage.setItem(historyKey, JSON.stringify(safe));
+    } catch { /* storage quota must not interrupt Sage */ }
+  }, [messages, historyKey]);
 
   // Keep active page context refreshed from session / navigation
   useEffect(() => {
-    const ctx = getLastPageContext();
+    const ctx = getLastPageContext(owner);
     if (ctx && (!activePageContext || activePageContext.path !== ctx.path)) {
       setActivePageContext(ctx);
     }
@@ -1173,30 +1194,11 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
       }
       attachmentObj.base64 = reader.result;
 
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('channel_id', `sage-${profile?.id || 'session'}`);
-        formData.append('client_generated_id', `sage-att-${Date.now()}`);
-
-        const uploadRes = await fetch('/api/chat/upload', {
-          method: 'POST',
-          body: formData,
-          signal: task.controller.signal,
-        });
-
-        if (uploadRes.ok) {
-          const uploadData = (await uploadRes.json()) as { key?: string };
-          attachmentObj.key = uploadData.key;
-        }
-      } catch {
-        // base64 is still available for multimodal model
-      } finally {
-        if (attachmentTasks.current.isCurrent(task)) {
-          attachmentObj.isUploading = false;
-          setPendingAttachment({ ...attachmentObj });
-          toast.success(`Attached ${file.name}`);
-        }
+      if (attachmentTasks.current.isCurrent(task)) {
+        // The Sage API receives the selected file inline. Never upload it to a private person-to-person chat.
+        attachmentObj.isUploading = false;
+        setPendingAttachment({ ...attachmentObj });
+        toast.success(`Attached ${file.name}`);
       }
     };
     try { reader.readAsDataURL(file); } catch {
@@ -1368,7 +1370,7 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
     setMessages([welcomeMsg]);
-    sessionStorage.removeItem(`sage_chat_${role}`);
+    try { sessionStorage.removeItem(historyKey); } catch { /* unavailable storage */ }
     toast.success('Chat history cleared');
   };
 
@@ -1875,9 +1877,11 @@ export const SageChatView: React.FC<SageChatViewProps> = ({ role, embedded = fal
         prev.filter((msg) => msg.id !== assistantMsgId || msg.content.trim().length > 0)
       );
     } finally {
-      setIsLoading(false);
-      setStreamingId(null);
-      abortControllerRef.current = null;
+      if (abortControllerRef.current === abortController) {
+        setIsLoading(false);
+        setStreamingId(null);
+        abortControllerRef.current = null;
+      }
     }
   };
 

@@ -6,7 +6,7 @@ import {
   SAGE_MODEL_FALLBACK_CHAIN,
   searchFallbackKnowledgeBase,
 } from '../../../src/lib/knowledgeBaseService';
-import { createSafeSupabaseClient } from '../../_lib/supabaseAuth';
+import { resolveSageActor, sageAccessResponse } from '../../_lib/sageAccess';
 
 function withModelTimeout<T>(promise: Promise<T>, ms: number, modelId: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -98,6 +98,10 @@ export async function onRequest(context: EventContext<Env, any, any>): Promise<R
 export async function onRequestPost(context: EventContext<Env, any, any>): Promise<Response> {
   const { request, env } = context;
 
+  let actor;
+  try { actor = await resolveSageActor(request, env); }
+  catch (error) { return sageAccessResponse(error); }
+
   let body: ChatRequestBody;
   try {
     body = (await request.json()) as ChatRequestBody;
@@ -108,7 +112,12 @@ export async function onRequestPost(context: EventContext<Env, any, any>): Promi
     );
   }
 
-  const { messages, userRole = 'student', userName, grade, stream, page_context } = body;
+  const { messages, grade, stream, page_context } = body;
+  const userRole = actor.role;
+  const userName = actor.fullName;
+  if (body.userRole !== undefined && body.userRole !== userRole) {
+    return Response.json({ error: 'Sage role does not match this account' }, { status: 403, headers: { 'Cache-Control':'private, no-store' } });
+  }
 
   if (!messages || !Array.isArray(messages) || messages.length === 0) {
     return new Response(
@@ -133,21 +142,8 @@ export async function onRequestPost(context: EventContext<Env, any, any>): Promi
 
   const isAdmin = userRole === 'admin';
 
-  // Resolve Supabase client safely from runtime `context.env` without ever throwing "supabaseUrl is required."
-  // Service role key is used ONLY for read-only admin tool queries on the server; student/teacher requests use anon key + RLS.
-  const {
-    supabase,
-    missingVars: missingSupabaseVars,
-  } = createSafeSupabaseClient(env, request, {
-    useServiceRole: isAdmin,
-    forwardAuthHeader: !isAdmin,
-  });
-
-  if (missingSupabaseVars.length > 0) {
-    console.warn(
-      `[Sage Chat] Optional Supabase client unavailable — missing runtime variable(s): ${missingSupabaseVars.join(', ')}. Proceeding with in-memory institutional RAG fallback.`
-    );
-  }
+  // Verified actor determines access; ordinary accounts retain authenticated RLS.
+  const supabase = actor.db;
 
   // Build context-aware system instruction
   const roleDescription = isAdmin
