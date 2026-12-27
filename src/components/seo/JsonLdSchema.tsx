@@ -28,7 +28,7 @@ export const JsonLdSchema: React.FC<JsonLdSchemaProps> = ({
     description:
       "Scholario is Pakistan's premier Learning Management System — a modern EdTech platform designed for FBISE students, educators, and institutions.",
     email: 'shs.academy.virtual@gmail.com',
-    telephone: '+9230586969050',
+    telephone: '+923058969050',
     address: {
       '@type': 'PostalAddress',
       addressLocality: 'Rawalpindi',
