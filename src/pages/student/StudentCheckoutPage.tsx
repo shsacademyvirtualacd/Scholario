@@ -1,29 +1,9 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  CreditCard,
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Share2,
-  ArrowRight,
-  Check,
-  ShieldAlert,
-  GraduationCap,
-  UploadCloud,
-  FileText,
-  X,
-  Loader2,
-  ChevronDown,
-  ChevronUp,
-  Lock,
-  Copy,
-  RotateCcw,
-  ExternalLink,
-  Image as ImageIcon,
-} from 'lucide-react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { CreditCard, AlertCircle, CheckCircle2, Clock, Share2, ArrowRight, Check, GraduationCap, UploadCloud, FileText, Loader2, ChevronDown, ChevronUp, Copy, MessageSquare, ChevronRight } from 'lucide-react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import StudentShell from '../../components/student/StudentShell';
-import SectionHeader from '../../components/ui/SectionHeader';
+import { displayRupees, feeEventDate, formatFeeDate } from '../../components/common/feeWorkspaceModel';
+import '../../components/common/fee-workspace.css';
 import { useAuth } from '../../features/auth/AuthContext';
 import { supabase } from '../../lib/supabase';
 import {
@@ -34,16 +14,19 @@ import {
   resolveGradeFeeConfig,
 } from '../../lib/db';
 import { getBoardDef, formatGradeDisplay, BoardId } from '../../lib/taxonomy';
-import { useMobile } from '../../hooks/useMobile';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { getAcademicConfig } from '../../lib/academicConfig';
 import { toast } from 'sonner';
 import { canSubmitTuitionProof, checkoutWhatsAppNumber, needsReplacementProof } from '../../lib/checkoutPresentation';
 
 export const StudentCheckoutPage: React.FC = () => {
-  const { profile, user } = useAuth();
-  const navigate = useNavigate();
-  const isMobile = useMobile();
+  const {profile}=useAuth();
+  return <StudentCheckoutContent key={profile?.id||'signed-out'}/>;
+};
+const StudentCheckoutContent:React.FC=()=>{
+  const {profile}=useAuth();
+  const navigate=useNavigate();
+  const requestGeneration=useRef(0);
   const config = useMemo(() => getAcademicConfig(), []);
 
   // ─── States ───
@@ -51,10 +34,11 @@ export const StudentCheckoutPage: React.FC = () => {
   const [feeConfig, setFeeConfig] = useState<any | null>(null);
   const [feeStatus, setFeeStatus] = useState<any | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [historyUnavailable,setHistoryUnavailable]=useState(false);
   const [studentBoardId, setStudentBoardId] = useState<BoardId>(
     (profile?.board_id as any) || 'fbise'
   );
-  const [studentGrade, setStudentGrade] = useState<string>('10');
+  const [studentGrade, setStudentGrade] = useState<string>(String(profile?.class?.grade||''));
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,11 +52,12 @@ export const StudentCheckoutPage: React.FC = () => {
   const [uploadProgress, setUploadProgress] = useState(0);
 
   // Activity accordion toggle
-  const [activityOpen, setActivityOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(true);
 
   // Fetch full tuition and authorization details
   const fetchFeeDetails = useCallback(async () => {
     if (!profile || String(profile.role || '').trim().toLowerCase() !== 'student') return;
+    const request=++requestGeneration.current;
     try {
       setLoading(true);
       setFeeConfig(null);
@@ -85,8 +70,9 @@ export const StudentCheckoutPage: React.FC = () => {
         console.warn('Could not fetch student enrollments on checkout:', e);
       }
 
-      let grade = '10';
-      let boardId: BoardId = (profile.board_id as any) || 'fbise';
+      if(request!==requestGeneration.current)return;
+      let grade = String(profile.class?.grade||'');
+      let boardId: BoardId = (profile.board_id as any) || (profile.class?.board_id as any) || ('' as BoardId);
 
       if (enrolls && enrolls.length > 0) {
         const offering = enrolls[0].offering;
@@ -105,33 +91,39 @@ export const StudentCheckoutPage: React.FC = () => {
         else if (offering?.class?.id) classId = offering.class.id;
       }
 
+      if(!grade||!boardId||getBoardDef(boardId).id!==boardId)throw new Error('Your enrolled class could not be verified. Contact administration before transferring tuition.');
       setStudentBoardId(boardId);
       setStudentGrade(grade);
 
       const resolvedCfg = await resolveGradeFeeConfig(grade, classId, boardId, undefined, profile.id);
       const status = await getFeeStatus(profile.id);
-      const logs = await getFeeAuditLogs(profile.id);
-
+      const history=await getFeeAuditLogs(profile.id,true).then(logs=>({ok:true,logs}),()=>({ok:false,logs:[]}));
+      if(request!==requestGeneration.current)return;
       setFeeConfig(resolvedCfg);
-      setFeeStatus(status || { status: 'unpaid' });
-      setAuditLogs(logs || []);
+      setFeeStatus(status||{status:'unpaid',missingRecord:true});
+      setHistoryUnavailable(!history.ok);
+      if(history.ok)setAuditLogs(history.logs);
     } catch (err: any) {
+      if(request!==requestGeneration.current)return;
       setFeeStatus(null);
       setFeeConfig(null);
       console.error('fetchFeeDetails error:', err);
       setError(`Could not retrieve fee information: ${err?.message || 'Please try again.'}`);
     } finally {
-      setLoading(false);
+      if(request===requestGeneration.current)setLoading(false);
     }
   }, [profile]);
 
   useEffect(() => {
     fetchFeeDetails();
+    return()=>{requestGeneration.current++;};
   }, [fetchFeeDetails]);
 
   // Realtime updates
   useRealtimeTable({
     table: 'fee_statuses',
+    filter:profile?.id?`student_id=eq.${profile.id}`:undefined,
+    debounceMs:500,
     onInsert: fetchFeeDetails,
     onUpdate: fetchFeeDetails,
     onDelete: fetchFeeDetails,
@@ -375,24 +367,6 @@ export const StudentCheckoutPage: React.FC = () => {
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
   };
 
-  // Relative Time Helper
-  const getRelativeTime = (dateString: string): string => {
-    try {
-      const ms = Date.now() - new Date(dateString).getTime();
-      const secs = Math.floor(ms / 1000);
-      if (secs < 60) return 'just now';
-      const mins = Math.floor(secs / 60);
-      if (mins < 60) return `${mins}m ago`;
-      const hours = Math.floor(mins / 60);
-      if (hours < 24) return `${hours}h ago`;
-      const days = Math.floor(hours / 24);
-      if (days < 30) return `${days}d ago`;
-      return new Date(dateString).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    } catch {
-      return dateString;
-    }
-  };
-
   // Deduplicate consecutive identical audit logs in display only
   const deduplicatedLogs = useMemo(() => {
     if (!auditLogs || auditLogs.length === 0) return [];
@@ -417,497 +391,86 @@ export const StudentCheckoutPage: React.FC = () => {
   const maySubmit = canSubmitTuitionProof(currentStatus);
   const whatsappLink = buildWhatsAppLink();
 
+  const boardLabel=getBoardDef(studentBoardId).name;
+  const gradeLabel=studentGrade?formatGradeDisplay(studentGrade,studentBoardId):'Not available';
+  const amount=displayRupees(feeConfig?.amount);
+  const statusLabel=feeStatus?.missingRecord?'Not recorded':currentStatus==='paid'?'Verified':currentStatus==='pending'?'Under review':currentStatus==='rejected'?'Rejected':currentStatus==='unpaid'?'Due':'Not available';
+  const rejected=currentStatus==='rejected'||(currentStatus==='unpaid'&&Boolean(feeStatus?.rejection_reason));
+  const paid=currentStatus==='paid';
   return (
     <StudentShell>
-      <div className="space-y-6 max-w-5xl mx-auto">
-        <SectionHeader
-          title="Tuition Dues &amp; Checkout"
-          description={`View your active session tuition plan (${config.sessionLabel}) and verification status.`}
-        />
-
-        <Link to="/student/store" className="flex items-center justify-between gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm font-semibold text-slate-900 hover:border-amber-400">
-          <span>Browse booklets. Buy individual PDFs without paying tuition.</span>
-          <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
-        </Link>
-
-        {error && (
-          <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300 flex items-center gap-2.5">
-            <AlertCircle size={16} className="shrink-0" />
-            <span className="font-semibold">{error}</span>
-          </div>
-        )}
-
-        {loading ? (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl py-16 flex flex-col items-center justify-center gap-3">
-            <Loader2 size={32} className="animate-spin text-[#7C3AED]" />
-            <span className="text-xs text-slate-500 font-medium">Loading checkout and tuition details...</span>
-          </div>
-      ) : !feeStatus ? (
-        <div role="alert" className="p-6 text-center">
-          <p>Payment status unavailable. Please check again before sending a payment.</p>
-          <button type="button" onClick={() => void fetchFeeDetails()}>Retry</button>
-        </div>
-      ) : (
-          <div className="space-y-6">
-            {/* ════════════ 1. STATE-DRIVEN STATUS CARD ════════════ */}
-            {/* UNPAID STATE */}
-            {currentStatus === 'unpaid' && (
-              <div className="bg-violet-50/70 dark:bg-amber-950/30 border border-violet-300/80 dark:border-amber-900/60 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-violet-600/20 text-violet-900 dark:text-amber-200 flex items-center justify-center shrink-0 mt-0.5">
-                    <ShieldAlert size={22} className="text-[#7C3AED]" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm sm:text-base font-black text-amber-950 dark:text-amber-100">
-                        Status: Unpaid / Awaiting Payment Proof
-                      </h3>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-violet-900 dark:bg-amber-900 dark:text-amber-200">
-                        Action Required
-                      </span>
-                    </div>
-                    <p className="text-xs text-violet-900/80 dark:text-amber-300/80 max-w-xl leading-relaxed">
-                      Amount due: <strong>PKR {(feeConfig?.amount || 0).toLocaleString()}</strong> /{config.billingLabel}.
-                      Dashboard access is currently restricted under our deny-by-default policy until payment verification is approved.
-                    </p>
-                  </div>
+      <div className="sch-fee-workspace space-y-5">
+        <header className="sch-fee-heading">
+          <div><p>ACADEMIC ACCOUNT</p><h1>Tuition &amp; fees</h1><span>{loading?'Loading your plan…':gradeLabel+' · '+config.billingLabel+' · Session '+config.sessionLabel}</span></div>
+          <Link to="/policies/fees">Fee policy <ChevronRight size={16}/></Link>
+        </header>
+        {error&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 flex gap-2 items-start"><AlertCircle size={17} className="shrink-0"/><span>{error}</span></div>}
+        {loading?<div className="sch-fee-panel py-16 text-center text-sm text-slate-500" aria-busy="true"><Loader2 className="animate-spin mx-auto mb-3" size={28}/> Loading your tuition details…</div>:!feeStatus||!feeConfig?(
+          <div role="alert" className="sch-fee-panel space-y-3"><h2>Tuition information unavailable</h2><p className="sch-fee-caption">Please verify your account details before transferring payment.</p><button type="button" className="min-h-[44px] font-bold underline" onClick={()=>void fetchFeeDetails()}>Retry details</button><Link className="block text-sm font-bold" to="/student/chat">Contact administration</Link><Link className="block text-sm font-bold" to="/student/store">Browse booklets</Link></div>
+        ):(
+          <div className="sch-fee-columns">
+            <main className="sch-fee-primary">
+              <section className="sch-fee-panel space-y-4">
+                <div className="flex items-start justify-between flex-wrap gap-2">
+                  <div><h2>Current tuition</h2><p className="sch-fee-amount">{amount}</p><p className="sch-fee-caption">{config.billingLabel} · {paid||currentStatus==='pending'?'Current plan rate':feeStatus?.missingRecord?'No payment record yet':feeConfig.paymentDetailsVerified?'Check the verified transfer details before paying':'Plan rate, payment details not verified'}</p></div>
+                  <span className="sch-fee-state" data-state={currentStatus}>{paid?<CheckCircle2 size={15}/>:currentStatus==='pending'?<Clock size={15}/>:<CreditCard size={15}/>} {statusLabel}</span>
                 </div>
-                <div className="shrink-0 flex items-center gap-2">
-                  <span className="text-xs font-bold text-violet-700 dark:text-amber-300 bg-white/80 dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-violet-300 dark:border-amber-800 flex items-center gap-1.5">
-                    <Lock size={13} />
-                    <span>Dashboard Locked</span>
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* PENDING VERIFICATION STATE */}
-            {currentStatus === 'pending' && (
-              <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <Clock size={22} className="animate-spin text-blue-600" style={{ animationDuration: '8s' }} />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm sm:text-base font-black text-blue-950 dark:text-blue-100">
-                        Status: Proof Received, Under Review
-                      </h3>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 animate-pulse">
-                        Pending Admin Verification
-                      </span>
-                    </div>
-                    <p className="text-xs text-blue-900/80 dark:text-blue-300/80 max-w-xl leading-relaxed">
-                      Thank you! Your payment proof is queued for administrative verification. Your account and live classroom timetable will unlock automatically as soon as verified.
-                    </p>
-                  </div>
-                </div>
-                <div className="shrink-0 flex items-center gap-2">
-                  {whatsappLink ? <a
-                    href={whatsappLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-700 text-xs font-bold text-blue-800 dark:text-blue-300 hover:bg-blue-50 flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                  >
-                    <Share2 size={13} />
-                    <span>Message Verification Desk</span>
-                  </a> : <span className="text-xs">Verification desk contact unavailable. Contact administration through Scholario.</span>}
-                </div>
-              </div>
-            )}
-
-            {/* VERIFIED & PAID STATE */}
-            {currentStatus === 'paid' && (
-              <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-900 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 size={24} className="text-emerald-600" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm sm:text-base font-black text-emerald-950 dark:text-emerald-100">
-                        Status: Authorized &amp; Verified
-                      </h3>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200">
-                        Active Access
-                      </span>
-                    </div>
-                    <p className="text-xs text-emerald-900/80 dark:text-emerald-300/80 max-w-xl leading-relaxed">
-                      Your tuition dues are cleared for this billing cycle. All course lecture archives, notes, tests, and timetable tools are unlocked.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/student')}
-                  className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer min-h-[44px]"
-                >
-                  <GraduationCap size={16} />
-                  <span>Enter Classroom Dashboard</span>
-                  <ArrowRight size={14} />
-                </button>
-              </div>
-            )}
-
-            {/* REJECTED STATE or UNPAID with REJECTION REASON */}
-            {(currentStatus === 'rejected' || (currentStatus === 'unpaid' && (feeStatus?.rejection_reason || auditLogs.some(l => l.notes?.toLowerCase().includes('rejected'))))) && (
-              <div className="bg-red-50/80 dark:bg-red-950/40 border border-red-300 dark:border-red-900 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <X size={24} className="text-red-600" />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm sm:text-base font-black text-red-950 dark:text-red-100">
-                      Payment Verification Unsuccessful
-                    </h3>
-                    <p className="text-xs text-red-900/80 dark:text-red-300/80 max-w-xl leading-relaxed">
-                      Reason: <strong>{feeStatus?.rejection_reason || auditLogs.find(l => l.notes?.toLowerCase().includes('rejected'))?.notes || 'Receipt invalid or amount mismatch'}</strong>. Please submit a fresh receipt. If upload is unavailable, contact the verification desk.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={updating}
-                  onClick={handleResubmitProof}
-                  className="px-5 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0"
-                >
-                  <RotateCcw size={14} />
-                  <span>Update Proof</span>
-                </button>
-              </div>
-            )}
-
-            {/* ════════════ 2-COLUMN MAIN LAYOUT ════════════ */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Left Column (2 spans): Fee Card & Payment Accounts */}
-              <div className="lg:col-span-2 space-y-6">
-                {/* ─── 2. FEE DUES CARD ─── */}
-                <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-4">
-                    <div>
-                      <h2 className="text-base font-black text-slate-900 dark:text-white">
-                        Active Tuition Plan
-                      </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        {studentBoardId === 'ielts'
-                          ? 'IELTS Preparation Masterclass'
-                          : `${getBoardDef(studentBoardId).name} • ${formatGradeDisplay(studentGrade, studentBoardId)}`}
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full self-start sm:self-auto">
-                      Session {config.sessionLabel}
-                    </span>
-                  </div>
-
-                  {/* Fee Numbers */}
-                  <div className="space-y-3">
-                    <div className="flex items-baseline justify-between py-1">
-                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                        {currentStatus === 'paid' || currentStatus === 'pending' ? 'Tuition plan rate' : 'Payable total'} ({config.billingLabel})
-                      </span>
-                      <div className="text-right">
-                        <span className="text-3xl font-black text-slate-950 dark:text-white font-mono">
-                          PKR {(feeConfig?.amount || 0).toLocaleString()}
-                        </span>
-                        <span className="text-xs text-slate-500 block">
-                          /{config.billingLabel}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Included Subjects */}
-                    {feeConfig?.subjects && feeConfig.subjects.length > 0 && (
-                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                          Included Subjects ({feeConfig.subjects.length}):
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {feeConfig.subjects.map((sub: string, idx: number) => (
-                            <span
-                              key={idx}
-                              className="px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
-                            >
-                              {sub}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* ─── 3. PAYMENT ACCOUNTS (EASYPAISA & JAZZCASH FROM CONFIG) ─── */}
-                {maySubmit && !feeConfig?.paymentDetailsVerified && <div role="alert" className="rounded-2xl p-4 border border-amber-300 bg-amber-50 text-sm text-amber-900">{feeConfig?.paymentDetailsMessage||'Payment details are not verified. Please refresh or contact administration before transferring.'} If already paid, you can still submit proof below.</div>}
-                {maySubmit && feeConfig?.paymentDetailsVerified && <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-3 flex-wrap gap-2">
-                    <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                      <CreditCard size={18} className="text-[#7C3AED]" />
-                      <span>Academy Payment Accounts</span>
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={handleCopyAllDetails}
-                      className="text-xs font-bold text-[#6D28D9] dark:text-amber-400 hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      {copiedAll ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-                      <span>{copiedAll ? 'Copied All!' : 'Copy transfer details'}</span>
-                    </button>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 bg-slate-50/60 dark:bg-slate-900/40">
-                    <p className="whitespace-pre-wrap break-words text-sm font-medium text-slate-900 dark:text-white">{feeConfig.payment_instructions}</p>
-                  </div>
-
-                  {/* Prominent Instruction Note */}
-                  <div className="p-3.5 rounded-2xl bg-violet-50/60 dark:bg-amber-950/20 border border-violet-200 dark:border-amber-900 text-xs text-violet-900 dark:text-amber-200 leading-relaxed">
-                    💡 <strong>Important Note:</strong> Send the exact tuition amount (PKR {(feeConfig?.amount || 0).toLocaleString()}) and take a screenshot of your digital receipt to upload below.
-                  </div>
+                {paid?<div className="space-y-3"><p className="sch-fee-caption">Your tuition status is verified. Your classroom access follows your existing enrollment and access settings.</p><button type="button" onClick={()=>navigate('/student')} className="sch-fee-gold w-full flex justify-center items-center gap-2 min-h-[44px] rounded-xl"><GraduationCap size={17}/> Enter Classroom Dashboard <ArrowRight size={15}/></button></div>:currentStatus==='pending'?<div className="space-y-3"><p className="sch-fee-caption">Your payment proof is awaiting administrative review. Do not pay again unless the verification desk instructs you to.</p>{whatsappLink&&<a href={whatsappLink} target="_blank" rel="noreferrer" className="font-bold text-sm flex items-center gap-2 min-h-[44px]"><MessageSquare size={17}/> Message verification desk</a>}</div>:maySubmit?<p className="sch-fee-caption">Use the academy's verified details and submit your receipt for review. Access is managed by the existing verification system.</p>:<p className="sch-fee-caption">Contact administration about your current payment status before transferring funds.</p>}
+                {rejected&&<div className="rounded-xl bg-rose-50 text-rose-900 p-3 text-sm space-y-2"><strong>Payment verification unsuccessful</strong><p>{feeStatus.rejection_reason||'Contact the verification desk for the reason.'}</p><button type="button" disabled={updating} onClick={handleResubmitProof} className="font-bold min-h-[44px] underline">Update proof</button></div>}
+                {maySubmit&&!feeConfig?.paymentDetailsVerified&&<div role="alert" className="rounded-xl p-3 border border-amber-300 bg-amber-50 text-sm text-amber-900">{feeConfig?.paymentDetailsMessage||'Payment details are not verified. Please contact administration before transferring.'} If already paid, you can still submit proof below.</div>}
+                {maySubmit&&feeConfig?.paymentDetailsVerified&&<div className="space-y-3 border-t border-slate-100 pt-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2"><h3 className="font-extrabold text-sm flex items-center gap-2"><CreditCard size={17}/> Verified payment accounts</h3><button type="button" onClick={handleCopyAllDetails} className="min-h-[44px] text-xs flex items-center gap-2 font-bold">{copiedAll?<Check size={15}/>:<Copy size={15}/>} {copiedAll?'Copied':'Copy transfer details'}</button></div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium whitespace-pre-wrap break-words">{feeConfig.payment_instructions}</div>
                 </div>}
-              </div>
-
-              {/* Right Column (1 span): 3-Step Proof Flow & Audit Trail */}
-              <div className="space-y-6">
-                {/* ─── 4. PROOF FLOW AS A 3-STEP STEPPER ─── */}
-                {maySubmit && <div id="tuition-proof-entry" className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xs space-y-4">
-                  <div className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
-                    <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                      Verification Flow (3 Steps)
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      Submit proof for automatic account unlock.
-                    </p>
-                  </div>
-
-                  <div className="space-y-4 text-xs">
-                    {/* Step 1 */}
-                    <div className="flex items-start gap-3">
-                      <span className="w-5 h-5 rounded-full bg-[#6D28D9] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
-                        1
-                      </span>
-                      <div>
-                        <span className="font-bold text-slate-900 dark:text-white block">
-                          Pay via Easypaisa or JazzCash
-                        </span>
-                        <span className="text-[11px] text-slate-500">
-                          {feeConfig?.paymentDetailsVerified ? `Transfer PKR ${(feeConfig?.amount || 0).toLocaleString()} using verified details above.` : 'Do not transfer until payment details are confirmed. If you already paid, upload your receipt.'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Step 2: Upload receipt */}
-                    <div className="flex items-start gap-3">
-                      <span className="w-5 h-5 rounded-full bg-[#6D28D9] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
-                        2
-                      </span>
-                      <div className="flex-1 space-y-2">
-                        <span className="font-bold text-slate-900 dark:text-white block">
-                          Upload Receipt Screenshot
-                        </span>
-                        <label className="block p-3 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-[#7C3AED] bg-slate-50/50 dark:bg-slate-900/50 text-center cursor-pointer transition-all">
-                          <input
-                            type="file"
-                            accept="image/*,application/pdf"
-                            onChange={handleReceiptFileChange}
-                            className="hidden"
-                          />
-                          <UploadCloud size={20} className="mx-auto text-slate-400 mb-1" />
-                          <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 block">
-                            {receiptFile ? receiptFile.name : 'Choose receipt image'}
-                          </span>
-                          <span className="text-[9px] text-slate-400">PNG, JPG, or PDF (Max 5 MB)</span>
-                        </label>
-
-                        {/* Upload Progress Bar */}
-                        {uploadingReceipt && (
-                          <div className="space-y-1.5 py-1">
-                            <div className="flex justify-between text-[10px] text-slate-600 dark:text-slate-400 font-bold">
-                              <span>Uploading & securing proof...</span>
-                              <span className="font-mono text-[#7C3AED]">{uploadProgress}%</span>
-                            </div>
-                            <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                              <div
-                                className="bg-[#7C3AED] h-1.5 rounded-full transition-all duration-300"
-                                style={{ width: `${uploadProgress}%` }}
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {/* PDF File Card */}
-                        {receiptFile && receiptFile.type === 'application/pdf' && (
-                          <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs">
-                            <div className="flex items-center gap-2 truncate">
-                              <FileText size={18} className="text-red-500 shrink-0" />
-                              <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{receiptFile.name}</span>
-                              <span className="text-[10px] text-slate-400 shrink-0">({(receiptFile.size / 1024).toFixed(0)} KB)</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReceiptFile(null);
-                                setReceiptPreview(null);
-                              }}
-                              className="p-1 rounded-full text-slate-400 hover:text-slate-600"
-                              title="Remove"
-                            >
-                              <X size={14} />
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Image Preview */}
-                        {receiptPreview && (
-                          <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 max-h-36">
-                            <img
-                              src={receiptPreview}
-                              alt="Receipt Preview"
-                              className="w-full h-auto object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReceiptFile(null);
-                                setReceiptPreview(null);
-                              }}
-                              className="absolute top-1.5 right-1.5 p-1 rounded-full bg-black/60 text-white"
-                              title="Remove"
-                            >
-                              <X size={12} />
-                            </button>
-                          </div>
-                        )}
-
-                        {/* WhatsApp alternate backup */}
-                        {whatsappLink ? <a
-                          href={whatsappLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1 pt-1"
-                        >
-                          <Share2 size={11} />
-                          <span>Alternate: Send proof directly on WhatsApp</span>
-                        </a> : <p className="text-xs text-slate-500">Verification desk contact unavailable. Contact administration through Scholario.</p>}
-                        {needsReplacementProof(feeStatus) && <p className="text-xs text-amber-800">Previous proof is preserved. Submit a fresh receipt or contact the verification desk for assistance.</p>}
-                      </div>
-                    </div>
-
-                    {/* Step 3: Button State */}
-                    <div className="flex items-start gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                      <span className="w-5 h-5 rounded-full bg-[#6D28D9] text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5">
-                        3
-                      </span>
-                      <div className="flex-1 space-y-2">
-                        <span className="font-bold text-slate-900 dark:text-white block">
-                          Confirm Submission
-                        </span>
-                        <button
-                          type="button"
-                          disabled={currentStatus === 'paid' || currentStatus === 'pending' || updating || uploadingReceipt}
-                          onClick={handleMarkAsSent}
-                          className={`w-full py-3 px-4 rounded-2xl text-xs font-black shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
-                            currentStatus === 'paid'
-                              ? 'bg-emerald-600 text-white cursor-not-allowed'
-                              : currentStatus === 'pending'
-                              ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                              : 'bg-[#7C3AED] hover:bg-[#d49b00] text-white'
-                          }`}
-                        >
-                          {updating || uploadingReceipt ? (
-                            <>
-                              <Loader2 size={14} className="animate-spin" />
-                              <span>Submitting Proof…</span>
-                            </>
-                          ) : currentStatus === 'paid' ? (
-                            <>
-                              <CheckCircle2 size={14} />
-                              <span>Authorized &amp; Paid</span>
-                            </>
-                          ) : currentStatus === 'pending' ? (
-                            <>
-                              <Clock size={14} />
-                              <span>Proof Received (Under Review)</span>
-                            </>
-                          ) : (
-                            <>
-                              <span>I've sent my proof</span>
-                              <ArrowRight size={14} />
-                            </>
-                          )}
-                        </button>
-
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center leading-relaxed pt-1">
-                          By submitting payment proof, you acknowledge our{' '}
-                          <Link
-                            to="/policies/fees"
-                            className="font-bold text-[#C78F00] dark:text-[#7C3AED] hover:underline"
-                          >
-                            Fee &amp; Payment Policy
-                          </Link>{' '}
-                          and{' '}
-                          <Link
-                            to="/refund"
-                            className="font-bold text-[#C78F00] dark:text-[#7C3AED] hover:underline"
-                          >
-                            Refund Policy
-                          </Link>
-                          .
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                }
-                {/* ─── 5. AUDIT TRAIL / ACTIVITY ACCORDION ─── */}
-                <div className="bg-white dark:bg-[#101726] border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xs space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => setActivityOpen(!activityOpen)}
-                    className="w-full flex items-center justify-between text-xs font-black text-slate-800 dark:text-slate-200 cursor-pointer"
-                  >
-                    <span>Status Activity Trail ({deduplicatedLogs.length})</span>
-                    {activityOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                {maySubmit && <div id="tuition-proof-entry" className="space-y-3 border-t border-slate-100 pt-4">
+                  <h3 className="font-extrabold text-base">Payment proof</h3><p className="sch-fee-caption">Attach a receipt if you have one, or use the verified desk if you already sent proof separately. An upload does not approve payment automatically.</p>
+                  <label className="block border border-dashed border-slate-300 rounded-xl p-4 text-center bg-slate-50 cursor-pointer focus-within:ring-2 focus-within:ring-amber-400">
+                    <input type="file" accept="image/*,application/pdf" onChange={handleReceiptFileChange} disabled={updating||uploadingReceipt} className="sr-only"/>
+                    <UploadCloud size={24} className="mx-auto mb-2 text-[#92701c]"/><span className="block text-sm font-bold break-words">{receiptFile?receiptFile.name:'Choose payment receipt'}</span><span className="text-xs text-slate-500">PNG, JPG, WEBP or PDF · Max 5 MB</span>
+                  </label>
+                  {uploadingReceipt&&<div className="space-y-1 text-xs"><span>Uploading receipt… {uploadProgress}%</span><div className="h-2 rounded-full bg-slate-200"><div className="h-full rounded-full bg-[#f4c430] transition-all duration-300" style={{width:uploadProgress+'%'}}/></div></div>}
+                  {receiptFile&&<div className="rounded-xl border border-slate-200 p-3 space-y-2">
+                    {receiptPreview?<img src={receiptPreview} alt="Receipt preview" className="max-h-48 mx-auto object-contain rounded-lg"/>:<p className="flex gap-2 items-center text-xs break-all"><FileText size={19}/>{receiptFile.name}</p>}
+                    <button type="button" disabled={updating||uploadingReceipt} className="min-h-[44px] font-bold text-xs text-rose-700" onClick={()=>{setReceiptFile(null);setReceiptPreview(null);}}>Remove file</button>
+                  </div>}
+                  {needsReplacementProof(feeStatus)&&<p className="text-xs text-amber-800">Previous proof is preserved. Submit a fresh receipt or contact the verification desk for assistance.</p>}
+                  {whatsappLink?<a href={whatsappLink} target="_blank" rel="noreferrer" className="text-xs font-bold text-emerald-700 min-h-[44px] flex items-center gap-2"><Share2 size={15}/> Send proof to the verification desk on WhatsApp</a>:<p className="text-xs text-slate-500">Verification desk contact unavailable. Contact administration through Scholario.</p>}
+                  <button type="button" disabled={currentStatus==='paid'||currentStatus==='pending'||updating||uploadingReceipt} onClick={handleMarkAsSent} className="sch-fee-gold rounded-xl w-full min-h-[46px] flex items-center justify-center gap-2">
+                    {updating||uploadingReceipt?<><Loader2 size={16} className="animate-spin"/> Submitting proof…</>:<> {receiptFile?'Submit payment proof':"I've sent my proof"} <ArrowRight size={16}/></>}
                   </button>
-
-                  {activityOpen && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3 animate-in fade-in duration-150">
-                      {deduplicatedLogs.length === 0 ? (
-                        <p className="text-xs text-slate-400 italic">No activity recorded yet.</p>
-                      ) : (
-                        deduplicatedLogs.map((log) => (
-                          <div
-                            key={log.id}
-                            className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-1"
-                          >
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-slate-900 dark:text-white capitalize">
-                                Status: {log.status_to}
-                              </span>
-                              <span
-                                className="text-[10px] text-slate-400"
-                                title={new Date(log.created_at).toLocaleString()}
-                              >
-                                {getRelativeTime(log.created_at)}
-                              </span>
-                            </div>
-                            {log.notes && (
-                              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                                {log.notes}
-                              </p>
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+                  <p className="text-xs text-slate-500">Read the <Link to="/policies/fees" className="font-bold underline">fee policy</Link> and <Link to="/refund" className="font-bold underline">refund policy</Link>.</p>
+                </div>}
+              </section>
+              <section className="sch-fee-panel">
+                <button type="button" onClick={()=>setActivityOpen(!activityOpen)} aria-expanded={activityOpen} className="w-full min-h-[44px] flex justify-between items-center text-left font-extrabold text-base">Payment activity {activityOpen?<ChevronUp size={18}/>:<ChevronDown size={18}/>}</button>
+                {activityOpen&&<div className="sch-fee-activity">
+                  {historyUnavailable?<div role="alert" className="sch-fee-caption">Payment activity could not be verified. <button onClick={()=>void fetchFeeDetails()} className="font-bold underline min-h-[44px]">Try again</button></div>:deduplicatedLogs.length===0?<p className="sch-fee-caption">No payment activity recorded yet.</p>:deduplicatedLogs.map((log,index)=>{
+                    const date=feeEventDate(log);
+                    return <article key={log.id||index} className="sch-fee-activity-item"><FileText size={19}/><div><strong className="capitalize">{log.status_to||'Status update'}</strong>{log.notes&&<p>{log.notes}</p>}</div><time>{formatFeeDate(date,true)}</time></article>;
+                  })}
+                </div>}
+              </section>
+            </main>
+            <aside className="sch-fee-secondary">
+              <section className="sch-fee-panel"><h2>Tuition summary</h2><dl>
+                <div className="sch-fee-pair"><dt>Board</dt><dd>{boardLabel}</dd></div>
+                <div className="sch-fee-pair"><dt>Class</dt><dd>{gradeLabel}</dd></div>
+                <div className="sch-fee-pair"><dt>Session</dt><dd>{config.sessionLabel}</dd></div>
+                <div className="sch-fee-pair"><dt>Billing</dt><dd>{config.billingLabel}</dd></div>
+                <div className="sch-fee-pair"><dt>Plan rate</dt><dd>{amount}</dd></div>
+                <div className="sch-fee-pair"><dt>Status</dt><dd>{statusLabel}</dd></div></dl>
+                {feeConfig.subjects?.length>0&&<div className="border-t border-slate-100 pt-3 mt-3"><p className="text-xs font-bold mb-2">Included subjects ({feeConfig.subjects.length})</p><div className="flex flex-wrap gap-1.5">{feeConfig.subjects.map((sub:string,i:number)=><span key={i} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold">{sub}</span>)}</div></div>}
+              </section>
+              <section className="sch-fee-panel sch-fee-support"><h2>Support</h2>
+                {whatsappLink&&!paid&&<a href={whatsappLink} target="_blank" rel="noreferrer"><Clock size={20}/><span><strong>Payment status</strong><small>Contact verification desk</small></span><ChevronRight size={17}/></a>}
+                <Link to="/student/chat"><MessageSquare size={20}/><span><strong>Contact admin</strong><small>Resolve a payment issue</small></span><ChevronRight size={17}/></Link>
+                <Link to="/student/store"><FileText size={20}/><span><strong>Browse booklets</strong><small>Buy individual PDFs without paying tuition</small></span><ChevronRight size={17}/></Link>
+              </section>
+            </aside>
           </div>
         )}
       </div>
     </StudentShell>
   );
 };
-
 export default StudentCheckoutPage;
