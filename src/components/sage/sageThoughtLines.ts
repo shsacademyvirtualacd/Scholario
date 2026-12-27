@@ -1113,7 +1113,7 @@ export const SAGE_THOUGHT_DATA: Record<SageCharacterId, CharacterPersonaLines> =
         'Checking the tuition fee & scholarship vault 💳',
         'Purr-using your fee challan and discount info...',
         'Making fee rates super clear and simple...',
-        'Checking term billing and multi-subject discounts...',
+        'Checking monthly billing and multi-subject discounts...',
         'Verifying payment and receipt guidelines...',
         'Sorting out the numbers neatly for you...',
         'Checking scholarship tiers with care...',
@@ -1278,7 +1278,7 @@ export const SAGE_THOUGHT_DATA: Record<SageCharacterId, CharacterPersonaLines> =
       fees: [
         'Looking over the tuition & scholarship details 💳',
         'Clear, transparent fee information from above...',
-        'Checking term rates and multi-subject discounts...',
+        'Checking monthly rates and multi-subject discounts...',
         'Reviewing voucher and verification guidelines...',
         'Gathering accurate fee numbers for you...',
         'Making financial plans easy to understand...',
