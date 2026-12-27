@@ -1,3 +1,4 @@
+import { ADMISSIONS_WHATSAPP_NUMBER, ADMISSIONS_WHATSAPP_DISPLAY, ADMISSIONS_WHATSAPP_HREF } from '../lib/tuitionPolicy';
 /**
  * Official Academy Policies — Single Source of Truth
  * SHS Virtual Academy (Scholario LMS)
@@ -14,9 +15,9 @@ export const POLICY_CONTACTS = {
   platformName: 'Scholario',
   adminEmail: 'shsvirtualadmin@gmail.com',
   academyEmail: 'shs.academy.virtual@gmail.com',
-  whatsappRaw: '+923058969050',
-  whatsappDisplay: '+92 305 8969050',
-  whatsappHref: 'https://wa.me/923058969050',
+  whatsappRaw: '+' + ADMISSIONS_WHATSAPP_NUMBER,
+  whatsappDisplay: ADMISSIONS_WHATSAPP_DISPLAY,
+  whatsappHref: ADMISSIONS_WHATSAPP_HREF,
   supportHours: '9:00 AM – 9:00 PM PKT (Monday to Saturday)',
 } as const;
 
