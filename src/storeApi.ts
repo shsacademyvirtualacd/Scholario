@@ -1,4 +1,4 @@
-import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, isPremiumBooklet, gradeOf, tuitionIncludes, bookletDownloadName } from './components/store/bookletPolicy';
+import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, isPremiumBooklet, GUEST_RECOVERY_DOWNLOAD_LIMIT, gradeOf, tuitionIncludes, bookletDownloadName } from './components/store/bookletPolicy';
 // R2 objects under this prefix are never served through the chat attachment handler.
 const prefix = 'private-bookstore/v1/';
 const books: Record<string, string> = {
@@ -125,6 +125,30 @@ const keyOf = (sku: string) => prefix + 'files/' + sku + '.pdf';
 const orderKey = (ref: string) => prefix + 'orders/' + ref;
 const owned = (id: string, sku: string) => prefix + 'owned/' + id + '/' + sku;
 const valid = (s: string) => /^[a-f0-9]{64}$/.test(s);
+// One counter per verified guest order, shared by all devices using its code.
+// CAS uses R2's conditional writes: a competing request cannot reuse a slot.
+async function reserveGuestDownload(bucket: any, ref: string): Promise<'ok' | 'limit' | 'unavailable'> {
+  const key = prefix + 'guest-downloads/' + ref;
+  try {
+    for (let attempt = 0; attempt < GUEST_RECOVERY_DOWNLOAD_LIMIT + 3; attempt++) {
+      const marker = await bucket.get(key);
+      const used = marker ? await marker.json() : 0;
+      if (!Number.isSafeInteger(used) || used < (marker ? 1 : 0) || used > GUEST_RECOVERY_DOWNLOAD_LIMIT)
+        return 'unavailable';
+      if (used >= GUEST_RECOVERY_DOWNLOAD_LIMIT) return 'limit';
+      if (marker && !marker.etag) return 'unavailable';
+      const reserved = await bucket.put(key, JSON.stringify(used + 1), {
+        onlyIf: marker ? { etagMatches: marker.etag } : { etagDoesNotMatch: '*' },
+        httpMetadata: { contentType: 'application/json' },
+      });
+      if (reserved) return 'ok';
+    }
+  } catch {
+    // Storage uncertainty must not give an unlimited download.
+  }
+  return 'unavailable';
+}
+
 export async function storeApi(req: Request, env: any) {
   const bucket = env.CHAT_ATTACHMENTS;
   if (!bucket) return error('Store storage is temporarily unavailable.', 503);
@@ -320,8 +344,8 @@ export async function storeApi(req: Request, env: any) {
       )
         return error('Payment verification required.', 403);
       const file = await bucket.get(keyOf(sku));
-      if (!file) return error('Contact the academy for delivery.', 404);
-      return new Response(file.body, {
+      if (!file || !file.body) return error('Contact the academy for delivery.', 404);
+      const response = new Response(file.body, {
         headers: {
           ...binaryHeaders,
           'Content-Type': 'application/pdf',
@@ -329,6 +353,19 @@ export async function storeApi(req: Request, env: any) {
             isPremiumBooklet(sku) ? 'attachment; filename="' + bookletDownloadName(sku) + '.pdf"' : 'attachment; filename="SHS-' + gradeOf(sku) + '-' + sku.replace(/^g[0-9]*-/, '') + (sku === 'mathematics' ? '-2026.pdf"' : '-2027.pdf"'),
         },
       });
+      // Only an approved guest recovery code consumes a slot, and only once
+      // the PDF exists and a response has been constructed. Signed-in owners,
+      // admin inspection, failed authentication and status checks never count.
+      if (!actor.id && !actor.admin && access && m.status === 'approved' && m.sku === sku) {
+        const reserved = await reserveGuestDownload(bucket, ref);
+        if (reserved !== 'ok') {
+          await response.body?.cancel().catch(() => undefined);
+          if (reserved === 'limit')
+            return error(`This recovery code has reached its ${GUEST_RECOVERY_DOWNLOAD_LIMIT}-download limit. Contact the academy for help.`, 403);
+          return error('Download verification is temporarily unavailable. Please try again.', 503);
+        }
+      }
+      return response;
     }
     if (!actor.admin || !m) return error('Access denied.', 403);
     if (action === 'receipt') {
