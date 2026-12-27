@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCheck, Loader2, Image as ImageIcon, AlertCircle, RefreshCw } from 'lucide-react';
+import { CheckCheck, Loader2, Image as ImageIcon, AlertCircle } from 'lucide-react';
 import { ImageViewerModal } from './ImageViewerModal';
 import { ChatBubbleTail } from './ChatBubbleTail';
 import { getAttachmentUrl } from '../../lib/chatService';
@@ -187,7 +187,7 @@ export const ChatImageBubble: React.FC<ChatImageBubbleProps> = ({
                   onClick={handleRetry}
                   className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 rounded-md border border-amber-200 dark:border-amber-800/40 hover:bg-amber-100 transition-colors"
                 >
-                  <RefreshCw size={11} />
+                  
                   <span>Retry</span>
                 </button>
               </div>

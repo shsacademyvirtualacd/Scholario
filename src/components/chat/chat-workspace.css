@@ -1,0 +1,16 @@
+/* Astra communication workspace, scoped only to the dashboard chat. */
+.sch-chat-page{min-width:0;width:100%;display:grid;gap:15px;animation:sch-chat-enter .42s ease-out both}
+.sch-chat-page-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.sch-chat-page-heading span{font-size:.67rem;font-weight:800;text-transform:uppercase;letter-spacing:.13em;color:#968044}
+.sch-chat-page-heading h1{font-size:clamp(1.7rem,3vw,2.25rem);font-weight:850;line-height:1.2;letter-spacing:-.045em;margin:4px 0;color:#191e2a}
+.sch-chat-page-heading p{font-size:.84rem;line-height:1.5;color:#687282}
+.sch-chat-workspace{min-width:0;border-radius:20px!important;box-shadow:0 2px 5px #1d23270a}
+.sch-chat-list{min-width:0}
+.sch-chat-thread{min-height:72px;transition:background .28s ease,border-color .28s ease}
+.sch-chat-thread[aria-pressed=true]{border-left-color:#e4b33f!important;background:#faf6e8!important}
+.sch-chat-list button:focus-visible{outline:2px solid #a77b17;outline-offset:-2px}
+@keyframes sch-chat-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:767px){.sch-chat-workspace{height:calc(100dvh - 10.5rem)!important;min-height:420px!important;max-height:none!important}.sch-chat-page{gap:10px}.sch-chat-thread{min-height:68px}}
+@media(prefers-reduced-motion:reduce){.sch-chat-page{animation:none}.sch-chat-thread{transition:none!important}}
+.dark .sch-chat-page-heading h1{color:#f4f4f5}.dark .sch-chat-page-heading p{color:#a1a1aa}.dark .sch-chat-thread[aria-pressed=true]{background:#27272a!important;color:#f4f4f5}
+.sch-chat-version{display:inline-block;vertical-align:middle;font-size:.65rem;font-weight:750;letter-spacing:0;background:#fff0cd;color:#8d6618;padding:4px 7px;border:1px solid #f4db9b;border-radius:7px}

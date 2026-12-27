@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  X,
   Image as ImageIcon,
   FileText,
   Link2,
@@ -192,10 +191,10 @@ export const MediaLinksDocsModal: React.FC<MediaLinksDocsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-[#54656F] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white hover:bg-black/5 dark:hover:bg-zinc-800 active:bg-black/10 active:opacity-60 active:scale-95 transition-all outline-none select-none"
+              className="min-w-[60px] min-h-[40px] rounded-xl flex items-center justify-center text-[#54656F] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white hover:bg-black/5 dark:hover:bg-zinc-800 active:bg-black/10 active:opacity-60 active:scale-95 transition-all outline-none select-none"
               aria-label="Close"
             >
-              <X size={19} />
+              <span className="text-xs font-semibold px-2">Close</span>
             </button>
           </div>
 
