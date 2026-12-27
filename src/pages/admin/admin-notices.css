@@ -1,0 +1,28 @@
+.sch-admin-notice .sch-notice-heading{align-items:flex-end}
+.sch-admin-list-title{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:2px 0 12px}
+.sch-admin-list-title span{font-size:.75rem;color:#687282}
+.sch-admin-notice-row{display:flex;align-items:center;gap:12px;width:100%;min-width:0;text-align:left;padding:13px 7px;border-top:1px solid #eeedeb;transition:background .25s;min-height:70px}
+.sch-admin-notice-row[aria-pressed=true]{background:#faf6e8;border-left:3px solid #e4b33f;padding-left:9px;border-radius:9px}
+.sch-admin-notice-row:hover{background:#f8f9fa}
+.sch-admin-status{font-size:.66rem;font-weight:750;white-space:nowrap;padding:5px 8px;border-radius:7px;background:#eceef1;color:#596475}
+.sch-admin-status[data-state=Live]{background:#e5f5ed;color:#187653}
+.sch-admin-status[data-state=Scheduled]{background:#fff0cd;color:#8d6618}
+.sch-admin-detail{display:grid;gap:13px}
+.sch-admin-actions{display:grid;gap:8px}
+.sch-admin-read-info{background:#e5f5ed;border:1px solid #c6e7d7;color:#1b6d50;border-radius:14px;padding:16px;display:flex;gap:12px;align-items:flex-start;font-size:.81rem;line-height:1.6}
+.sch-admin-read-info svg{flex:none}.sch-admin-read-info p{color:#376b58;margin-top:3px}
+.sch-admin-delete{color:#ad2534}
+.sch-admin-reset{border:1px solid #e4c891;background:#fff8e4;padding:12px;border-radius:12px;display:flex;flex-wrap:wrap;gap:8px}
+.sch-admin-reset p{width:100%;font-size:.78rem;line-height:1.5;color:#78521f}
+.sch-admin-notice button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:850px){.sch-admin-notice .sch-notice-heading{align-items:flex-start}.sch-admin-notice-row{gap:8px;min-height:64px}.sch-admin-notice .sch-notice-tabs{flex-wrap:wrap}.sch-admin-notice .sch-notice-toolbar{align-items:start}}
+@media(prefers-reduced-motion:reduce){.sch-admin-notice-row{transition:none}}
+.sch-admin-compose{display:grid;gap:18px}
+.sch-admin-compose-card{padding:0;overflow:hidden}
+.sch-admin-content-header{padding:16px 18px;border-bottom:1px solid #e5e5e5;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#faf9f7}
+.sch-admin-compose-form{padding:18px;min-width:0}
+.sch-admin-compose-form label{line-height:1.4}
+.sch-admin-compose-form .input{min-height:42px;border-radius:9px;min-width:0}
+.sch-admin-compose-form textarea.input{min-height:145px}
+.sch-admin-compose-form div[id=notice-composer-content]{scroll-margin-top:95px}
+@media(max-width:480px){.sch-admin-content-header,.sch-admin-compose-form{padding:13px}.sch-admin-compose .sch-notice-actions button{min-height:44px}}
