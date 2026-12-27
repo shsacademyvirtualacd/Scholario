@@ -1,177 +1,76 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import {createChatInbox} from './chatInbox';
+const chatInbox=createChatInbox(supabase);
 import type { Role, Profile, ChatThread, ChatMessage, ChatMessageType, ChatThreadWithDetails } from '../types';
 
-/**
- * Helper to fetch all teacher IDs assigned to teach a specific student
- * via enrollments, class offerings, subject streams, and class associations.
- */
-export async function getAssignedTeacherIdsForStudent(studentId: string): Promise<Set<string>> {
-  const assignedIds = new Set<string>();
-  if (!studentId) return assignedIds;
-
-  try {
-    const [studentProfRes, enrollmentsRes] = await Promise.all([
-      (supabase as any)
-        .from('profiles')
-        .select('id, class_id, stream_id, stream, board_id, role, class:classes(*, board:boards(*)), stream_obj:streams(*)')
-        .eq('id', studentId)
-        .maybeSingle(),
-      (supabase as any)
-        .from('enrollments')
-        .select('offering_id, class_offering_id, offering:class_offerings(*, class:classes(*, board:boards(*)), subject:subjects(*), teacher:teachers(*))')
-        .eq('student_id', studentId),
-    ]);
-
-    const studentProf = studentProfRes?.data;
-    const enrollments = enrollmentsRes?.data || [];
-
-    // 1. Collect teacher IDs directly from enrollments -> class_offerings
-    if (enrollments.length > 0) {
-      const directOfferingIds: string[] = [];
-      enrollments.forEach((e: any) => {
-        const offId = e.offering_id || e.class_offering_id || e.offering?.id;
-        if (offId) directOfferingIds.push(offId);
-        if (e.offering?.teacher_id) assignedIds.add(e.offering.teacher_id);
-        if (e.offering?.teacher?.id) assignedIds.add(e.offering.teacher.id);
-      });
-
-      if (directOfferingIds.length > 0) {
-        const { data: offs } = await (supabase as any)
-          .from('class_offerings')
-          .select('id, teacher_id')
-          .in('id', directOfferingIds);
-        if (offs) {
-          offs.forEach((o: any) => {
-            if (o.teacher_id) assignedIds.add(o.teacher_id);
-          });
-        }
-      }
-    }
-
-    // 2. Collect teacher IDs from student's enrolled class / stream offerings
-    const classId = studentProf?.class_id || studentProf?.class?.id;
-    if (classId) {
-      const { data: classOfferings } = await (supabase as any)
-        .from('class_offerings')
-        .select('id, class_id, subject_id, teacher_id, stream_id, subject:subjects(name), stream:streams(name)')
-        .eq('class_id', classId);
-
-      if (classOfferings && classOfferings.length > 0) {
-        const studentBoardId = studentProf?.board_id || studentProf?.class?.board_id || studentProf?.class?.board?.id;
-        const isIelts =
-          (studentBoardId && String(studentBoardId).toLowerCase() === 'ielts') ||
-          (studentProf?.class?.grade && String(studentProf.class.grade).toLowerCase() === 'ielts') ||
-          (studentProf?.stream && String(studentProf.stream).toLowerCase().includes('ielts'));
-
-        const studentStreamName = studentProf?.stream_obj?.name || studentProf?.stream || '';
-        const studentStreamId = studentProf?.stream_id || studentProf?.stream_obj?.id;
-
-        let customEnrolledSubjects: string[] | null = null;
-        if (studentProf?.plan_type === 'custom' && Array.isArray(studentProf?.subjects) && studentProf.subjects.length > 0) {
-          customEnrolledSubjects = studentProf.subjects;
-        } else if (typeof window !== 'undefined') {
-          try {
-            const cachedPlans = localStorage.getItem('scholario_student_subject_plans');
-            const plan = cachedPlans ? JSON.parse(cachedPlans)[studentId] : null;
-            if (plan?.plan_type === 'custom' && Array.isArray(plan.subjects) && plan.subjects.length > 0) {
-              customEnrolledSubjects = plan.subjects;
-            }
-          } catch {
-            // ignore
-          }
-        }
-
-        classOfferings.forEach((off: any) => {
-          if (!off.teacher_id) return;
-
-          // If student has custom enrolled subjects, teacher MUST teach one of those subjects
-          if (customEnrolledSubjects && customEnrolledSubjects.length > 0) {
-            const subName = (off.subject?.name || off.subject_name || '').toLowerCase().trim();
-            const matchesCustom = customEnrolledSubjects.some(
-              (cs) => subName.includes(cs.toLowerCase().trim()) || cs.toLowerCase().trim().includes(subName)
-            );
-            if (!matchesCustom) return;
-          }
-
-          if (isIelts) {
-            // For IELTS, any teacher assigned to an IELTS class offering is an assigned IELTS teacher
-            assignedIds.add(off.teacher_id);
-          } else {
-            const offStreamName = off.stream?.name || '';
-            const offStreamId = off.stream_id;
-
-            if (offStreamId && studentStreamId && offStreamId === studentStreamId) {
-              assignedIds.add(off.teacher_id);
-            } else if (
-              studentStreamName &&
-              offStreamName &&
-              offStreamName.toLowerCase() === studentStreamName.toLowerCase()
-            ) {
-              assignedIds.add(off.teacher_id);
-            } else if (!offStreamId && !offStreamName) {
-              // Common/compulsory subject offering for the whole class
-              assignedIds.add(off.teacher_id);
-            }
-          }
-        });
-      }
-    }
-  } catch (err) {
-    console.warn('[chatService] Error calculating assigned teacher IDs:', err);
-  }
-
-  return assignedIds;
+const db=supabase as any;
+const uuidId=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const splitIds=(ids:string[])=>Array.from({length:Math.ceil(ids.length/50)},(_,i)=>ids.slice(i*50,(i+1)*50));
+const contactFields='id,role,full_name,avatar_url,phone,created_at,stream,board_id,class_id,stream_id,is_online,last_seen,show_online_status,class:classes(id,display_name,grade,board_id),stream_obj:streams(id,name,class_id)';
+async function verifiedActor(expectedRole:Role,expectedId?:string){
+ const auth=await supabase.auth.getUser(),owner=auth.data?.user?.id;
+ if(auth.error||!owner||expectedId&&owner!==expectedId)throw Error('Account could not be verified.');
+ const result=await db.from('profiles').select('id,role').eq('id',owner).maybeSingle();
+ if(result.error||result.data?.id!==owner||result.data?.role!==expectedRole)throw Error('Conversation role could not be verified.');
+ return owner;
 }
-
-/**
- * Check if a teacher is actually assigned to teach a student.
- */
-export async function isTeacherAssignedToStudent(teacherId: string, studentId: string): Promise<boolean> {
-  if (!teacherId || !studentId) return false;
-
-  try {
-    const assignedIds = await getAssignedTeacherIdsForStudent(studentId);
-    if (assignedIds.has(teacherId)) return true;
-
-    // Check cross-reference between teachers table and profiles table
-    const [profRes, teacherRes] = await Promise.all([
-      (supabase as any).from('profiles').select('id, phone').eq('id', teacherId).maybeSingle(),
-      (supabase as any).from('teachers').select('id, phone, email').eq('id', teacherId).maybeSingle(),
-    ]);
-
-    const prof = profRes?.data;
-    const tRec = teacherRes?.data;
-    const possibleIds = new Set<string>([teacherId]);
-
-    if (prof) {
-      const { data: matchedTeachers } = await (supabase as any)
-        .from('teachers')
-        .select('id')
-        .or(`id.eq.${prof.id}${prof.phone ? `,phone.eq.${prof.phone}` : ''}`);
-      if (matchedTeachers) {
-        matchedTeachers.forEach((t: any) => possibleIds.add(t.id));
-      }
-    }
-
-    if (tRec) {
-      const { data: matchedProfiles } = await (supabase as any)
-        .from('profiles')
-        .select('id')
-        .or(`id.eq.${tRec.id}${tRec.phone ? `,phone.eq.${tRec.phone}` : ''}`);
-      if (matchedProfiles) {
-        matchedProfiles.forEach((p: any) => possibleIds.add(p.id));
-      }
-    }
-
-    for (const id of possibleIds) {
-      if (assignedIds.has(id)) return true;
-    }
-
-    return false;
-  } catch (err) {
-    console.error('[chatService] Error verifying teacher assignment:', err);
-    return false;
-  }
+async function pagedRows<T>(makeQuery:()=>any):Promise<T[]>{
+ const rows:T[]=[];let expected:number|undefined;
+ for(let offset=0;;offset+=200){
+  const result=await makeQuery().order('id',{ascending:true}).range(offset,offset+199);
+  if(result.error||!Array.isArray(result.data)||!Number.isSafeInteger(result.count)||result.count<0)throw Error('Contact directory could not be verified.');
+  if(expected===undefined)expected=result.count;else if(expected!==result.count)throw Error('Contact directory changed; try again.');
+  rows.push(...result.data);
+  if(rows.length===result.count)return rows;
+  if(rows.length>result.count||result.data.length!==200)throw Error('Contact directory was incomplete.');
+ }
+}
+async function profilesForRole(role:Role,ids?:string[]):Promise<Profile[]>{
+ if(ids&&ids.length===0)return [];
+ const out:Profile[]=[];
+ for(const part of ids?splitIds([...new Set(ids)].filter(uuidId)):[undefined]){
+  const rows=await pagedRows<Profile>(()=>{let q=db.from('profiles').select(contactFields,{count:'exact'}).eq('role',role);if(part)q=q.in('id',part);return q;});
+  if(rows.some(p=>p.role!==role||!uuidId(p.id)||(part&&!part.includes(p.id))))throw Error('Contact scope could not be verified.');
+  out.push(...rows);
+ }
+ return out.sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||''));
+}
+/** Real enrollment assignments and verified same-class/stream offerings for a full plan. */
+export async function getAssignedTeacherIdsForStudent(studentId:string):Promise<Set<string>>{
+ if(!uuidId(studentId))throw Error('Student account unavailable.');
+ const [p,enrollments]=await Promise.all([
+  db.from('profiles').select('id,role,class_id,stream_id,plan_type,subjects').eq('id',studentId).maybeSingle(),
+  pagedRows<any>(()=>db.from('enrollments').select('id,student_id,offering_id,offering:class_offerings(id,teacher_id,subject:subjects(name))',{count:'exact'}).eq('student_id',studentId))
+ ]);
+ if(p.error||p.data?.id!==studentId||p.data.role!=='student'||enrollments.some(e=>e.student_id!==studentId))throw Error('Student class assignment unavailable.');
+ const assigned=new Set<string>();
+ const allowed=p.data.plan_type==='custom'&&Array.isArray(p.data.subjects)?new Set(p.data.subjects.filter((s:unknown)=>typeof s==='string'&&s.trim()!=='').map((s:string)=>s.trim().toLowerCase())):null;
+ if(p.data.plan_type==='custom'&&(!allowed||allowed.size===0))throw Error('Selected subject assignments could not be verified.');
+ if(enrollments.some(e=>!uuidId(e.offering_id)||e.offering?.id!==e.offering_id))throw Error('Some enrolled classes could not be verified.');
+ // Explicit enrollments are authoritative; enforce actual custom subjects if configured.
+ for(const row of enrollments)if(row.offering?.id===row.offering_id&&uuidId(row.offering.teacher_id)&&(!allowed||allowed.has(String(row.offering.subject?.name||'').trim().toLowerCase())))assigned.add(row.offering.teacher_id);
+ // Do not authorize from a localStorage plan or guess an unknown class/stream.
+ if(p.data.plan_type==='all'&&uuidId(p.data.class_id)){
+  const offerings=await pagedRows<any>(()=>db.from('class_offerings').select('id,class_id,stream_id,teacher_id',{count:'exact'}).eq('class_id',p.data.class_id));
+  for(const row of offerings)if(row.class_id===p.data.class_id&&uuidId(row.teacher_id)&&(!row.stream_id||row.stream_id===p.data.stream_id))assigned.add(row.teacher_id);
+ }
+ return assigned;
+}
+/** Resolve only active teacher rows explicitly linked by user_id. */
+async function linkedTeacherIds(teacherIds:string[]){
+ const ids=new Set<string>();
+ for(const batch of splitIds(teacherIds.filter(uuidId))){
+  const [direct,linked]=await Promise.all([
+   pagedRows<any>(()=>db.from('teachers').select('id,user_id,is_active,directory_archived_at',{count:'exact'}).in('id',batch)),
+   pagedRows<any>(()=>db.from('teachers').select('id,user_id,is_active,directory_archived_at',{count:'exact'}).in('user_id',batch))
+  ]);
+  for(const t of [...direct,...linked])if(t.is_active===true&&!t.directory_archived_at&&uuidId(t.id)&&uuidId(t.user_id)&&(batch.includes(t.id)||batch.includes(t.user_id))){ids.add(t.user_id);}
+ }
+ return [...ids];
+}
+export async function isTeacherAssignedToStudent(teacherId:string,studentId:string):Promise<boolean>{
+ if(!uuidId(teacherId)||!uuidId(studentId))return false;
+ try{const assigned=await getAssignedTeacherIdsForStudent(studentId);return(await linkedTeacherIds([...assigned])).includes(teacherId);}catch{return false;}
 }
 
 /**
@@ -197,62 +96,26 @@ export async function getOrCreateChatThread(
     ? participantB.role
     : 'student';
 
-  // Helper to find existing thread across both ordering combinations
-  const findExisting = async (): Promise<ChatThread | null> => {
-    try {
-      const { data: matched, error: matchErr } = await (supabase as any)
-        .from('chat_threads')
-        .select('*')
-        .or(
-          `and(participant_one_id.eq.${participantA.id},participant_two_id.eq.${participantB.id}),` +
-          `and(participant_one_id.eq.${participantB.id},participant_two_id.eq.${participantA.id})`
-        )
-        .limit(1);
-
-      if (!matchErr && matched && matched.length > 0) {
-        return matched[0] as ChatThread;
-      }
-    } catch (e) {
-      console.warn('[chatService] .or query warning:', e);
-    }
-
-    // Direct fallback queries in case .or filter is unsupported in particular proxy
-    try {
-      const { data: d1 } = await (supabase as any)
-        .from('chat_threads')
-        .select('*')
-        .eq('participant_one_id', participantA.id)
-        .eq('participant_two_id', participantB.id)
-        .limit(1);
-      if (d1 && d1.length > 0) return d1[0] as ChatThread;
-
-      const { data: d2 } = await (supabase as any)
-        .from('chat_threads')
-        .select('*')
-        .eq('participant_one_id', participantB.id)
-        .eq('participant_two_id', participantA.id)
-        .limit(1);
-      if (d2 && d2.length > 0) return d2[0] as ChatThread;
-    } catch (e) {
-      console.warn('[chatService] Direct fallback query warning:', e);
-    }
-
-    return null;
+  if(!uuidId(participantA.id)||!uuidId(participantB.id))throw Error('Invalid contact.');
+  await verifiedActor(roleA,participantA.id);
+  const other=await db.from('profiles').select('id,role').eq('id',participantB.id).maybeSingle();
+  if(other.error||other.data?.id!==participantB.id||other.data.role!==roleB)throw Error('Contact identity could not be verified.');
+  const findExisting=async()=>{
+    const result=await db.from('chat_threads').select('*').or(
+      `and(participant_one_id.eq.${participantA.id},participant_two_id.eq.${participantB.id}),and(participant_one_id.eq.${participantB.id},participant_two_id.eq.${participantA.id})`
+    ).order('created_at',{ascending:true}).limit(1);
+    if(result.error||!Array.isArray(result.data))throw Error('Existing conversation could not be verified.');
+    const row=result.data[0];
+    if(row&&(![row.participant_one_id,row.participant_two_id].includes(participantA.id)||![row.participant_one_id,row.participant_two_id].includes(participantB.id)))throw Error('Conversation ownership mismatch.');
+    return row as ChatThread|undefined;
   };
-
-  // 1. Check if thread already exists
-  const existing = await findExisting();
-  if (existing) {
-    return existing;
+  const existing=await findExisting();
+  if(existing)return existing;
+  if((roleA==='student'&&roleB==='teacher')||(roleA==='teacher'&&roleB==='student')){
+    const teacherId=roleA==='teacher'?participantA.id:participantB.id,studentId=roleA==='student'?participantA.id:participantB.id;
+    if(!await isTeacherAssignedToStudent(teacherId,studentId))throw Error('Access restricted to assigned courses.');
   }
-
-  // Access control check: If a student is initiating a thread with a teacher, verify assignment
-  if (roleA === 'student' && roleB === 'teacher') {
-    const isAssigned = await isTeacherAssignedToStudent(participantB.id, participantA.id);
-    if (!isAssigned) {
-      throw new Error('Access restricted: You can only message teachers assigned to your enrolled courses.');
-    }
-  }
+  if(roleA==='student'&&roleB==='student')throw Error('Student-to-student chat is not enabled.');
 
   // Determine thread_type, student_id, and staff_id
   let threadType: 'admin' | 'teacher' | 'staff' = 'admin';
@@ -292,8 +155,6 @@ export async function getOrCreateChatThread(
     participant_two_role: roleB,
   };
 
-  console.log('[chatService] Inserting new chat_thread:', insertPayload);
-
   const { data: created, error: insertError } = await (supabase as any)
     .from('chat_threads')
     .insert(insertPayload)
@@ -311,6 +172,7 @@ export async function getOrCreateChatThread(
     throw new Error(`Failed to create conversation: ${errMsg}`);
   }
 
+  if(!created?.id||created.participant_one_id!==participantA.id||created.participant_two_id!==participantB.id)throw Error('Conversation creation was not confirmed.');
   return created as ChatThread;
 }
 
@@ -448,165 +310,14 @@ export function enrichProfilesList(
  * Get all threads for the current user with details (other participant profile, latest message, unread count)
  */
 export async function getChatThreadsForUser(userId: string): Promise<ChatThreadWithDetails[]> {
-  let threads: ChatThread[] = [];
-
-  try {
-    const { data, error } = await (supabase as any)
-      .from('chat_threads')
-      .select('*')
-      .or(`participant_one_id.eq.${userId},participant_two_id.eq.${userId}`)
-      .order('created_at', { ascending: false });
-
-    if (!error && data) {
-      threads = data;
-    } else if (error) {
-      console.warn('[chatService] .or query warning on chat_threads:', error);
-      // Direct query fallbacks
-      const [res1, res2] = await Promise.all([
-        (supabase as any).from('chat_threads').select('*').eq('participant_one_id', userId),
-        (supabase as any).from('chat_threads').select('*').eq('participant_two_id', userId),
-      ]);
-      const combined = [...(res1.data || []), ...(res2.data || [])];
-      const seen = new Set<string>();
-      threads = combined.filter(t => {
-        if (seen.has(t.id)) return false;
-        seen.add(t.id);
-        return true;
-      });
-    }
-  } catch (err) {
-    console.error('[chatService] Exception fetching threads:', err);
-    return [];
-  }
-
-  if (!threads || threads.length === 0) return [];
-
-  // Collect other participant IDs
-  const otherIds = new Set<string>();
-  threads.forEach((t: ChatThread) => {
-    const otherId = t.participant_one_id === userId ? t.participant_two_id : t.participant_one_id;
-    if (otherId) otherIds.add(otherId);
-  });
-
-  // Fetch profiles of all other participants
-  const profileMap = new Map<string, Profile>();
-  if (otherIds.size > 0) {
-    try {
-      const [profilesRes, offeringsRes, teachersRes] = await Promise.all([
-        (supabase as any)
-          .from('profiles')
-          .select('*, class:classes(*, board:boards(*)), stream_obj:streams(*)')
-          .in('id', Array.from(otherIds)),
-        (supabase as any)
-          .from('class_offerings')
-          .select('teacher_id, subject:subjects(name), class:classes(display_name)'),
-        (supabase as any)
-          .from('teachers')
-          .select('*'),
-      ]);
-
-      const teacherSubjectsMap = new Map<string, string[]>();
-      if (offeringsRes.data) {
-        offeringsRes.data.forEach((off: any) => {
-          if (off.teacher_id && off.subject?.name) {
-            const list = teacherSubjectsMap.get(off.teacher_id) || [];
-            if (!list.includes(off.subject.name)) list.push(off.subject.name);
-            teacherSubjectsMap.set(off.teacher_id, list);
-          }
-        });
-      }
-
-      if (profilesRes.data) {
-        const rawProfiles: Profile[] = profilesRes.data;
-        const enriched = enrichProfilesList(rawProfiles, teacherSubjectsMap, teachersRes.data || []);
-        enriched.forEach((p: Profile) => {
-          profileMap.set(p.id, p);
-        });
-      }
-    } catch (e) {
-      console.warn('[chatService] Profile lookup warning:', e);
-    }
-  }
-
-  // Fetch latest messages & unread counts for all threads
-  const threadIds = threads.map((t: ChatThread) => t.id);
-  const messagesByThread = new Map<string, ChatMessage[]>();
-
-  if (threadIds.length > 0) {
-    try {
-      const { data: messagesData, error: msgErr } = await (supabase as any)
-        .from('chat_messages')
-        .select('*')
-        .in('thread_id', threadIds)
-        .order('created_at', { ascending: true });
-
-      if (msgErr) {
-        console.warn('[chatService] Batch messages fetch warning:', msgErr);
-      }
-
-      if (messagesData) {
-        messagesData.forEach((m: ChatMessage) => {
-          const list = messagesByThread.get(m.thread_id) || [];
-          list.push(m);
-          messagesByThread.set(m.thread_id, list);
-        });
-      }
-    } catch (e) {
-      console.warn('[chatService] Messages lookup warning:', e);
-    }
-  }
-
-  const enrichedThreads: ChatThreadWithDetails[] = threads.map((t: ChatThread) => {
-    const otherId = t.participant_one_id === userId ? t.participant_two_id : t.participant_one_id;
-    const otherRole = t.participant_one_id === userId ? t.participant_two_role : t.participant_one_role;
-    
-    let otherProfile = profileMap.get(otherId);
-    if (!otherProfile) {
-      // Fallback profile if not found
-      otherProfile = {
-        id: otherId,
-        full_name: otherRole === 'admin' ? 'Scholario Administration' : (otherRole === 'teacher' ? 'Faculty Teacher' : 'Student'),
-        role: otherRole,
-        avatar_url: null,
-        phone: null,
-        created_at: t.created_at,
-      };
-    }
-
-    const tMessages = messagesByThread.get(t.id) || [];
-    const latestMessage = tMessages.length > 0 ? tMessages[tMessages.length - 1] : null;
-    const unreadCount = tMessages.filter(m => m.sender_id !== userId && !m.read_at).length;
-
-    return {
-      ...t,
-      other_participant: otherProfile,
-      latest_message: latestMessage,
-      unread_count: unreadCount,
-    };
-  });
-
-  // Sort by latest message date descending (or thread creation date)
-  enrichedThreads.sort((a, b) => {
-    const timeA = a.latest_message ? new Date(a.latest_message.created_at).getTime() : new Date(a.created_at).getTime();
-    const timeB = b.latest_message ? new Date(b.latest_message.created_at).getTime() : new Date(b.created_at).getTime();
-    return timeB - timeA;
-  });
-
-  return enrichedThreads;
+  return chatInbox.load(userId);
 }
 
-/**
- * Get all messages for a specific thread
- */
-export async function getChatMessages(threadId: string): Promise<ChatMessage[]> {
-  const messages:ChatMessage[]=[];
-  for(;;){
-    const {data,error,count}=await (supabase as any).from('chat_messages').select('*',{count:'exact'})
-      .eq('thread_id',threadId).order('created_at').order('id').range(messages.length,messages.length+199);
-    if(error || !data || count==null || (!data.length && messages.length<count)) throw error || Error('Messages unavailable');
-    messages.push(...data);
-    if(messages.length>=count) return messages;
-  }
+export function getChatThreadPreview(owner:string,threadId:string){return chatInbox.threadPreview(owner,threadId);}
+
+/** Load only the current user's verified thread. */
+export async function getChatMessages(threadId: string, userId:string): Promise<ChatMessage[]> {
+  return chatInbox.messages(userId,threadId);
 }
 
 /**
@@ -632,7 +343,10 @@ export async function sendChatMessage(
     throw new Error('Message content cannot be empty');
   }
 
-  const normalizedRole = String(senderRole || 'student').toLowerCase();
+  const normalizedRole = String(senderRole||'').toLowerCase();
+  if(normalizedRole!=='student'&&normalizedRole!=='teacher'&&normalizedRole!=='admin')throw Error('Message role could not be verified.');
+  await verifiedActor(normalizedRole,senderId);
+  await chatInbox.verifyThread(senderId,threadId);
   const messageType = extraOptions?.messageType || (extraOptions?.audioUrl ? 'voice' : 'text');
 
   const { data, error } = await (supabase as any)
@@ -659,6 +373,7 @@ export async function sendChatMessage(
     throw new Error(`Failed to send message: ${error.message}`);
   }
 
+  if(!data?.id||data.thread_id!==threadId||data.sender_id!==senderId||data.sender_role!==normalizedRole||(extraOptions?.attachmentKey&&data.attachment_key!==extraOptions.attachmentKey))throw Error('Message delivery was not confirmed.');
   return data as ChatMessage;
 }
 
@@ -703,9 +418,9 @@ export async function uploadChatAttachment(
 
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData?.session?.access_token;
-  if (!token) {
-    throw new Error('You must be signed in to upload attachments.');
-  }
+  const owner=sessionData?.session?.user?.id;
+  if (!token||!owner)throw Error('You must be signed in to upload attachments.');
+  await chatInbox.verifyThread(owner,conversationId);
 
   const formData = new FormData();
   formData.append('file', file);
@@ -728,7 +443,7 @@ export async function uploadChatAttachment(
     xhr.onload = () => {
       try {
         const response = JSON.parse(xhr.responseText);
-        if (xhr.status >= 200 && xhr.status < 300 && response.success) {
+        if (xhr.status >= 200 && xhr.status < 300 && response.success===true && typeof response.key==='string' && response.key.startsWith(conversationId+'/'+owner+'/') && response.size===file.size && typeof response.mime_type==='string') {
           resolve({
             key: response.key,
             filename: response.filename || file.name,
@@ -794,113 +509,32 @@ export function getAttachmentUrl(key: string, token?: string, download?: boolean
  * and broadcasts the real-time removal to the recipient.
  * Leaves zero trace or placeholder.
  */
-export async function deleteChatMessage(
-  messageId: string,
-  threadId?: string
-): Promise<{ success: boolean }> {
-  if (!messageId) {
-    throw new Error('Message ID is required for deletion');
-  }
-
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData?.session?.access_token;
-  const currentUserId = sessionData?.session?.user?.id;
-
-  // 1. Call server API for backend hard-delete and storage bucket object removal
-  try {
-    await fetch(`/api/chat/messages/${encodeURIComponent(messageId)}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(currentUserId ? { 'x-user-id': currentUserId } : {}),
-      },
-    });
-  } catch (apiErr) {
-    console.warn('[chatService] Server delete API call warning, using direct database fallback:', apiErr);
-  }
-
-  // 2. Direct hard delete from database client as fallback/instant guarantee
-  try {
-    await (supabase as any).from('messages').delete().eq('id', messageId);
-    await (supabase as any).from('chat_messages').delete().eq('id', messageId);
-  } catch (dbErr) {
-    console.warn('[chatService] Database direct delete warning:', dbErr);
-  }
-
-  // 3. Realtime broadcast to recipient so message vanishes immediately from their screen
-  if (threadId && isSupabaseConfigured) {
-    try {
-      const channel = supabase.channel(`chat-thread-${threadId}`);
-      await channel.send({
-        type: 'broadcast',
-        event: 'message_deleted',
-        payload: { messageId, threadId },
-      });
-    } catch (bcErr) {
-      console.warn('[chatService] Broadcast delete warning:', bcErr);
-    }
-  }
-
-  // 4. Dispatch in-window event for instantaneous local reactive updates
-  window.dispatchEvent(
-    new CustomEvent('scholario-message-deleted', {
-      detail: { messageId, threadId },
-    })
-  );
-
-  return { success: true };
+export async function deleteChatMessage(messageId:string,threadId?:string):Promise<{success:boolean}>{
+  if(!uuidId(messageId)||!uuidId(threadId))throw Error('Select a valid message.');
+  const auth=await supabase.auth.getUser(),owner=auth.data?.user?.id;
+  if(auth.error||!owner)throw Error('Sign in again.');
+  const thread=await db.from('chat_threads').select('id,participant_one_id,participant_two_id').eq('id',threadId).or(`participant_one_id.eq.${owner},participant_two_id.eq.${owner}`).maybeSingle();
+  if(thread.error||thread.data?.id!==threadId||![thread.data.participant_one_id,thread.data.participant_two_id].includes(owner))throw Error('Conversation access could not be verified.');
+  const message=await db.from('chat_messages').select('id,thread_id,sender_id,message_type,attachment_key,audio_url').eq('id',messageId).eq('thread_id',threadId).eq('sender_id',owner).maybeSingle();
+  if(message.error||message.data?.id!==messageId||message.data.thread_id!==threadId||message.data.sender_id!==owner)throw Error('Message ownership could not be verified.');
+  if(message.data.attachment_key||message.data.audio_url||(message.data.message_type&&message.data.message_type!=='text'))throw Error('Attachment deletion requires secure storage review; the original file has been preserved.');
+  const result=await db.from('chat_messages').delete().eq('id',messageId).eq('thread_id',threadId).eq('sender_id',owner).select('id').single();
+  if(result.error||result.data?.id!==messageId)throw Error('Message deletion was not confirmed. The original has been preserved.');
+  return {success:true};
 }
 
 /**
  * Mark all unread messages in a thread sent by the other party as read
  */
-export async function markChatThreadMessagesAsRead(threadId: string, currentUserId: string): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('chat_messages')
-    .update({ read_at: new Date().toISOString() })
-    .eq('thread_id', threadId)
-    .neq('sender_id', currentUserId)
-    .is('read_at', null);
-
-  if (error) {
-    console.error('[chatService] Error marking messages as read:', error);
-  }
+export async function markChatThreadMessagesAsRead(threadId: string, currentUserId: string): Promise<number> {
+  return chatInbox.read(currentUserId,threadId);
 }
 
 /**
  * Get the total number of unread messages across all threads for a user
  */
 export async function getTotalUnreadChatCount(userId: string): Promise<number> {
-  try {
-    // 1. Get user's thread IDs
-    const { data: threads, error: threadErr } = await (supabase as any)
-      .from('chat_threads')
-      .select('id')
-      .or(`participant_one_id.eq.${userId},participant_two_id.eq.${userId}`);
-
-    if (threadErr || !threads || threads.length === 0) return 0;
-
-    const threadIds = threads.map((t: { id: string }) => t.id);
-
-    // 2. Count unread messages
-    const { count, error: msgErr } = await (supabase as any)
-      .from('chat_messages')
-      .select('*', { count: 'exact', head: true })
-      .in('thread_id', threadIds)
-      .neq('sender_id', userId)
-      .is('read_at', null);
-
-    if (msgErr) {
-      console.error('[chatService] Error counting unread messages:', msgErr);
-      return 0;
-    }
-
-    return count || 0;
-  } catch (err) {
-    console.error('[chatService] Exception in getTotalUnreadChatCount:', err);
-    return 0;
-  }
+  return chatInbox.total(userId);
 }
 
 /**
@@ -908,268 +542,41 @@ export async function getTotalUnreadChatCount(userId: string): Promise<number> {
  * If no teacher is assigned yet, teachers will be an empty array and never fall back to the unfiltered teacher roster.
  * Admin profiles are always included and reachable by all students.
  */
-export async function getStudentChatContacts(studentId: string): Promise<{
-  teachers: Profile[];
-  admins: Profile[];
-  admin: Profile;
-}> {
-  // 1. Fetch assigned teacher IDs for this specific student
-  const assignedTeacherIds = await getAssignedTeacherIdsForStudent(studentId);
-
-  // 2. Fetch admin profiles, teacher subject mapping, and teacher metadata
-  const [
-    teacherSubjectsMap,
-    teachersTableRes,
-    allTeacherProfilesRes,
-    allAdminProfilesRes
-  ] = await Promise.all([
-    getTeacherSubjectsMap(),
-    (supabase as any).from('teachers').select('*').order('full_name'),
-    (supabase as any)
-      .from('profiles')
-      .select('*, class:classes(*, board:boards(*)), stream_obj:streams(*)')
-      .eq('role', 'teacher')
-      .order('full_name'),
-    (supabase as any)
-      .from('profiles')
-      .select('*')
-      .eq('role', 'admin')
-      .order('created_at', { ascending: true }),
+export async function getStudentChatContacts(studentId:string):Promise<{teachers:Profile[];admins:Profile[];admin:Profile|undefined}>{
+ await verifiedActor('student',studentId);
+ const [assigned,admins]=await Promise.all([getAssignedTeacherIdsForStudent(studentId),profilesForRole('admin')]);
+ const teachers=await profilesForRole('teacher',await linkedTeacherIds([...assigned]));
+ return {teachers,admins,admin:admins[0]};
+}
+export async function getTeacherChatContacts(teacherId:string):Promise<{students:Profile[];admins:Profile[]}>{
+ await verifiedActor('teacher',teacherId);
+ const [students,admins]=await Promise.all([getStudentsForTeacherClasses(teacherId),profilesForRole('admin')]);
+ return {students,admins};
+}
+export async function getAdminChatContacts():Promise<{students:Profile[];teachers:Profile[]}>{
+ await verifiedActor('admin');
+ const [students,teachers]=await Promise.all([profilesForRole('student'),profilesForRole('teacher')]);
+ return {students,teachers};
+}
+export async function getStudentsForTeacherClasses(teacherId:string):Promise<Profile[]>{
+ await verifiedActor('teacher',teacherId);
+ const teachers=await pagedRows<any>(()=>db.from('teachers').select('id,user_id,is_active,directory_archived_at',{count:'exact'}).eq('user_id',teacherId).eq('is_active',true).is('directory_archived_at',null));
+ const teacherIds=[...new Set([...(teachers.length?[teacherId]:[]),...teachers.filter(t=>t.user_id===teacherId&&uuidId(t.id)).map(t=>t.id as string)])];
+ const offerings:string[]=[];
+ for(const ids of splitIds(teacherIds)){
+  const rows=await pagedRows<any>(()=>db.from('class_offerings').select('id,teacher_id',{count:'exact'}).in('teacher_id',ids));
+  rows.forEach(row=>{if(ids.includes(row.teacher_id)&&uuidId(row.id))offerings.push(row.id);});
+ }
+ const students=new Set<string>();
+ for(const ids of splitIds(offerings)){
+  const [enrollments,roster]=await Promise.all([
+   pagedRows<any>(()=>db.from('enrollments').select('id,student_id,offering_id',{count:'exact'}).in('offering_id',ids)),
+   pagedRows<any>(()=>db.from('roster').select('id,profile_id,class_ids,role,suspended',{count:'exact'}).eq('role','student').eq('suspended',false).overlaps('class_ids',ids))
   ]);
-
-  let teachers: Profile[] = [];
-
-  // ONLY populate teachers if there are actually assigned teacher IDs
-  if (assignedTeacherIds.size > 0) {
-    const allTeachersData: any[] = teachersTableRes?.data || [];
-    const allTeacherProfiles: Profile[] = allTeacherProfilesRes?.data || [];
-
-    // Map assigned teacher IDs (which might be in teachers table or profiles table)
-    const matchedProfileIds = new Set<string>();
-
-    assignedTeacherIds.forEach((tId) => {
-      matchedProfileIds.add(tId);
-      // If tId is in teachers table, find profile with matching email or phone
-      const tRec = allTeachersData.find((t) => t.id === tId);
-      if (tRec) {
-        const matchingProf = allTeacherProfiles.find(
-          (p) =>
-            p.id === tRec.id ||
-            (tRec.email && (p as any).email && (p as any).email.toLowerCase() === tRec.email.toLowerCase()) ||
-            (tRec.phone && p.phone === tRec.phone)
-        );
-        if (matchingProf) {
-          matchedProfileIds.add(matchingProf.id);
-        }
-      }
-    });
-
-    const teachersMap = new Map<string, Profile>();
-
-    // Add matched profiles with role = 'teacher'
-    allTeacherProfiles.forEach((p) => {
-      if (matchedProfileIds.has(p.id)) {
-        teachersMap.set(p.id, p);
-      }
-    });
-
-    // Also include from teachers table if not already represented in profiles
-    allTeachersData.forEach((t) => {
-      if (assignedTeacherIds.has(t.id) && !teachersMap.has(t.id)) {
-        const isRepresented = Array.from(teachersMap.values()).some(
-          (p) => t.email && (p as any).email && (p as any).email.toLowerCase() === t.email.toLowerCase()
-        );
-        if (!isRepresented) {
-          teachersMap.set(t.id, {
-            id: t.id,
-            full_name: t.full_name || 'Assigned Instructor',
-            role: 'teacher',
-            avatar_url: t.avatar_url || null,
-            phone: t.phone || null,
-            created_at: t.created_at || new Date().toISOString(),
-          } as Profile);
-        }
-      }
-    });
-
-    teachers = Array.from(teachersMap.values());
-    teachers = enrichProfilesList(teachers, teacherSubjectsMap, allTeachersData);
-    teachers.sort((a, b) => (a.full_name || '').localeCompare(b.full_name || ''));
-  }
-
-  // 3. Process ALL admin profiles (Admins are ALWAYS visible and reachable)
-  let admins: Profile[] = allAdminProfilesRes?.data || [];
-
-  if (admins.length === 0) {
-    admins = [{
-      id: '00000000-0000-0000-0000-000000000001',
-      full_name: 'Scholario Administration',
-      role: 'admin',
-      avatar_url: null,
-      phone: null,
-      created_at: new Date().toISOString(),
-    }];
-  } else {
-    admins = enrichProfilesList(admins);
-  }
-
-  const primaryAdmin = admins[0];
-
-  return { teachers, admins, admin: primaryAdmin };
-}
-
-/**
- * For Teacher: Get all students enrolled in teacher's assigned classes and Admins so teacher can text both.
- * Zero-trust: If teacher has no enrolled students, returns empty students list.
- */
-export async function getTeacherChatContacts(teacherId: string): Promise<{
-  students: Profile[];
-  admins: Profile[];
-}> {
-  const students = await getStudentsForTeacherClasses(teacherId);
-
-  let admins: Profile[] = [];
-  try {
-    const { data: adminProfiles } = await (supabase as any)
-      .from('profiles')
-      .select('*')
-      .eq('role', 'admin')
-      .order('created_at', { ascending: true });
-    admins = adminProfiles || [];
-  } catch (err) {
-    console.warn('[chatService] Error loading admins for teacher:', err);
-  }
-
-  if (admins.length === 0) {
-    admins = [{
-      id: '00000000-0000-0000-0000-000000000001',
-      full_name: 'Scholario Administration',
-      role: 'admin',
-      avatar_url: null,
-      phone: null,
-      created_at: new Date().toISOString(),
-    }];
-  } else {
-    admins = enrichProfilesList(admins);
-  }
-
-  // Ensure enrolled students are also enriched with fallback names and details
-  const enrichedStudents = enrichProfilesList(students);
-
-  return { students: enrichedStudents, admins };
-}
-
-/**
- * For Admin: Get all Students and all Teachers
- */
-export async function getAdminChatContacts(): Promise<{
-  students: Profile[];
-  teachers: Profile[];
-}> {
-  try {
-    const [studentsRes, teachersRes, teacherSubjectsMap, teachersTableRes] = await Promise.all([
-      (supabase as any)
-        .from('profiles')
-        .select('*, class:classes(*, board:boards(*)), stream_obj:streams(*)')
-        .eq('role', 'student')
-        .order('full_name'),
-      (supabase as any)
-        .from('profiles')
-        .select('*, class:classes(*, board:boards(*)), stream_obj:streams(*)')
-        .eq('role', 'teacher')
-        .order('full_name'),
-      getTeacherSubjectsMap(),
-      (supabase as any).from('teachers').select('*'),
-    ]);
-
-    const enrichedTeachers = enrichProfilesList(teachersRes.data || [], teacherSubjectsMap, teachersTableRes.data || []);
-
-    return {
-      students: studentsRes.data || [],
-      teachers: enrichedTeachers,
-    };
-  } catch (err) {
-    console.error('[chatService] Error in getAdminChatContacts:', err);
-    return { students: [], teachers: [] };
-  }
-}
-
-/**
- * For Teacher: Get all students enrolled in any class taught by this teacher
- */
-export async function getStudentsForTeacherClasses(teacherId: string): Promise<Profile[]> {
-  if (!teacherId) return [];
-  try {
-    // 1. Gather all alternate identifiers for this teacher (UUID, teacher record id, etc.)
-    const teacherIds = new Set<string>([teacherId]);
-    const { data: teacherRecords } = await (supabase as any)
-      .from('teachers')
-      .select('id, user_id')
-      .or(`id.eq.${teacherId},user_id.eq.${teacherId}`);
-    if (teacherRecords) {
-      teacherRecords.forEach((t: any) => {
-        if (t.id) teacherIds.add(t.id);
-        if (t.user_id) teacherIds.add(t.user_id);
-      });
-    }
-
-    // 2. Fetch class offerings assigned to any of these teacher IDs
-    const { data: allOfferings } = await (supabase as any)
-      .from('class_offerings')
-      .select('id, teacher_id, class_id');
-
-    const matchedOfferings = (allOfferings || []).filter((o: any) => teacherIds.has(o.teacher_id));
-    if (matchedOfferings.length === 0) return [];
-    const offeringIds = matchedOfferings.map((o: any) => o.id);
-    const classIds = matchedOfferings.map((o: any) => o.class_id).filter(Boolean);
-
-    // 3. Find enrolled students via offering_id or class_offering_id
-    const studentIds = new Set<string>();
-
-    const { data: enrollments } = await (supabase as any)
-      .from('enrollments')
-      .select('student_id, offering_id, class_offering_id');
-
-    if (enrollments && enrollments.length > 0) {
-      enrollments.forEach((e: any) => {
-        const offId = e.offering_id || e.class_offering_id;
-        if (offId && offeringIds.includes(offId) && e.student_id) {
-          studentIds.add(e.student_id);
-        }
-      });
-    }
-
-    // 4. Also check roster table for students assigned to these offerings or classes
-    const { data: rosterStudents } = await (supabase as any)
-      .from('roster')
-      .select('id, profile_id, class_ids, role')
-      .eq('role', 'student');
-
-    if (rosterStudents && Array.isArray(rosterStudents)) {
-      rosterStudents.forEach((r: any) => {
-        if (Array.isArray(r.class_ids)) {
-          const match = r.class_ids.some((cid: string) => offeringIds.includes(cid) || classIds.includes(cid));
-          if (match) {
-            const sid = r.profile_id || r.id;
-            if (sid) studentIds.add(sid);
-          }
-        }
-      });
-    }
-
-    if (studentIds.size === 0) return [];
-
-    const { data: studentProfiles } = await (supabase as any)
-      .from('profiles')
-      .select('*, class:classes(*, board:boards(*)), stream_obj:streams(*)')
-      .in('id', Array.from(studentIds))
-      .order('full_name');
-
-    return studentProfiles || [];
-  } catch (err) {
-    console.error('[chatService] Error fetching teacher students:', err);
-    return [];
-  }
+  for(const e of enrollments)if(ids.includes(e.offering_id)&&uuidId(e.student_id))students.add(e.student_id);
+  for(const r of roster)if(r.role==='student'&&r.suspended===false&&uuidId(r.profile_id)&&Array.isArray(r.class_ids)&&r.class_ids.some((id:string)=>ids.includes(id)))students.add(r.profile_id);
+ }
+ return profilesForRole('student',[...students]);
 }
 
 /**

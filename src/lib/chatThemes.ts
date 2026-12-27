@@ -151,15 +151,15 @@ export function getChatTheme(themeId?: string): ChatTheme {
   return found || CHAT_THEMES[0];
 }
 
-export function getSavedChatTheme(threadId?: string): string {
+export function getSavedChatTheme(threadId?: string,ownerId?:string): string {
   try {
     if (threadId) {
-      const perThread = localStorage.getItem(`scholario_chat_theme_${threadId}`);
+      const perThread = localStorage.getItem(ownerId?`scholario_chat_theme_${ownerId}_${threadId}`:`scholario_chat_theme_${threadId}`);
       if (perThread && CHAT_THEMES.some((t) => t.id === perThread)) {
         return perThread;
       }
     }
-    const globalDefault = localStorage.getItem('scholario_chat_theme_default');
+    const globalDefault = localStorage.getItem(ownerId?`scholario_chat_theme_default_${ownerId}`:'scholario_chat_theme_default');
     if (globalDefault && CHAT_THEMES.some((t) => t.id === globalDefault)) {
       return globalDefault;
     }
@@ -169,13 +169,13 @@ export function getSavedChatTheme(threadId?: string): string {
   return DEFAULT_CHAT_THEME_ID;
 }
 
-export function saveChatTheme(themeId: string, threadId?: string): void {
+export function saveChatTheme(themeId: string, threadId?: string,ownerId?:string): void {
   if (!CHAT_THEMES.some((theme) => theme.id === themeId)) return;
   try {
     if (threadId) {
-      localStorage.setItem(`scholario_chat_theme_${threadId}`, themeId);
+      localStorage.setItem(ownerId?`scholario_chat_theme_${ownerId}_${threadId}`:`scholario_chat_theme_${threadId}`, themeId);
     }
-    localStorage.setItem('scholario_chat_theme_default', themeId);
+    localStorage.setItem(ownerId?`scholario_chat_theme_default_${ownerId}`:'scholario_chat_theme_default', themeId);
   } catch {
     // ignore
   }
