@@ -39,7 +39,7 @@ async function profilesForRole(role:Role,ids?:string[]):Promise<Profile[]>{
 export async function getAssignedTeacherIdsForStudent(studentId:string):Promise<Set<string>>{
  if(!uuidId(studentId))throw Error('Student account unavailable.');
  const [p,enrollments]=await Promise.all([
-  db.from('profiles').select('id,role,class_id,stream_id,plan_type,subjects').eq('id',studentId).maybeSingle(),
+  db.from('profiles').select('id,role,class_id,stream_id,plan_type,subjects,admin_academic_plan_managed_at').eq('id',studentId).maybeSingle(),
   pagedRows<any>(()=>db.from('enrollments').select('id,student_id,offering_id,offering:class_offerings(id,teacher_id,subject:subjects(name))',{count:'exact'}).eq('student_id',studentId))
  ]);
  if(p.error||p.data?.id!==studentId||p.data.role!=='student'||enrollments.some(e=>e.student_id!==studentId))throw Error('Student class assignment unavailable.');
@@ -50,7 +50,7 @@ export async function getAssignedTeacherIdsForStudent(studentId:string):Promise<
  // Explicit enrollments are authoritative; enforce actual custom subjects if configured.
  for(const row of enrollments)if(row.offering?.id===row.offering_id&&uuidId(row.offering.teacher_id)&&(!allowed||allowed.has(String(row.offering.subject?.name||'').trim().toLowerCase())))assigned.add(row.offering.teacher_id);
  // Do not authorize from a localStorage plan or guess an unknown class/stream.
- if(p.data.plan_type==='all'&&uuidId(p.data.class_id)){
+ if(!p.data.admin_academic_plan_managed_at&&enrollments.length===0&&p.data.plan_type==='all'&&uuidId(p.data.class_id)){
   const offerings=await pagedRows<any>(()=>db.from('class_offerings').select('id,class_id,stream_id,teacher_id',{count:'exact'}).eq('class_id',p.data.class_id));
   for(const row of offerings)if(row.class_id===p.data.class_id&&uuidId(row.teacher_id)&&(!row.stream_id||row.stream_id===p.data.stream_id))assigned.add(row.teacher_id);
  }

@@ -1,6 +1,7 @@
+import { normalizeExaminationBoard } from './examinationBoards';
 import { BOARDS, getGradesForBoard } from './taxonomy';
 import { isCambridgeBoard } from './tuitionPolicy';
-export type EnrollmentSelection = {board:string;grade:string;stream:string;mode:'custom'|'all';subjects:string[]};
+export type EnrollmentSelection = {board:string;grade:string;stream:string;mode:'custom'|'all';subjects:string[];examinationBoard?:string};
 const KEY='scholario_enrollment_selection_v1';
 /** Validate across existing taxonomy; never trust a client-supplied fee amount. */
 export function parseEnrollmentSelection(params:URLSearchParams):EnrollmentSelection|null{
@@ -15,10 +16,13 @@ export function parseEnrollmentSelection(params:URLSearchParams):EnrollmentSelec
   const mode=isCambridgeBoard(board)||params.get('mode')==='custom'?'custom':'all';
   const allowed=streamDef?.subjects||[];
   const requested=new Set(params.getAll('subject').map(s=>s.trim().toLowerCase()));
-  return {board,grade:gradeDef.grade,stream:streamDef?.name||stream,mode,subjects:allowed.filter(s=>requested.has(s.toLowerCase()))};
+  const examinationBoard=normalizeExaminationBoard(board,params.get('examinationBoard'),gradeDef.grade);
+  return {...(examinationBoard?{examinationBoard}:{}),board,grade:gradeDef.grade,stream:streamDef?.name||stream,mode,subjects:allowed.filter(s=>requested.has(s.toLowerCase()))};
 }
 export function selectionSearch(selection:EnrollmentSelection):string {
   const params=new URLSearchParams({board:selection.board,grade:selection.grade,stream:selection.stream,mode:selection.mode});
+  const examinationBoard=normalizeExaminationBoard(selection.board,selection.examinationBoard,selection.grade);
+  if(examinationBoard)params.set('examinationBoard',examinationBoard);
   selection.subjects.forEach(s=>params.append('subject',s));
   return params.toString();
 }

@@ -1,3 +1,5 @@
+import ExaminationBoardSelect from '../../common/ExaminationBoardSelect';
+import { normalizeExaminationBoard } from '../../../lib/examinationBoards';
 import { useEffect, useRef, useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { useAuth } from '../../../features/auth/AuthContext';
@@ -11,6 +13,7 @@ export default function ManualStudentAccount({ offerings }: { offerings: ClassOf
   const token = session?.access_token;
   const [enabled, setEnabled] = useState(false);
   const [fullName, setFullName] = useState('');
+  const [examinationBoard,setExaminationBoard]=useState<string|null>(null);
   const [offeringIds, setOfferingIds] = useState<string[]>([]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -30,7 +33,7 @@ export default function ManualStudentAccount({ offerings }: { offerings: ClassOf
   }, [token]);
 
   const clear = () => {
-    setFullName(''); setOfferingIds([]); setEmail(''); setPassword(''); setVerifiedAddress(false); setError('');
+    setFullName(''); setOfferingIds([]); setExaminationBoard(null); setEmail(''); setPassword(''); setVerifiedAddress(false); setError('');
   };
 
   if (!enabled) return null;
@@ -52,7 +55,7 @@ export default function ManualStudentAccount({ offerings }: { offerings: ClassOf
           const r = await fetch('/api/admin/manual-student', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ email, fullName, offeringIds, password, verifiedAddress }),
+            body: JSON.stringify({ email, fullName, offeringIds, password, verifiedAddress, examinationBoard:normalizeExaminationBoard(active?.board_id || active?.class?.board_id,examinationBoard,String(active?.grade||active?.class?.grade||'')) }),
           });
           const data = await r.json().catch(() => null);
           if (!r.ok || data?.ok !== true) {
@@ -97,12 +100,13 @@ export default function ManualStudentAccount({ offerings }: { offerings: ClassOf
                 (courseStream && o.stream_id && courseStream !== o.stream_id) || offeringIds.length >= 24);
               return <label key={o.id} className="flex items-center gap-2 px-1 py-1 text-xs">
                 <input type="checkbox" checked={checked} disabled={disabled}
-                  onChange={() => setOfferingIds(ids => checked ? ids.filter(id => id !== o.id) : [...ids, o.id])} />
+                  onChange={() => { if (checked && offeringIds.length===1) setExaminationBoard(null); setOfferingIds(ids => checked ? ids.filter(id => id !== o.id) : [...ids, o.id]); }} />
                 {o.board_name || o.class?.board?.name} {o.grade && `Grade ${o.grade} · `}{o.subject_name || o.subject?.name || 'Course'}{o.stream?.name ? ` · ${o.stream.name}` : ''}
               </label>;
             })}
           </div>
         </fieldset>
+        <ExaminationBoardSelect group={active?.board_id||active?.class?.board_id} grade={String(active?.grade||active?.class?.grade||'')} value={examinationBoard} onChange={setExaminationBoard}/>
         {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" disabled={busy} className="px-3 py-2 text-sm" onClick={() => dialog.current?.close()}>Cancel</button>

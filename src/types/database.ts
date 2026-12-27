@@ -45,10 +45,14 @@ export interface Profile {
   created_at: string;
   stream?: string | null;
   board_id?: string | null;
+  /** Optional individual examination-board tag; not a curriculum ID. */
+  examination_board?: string | null;
   class_id?: string | null;
   stream_id?: string | null;
   /** False until a student completes the onboarding grade/board/stream flow */
   onboarding_complete?: boolean;
+  /** Administrator-confirmed academic plan; self-service cannot replace its enrollments. */
+  admin_academic_plan_managed_at?: string | null;
   /** Presence tracking */
   is_online?: boolean;
   last_seen?: string | null;
@@ -178,6 +182,7 @@ export interface Enrollment {
   offering_id: string;
   total_classes: number;
   enrolled_at: string;
+  retired_at?: string | null;
   // joined
   student?: Profile;
   offering?: ClassOffering;

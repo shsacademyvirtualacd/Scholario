@@ -1,3 +1,5 @@
+import ExaminationBoardTagEditor from '../../components/common/ExaminationBoardTagEditor';
+import { examinationBoardLabel,isProvincialCurriculum } from '../../lib/examinationBoards';
 import { registeredStudentCount,readCompleteDirectory,linkedRosterProfile } from '../../lib/adminDirectory';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -28,7 +30,9 @@ import { formatStudentId } from '../../lib/studentId';
 import { 
   calculateSubjectEnrollmentFee,
 } from '../../lib/subjectEnrollmentService';
-import { getSubjectsForStream, getDefaultPrice, formatShortClassAndBoard, BOARDS, getBoardDef, formatGradeDisplay, BoardId } from '../../lib/taxonomy';
+import { getDefaultPrice, formatShortClassAndBoard, BOARDS, getBoardDef, formatGradeDisplay, BoardId } from '../../lib/taxonomy';
+
+import { resolveRosterClass, resolveRosterStream, classForBoardChange, streamForClassChange, rosterPlanSubjects, retainRosterSubjects, rosterPlanError, UNRESOLVED_STREAM, type StreamSubjectMapping } from '../../lib/rosterAcademicSelection';
 
 interface StatusBadgeProps {
   role?: 'student' | 'teacher' | 'admin';
@@ -137,6 +141,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
   const feeStatusFor=(entry:RosterEntry)=>feeDataVerified&&entry.profile_id&&profilesMap[entry.profile_id]?.role==='student'?(feeMap[entry.profile_id]?.status||'unrecorded'):'unknown';
   const [classesList, setClassesList] = useState<any[]>([]);
   const [streamsList, setStreamsList] = useState<any[]>([]);
+  const [streamSubjects, setStreamSubjects] = useState<StreamSubjectMapping[]>([]);
   const [loading, setLoading] = useState(true);
   const [mutationBusy,setMutationBusy]=useState(false);
   const directoryUsable=hasSnapshot&&!loading&&!loadError&&!mutationBusy;
@@ -221,12 +226,13 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
     setLoading(true);setLoadError('');setFeeDataVerified(false);
     try{
       await requireDirectoryAdmin(owner);
-      const [rosterData,offeringsData,profiles,cList,sList,fees,archiveResult]=await Promise.all([
+      const [rosterData,offeringsData,profiles,cList,sList,subjectMappings,fees,archiveResult]=await Promise.all([
         getAllRoster(),
         getCompleteAdminOfferings(),
         readCompleteDirectory<any>((from,to)=>supabase.from('profiles').select('*',{count:'exact'}).order('id').range(from,to)),
         readCompleteDirectory<any>((from,to)=>supabase.from('classes').select('*',{count:'exact'}).order('id').range(from,to)),
         readCompleteDirectory<any>((from,to)=>supabase.from('streams').select('*',{count:'exact'}).order('id').range(from,to)),
+        readCompleteDirectory<StreamSubjectMapping>((from,to)=>(supabase as any).from('stream_subjects').select('stream_id,subject_id',{count:'exact'}).order('stream_id').order('subject_id').range(from,to),row=>`${row.stream_id}:${row.subject_id}`),
         readCompleteDirectory<any>((from,to)=>supabase.from('fee_statuses').select('*',{count:'exact'}).order('student_id').range(from,to),row=>row?.student_id).then(rows=>({rows,ok:true as const})).catch(()=>({rows:[],ok:false as const})),
         listUnlinkedTeacherProfileArchives().then(rows=>({rows,ok:true as const})).catch(()=>({rows:[],ok:false as const})),
       ]);
@@ -237,7 +243,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
       confirmedRows.current=rosterData;confirmedProfiles.current=pMap;
       const fMap=Object.fromEntries(fees.rows.map(f=>[f.student_id,f]));
       setRoster(rosterData);setOfferings(offeringsData);setProfilesMap(pMap);
-      setClassesList(cList);setStreamsList(sList);setClassesMap(Object.fromEntries(cList.map(c=>[c.id,c])));setStreamsMap(Object.fromEntries(sList.map(c=>[c.id,c])));
+      setClassesList(cList);setStreamsList(sList);setStreamSubjects(subjectMappings);setClassesMap(Object.fromEntries(cList.map(c=>[c.id,c])));setStreamsMap(Object.fromEntries(sList.map(c=>[c.id,c])));
       setVerifiedStudentCount(registeredStudentCount(profiles));if(fees.ok)setFeeMap(fMap);setFeeDataVerified(fees.ok);
       if(archiveResult.ok)setProfileArchiveMap(Object.fromEntries(archiveResult.rows.map(row=>[row.profile_id,row.archived_at])));
       setArchiveAvailable(archiveResult.ok);
@@ -607,7 +613,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
     if (!full || full === 'Not Assigned') return full;
     const stream = getStream(entry);
     const p = linkedRosterProfile(entry,profilesMap);
-    const bDef = getBoardDef(p?.board_id || p?.board);
+    const bDef = getBoardDef(classesMap[p?.class_id]?.board_id || p?.board_id || p?.board);
     return formatShortClassAndBoard({
       gradeName: full,
       boardName: bDef?.shortName || full,
@@ -617,6 +623,12 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
 
   const getStream = (entry: RosterEntry) => {
     const p = linkedRosterProfile(entry,profilesMap);
+    if (p?.role==='student') {
+      const cls=resolveRosterClass(classesList,p.class_id,entry.class_ids);
+      const sid=resolveRosterStream(cls?.id||'',streamsList,p.stream_id,p.stream);
+      if(sid && sid!==UNRESOLVED_STREAM && streamsMap[sid])return streamsMap[sid].name;
+      return sid===UNRESOLVED_STREAM ? 'Stream needs review' : 'General Stream';
+    }
     if (p?.stream_id && streamsMap[p.stream_id]) {
       return streamsMap[p.stream_id].name;
     }
@@ -701,62 +713,45 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
     setEditStudentName(p?.full_name || entry.full_name || '');
     setEditStudentEmail(entry.email || p?.email || '');
 
-    const rawBoard = (p?.board_id || p?.board || 'fbise').toLowerCase() as BoardId;
-    const boardVal: BoardId = BOARDS.some((b) => b.id === rawBoard) ? rawBoard : 'fbise';
+    const currentClass = resolveRosterClass(classesList,p.class_id,entry.class_ids);
+    const rawBoard = String(currentClass?.board_id || p.board_id || p.board || '').toLowerCase();
+    const boardVal = (BOARDS.some(b=>b.id===rawBoard) ? rawBoard : '') as BoardId;
+    const classId = currentClass?.id || '';
+    const streamId = resolveRosterStream(classId, streamsList, p.stream_id, p.stream);
     setEditStudentBoard(boardVal);
-
-    const boardClasses = classesList.filter(c => (c.board_id || '').toLowerCase() === boardVal);
-    let classId = p?.class_id || (entry.class_ids && entry.class_ids[0]) || '';
-    if (!boardClasses.some(c => c.id === classId)) {
-      classId = boardClasses[0]?.id || '';
-    }
     setEditStudentClass(classId);
-
-    const classStreams = streamsList.filter(s => s.class_id === classId);
-    let streamId = p?.stream_id || '';
-    if (!classStreams.some(s => s.id === streamId)) {
-      streamId = classStreams[0]?.id || '';
-    }
     setEditStudentStreamId(streamId);
 
     const profileIdForFee = p?.id || entry.profile_id || entry.id;
     const currentFeeStatus = feeStatusFor(entry);
     setEditStudentFeeStatus((['unknown','unrecorded'].includes(currentFeeStatus)?'unpaid':currentFeeStatus) as 'unpaid' | 'pending' | 'paid');
 
-    const chosen = p?.plan_type==='custom' && Array.isArray(p.subjects) ? p.subjects : [];
-    setEditStudentEnrollmentMode(chosen.length?'custom':'all');
+    const mode = p.plan_type==='custom'?'custom':'all';
+    const chosen = mode==='custom' && Array.isArray(p.subjects) ? p.subjects : [];
+    setEditStudentEnrollmentMode(mode);
     setEditStudentSubjects(chosen);
-    originalAcademic.current=JSON.stringify([boardVal,classId,streamId,chosen.length?'custom':'all',[...chosen].sort()]);
+    originalAcademic.current=JSON.stringify([boardVal,classId,streamId,mode,[...chosen].sort()]);
     originalFee.current=['unknown','unrecorded'].includes(currentFeeStatus)?'':currentFeeStatus;
     originalFeeReview.current=captureFeeReview(entry.profile_id?feeMap[entry.profile_id]:null);
     setEditStudentError(null);
     setEditStudentModalOpen(true);
   };
 
+  const changeModalSelection = (classId: string, streamId: string) => {
+    setEditStudentClass(classId);
+    setEditStudentStreamId(streamId);
+    const available = rosterPlanSubjects(classId, streamId, streamsList, streamSubjects, offerings);
+    setEditStudentSubjects(prev=>retainRosterSubjects(prev, available));
+  };
+
   const handleBoardChangeInModal = (newBoard: BoardId) => {
     setEditStudentBoard(newBoard);
-    const newClasses = classesList
-      .filter(c => (c.board_id || '').toLowerCase() === newBoard)
-      .sort((a, b) => parseInt(a.grade || '0', 10) - parseInt(b.grade || '0', 10));
-
-    const currentClassObj = classesList.find(c => c.id === editStudentClass);
-    const matchedGradeClass = newClasses.find(c => c.grade === currentClassObj?.grade) || newClasses[0];
-
-    const targetClassId = matchedGradeClass?.id || '';
-    setEditStudentClass(targetClassId);
-
-    const newStreams = streamsList.filter(s => s.class_id === targetClassId);
-    const currentStreamObj = streamsList.find(s => s.id === editStudentStreamId);
-    const matchedStream = newStreams.find(s => s.name === currentStreamObj?.name) || newStreams[0];
-    setEditStudentStreamId(matchedStream ? matchedStream.id : '');
+    const target = classForBoardChange(classesList, newBoard, editStudentClass);
+    changeModalSelection(target,streamForClassChange(target,streamsList,editStudentStreamId));
   };
 
   const handleClassChangeInModal = (newClassId: string) => {
-    setEditStudentClass(newClassId);
-    const newStreams = streamsList.filter(s => s.class_id === newClassId);
-    const currentStreamObj = streamsList.find(s => s.id === editStudentStreamId);
-    const matchedStream = newStreams.find(s => s.name === currentStreamObj?.name) || newStreams[0];
-    setEditStudentStreamId(matchedStream ? matchedStream.id : '');
+    changeModalSelection(newClassId, streamForClassChange(newClassId,streamsList,editStudentStreamId));
   };
 
   const handleSaveStudentProfile = async (e: React.FormEvent) => {
@@ -768,6 +763,12 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
     if (!nameTrim) { setEditStudentError('Please enter the student’s full name.'); return; }
     const desired=JSON.stringify([editStudentBoard,editStudentClass,editStudentStreamId,editStudentEnrollmentMode,[...editStudentSubjects].sort()]);
     const academicChanged=desired!==originalAcademic.current;
+    if (academicChanged) {
+      const invalid = rosterPlanError(editStudentEnrollmentMode,editStudentSubjects,availableModalSubjects);
+      if (invalid || !classesList.some(c=>c.id===editStudentClass && c.board_id===editStudentBoard)) {
+        setEditStudentError(invalid || 'Select a valid board and class.');return;
+      }
+    }
     if(!beginMutation(editStudentEntry))return;
     setEditStudentSaving(true);
     try {
@@ -872,7 +873,8 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
         const emailMatch = (entry.email || '').toLowerCase().includes(q);
         const phoneMatch = getPhone(entry).toLowerCase().includes(q);
         const idMatch = (entry.id || '').toLowerCase().includes(q) || formatStudentId(entry.id).toLowerCase().includes(q);
-        return nameMatch || emailMatch || phoneMatch || idMatch;
+        const examinationBoardMatch=entry.role==='student'&&isProvincialCurriculum(matchedProfile?.board_id)&&examinationBoardLabel(matchedProfile?.board_id,matchedProfile?.examination_board).toLowerCase().includes(q);
+        return nameMatch || emailMatch || phoneMatch || idMatch || examinationBoardMatch;
       }
 
       return true;
@@ -911,20 +913,12 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
   }, [offerings]);
 
   // Available subjects for selected class in student edit modal
-  const availableModalSubjects = useMemo(() => {
-    if (editStudentBoard === 'ielts') {
-      return ['Listening', 'Reading', 'Writing', 'Speaking'];
-    }
-    const currentClassObj = classesList.find(c => c.id === editStudentClass);
-    const grade = currentClassObj?.grade || '9';
-    const currentStreamObj = streamsList.find(s => s.id === editStudentStreamId);
-    const streamName = currentStreamObj?.name || 'Science';
-    return getSubjectsForStream(grade, editStudentBoard, streamName);
-  }, [classesList, streamsList, editStudentClass, editStudentStreamId, editStudentBoard]);
+  const availableModalSubjects = useMemo(() => rosterPlanSubjects(editStudentClass,editStudentStreamId,streamsList,streamSubjects,offerings), [editStudentClass,editStudentStreamId,streamsList,streamSubjects,offerings]);
+  const invalidModalSubjects = editStudentEnrollmentMode==='custom' ? editStudentSubjects.filter(s=>!retainRosterSubjects([s],availableModalSubjects).length) : [];
 
   // Admin calculated fee
   const adminCalculatedSubjectFee = useMemo(() => {
-    if (editStudentEnrollmentMode !== 'custom' || editStudentBoard === 'ielts') return null;
+    if (editStudentEnrollmentMode !== 'custom' || editStudentBoard === 'ielts' || rosterPlanError('custom',editStudentSubjects,availableModalSubjects)) return null;
     const currentClassObj = classesList.find(c => c.id === editStudentClass);
     const grade = currentClassObj?.grade || '9';
     const currentStreamObj = streamsList.find(s => s.id === editStudentStreamId);
@@ -934,11 +928,11 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
       grade,
       boardId: editStudentBoard,
       streamName,
-      selectedSubjects: editStudentSubjects,
+      selectedSubjects: retainRosterSubjects(editStudentSubjects,availableModalSubjects),
       enrollmentMode: editStudentEnrollmentMode,
       baseTuitionFee: defaultStreamPrice,
     });
-  }, [classesList, streamsList, editStudentClass, editStudentStreamId, editStudentBoard, editStudentSubjects, editStudentEnrollmentMode]);
+  }, [classesList, streamsList, editStudentClass, editStudentStreamId, editStudentBoard, editStudentSubjects, editStudentEnrollmentMode, availableModalSubjects]);
 
   return (
     <AdminShell>
@@ -1612,15 +1606,15 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
               <div className="p-4 bg-zinc-50 dark:bg-neutral-800/50 rounded-2xl border border-zinc-200/80 dark:border-neutral-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-zinc-500 dark:text-neutral-400 uppercase tracking-wider">Account Status</span>
-                  <StatusBadge
+                  {detailEntry.role==='student' ? <span className="text-xs font-semibold text-zinc-800 dark:text-neutral-200">
+                    {detailEntry.suspended ? 'Suspended' : detailEntry.directory_conflict ? 'Account link needs review' : !linkedRosterProfile(detailEntry,profilesMap) ? 'Account not linked' : !linkedRosterProfile(detailEntry,profilesMap)?.onboarding_complete ? 'Registration pending' : 'Registration complete'}
+                  </span> : <StatusBadge
                     role={detailEntry.role}
-                    showPayment={detailEntry.role === 'student'}
+                    showPayment={false}
                     isSuspended={detailEntry.suspended === true}
-                    isActive={!detailEntry.suspended&&!detailEntry.directory_conflict&&!!linkedRosterProfile(detailEntry,profilesMap)&&(detailEntry.role!=='student'||Boolean(linkedRosterProfile(detailEntry,profilesMap)?.onboarding_complete))}
-                    feeStatusVal={feeStatusFor(detailEntry)}
-                    isPendingPayment={feeMap[detailEntry.profile_id || detailEntry.id]?.status === 'unpaid'}
+                    isActive={!detailEntry.suspended&&!detailEntry.directory_conflict&&!!linkedRosterProfile(detailEntry,profilesMap)}
                     size="md"
-                  />
+                  />}
                 </div>
 
                 {detailEntry.role === 'student' && (
@@ -2064,6 +2058,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                       onChange={(e) => handleBoardChangeInModal(e.target.value as BoardId)}
                       className="w-full min-h-[44px] text-xs px-3 py-2 bg-zinc-50 dark:bg-neutral-800 border border-zinc-200 dark:border-neutral-700 rounded-xl font-semibold text-zinc-900 dark:text-neutral-100"
                     >
+                      {!editStudentBoard && <option value="">Select board</option>}
                       {BOARDS.map(b => (
                         <option key={b.id} value={b.id}>{b.name}</option>
                       ))}
@@ -2077,6 +2072,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                       onChange={(e) => handleClassChangeInModal(e.target.value)}
                       className="w-full min-h-[44px] text-xs px-3 py-2 bg-zinc-50 dark:bg-neutral-800 border border-zinc-200 dark:border-neutral-700 rounded-xl font-semibold text-zinc-900 dark:text-neutral-100"
                     >
+                      {!editStudentClass && <option value="">Select grade / level</option>}
                       {classesList
                         .filter(c => (c.board_id || '').toLowerCase() === editStudentBoard)
                         .map(c => (
@@ -2086,14 +2082,23 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                   </div>
                 </div>
 
-                {editStudentBoard !== 'ielts' && (
+                {editStudentEntry.profile_id && profilesMap[editStudentEntry.profile_id] && editStudentBoard===profilesMap[editStudentEntry.profile_id].board_id && editStudentClass===profilesMap[editStudentEntry.profile_id].class_id && (
+                  <ExaminationBoardTagEditor
+                    key={editStudentEntry.profile_id+String(profilesMap[editStudentEntry.profile_id].examination_board)}
+                    profile={{...profilesMap[editStudentEntry.profile_id],class:classesList.find(c=>c.id===editStudentClass)}}
+                    onSaved={tag=>setProfilesMap(old=>({...old,[editStudentEntry.profile_id!]:{...old[editStudentEntry.profile_id!],examination_board:tag}}))}
+                  />
+                )}
+                {(editStudentBoard !== 'ielts' || streamsList.some(s=>s.class_id===editStudentClass)) && (
                   <div>
                     <label className="text-xs font-bold text-zinc-700 dark:text-neutral-300 mb-1 block uppercase">Stream</label>
                     <select
                       value={editStudentStreamId}
-                      onChange={(e) => setEditStudentStreamId(e.target.value)}
+                      onChange={(e) => changeModalSelection(editStudentClass,e.target.value)}
                       className="w-full min-h-[44px] text-xs px-3 py-2 bg-zinc-50 dark:bg-neutral-800 border border-zinc-200 dark:border-neutral-700 rounded-xl font-semibold text-zinc-900 dark:text-neutral-100"
                     >
+                      <option value={UNRESOLVED_STREAM} disabled>Select stream</option>
+                      <option value="" disabled={!rosterPlanSubjects(editStudentClass,'',streamsList,streamSubjects,offerings).length && editStudentStreamId!==''}>General / no stream assigned</option>
                       {streamsList
                         .filter(s => s.class_id === editStudentClass)
                         .map(s => (
@@ -2137,9 +2142,11 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                   {editStudentEnrollmentMode === 'custom' && (
                     <div className="p-3 bg-zinc-50 dark:bg-neutral-800/60 rounded-xl border border-zinc-200 dark:border-neutral-700 space-y-2">
                       <span className="text-[11px] font-bold text-zinc-600 dark:text-neutral-300 block">Select Enrolled Subjects:</span>
+                      {!availableModalSubjects.length && <p className="text-xs text-amber-800">Choose a class and stream with verified subjects.</p>}
+                      {invalidModalSubjects.length>0 && <div className="text-xs text-amber-800">Unavailable saved subjects: {invalidModalSubjects.join(', ')}. <button type="button" className="underline" onClick={()=>setEditStudentSubjects(prev=>retainRosterSubjects(prev,availableModalSubjects))}>Remove unavailable selections</button></div>}
                       <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto">
                         {availableModalSubjects.map(subj => {
-                          const isChecked = editStudentSubjects.includes(subj);
+                          const isChecked = retainRosterSubjects(editStudentSubjects,[subj]).length>0;
                           return (
                             <label key={subj} className="flex items-center gap-2 p-1.5 text-xs text-zinc-800 dark:text-neutral-200 cursor-pointer">
                               <input
@@ -2147,7 +2154,7 @@ const RosterAccount:React.FC<{owner:string}>=({owner})=>{
                                 checked={isChecked}
                                 onChange={() => {
                                   if (isChecked) {
-                                    setEditStudentSubjects(prev => prev.filter(s => s !== subj));
+                                    setEditStudentSubjects(prev => prev.filter(s => !retainRosterSubjects([s],[subj]).length));
                                   } else {
                                     setEditStudentSubjects(prev => [...prev, subj]);
                                   }

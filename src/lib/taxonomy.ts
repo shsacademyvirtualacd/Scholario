@@ -834,8 +834,16 @@ export function getEnrolledSubjectsForStudent(profile: any, enrollments?: any[])
     return Array.from(new Set(profile.subjects as string[])).sort();
   }
 
-  // Also check local student subject plans cache for instant reactivity
-  if (profile?.id && typeof window !== 'undefined') {
+  // Verified administrator-selected memberships are the source of truth for active subjects.
+  const activeNames: string[] = (enrollments || []).filter(e=>!e.retired_at).map(e=>{
+    const o=e.offering || e;
+    return o.subject_obj?.name || o.subject?.name || o.subject_name || (typeof o.subject==='string'?o.subject:'');
+  }).filter((name): name is string=>typeof name==='string' && Boolean(name.trim()));
+  const verifiedNames=Array.from(new Set(activeNames)).sort();
+  if (profile?.admin_academic_plan_managed_at) return verifiedNames;
+  if (['all','all_subjects'].includes(String(profile?.plan_type)) && verifiedNames.length) return verifiedNames;
+  // Only unrecorded legacy profiles may fall back to unsynchronized local drafts.
+  if (profile?.id && !profile.plan_type && !profile.subjects && typeof window !== 'undefined') {
     try {
       const cachedPlans = localStorage.getItem('scholario_student_subject_plans');
       if (cachedPlans) {

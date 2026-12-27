@@ -418,23 +418,24 @@ export async function sendClassLinkPostedPush(
       const { data: enrollments } = await (supabase as any)
         .from('enrollments')
         .select('student_id')
+        .is('retired_at',null)
         .eq('offering_id', offeringId);
       if (enrollments && enrollments.length > 0) {
         studentUserIds = enrollments.map((e: any) => e.student_id);
       }
     }
 
-    if (studentUserIds.length === 0 && (params.gradeId || className)) {
+    if (!offeringId && studentUserIds.length === 0 && (params.gradeId || className)) {
       const g = (params.gradeId || className).replace(/^grade\s*/i, '').trim();
       const { data: gradeProfiles } = await (supabase as any)
         .from('profiles')
-        .select('id, class_id, class:classes(grade, name)')
+        .select('id, class_id, plan_type, admin_academic_plan_managed_at, class:classes(grade, name)')
         .eq('role', 'student');
       if (gradeProfiles) {
         studentUserIds = gradeProfiles
           .filter((p: any) => {
             const pGrade = String(p.class?.grade || p.class?.name || p.class_id || '').replace(/^grade\s*/i, '').trim();
-            return !g || pGrade === g || pGrade.includes(g);
+            return !p.admin_academic_plan_managed_at && p.plan_type!=='custom' && (!g || pGrade === g || pGrade.includes(g));
           })
           .map((p: any) => p.id);
       }

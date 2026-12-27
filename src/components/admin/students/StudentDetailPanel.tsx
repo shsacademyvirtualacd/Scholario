@@ -18,7 +18,6 @@ import type { Profile, Enrollment, ClassOffering, Teacher, RosterEntry, Attendan
 import { getEnrollmentsForStudent, getAllOfferings, getAllTeachers, getAllRoster, getAttendanceForStudent } from '../../../lib/db';
 import { getStudentBoardLabel, getStudentGradeLabel, getStudentStreamLabel } from '../../../lib/taxonomy';
 import { formatStudentId } from '../../../lib/studentId';
-import { getStudentSubjectPlanSync } from '../../../lib/subjectEnrollmentService';
 import { formatReferralSourceDisplay, formatJoiningGoalsDisplay } from '../../../config/registrationSurvey';
 import StudentSectionEditor from './StudentSectionEditor';
 
@@ -90,9 +89,10 @@ export const StudentDetailPanel: React.FC<StudentDetailPanelProps> = ({ student 
     };
   });
 
-  const subjectPlan =
-    getStudentSubjectPlanSync(student.id) ||
-    (student.subjects ? { subjects: student.subjects, plan_type: student.plan_type || 'custom' } : null);
+  // Staff views must reflect the verified profile, never a stale browser-cached plan.
+  const subjectPlan = ['all','all_subjects'].includes(String(student.plan_type))
+    ? { subjects: [], plan_type: 'all' }
+    : Array.isArray(student.subjects) ? { subjects: student.subjects, plan_type: student.plan_type || 'custom' } : null;
   const isCustomPlan = Boolean(
     subjectPlan && subjectPlan.plan_type === 'custom' && subjectPlan.subjects && subjectPlan.subjects.length > 0
   );

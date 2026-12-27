@@ -195,6 +195,7 @@ export async function completeStudentOnboarding(
     });
 
     if (error) {
+      if (/School-assigned academic plan must be preserved/i.test(error.message || '')) throw new Error(error.message);
       console.warn('[db:completeStudentOnboarding] RPC returned error, attempting direct profile update:', error.message);
     }
   }
@@ -1300,7 +1301,6 @@ export async function getStudentsInOffering(offeringId: string): Promise<Profile
 export async function getStudentsForTeacher(teacherId: string): Promise<Profile[]> {
   const offerings = await getOfferingsForTeacher(teacherId);
   const ids = offerings.map(o => o.id);
-  const classIds = offerings.map(o => o.class_id).filter(Boolean);
   if (ids.length === 0) return [];
 
   const students: Profile[] = [];
@@ -1326,7 +1326,7 @@ export async function getStudentsForTeacher(teacherId: string): Promise<Profile[
       .eq('role', 'student');
     if (rosterData && Array.isArray(rosterData)) {
       rosterData.forEach((r: any) => {
-        const hasMatch = Array.isArray(r.class_ids) && r.class_ids.some((cid: string) => ids.includes(cid) || classIds.includes(cid));
+        const hasMatch = Array.isArray(r.class_ids) && r.class_ids.some((cid: string) => ids.includes(cid));
         if (hasMatch) {
           students.push({
             id: r.profile_id || r.id,
@@ -2916,7 +2916,7 @@ export async function updateRosterEntry(
 
 }
 
-/** Enrollment expansion only; backend rejects removals. */
+/** Atomic current academic membership update; backend retires prior enrollment rows without erasing history. */
 export async function saveStudentRosterAcademics(input: {
  rosterId:string;profileId:string;name:string;boardId:string;classId:string;streamId:string;planType:'all'|'custom';subjects:string[];
 }): Promise<void> {

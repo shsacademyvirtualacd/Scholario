@@ -149,7 +149,7 @@ export function isStudentEnrolledInLiveSession(
   }
 
   // 3. Fallback: If enrollment records are still loading, check if student grade and profile class match
-  if (studentProfile.class_id && liveSession.grade_id && studentProfile.class_id === liveSession.grade_id) {
+  if (!studentProfile.admin_academic_plan_managed_at && studentProfile.plan_type!=='custom' && !studentEnrollments?.length && studentProfile.class_id && liveSession.grade_id && studentProfile.class_id === liveSession.grade_id) {
     return true;
   }
 
