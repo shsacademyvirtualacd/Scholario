@@ -1,6 +1,4 @@
 import '../../profile-page.css';
-import { Bell, LockKeyhole } from 'lucide-react';
-import { ProfileWorkspaceDisclosure, ProfileWorkspaceLinks } from '../../components/common/ProfileWorkspace';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   LogOut,
@@ -154,9 +152,9 @@ const ProfilePageContent: React.FC = () => {
         {/* ── Responsive 2-Column Layout (Sticky Left on Desktop, Stacked Right) ── */}
         <div className="sch-profile-grid">
           {/* ════ Left Column: Sticky Identity Card (~320px) ════ */}
-          <div className="sch-profile-main">
+          <div className="sch-profile-identity">
             <div className="sch-profile-hero bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-6 text-center shadow-xs relative">
-              <h2 className="profile-workspace-card-title">Account</h2>
+              <div className="sch-profile-hero-line" aria-hidden="true" />
 
               {/* Top right "⋯" menu for avatar removal */}
               {profile?.avatar_url && (
@@ -188,8 +186,7 @@ const ProfilePageContent: React.FC = () => {
               )}
 
               {/* 96px rounded avatar with camera badge button for "Change Photo" */}
-              <div className="profile-workspace-identity-row">
-                <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
+              <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
                 <ProfileAvatar
                   avatarUrl={profile?.avatar_url}
                   name={fullName}
@@ -210,9 +207,6 @@ const ProfilePageContent: React.FC = () => {
                   FACULTY MEMBER
                 </span>
               </div>
-
-
-                </div>
               {/* Contact & Joining rows with copy-on-tap */}
               <div className="sch-profile-contact mt-5 pt-5 border-t border-neutral-100 dark:border-neutral-800 text-left text-xs font-semibold space-y-2.5">
                 {/* Email row with copy */}
@@ -257,18 +251,13 @@ const ProfilePageContent: React.FC = () => {
                   </button>
                 </div>
               </div>
-<div className="profile-workspace-actions">
               <a className="sch-profile-edit" href="#profile-personal-details">View Personal Details</a>
-            <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
-                <LogOut size={17} aria-hidden="true" />
-                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
-              </button>
-              </div>
-              </div>
-          
+            </div>
+          </div>
 
           {/* ════ Right Column: Details & Workload Stack ════ */}
           <div className="sch-profile-settings">
+              <h2 className="sch-profile-group-title">Account</h2>
               
             {/* ── 1. Personal Details Card (Read-only for teacher, no edit permission exists) ── */}
             <div id="profile-personal-details" className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
@@ -303,10 +292,10 @@ const ProfilePageContent: React.FC = () => {
             </div>
 
             {/* ── 1B. Sign-in & Security Section ── */}
-            
-              
+              <AccountSecurityCard />
+              <h2 className="sch-profile-group-title">Workspace &amp; preferences</h2>
 
-            {/* ── 2. Assigned Classes & Subjects (Grouped by subject with count badge & chips) ── */}
+              {/* ── 2. Assigned Classes & Subjects (Grouped by subject with count badge & chips) ── */}
             <div className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
               <div className="border-b border-neutral-100 dark:border-neutral-800 pb-3 flex items-center justify-between">
                 <div>
@@ -383,16 +372,13 @@ const ProfilePageContent: React.FC = () => {
               )}
             </div>
 
-          </div>
-          </div>
-          <aside className="sch-profile-workspace">
-            <section className="profile-workspace-card">
-              <h2>Workspace &amp; preferences</h2>
-              <ProfileWorkspaceDisclosure icon={Bell} title="Notifications &amp; chat privacy" detail="Manage reminders, visibility and test notifications"><NotificationsAndPrivacyCard /></ProfileWorkspaceDisclosure>
-              <ProfileWorkspaceDisclosure icon={LockKeyhole} title="Sign-in &amp; security" detail="Password and account access"><AccountSecurityCard /></ProfileWorkspaceDisclosure>
-            </section>
-            <ProfileWorkspaceLinks role="teacher"/>
-          </aside>
+          
+              <NotificationsAndPrivacyCard />
+              <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
+                <LogOut size={17} aria-hidden="true" />
+                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+              </button>
+            </div>
         </div>
       </div>
     </TeacherShell>

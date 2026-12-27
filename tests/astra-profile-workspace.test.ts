@@ -8,9 +8,11 @@ test('profile retains real security, privacy and sign-out actions for each accou
     assert.match(source,/ProfilePageContent key=\{profile\?\.id/);
     assert.match(source,/<AccountSecurityCard \/>/);
     assert.match(source,/onClick=\{handleProfileSignOut\}/);
-    assert.match(source,/<ProfileWorkspaceDisclosure/);
-    assert.match(source,/sch-profile-main/);
-    assert.match(source,/sch-profile-workspace/);
+    assert.doesNotMatch(source,/<ProfileWorkspaceDisclosure/);
+    assert.match(source,/sch-profile-identity/);
+    assert.match(source,/sch-profile-settings/);
+    assert.match(source,/sch-profile-hero-line/);
+    assert.ok(source.indexOf("<AccountSecurityCard />")<source.indexOf("Workspace &amp; preferences"));
     assert.match(source,/<ProfileAvatar/);
   }
   const student=read('src/pages/student/ProfilePage.tsx');
@@ -18,9 +20,10 @@ test('profile retains real security, privacy and sign-out actions for each accou
   assert.match(student,/<ChatPrivacySettingCard \/>/);
   assert.match(student,/<StudentDataRightsCard \/>/);
   assert.doesNotMatch(student,/feeConfig\?\.amount \|\| 3000/);
-  const disclosure=read('src/components/common/ProfileWorkspace.tsx');
-  assert.match(disclosure,/<details/);
-  assert.match(disclosure,/\{children\}/);
+  const css=read('src/profile-page.css');
+  assert.match(css,/grid-template-columns:minmax\(265px,\.86fr\) minmax\(0,1\.75fr\)/);
+  assert.match(css,/sch-profile-identity\{position:sticky/);
+  assert.match(css,/overflow-wrap:anywhere/);
 });
 test('profile never fabricates admin identity or teacher email and failed assignment/fee loads are explicit',()=>{
   const admin=read('src/pages/admin/ProfilePage.tsx');

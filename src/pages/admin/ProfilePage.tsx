@@ -1,6 +1,4 @@
 import '../../profile-page.css';
-import { Bell, LockKeyhole } from 'lucide-react';
-import { ProfileWorkspaceDisclosure, ProfileWorkspaceLinks } from '../../components/common/ProfileWorkspace';
 import React, { useState, useEffect } from 'react';
 import {
   LogOut,
@@ -226,9 +224,9 @@ const ProfilePageContent: React.FC = () => {
         {/* ── Responsive 2-Column Layout (Sticky Left on Desktop, Stacked Right) ── */}
         <div className="sch-profile-grid">
           {/* ════ Left Column: Sticky Identity Card (~320px) ════ */}
-          <div className="sch-profile-main">
+          <div className="sch-profile-identity">
             <div className="sch-profile-hero bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-6 text-center shadow-xs relative">
-              <h2 className="profile-workspace-card-title">Account</h2>
+              <div className="sch-profile-hero-line" aria-hidden="true" />
 
               {/* Top right "⋯" menu for avatar removal */}
               {profile?.avatar_url && (
@@ -260,8 +258,7 @@ const ProfilePageContent: React.FC = () => {
               )}
 
               {/* 96px rounded avatar with camera badge button for "Change Photo" */}
-              <div className="profile-workspace-identity-row">
-                <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
+              <div className="sch-profile-avatar mt-2 mb-4 flex justify-center">
                 <ProfileAvatar
                   avatarUrl={profile?.avatar_url}
                   name={fullName}
@@ -282,9 +279,6 @@ const ProfilePageContent: React.FC = () => {
                   ADMINISTRATOR STAFF
                 </span>
               </div>
-
-
-                </div>
               {/* Contact rows with copy-on-tap */}
               <div className="sch-profile-contact mt-5 pt-5 border-t border-neutral-100 dark:border-neutral-800 text-left text-xs font-semibold space-y-2.5">
                 {/* Email row with copy */}
@@ -330,23 +324,18 @@ const ProfilePageContent: React.FC = () => {
                 </div>
               </div>
               <p className="profile-member-since">Member since {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'}) : 'Not recorded'}</p>
-<div className="profile-workspace-actions">
               {!isEditing && (
                 <button type="button" className="sch-profile-edit" onClick={() => {
                   setIsEditing(true);
                   document.getElementById('profile-personal-details')?.scrollIntoView({ block: 'start' });
                 }}><Edit3 size={15} /> Edit Personal Info</button>
               )}
-            <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
-                <LogOut size={17} aria-hidden="true" />
-                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
-              </button>
-              </div>
-              </div>
-          
+            </div>
+          </div>
 
           {/* ════ Right Column: Details & Settings Stack ════ */}
           <div className="sch-profile-settings">
+              <h2 className="sch-profile-group-title">Account</h2>
               
             {/* ── 1. Personal Details Card (Editable rows here only) ── */}
             <div id="profile-personal-details" className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
@@ -512,10 +501,10 @@ const ProfilePageContent: React.FC = () => {
             </div>
 
             {/* ── 1B. Sign-in & Security Section ── */}
-            
-              
+              <AccountSecurityCard />
+              <h2 className="sch-profile-group-title">Workspace &amp; preferences</h2>
 
-            {/* ── 2. Platform Scope Statistics (2x2 grid, single 10% gold tint for ALL tiles) ── */}
+              {/* ── 2. Platform Scope Statistics (2x2 grid, single 10% gold tint for ALL tiles) ── */}
             <div className="bg-white dark:bg-[#101726] border border-neutral-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
               <div className="border-b border-neutral-100 dark:border-neutral-800 pb-3">
                 <h3 className="text-sm font-black text-neutral-900 dark:text-white">
@@ -632,16 +621,13 @@ const ProfilePageContent: React.FC = () => {
               </div>
             </div>
 
-          </div>
-          </div>
-          <aside className="sch-profile-workspace">
-            <section className="profile-workspace-card">
-              <h2>Workspace &amp; preferences</h2>
-              <ProfileWorkspaceDisclosure icon={Bell} title="Notifications &amp; chat privacy" detail="Manage reminders, visibility and test notifications"><NotificationsAndPrivacyCard /></ProfileWorkspaceDisclosure>
-              <ProfileWorkspaceDisclosure icon={LockKeyhole} title="Sign-in &amp; security" detail="Password and account access"><AccountSecurityCard /></ProfileWorkspaceDisclosure>
-            </section>
-            <ProfileWorkspaceLinks role="admin"/>
-          </aside>
+          
+              <NotificationsAndPrivacyCard />
+              <button type="button" className="sch-profile-logout" disabled={signingOut} onClick={handleProfileSignOut}>
+                <LogOut size={17} aria-hidden="true" />
+                <span>{signingOut ? 'Signing out…' : 'Sign out'}</span>
+              </button>
+            </div>
         </div>
       </div>
     </AdminShell>
