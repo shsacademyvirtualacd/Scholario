@@ -13,7 +13,7 @@ import PortalModal from '../common/PortalModal';
 import ConfirmModal from '../common/ConfirmModal';
 import {
   FBISE_PHASE_LABELS,
-  canTeacherPrepareEntry,
+  canTeacherPrepareEntry, canPublishReadyFbiseEntry, publishReadyFbiseEntry,
   ConfirmedScheduleRejection,
   normalizeBoardForMatch, normalizeFbiseStreamForMatch, normalizeSubjectForMatch, validateScheduleTiming,
   deleteTestPaperPdf,
@@ -40,6 +40,7 @@ export interface TestSetupModalProps {
   entry: FbiseScheduleEntry | null;
   actorUserId: string;
   actorCanPublish?: boolean;
+  teacherCanPublishReady?: boolean;
   teacherSettings?: FbiseScheduleSettings | null;
   availableTests: TestPaper[];
   onClose: () => void;
@@ -62,6 +63,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   entry,
   actorUserId,
   actorCanPublish = false,
+  teacherCanPublishReady = false,
   teacherSettings = null,
   availableTests,
   onClose,
@@ -103,9 +105,10 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   );
 
   const bounds=entry?importedExamBounds(entry):null;
-  const sourceLocked=Boolean(!entry||isAlreadyLive||entry.status==='closed'||entry.setup_status==='completed'||!bounds||nowMs>bounds.end);
+  const publicationReview=Boolean(teacherCanPublishReady&&entry&&canPublishReadyFbiseEntry(entry,nowMs));
+  const sourceLocked=Boolean(!entry||isAlreadyLive||entry.status==='closed'||entry.setup_status==='completed'||!bounds||nowMs>bounds.end||publicationReview);
   const canSaveReady=Boolean(entry&&!sourceLocked&&((actorCanPublish&&bounds&&nowMs<bounds.start)||canTeacherPrepareEntry(entry,teacherSettings,nowMs)));
-  const canPublish=Boolean(actorCanPublish&&!sourceLocked&&bounds&&bounds.start<=nowMs&&nowMs<=bounds.end);
+  const canPublish=Boolean(publicationReview||(actorCanPublish&&!sourceLocked&&bounds&&bounds.start<=nowMs&&nowMs<=bounds.end));
   const matchingTests=useMemo(()=>{
     if(!entry)return [];
     const close=importedExamBounds(entry)?.end;
@@ -146,7 +149,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
       setTestUrl('');
       setExistingPdfPath(null);
     }
-  }, [open, entry]);
+  }, [open, entry, publicationReview]);
 
   const clearAllSources = () => {
     setLinkedTestId('');
@@ -255,6 +258,19 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
   const handleSave = async (mode: 'ready' | 'live') => {
     if (!entry || busy.current) return;
     setFormError(null);
+    // Assigned teachers publish the already reviewed source only: no upload,
+    // linked test replacement, instructions update or arbitrary patch involved.
+    if(mode==='live'&&teacherCanPublishReady&&!actorCanPublish){
+      if(!canPublishReadyFbiseEntry(entry)){setFormError('Publication is outside the exact scheduled window. Refresh the schedule.');return;}
+      busy.current=true;setSaving(true);setSavingMode('live');
+      try{
+        await publishReadyFbiseEntry(entry);
+        toast.success('Published. Students can open the test during its scheduled time.');
+        onClose();await onSaved();
+      }catch(err:any){setFormError(err?.message||'Publication was not confirmed.');}
+      finally{busy.current=false;setSaving(false);setSavingMode(null);}
+      return;
+    }
     const now=Date.now(), exactBounds=importedExamBounds(entry);
     const locked=isAlreadyLive||entry.status==='closed'||entry.setup_status==='completed'||!exactBounds||now>exactBounds.end;
     const permitted=mode==='live'?actorCanPublish&&exactBounds&&now>=exactBounds.start&&now<=exactBounds.end:(actorCanPublish&&exactBounds&&now<exactBounds.start)||canTeacherPrepareEntry(entry,teacherSettings,now);
@@ -405,7 +421,7 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
                 {saving && savingMode === 'ready' && <Loader2 className="w-4 h-4 animate-spin" />}
                 Save Ready
               </button>
-              {actorCanPublish && <button
+              {(actorCanPublish||teacherCanPublishReady) && <button
                 type="button"
                 disabled={saving || !canPublish}
                 onClick={() => void handleSave('live')}
@@ -420,9 +436,9 @@ export const TestSetupModal: React.FC<TestSetupModalProps> = ({
               </button>}
             </div>
             <p className="text-[11px] text-slate-500 text-center">
-              Save Ready = hidden from students; Publish Live = accessible during the scheduled time
-              {!actorCanPublish && ' (administrator only).'}
-              {sourceLocked ? ' This paper is locked to protect existing submissions.' : !canSaveReady && ' Teacher setup window is closed.'}
+              Save Ready = paper hidden; timetable remains visible. Publish Live = paper accessible during the scheduled time
+              {!actorCanPublish && ' (assigned examiner only).'}
+              {publicationReview ? ' Prepared source is locked. Publishing will not change its content.' : sourceLocked ? ' This paper is locked to protect existing submissions.' : !canSaveReady && ' Teacher setup window is closed.'}
             </p>
           </div>
         }
