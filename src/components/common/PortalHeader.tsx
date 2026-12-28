@@ -140,7 +140,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
       if (pathname.startsWith('/admin/students')) return 'Students';
       if (pathname.startsWith('/admin/notes')) return 'Notes';
       if (pathname.startsWith('/admin/store')) return 'Store';
-      if (pathname.startsWith('/admin/tests')) return 'Testing Center';
+      if (pathname.startsWith('/admin/tests')) return 'Assessment Centre';
       if (pathname.startsWith('/admin/announcements')) return 'Announcements';
       if (pathname.startsWith('/admin/chat')) return 'Chat';
       if (pathname.startsWith('/admin/visibility-requests')) return 'Visibility Requests';
@@ -157,7 +157,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
       if (pathname.startsWith('/teacher/attendance')) return 'Student attendance';
       if (pathname.startsWith('/teacher/timecard')) return 'My timecard';
       if (pathname.startsWith('/teacher/notes')) return 'Notes Manager';
-      if (pathname.startsWith('/teacher/tests')) return 'Testing Center';
+      if (pathname.startsWith('/teacher/tests')) return 'Assessment Centre';
       if (pathname.startsWith('/teacher/schedule')) return 'Schedule';
       if (pathname.startsWith('/teacher/announcements')) return 'Announcements';
       if (pathname.startsWith('/teacher/sage')) return 'Sage Assistant';
@@ -171,7 +171,7 @@ export const PortalHeader: React.FC<PortalHeaderProps> = ({
     if (pathname.startsWith('/student/attendance')) return 'Attendance';
     if (pathname.startsWith('/student/notes')) return 'Study Notes';
     if (pathname.startsWith('/student/store')) return 'Store';
-    if (pathname.startsWith('/student/tests')) return 'Testing Center';
+    if (pathname.startsWith('/student/tests')) return 'Assessment Centre';
     if (pathname.startsWith('/student/sage')) return 'Sage Tutor';
     if (pathname.startsWith('/student/chat')) return 'Class Chat';
     if (pathname.startsWith('/student/announcements')) return 'Announcements';
