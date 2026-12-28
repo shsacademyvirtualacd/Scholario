@@ -1,5 +1,5 @@
 export const studentSections = {
-  tests: { label: 'Testing Center', path: '/student/tests' },
+  tests: { label: 'Assessment Centre', path: '/student/tests' },
   notes: { label: 'Class notes', path: '/student/notes' },
 } as const;
 
