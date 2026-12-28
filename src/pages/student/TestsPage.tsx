@@ -20,8 +20,7 @@ import StudentSubmissionPanel from '../../components/student/StudentSubmissionPa
 import TestViewerModal from '../../components/common/TestViewerModal';
 import PdfViewer from '../../components/ui/PdfViewer';
 import { WrittenTestExamModal } from '../../components/student/WrittenTestExamModal';
-import TestSessionsSection from '../../components/tests/TestSessionsSection';
-import FbiseScheduleStudentPanel from '../../components/tests/FbiseScheduleStudentPanel';
+import AssessmentCentre, { AssessmentNavigation } from '../../components/tests/AssessmentCentre';
 import { IELTSListeningCenter } from '../../components/ielts/IELTSListeningCenter';
 import { IELTSReadingCenter } from '../../components/ielts/IELTSReadingCenter';
 import { IELTSWritingCenter } from '../../components/ielts/IELTSWritingCenter';
@@ -70,9 +69,7 @@ const StudentTestsContent: React.FC = () => {
   const studentStreamId = profile?.stream_id || profile?.stream_obj?.id || null;
   const studentStream = profile?.stream_obj?.name || (profile as any)?.stream || '';
   const sectionTab: 'test-sessions' | 'fbise-schedule' | 'tests' =
-    searchParams.get('tab') === 'fbise-schedule'
-      ? 'fbise-schedule'
-      : searchParams.get('tab') === 'tests' || searchParams.get('tab') === 'class-test'
+    searchParams.get('tab') === 'tests' || searchParams.get('tab') === 'class-test'
       ? 'tests'
       : 'test-sessions';
   const setSectionTab = (tab: 'test-sessions' | 'fbise-schedule' | 'tests') => {
@@ -428,76 +425,12 @@ const StudentTestsContent: React.FC = () => {
       {writtenUnavailable && <p role="alert">Written assessments temporarily unavailable; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
       {unavailable && <p role="alert">Class papers or submission history could not be loaded; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
       <div className="space-y-6 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
-        {/* Header */}
-        <StudentPageHeader
-          title="Testing Center"
-          description="View published test sessions, access assigned class tests, submit answer sheets, and review grading feedback."
-        />
-
-        {/* Primary Section Switcher: Class Tests vs Test Sessions */}
-        <div className="portal-test-tabs flex items-center gap-1.5 p-1.5 bg-violet-50 border border-violet-200 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            id="student-tab-test-sessions"
-            onClick={() => setSectionTab('test-sessions')}
-            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
-              sectionTab === 'test-sessions'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <Calendar size={14} className={sectionTab === 'test-sessions' ? 'text-white' : 'text-violet-600'} />
-            <span>Test Sessions</span>
-          </button>
-          <button
-            type="button"
-            id="student-tab-fbise-schedule"
-            onClick={() => setSectionTab('fbise-schedule')}
-            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
-              sectionTab === 'fbise-schedule'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <BookOpen size={14} className={sectionTab === 'fbise-schedule' ? 'text-white' : 'text-violet-600'} />
-            <span>Test Schedule</span>
-          </button>
-          <button
-            type="button"
-            id="student-tab-class-tests"
-            onClick={() => setSectionTab('tests')}
-            className={`min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 ${
-              sectionTab === 'tests'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <FileCheck2 size={14} className={sectionTab === 'tests' ? 'text-white' : 'text-violet-600'} />
-            <span>Class Tests</span>
-          </button>
-        </div>
-
+        <AssessmentNavigation role="student" active={sectionTab} onSelect={tab=>setSectionTab(tab as typeof sectionTab)} items={[
+          {key:'test-sessions',label:'My exams',detail:'Upcoming and open exams',icon:Calendar,id:'student-tab-test-sessions'},
+          {key:'tests',label:'My work & results',detail:'Submit papers and review marks',icon:FileCheck2,id:'student-tab-class-tests'}
+        ]}/>
         {sectionTab === 'test-sessions' ? (
-          <TestSessionsSection
-            role="student"
-            currentUserId={studentId}
-            studentClassId={studentClassId}
-            studentGrade={studentGrade}
-            studentBoardId={studentBoardId}
-            studentStreamId={studentStreamId}
-            studentStream={effectiveStudentStream}
-            studentSubjects={enrolledSubjects}
-            onOpenLinkedTest={openLinkedPaper}
-            onSelectArea={area => setSectionTab(area === 'schedule' ? 'fbise-schedule' : 'tests')}
-          />
-        ) : sectionTab === 'fbise-schedule' ? (
-          <FbiseScheduleStudentPanel
-            studentBoardId={studentBoardId}
-            studentGrade={studentGrade}
-            studentStream={effectiveStudentStream}
-            studentSubjects={enrolledSubjects}
-            onOpenLinkedTest={openLinkedPaper}
-          />
+          <AssessmentCentre key={'student:'+studentId} role="student" userId={studentId} onOpenLinkedTest={openLinkedPaper}/>
         ) : (
         <>
         {/* IELTS Practice Studios Bar (shown only for IELTS students) */}
