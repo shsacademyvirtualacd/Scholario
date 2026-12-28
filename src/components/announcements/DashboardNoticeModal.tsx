@@ -53,7 +53,7 @@ const STUDENT_GUIDE_STEPS = [
   },
   {
     step: 3,
-    title: 'Testing Center',
+    title: 'Assessment Centre',
     icon: FileCheck2,
     subtitle: 'Class Assessments & Written Tests',
     description:
