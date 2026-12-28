@@ -6,8 +6,7 @@ import TeacherTestCard from '../../components/teacher/TeacherTestCard';
 import TeacherSubmissionsPanel from '../../components/teacher/TeacherSubmissionsPanel';
 import TestViewerModal from '../../components/common/TestViewerModal';
 import StudentResultsView from '../../components/tests/StudentResultsView';
-import TestSessionsSection from '../../components/tests/TestSessionsSection';
-import FbiseScheduleTeacherPanel from '../../components/tests/FbiseScheduleTeacherPanel';
+import AssessmentCentre, { AssessmentNavigation } from '../../components/tests/AssessmentCentre';
 import { TeacherIELTSWritingGrading } from '../../components/ielts/TeacherIELTSWritingGrading';
 import {
   getAllTests,
@@ -38,9 +37,7 @@ const TeacherTestsPageContent: React.FC = () => {
     | 'class-test'
     | 'student-results'
     | 'ielts-writing' =
-    rawTab === 'fbise-schedule'
-      ? 'fbise-schedule'
-      : rawTab === 'ielts-writing' || rawTab === 'ielts'
+    rawTab === 'ielts-writing' || rawTab === 'ielts'
       ? 'ielts-writing'
       : rawTab === 'class-test' || rawTab === 'tests'
       ? 'class-test'
@@ -182,114 +179,14 @@ const TeacherTestsPageContent: React.FC = () => {
   return (
     <TeacherShell>
       <div className="pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12 space-y-6">
-        {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-black text-[#1E1B2E] tracking-tight">Testing Center</h1>
-          <p className="text-xs text-slate-600 mt-1">
-            Manage assigned test sessions, evaluate class tests, and review student performance.
-          </p>
-        </div>
-      </div>
-
-      {/* Subsection Tab Switcher — Light Violet Boardly UI */}
-      <div className="portal-test-tabs flex items-center gap-1.5 p-1.5 bg-violet-50 border border-violet-200 rounded-2xl w-fit max-w-full overflow-x-auto no-scrollbar mb-6" style={{ WebkitOverflowScrolling: 'touch' }}>
-        <button
-          onClick={() => setActiveTab('test-sessions')}
-          className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'test-sessions'
-              ? 'bg-violet-600 text-white shadow-xs'
-              : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-          }`}
-        >
-          <Calendar size={15} className={activeTab === 'test-sessions' ? 'text-white' : 'text-violet-600'} />
-          <span>Test Sessions</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('fbise-schedule')}
-          className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'fbise-schedule'
-              ? 'bg-violet-600 text-white shadow-xs'
-              : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-          }`}
-        >
-          <BookOpen size={15} className={activeTab === 'fbise-schedule' ? 'text-white' : 'text-violet-600'} />
-          <span>Scheduled Tasks</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('class-test')}
-          className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'class-test'
-              ? 'bg-violet-600 text-white shadow-xs'
-              : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-          }`}
-        >
-          <FileCheck2 size={15} className={activeTab === 'class-test' ? 'text-white' : 'text-violet-600'} />
-          <span>Class Test</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-              activeTab === 'class-test' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-700'
-            }`}
-          >
-            {tests.length}
-          </span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('student-results')}
-          className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'student-results'
-              ? 'bg-violet-600 text-white shadow-xs'
-              : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-          }`}
-        >
-          <GraduationCap size={15} className={activeTab === 'student-results' ? 'text-white' : 'text-violet-600'} />
-          <span>Student Results</span>
-          <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap ${
-            activeTab === 'student-results' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-700 border border-violet-200'
-          }`}>
-            Grading
-          </span>
-        </button>
-
-        {isIeltsAuthorized && (
-          <button
-            onClick={() => setActiveTab('ielts-writing')}
-            className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-              activeTab === 'ielts-writing'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <PenTool size={15} className={activeTab === 'ielts-writing' ? 'text-white' : 'text-violet-600'} />
-            <span>IELTS Writing Reviews</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap ${
-              activeTab === 'ielts-writing' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-700'
-            }`}>
-              Grading
-            </span>
-          </button>
-        )}
-      </div>
-
+        <AssessmentNavigation role="teacher" active={activeTab} onSelect={tab=>setActiveTab(tab as typeof activeTab)} items={[
+          {key:'test-sessions',label:'Assigned exams',detail:'Prepare and release',icon:Calendar},
+          {key:'class-test',label:'Mark papers',detail:'View submissions and feedback',icon:FileCheck2},
+          {key:'student-results',label:'Results',detail:'Review written assessments',icon:GraduationCap},
+          ...(isIeltsAuthorized?[{key:'ielts-writing',label:'IELTS writing',detail:'Separate practice reviews',icon:PenTool}]:[])
+        ]}/>
       {activeTab === 'test-sessions' ? (
-        <TestSessionsSection
-          role="teacher"
-          currentUserId={profile?.id}
-          teacherEmail={user?.email || (profile as any)?.email}
-          teacherOfferings={offerings}
-          onSelectArea={area => setActiveTab(area === 'schedule' ? 'fbise-schedule' : area === 'results' ? 'student-results' : 'class-test')}
-        />
-      ) : activeTab === 'fbise-schedule' ? (
-        <FbiseScheduleTeacherPanel
-          teacherUserId={profile?.id || user?.id || ''}
-          teacherRecordId={profile?.id || null}
-          availableTests={tests}
-          teacherOfferings={offerings}
-          teacherScope={teacherScope}
-        />
+        <AssessmentCentre key={'teacher:'+profile?.id} role="teacher" userId={profile?.id||user?.id} availableTests={tests}/>
       ) : activeTab === 'ielts-writing' && isIeltsAuthorized ? (
         <TeacherIELTSWritingGrading isTeacher={true} teacherScope={teacherScope} />
       ) : activeTab === 'student-results' ? (
