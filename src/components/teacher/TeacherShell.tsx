@@ -64,7 +64,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Academics',
     items: [
       { icon: BookMarked, label: 'Notes Manager', path: '/teacher/notes' },
-      { icon: FileCheck2, label: 'Testing Center', path: '/teacher/tests' },
+      { icon: FileCheck2, label: 'Assessment Centre', path: '/teacher/tests' },
       { icon: Bot, label: 'Sage', path: '/teacher/sage' },
       { icon: ShieldCheck, label: 'Policies', path: '/dashboard/policies' },
     ],
