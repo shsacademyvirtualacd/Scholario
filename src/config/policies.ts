@@ -552,7 +552,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
         id: 'free-tier-limits',
         heading: '3. Free-Tier Test Limits',
         paragraphs: [
-          'Students exploring Scholario on a free or unpaid tier may attempt up to 2 free tests per calendar month to experience the Testing Center.',
+          'Students exploring Scholario on a free or unpaid tier may attempt up to 2 free tests per calendar month to experience the Assessment Centre.',
           'Unlimited weekly tests, teacher-graded written assessments, live classes, and full Note Vault access require an approved paid monthly enrollment.',
         ],
       },
