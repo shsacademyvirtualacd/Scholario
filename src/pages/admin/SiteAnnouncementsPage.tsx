@@ -51,9 +51,9 @@ const QUICK_TEMPLATES: Array<{
     audience: ['student'],
   },
   {
-    name: 'Testing Center Exam Schedule',
+    name: 'Assessment Centre Exam Schedule',
     title: 'Test Series Timetable',
-    message: 'The upcoming monthly test schedule has been posted in the Testing Center. Review your syllabus now.',
+    message: 'The upcoming monthly test schedule has been posted in the Assessment Centre. Review your syllabus now.',
     type: 'info',
     audience: ['student', 'teacher'],
   },

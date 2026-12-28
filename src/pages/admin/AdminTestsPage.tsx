@@ -30,7 +30,7 @@ import TeacherSubmissionsPanel from '../../components/teacher/TeacherSubmissions
 import TestUploadModal from '../../components/teacher/TestUploadModal';
 import TestViewerModal from '../../components/common/TestViewerModal';
 import StudentResultsView from '../../components/tests/StudentResultsView';
-import TestSessionsSection from '../../components/tests/TestSessionsSection';
+import AssessmentCentre, { AssessmentNavigation } from '../../components/tests/AssessmentCentre';
 import FbiseScheduleAdminPanel from '../../components/tests/FbiseScheduleAdminPanel';
 import AdminCreateUnifiedTestModal from '../../components/admin/tests/AdminCreateUnifiedTestModal';
 import { WrittenTestSubmissionsList } from '../../components/teacher/WrittenTestSubmissionsList';
@@ -144,8 +144,8 @@ export const AdminTestsPage: React.FC = () => {
     try {
       setLoading(true);
       const [allTests, allWrittenTests] = await Promise.all([
-        getAllTests(),
-        getWrittenTests().catch(() => []),
+        getAllTests(true),
+        getWrittenTests(),
       ]);
       setTests(allTests);
       setWrittenTests(allWrittenTests);
@@ -337,22 +337,12 @@ export const AdminTestsPage: React.FC = () => {
   return (
     <AdminShell>
       <div className="space-y-6 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1E1B2E]">
-                Testing Center
-              </h1>
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-violet-100 text-violet-700 border border-violet-200">
-                Sessions & Grading
-              </span>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-600">
-              Manage test sessions, class assessments, proctored tests, written exams, and student grading.
-            </p>
-          </div>
-
+        <AssessmentNavigation role="admin" active={activeTab} onSelect={tab=>setActiveTab(tab as typeof activeTab)} items={[
+          {key:'test-sessions',label:'Exam schedule',detail:'Create, prepare and release',icon:Calendar,id:'admin-tab-test-sessions'},
+          {key:'fbise-schedule',label:'Timetable import',detail:'FBISE spreadsheet & settings',icon:Upload,id:'admin-tab-fbise-schedule'},
+          {key:'class-test',label:'Paper library',detail:'Create papers and mark work',icon:FileCheck2,id:'admin-tab-class-test'},
+          {key:'student-results',label:'Results',detail:'Review written exams',icon:GraduationCap,id:'admin-tab-student-results'}
+        ]}/>
           {activeTab === 'class-test' && (
             <div className="w-full sm:w-auto flex items-center gap-2.5 shrink-0">
               {/* Primary Action Button with Dropdown */}
@@ -430,75 +420,9 @@ export const AdminTestsPage: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
-
-        {/* ── SUBSECTION TABS: TEST SESSIONS vs CLASS TESTS vs STUDENT RESULTS ── */}
-        <div className="portal-test-tabs flex items-center gap-1.5 p-1 bg-violet-50 border border-violet-200/80 rounded-xl w-fit max-w-full overflow-x-auto no-scrollbar">
-          <button
-            id="admin-tab-test-sessions"
-            onClick={() => setActiveTab('test-sessions')}
-            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'test-sessions'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <Calendar className={`w-4 h-4 ${activeTab === 'test-sessions' ? 'text-white' : 'text-violet-600'}`} />
-            <span>Test Sessions</span>
-          </button>
-
-          <button
-            id="admin-tab-fbise-schedule"
-            onClick={() => setActiveTab('fbise-schedule')}
-            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'fbise-schedule'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <Upload className={`w-4 h-4 ${activeTab === 'fbise-schedule' ? 'text-white' : 'text-violet-600'}`} />
-            <span>FBISE Schedule Import</span>
-          </button>
-
-          <button
-            id="admin-tab-class-test"
-            onClick={() => setActiveTab('class-test')}
-            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'class-test'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <FileCheck2 className={`w-4 h-4 ${activeTab === 'class-test' ? 'text-white' : 'text-violet-600'}`} />
-            <span>Class Tests</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              activeTab === 'class-test' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-700'
-            }`}>
-              {loading ? '…' : totalAssessmentsCount}
-            </span>
-          </button>
-
-          <button
-            id="admin-tab-student-results"
-            onClick={() => setActiveTab('student-results')}
-            className={`min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'student-results'
-                ? 'bg-violet-600 text-white shadow-xs'
-                : 'text-slate-700 hover:text-violet-700 hover:bg-violet-100/70'
-            }`}
-          >
-            <GraduationCap className={`w-4 h-4 ${activeTab === 'student-results' ? 'text-white' : 'text-violet-600'}`} />
-            <span>Student Results</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              activeTab === 'student-results' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-700 border border-violet-200'
-            }`}>
-              Grading
-            </span>
-          </button>
-        </div>
 
         {activeTab === 'test-sessions' ? (
-          <TestSessionsSection role="admin" currentUserId={profile?.id} onSelectArea={area => setActiveTab(area === 'schedule' ? 'fbise-schedule' : area === 'results' ? 'student-results' : 'class-test')} />
+          <AssessmentCentre key={'admin:'+profile?.id} role="admin" userId={profile?.id} availableTests={[...tests, ...writtenTests.filter(t=>t.status==='published'&&t.is_proctored&&!tests.some(p=>p.id===t.id)).map(t=>({id:t.id,title:t.title,subject:t.subject,grade:t.grade,stream:t.stream,board:t.board,board_id:t.board_id,created_at:t.created_at,total_marks:t.total_marks,due_date:t.due_date,file_url:'',file_type:'pdf' as const}))]} onImport={()=>setActiveTab('fbise-schedule')}/>
         ) : activeTab === 'fbise-schedule' ? (
           <FbiseScheduleAdminPanel currentUserId={profile?.id || ''} availableTests={[...tests, ...writtenTests.filter(t=>t.status==='published'&&t.is_proctored&&!tests.some(p=>p.id===t.id)).map(t=>({id:t.id,title:t.title,subject:t.subject,grade:t.grade,stream:t.stream,board:t.board,board_id:t.board_id,created_at:t.created_at,total_marks:t.total_marks,due_date:t.due_date,file_url:'',file_type:'pdf' as const}))]} />
         ) : activeTab === 'student-results' ? (
