@@ -198,7 +198,7 @@ const TeacherIELTSWritingContent: React.FC<TeacherIELTSWritingGradingProps> = ({
           </div>
           <h1 className="text-2xl font-bold">IELTS Writing Submissions & Manual Grading</h1>
           <p className="text-sm text-slate-300 max-w-2xl">
-            Review student responses submitted via the Testing Center. Apply the official 4-criteria IELTS rubric (Band 1.0–9.0) and provide customized feedback.
+            Review student responses submitted via the Assessment Centre. Apply the official 4-criteria IELTS rubric (Band 1.0–9.0) and provide customized feedback.
           </p>
         </div>
 
@@ -516,7 +516,7 @@ const TeacherIELTSWritingContent: React.FC<TeacherIELTSWritingGradingProps> = ({
                 {saveSuccess && (
                   <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    Grade and feedback successfully recorded! The student can view their updated evaluation in the student Testing Center.
+                    Grade and feedback successfully recorded! The student can view their updated evaluation in the student Assessment Centre.
                   </div>
                 )}
 

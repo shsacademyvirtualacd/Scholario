@@ -310,7 +310,7 @@ const IELTSWritingContent: React.FC<{studentId:string}> = ({studentId}) => {
                 <div className="space-y-1">
                   <h4 className="font-bold text-sm">Submission Sent to Teacher Portal!</h4>
                   <p className="text-xs">
-                    Your essay has been submitted for manual grading. Your instructor can now view your complete response in the Teacher Testing Center and provide official IELTS band scores across all 4 criteria.
+                    Your essay has been submitted for manual grading. Your instructor can now view your complete response in the Teacher Assessment Centre and provide official IELTS band scores across all 4 criteria.
                   </p>
                   <button
                     type="button"
