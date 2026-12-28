@@ -36,7 +36,7 @@ const STEPS = [
   },
   {
     icon: <FileCheck2 size={28} className="text-emerald-500" />,
-    title: '3. Testing Center',
+    title: '3. Assessment Centre',
     subtitle: 'Class Tests & Assessments',
     description:
       'View assigned class tests, download question papers, and upload handwritten answer sheets before deadlines for teacher evaluation and feedback.',

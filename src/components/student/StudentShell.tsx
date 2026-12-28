@@ -134,7 +134,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
       title: 'LEARNING',
       items: [
         { icon: BookMarked, label: 'Notes', path: '/student/notes' },
-        { icon: FileCheck2, label: 'Testing Center', path: '/student/tests' },
+        { icon: FileCheck2, label: 'Assessment Centre', path: '/student/tests' },
         { icon: Bot, label: 'Sage', path: '/student/sage' },
       ],
     },
