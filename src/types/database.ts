@@ -244,6 +244,9 @@ export interface TestPaper {
   file_size_bytes?: number;
   total_marks: number;
   due_date: string;
+  status?: string | null;
+  duration_minutes?: number | null;
+  starts_at?: string | null;
   board?: string | null;
   board_id?: string | null;
   published_at?: string;
