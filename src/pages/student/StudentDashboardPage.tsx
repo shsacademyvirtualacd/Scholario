@@ -23,6 +23,7 @@ import {
   Timer,
 } from 'lucide-react';
 import StudentShell from '../../components/student/StudentShell';
+import PremiumBookletShelf from '../../components/student/PremiumBookletShelf';
 import { SectionErrorBoundary } from '../../components/common/ErrorBoundary';
 import StudentAndroidAppCard from '../../components/common/StudentAndroidAppCard';
 import { useAuth } from '../../features/auth/AuthContext';
@@ -497,6 +498,8 @@ export const StudentDashboardPage: React.FC = () => {
           </div>
           <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
         </Link>
+
+        <PremiumBookletShelf />
 
         {/* ── Main Two-Column Viewport (Desktop/Tablet: Schedule on Left, Widgets on Right) ── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
