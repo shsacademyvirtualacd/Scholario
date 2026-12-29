@@ -411,7 +411,11 @@ function StoreSession() {
   const location = useLocation();
   const admin = location.pathname === '/admin/store';
   const outside = location.pathname === '/store';
-  const includedOnly = location.pathname === '/student/store' && new URLSearchParams(location.search).get('view') === 'included';
+  const studentStore = location.pathname === '/student/store';
+  const params = new URLSearchParams(location.search);
+  const includedOnly = studentStore && params.get('view') === 'included';
+  const premiumOnly = studentStore && params.get('view') === 'premium';
+  const targetBook = premiumOnly && books.some(b => b.sku === params.get('book') && isPremiumBooklet(b.sku)) ? params.get('book') : null;
   const [view, change] = useState(admin ? 'review' : 'books');
   const reviewing = admin && view === 'review';
   const [query, search] = useState('');
@@ -516,7 +520,15 @@ function StoreSession() {
     }
   }
   const [grade, chooseGrade] = useState(0);
-  const listedBooks = includedOnly ? books.filter(b => tuitionIncludes(b.sku, access?.grades) && access?.available.includes(b.sku)) : books;
+  useEffect(() => {
+    if (!studentStore) return;
+    change('books');
+    chooseGrade(0);
+    filter('All');
+    search('');
+    select(undefined);
+  }, [studentStore, location.search]);
+  const listedBooks = includedOnly ? books.filter(b => tuitionIncludes(b.sku, access?.grades) && access?.available.includes(b.sku)) : premiumOnly ? books.filter(b => isPremiumBooklet(b.sku) && (!targetBook || b.sku === targetBook)) : books;
   const visible = listedBooks.filter(
     (b) =>
       (!grade || bookletGrades(b.sku).includes(grade)) && (group === 'All' || b.group === group) &&
@@ -540,10 +552,10 @@ function StoreSession() {
           <span className="bs-kicker">
             <ShoppingBag size={15} /> SCHOLARIO STORE
           </span>
-          <h1>{includedOnly ? 'My included PDFs' : 'FBISE booklets'}</h1>
+          <h1>{includedOnly ? 'My included PDFs' : premiumOnly ? 'Premium booklets' : 'FBISE booklets'}</h1>
           <p>Grades 9–11 · 2026–27 editions</p>
           <strong>
-            {access?.grades?.length
+            {premiumOnly ? 'Separate purchase · PKR 999 per PDF' : access?.grades?.length
               ? 'PDFs included for Grade ' + access.grades.join(', ')
               : access?.admin || (admin && profile?.role === 'admin')
                 ? 'Administrator access'
@@ -551,21 +563,23 @@ function StoreSession() {
           </strong>
           <p>Physical copies · individual prices shown, sold separately</p>
           <p>
-            {access?.grades?.length
+            {premiumOnly ? 'Premium booklets are not included in tuition for any class. Access is granted only after payment approval.' : access?.grades?.length
               ? 'Download the standard PDFs covered by your tuition below. Premium booklets require a separate purchase.'
               : 'Paid tuition includes eligible standard PDFs. Premium booklets require a separate purchase. Guests can buy without signing in.'}
           </p>
         </div>
         <BookStack />
       </div>
-      {location.pathname === '/student/store' && (
+      {studentStore && (
         <div className="bs-line bs-view-switch">
-          <Link className="bs-button" to={includedOnly ? '/student/store' : '/student/store?view=included'}>
-            {includedOnly ? 'Browse all booklets' : 'My included PDFs'} <ArrowUpRight size={16} aria-hidden="true" />
+          <Link className="bs-button" to={includedOnly || premiumOnly ? '/student/store' : '/student/store?view=included'}>
+            {includedOnly || premiumOnly ? 'Browse all booklets' : 'My included PDFs'} <ArrowUpRight size={16} aria-hidden="true" />
           </Link>
+          {(!premiumOnly || targetBook) && <Link className="bs-button" to="/student/store?view=premium">Browse premium booklets <ArrowUpRight size={16} aria-hidden="true" /></Link>}
+          {premiumOnly && <Link className="bs-button" to="/student/store?view=included">My included PDFs <ArrowUpRight size={16} aria-hidden="true" /></Link>}
         </div>
       )}
-      {view === 'books' && !includedOnly && <FreeNotes />}
+      {view === 'books' && !includedOnly && !premiumOnly && <FreeNotes />}
       <nav aria-label="Store navigation">
         {[
           ['books', 'Booklets'],
@@ -703,7 +717,7 @@ function StoreSession() {
           </div>
           <div className="bs-line bs-filters">
             <div className="bs-tools">
-              {['All', ...new Set(listedBooks.filter(b => !grade || b.grade === grade).map(b => b.group))].map((k) => (
+              {['All', ...new Set(listedBooks.filter(b => !grade || bookletGrades(b.sku).includes(grade)).map(b => b.group))].map((k) => (
                 <button
                   aria-pressed={group === k}
                   key={k}
