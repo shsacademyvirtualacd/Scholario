@@ -27,7 +27,7 @@ const dueLabel=(raw:string)=>{
   const ms=parseTestDeadline(raw);
   return Number.isFinite(ms)?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true}).format(ms)+' PKT':'Deadline unavailable';
 };
-const pending=(test:TestPaper)=>Math.max(0,(test.submissions_count||0)-(test.graded_count||0));
+const pending=(test:Pick<TestPaper,'submissions_count'|'graded_count'>)=>Math.max(0,(test.submissions_count||0)-(test.graded_count||0));
 
 export default function AssessmentCentre({role,scope,ielts}:Props) {
   const {profile}=useAuth();
@@ -47,7 +47,7 @@ export default function AssessmentCentre({role,scope,ielts}:Props) {
   const fetchData=async()=>{
     const version=++request.current;
     setLoading(true);
-    const [papers,written]=await Promise.allSettled([getAllTests(true),getWrittenTests({role,teacherScope:scope||undefined})]);
+    const [papers,written]=await Promise.allSettled([getAllTests(true),getWrittenTests({role,teacherScope:scope||undefined,includeGradingCounts:true})]);
     if(version!==request.current)return;
     setFailed(papers.status==='rejected');
     setOnlineFailed(written.status==='rejected');
@@ -64,7 +64,7 @@ export default function AssessmentCentre({role,scope,ielts}:Props) {
   const written=onlineFailed?undefined:writtenTests.find(t=>t.id===selected);
   const items=[
     ...(failed?[]:tests).map(test=>({test,kind:'standard' as const,count:pending(test)})),
-    ...(onlineFailed?[]:writtenTests).map(test=>({test,kind:'written' as const,count:0})),
+    ...(onlineFailed?[]:writtenTests).map(test=>({test,kind:'written' as const,count:pending(test)})),
   ].sort((a,b)=>Date.parse(b.test.created_at)-Date.parse(a.test.created_at));
   const matches=items.filter(({test,kind,count})=>{
     if(filter==='pending'&&!count)return false;
@@ -182,7 +182,7 @@ export default function AssessmentCentre({role,scope,ielts}:Props) {
           <button className="at-btn" disabled={loading} aria-label="Refresh tests" onClick={()=>void fetchData()}><RefreshCw size={17}/></button>
         </div>
         {loading&&!items.length?<div className="at-empty" role="status">Loading tests…</div>:!matches.length?<div className="at-empty">
-          <ClipboardCheck size={34}/><h2>{query||filter!=='all'?'No matching tests':failed||onlineFailed?'No tests to display':'No tests yet'}</h2>
+          <ClipboardCheck size={34}/><h2>{filter==='pending'&&(failed||onlineFailed)?'Grading queue could not be verified':filter==='pending'&&!query?'No submissions to grade':query||filter!=='all'?'No matching tests':failed||onlineFailed?'No tests to display':'No tests yet'}</h2>
           {query||filter!=='all'?<button className="at-link" onClick={()=>{setQuery('');setFilter('all');}}>Show all tests</button>:<p>Choose Add Test to publish a paper. Student answers will appear here for grading.</p>}
         </div>:<div className="at-list">{matches.map(({test,kind,count})=>{
           const draft=test.status==='draft';
@@ -193,7 +193,7 @@ export default function AssessmentCentre({role,scope,ielts}:Props) {
             <div className="at-line"><span className="at-meta">{(test.board_id||test.board||'').toUpperCase()} / Grade {test.grade} / {test.subject}</span><span className={'at-tag'+(closed||draft?' at-muted':'')}>{draft?'Draft':closed?'Closed':timed?.phase==='upcoming'?'Upcoming':'Open'}</span></div>
             <h2>{test.title}</h2><p>{test.total_marks} marks · {kind==='standard'?test.teacher_name||'Class paper':'Online test'}</p>
             <p>{timed?'Starts '+assessmentTimePKT(timed.start)+' · Closes '+assessmentTimePKT(timed.end):'Due '+dueLabel(test.due_date)}</p>
-            {kind==='standard'&&<div className="at-count"><CheckCheck size={16}/>{test.graded_count||0} of {test.submissions_count||0} graded {count>0&&<b>{count} pending</b>}</div>}
+            <div className="at-count"><CheckCheck size={16}/>{test.graded_count||0} of {test.submissions_count||0} graded {count>0&&<b>{count} pending</b>}</div>
             <div className="at-actions">
               {draft&&kind==='written'?admin&&<button className="at-btn at-main" disabled={publishing||closed} onClick={()=>void publish(test.id)}>Publish test</button>:<button type="button" className="at-btn at-main" onClick={()=>open(test.id)}><ClipboardCheck size={17}/>{count?'Grade submissions':'Submissions'}</button>}
               {kind==='standard'&&<button className="at-btn" onClick={()=>setView(test)}><FileText size={16}/>Paper</button>}
