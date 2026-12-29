@@ -1,3 +1,4 @@
+import { AnimatedSurface } from "../../components/common/PortalMotion";
 import '../../profile-page.css';
 import React, { useState, useEffect } from 'react';
 import {
@@ -241,8 +242,8 @@ const ProfilePageContent: React.FC = () => {
                     <MoreVertical size={16} />
                   </button>
 
-                  {avatarMenuOpen && (
-                    <div className="absolute right-0 top-full mt-1 w-36 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl py-1 text-xs z-30">
+                  <AnimatedSurface open={avatarMenuOpen} kind="popover">{() => (
+<div className="absolute right-0 top-full mt-1 w-36 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl py-1 text-xs z-30">
                       <button
                         type="button"
                         onClick={handleRemovePhoto}
@@ -253,7 +254,7 @@ const ProfilePageContent: React.FC = () => {
                         <span>Remove Photo</span>
                       </button>
                     </div>
-                  )}
+)}</AnimatedSurface>
                 </div>
               )}
 

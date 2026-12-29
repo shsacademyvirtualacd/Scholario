@@ -1,3 +1,4 @@
+import { AnimatedDisclosure, AnimatedTableRow } from "../../components/common/PortalMotion";
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import AdminShell from '../../components/admin/AdminShell';
@@ -790,8 +791,8 @@ export const AttendanceAdminPage: React.FC = () => {
                     </div>
 
                     {/* Compact Table View for Teacher Classes */}
-                    {isExpanded && (
-                      <div className="p-0">
+                    <AnimatedDisclosure open={isExpanded}>{() => (
+<div className="p-0">
                         {filteredOfferings.length === 0 ? (
                           <div className="p-6 text-center text-xs text-[#737373] bg-[#FAFAFA]">
                             {rawTeacherOfferings.length > 0 && hideEmptyClasses
@@ -1033,8 +1034,8 @@ export const AttendanceAdminPage: React.FC = () => {
                                       </tr>
 
                                       {/* Inline Expandable Student Roster Drawer */}
-                                      {isClassExpanded && (
-                                        <tr>
+                                      <AnimatedTableRow open={isClassExpanded}>{() => (
+<tr>
                                           <td colSpan={5} className="p-0 bg-[#FAFAFA]/70 border-b border-[#E5E5E5]">
                                             <div className="p-4 space-y-3">
                                               <div className="flex items-center justify-between gap-3 bg-white p-3 rounded-xl border border-[#E5E5E5]">
@@ -1248,7 +1249,7 @@ export const AttendanceAdminPage: React.FC = () => {
                                             </div>
                                           </td>
                                         </tr>
-                                      )}
+)}</AnimatedTableRow>
                                     </React.Fragment>
                                   );
                                 })}
@@ -1257,7 +1258,7 @@ export const AttendanceAdminPage: React.FC = () => {
                           </div>
                         )}
                       </div>
-                    )}
+)}</AnimatedDisclosure>
                   </div>
                 );
               })

@@ -1,3 +1,4 @@
+import { AnimatedSurface } from "../../components/common/PortalMotion";
 import ExaminationBoardTagEditor from '../../components/common/ExaminationBoardTagEditor';
 import { EXAMINATION_BOARDS, examinationBoardLabel, isProvincialCurriculum, matchesExaminationBoard } from '../../lib/examinationBoards';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -984,13 +985,13 @@ export const StudentsAdminPage: React.FC = () => {
         )}
 
         {/* Mobile Filter Bottom Sheet */}
-        {mobileFilterOpen && (
-          <div className="fixed inset-0 z-50 overflow-hidden flex flex-col justify-end sm:hidden">
+        <AnimatedSurface open={mobileFilterOpen} kind="overlay">{() => (
+<div className="fixed inset-0 z-50 overflow-hidden flex flex-col justify-end sm:hidden">
             <div
               className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
               onClick={() => setMobileFilterOpen(false)}
             />
-            <div className="relative bg-white dark:bg-neutral-900 rounded-t-3xl max-h-[85vh] flex flex-col z-10 shadow-2xl border-t border-neutral-200 dark:border-neutral-800 p-5 space-y-4 animate-in slide-in-from-bottom duration-200">
+            <div data-motion-panel="dialog" className="relative bg-white dark:bg-neutral-900 rounded-t-3xl max-h-[85vh] flex flex-col z-10 shadow-2xl border-t border-neutral-200 dark:border-neutral-800 p-5 space-y-4 animate-in slide-in-from-bottom duration-200">
               <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
                 <h3 className="text-sm font-black text-neutral-900 dark:text-neutral-100">
                   Filter & Sort Students
@@ -1130,7 +1131,7 @@ export const StudentsAdminPage: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
+)}</AnimatedSurface>
 
         {/* Slide-over Profile Drawer (Full-width on Mobile) */}
         <AdminDrawer
