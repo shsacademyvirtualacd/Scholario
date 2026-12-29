@@ -92,6 +92,42 @@ export async function handleWrittenTestsRequest(
         .in('file_type',['short_question_proctored','long_question_proctored']);
       if(error || !rows) throw Error();
       const scoped=rows.filter(allowed);
+      const includeCounts=new URL(request.url).searchParams.get('grading_counts')==='1'&&
+        (actor.isAdmin||actor.role==='teacher');
+      // Written answers are deliberately API-only. Read only staff-authorized
+      // grading metadata, in bounded pages rather than loading answer content.
+      // Verify exact count and unique IDs so a capped or incomplete response
+      // cannot make the queue look empty. Never expose staff counts to students.
+      const counts=new Map<string,{submissions_count:number;graded_count:number}>();
+      if(includeCounts){
+        for(const row of scoped)counts.set(row.id,{submissions_count:0,graded_count:0});
+        const ids=[...counts.keys()];
+        const pageSize=500;
+        for(let chunk=0;chunk<ids.length;chunk+=80){
+          const testIds=ids.slice(chunk,chunk+80);
+          const allowedIds=new Set(testIds);
+          const seen=new Set<string>();
+          let expected:number|null=null;
+          for(let offset=0;;offset+=pageSize){
+            const result=await actor.db.from('test_submissions').select('id,test_id,status',{count:'exact'})
+              .in('test_id',testIds).in('file_type',['short_written','long_written'])
+              .in('status',['submitted','graded']).order('id',{ascending:true}).range(offset,offset+pageSize-1);
+            if(result.error||!Array.isArray(result.data)||!Number.isSafeInteger(result.count)||result.count<0||
+              (expected!==null&&result.count!==expected))throw Error('Grading counts unavailable');
+            expected=Number(result.count);
+            if(result.data.length!==Math.min(pageSize,expected-offset))throw Error('Grading counts incomplete');
+            for(const row of result.data){
+              if(typeof row.id!=='string'||seen.has(row.id)||!allowedIds.has(row.test_id)||
+                !['submitted','graded'].includes(row.status))throw Error('Grading counts invalid');
+              seen.add(row.id);
+              const count=counts.get(row.test_id)!;
+              count.submissions_count++;
+              if(row.status==='graded')count.graded_count++;
+            }
+            if(seen.size===expected)break;
+          }
+        }
+      }
       const schedules=actor.role==='student'?await readWrittenExamSchedules(actor.db,scoped):null;
       const map = new Map();
       for(const row of scoped) {
@@ -119,6 +155,7 @@ export async function handleWrittenTestsRequest(
                 created_by_name: 'Admin',
                 is_proctored: true,
                 file_type: row.file_type,
+                ...(includeCounts?counts.get(row.id):{}),
               });
       }
       return json({tests:Array.from(map.values())});
