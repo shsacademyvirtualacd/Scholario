@@ -112,6 +112,7 @@ const FocusTimerCard: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsExpanded((prev) => !prev)}
+        aria-expanded={isExpanded}
         className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-50 dark:hover:bg-neutral-850 transition-colors cursor-pointer"
       >
         <div className="flex items-center gap-3">
@@ -125,7 +126,7 @@ const FocusTimerCard: React.FC = () => {
               </h3>
               {running && (
                 <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                  {timeFormatted} Active
+                  Active
                 </span>
               )}
             </div>
