@@ -42,14 +42,14 @@ import {
 
 const STATUS_BADGE: Record<ShsCommentStatus, string> = {
   approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  pending: 'bg-violet-50 text-violet-700 border-violet-200',
+  pending: 'bg-teal-50 text-teal-700 border-teal-200',
   hidden: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
 const ROLE_BADGE: Record<ShsCommentRole, string> = {
-  student: 'bg-[#EDE9FE] text-[#5B21B6] border-[#DDD6FE]',
+  student: 'bg-[#e1f5f2] text-[#134e4a] border-[#bce2dc]',
   teacher: 'bg-sky-50 text-sky-700 border-sky-200',
-  admin: 'bg-violet-600 text-white border-violet-600',
+  admin: 'bg-teal-700 text-white border-teal-700',
   parent: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   alumni: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
 };
@@ -246,14 +246,14 @@ const AdminCommentsPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6D28D9] uppercase tracking-wider">
-              <MessageSquareQuote size={14} className="text-[#7C3AED]" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#115e59] uppercase tracking-wider">
+              <MessageSquareQuote size={14} className="text-[#0f766e]" />
               Community Moderation
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1E1B2E] tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#132942] tracking-tight">
               SHS Comments Manager
             </h1>
-            <p className="text-sm text-[#64607D]">
+            <p className="text-sm text-[#55657a]">
               Review student submissions, manually add comments with a display name, edit, feature, hide, or delete entries.
             </p>
           </div>
@@ -261,7 +261,7 @@ const AdminCommentsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <Link
               to="/comments"
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-[#DDD6FE] bg-white hover:bg-[#F5F3FF] text-[#5B21B6] text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl border border-[#bce2dc] bg-white hover:bg-[#f0fdfa] text-[#134e4a] text-xs font-bold transition-colors"
             >
               <ExternalLink size={14} />
               <span>View Public Section</span>
@@ -270,7 +270,7 @@ const AdminCommentsPage: React.FC = () => {
               type="button"
               onClick={() => void loadAll()}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[#DDD6FE] bg-white hover:bg-[#F5F3FF] text-[#5B21B6] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[#bce2dc] bg-white hover:bg-[#f0fdfa] text-[#134e4a] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               <span>Refresh</span>
@@ -278,7 +278,7 @@ const AdminCommentsPage: React.FC = () => {
             <button
               type="button"
               onClick={openAddModal}
-              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
             >
               <Plus size={15} />
               <span>Add Comment</span>
@@ -289,17 +289,17 @@ const AdminCommentsPage: React.FC = () => {
         {/* KPI Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
           {[
-            { label: 'Total Comments', value: counts.total, accent: 'text-[#1E1B2E]' },
+            { label: 'Total Comments', value: counts.total, accent: 'text-[#132942]' },
             { label: 'Approved', value: counts.approved, accent: 'text-emerald-700' },
-            { label: 'Pending Review', value: counts.pending, accent: 'text-[#6D28D9]' },
+            { label: 'Pending Review', value: counts.pending, accent: 'text-[#115e59]' },
             { label: 'Hidden', value: counts.hidden, accent: 'text-slate-600' },
-            { label: 'Featured', value: counts.featured, accent: 'text-[#7C3AED]' },
+            { label: 'Featured', value: counts.featured, accent: 'text-[#0f766e]' },
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-2xl border border-[#E4DDF8] bg-white p-4 shadow-xs"
+              className="rounded-2xl border border-[#dce5ed] bg-white p-4 shadow-xs"
             >
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#706B8A]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#52647a]">
                 {stat.label}
               </p>
               <p className={`text-2xl font-extrabold mt-1 ${stat.accent}`}>{stat.value}</p>
@@ -308,7 +308,7 @@ const AdminCommentsPage: React.FC = () => {
         </div>
 
         {/* Filters */}
-        <div className="rounded-2xl border border-[#E4DDF8] bg-white p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="rounded-2xl border border-[#dce5ed] bg-white p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {(['all', 'pending', 'approved', 'hidden'] as const).map((tab) => {
               const active = statusFilter === tab;
@@ -327,8 +327,8 @@ const AdminCommentsPage: React.FC = () => {
                   onClick={() => setStatusFilter(tab)}
                   className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#7C3AED] text-white shadow-xs'
-                      : 'bg-[#F5F3FF] text-[#5B21B6] hover:bg-[#EDE9FE]'
+                      ? 'bg-[#0f766e] text-white shadow-xs'
+                      : 'bg-[#f0fdfa] text-[#134e4a] hover:bg-[#e1f5f2]'
                   }`}
                 >
                   {label}
@@ -342,7 +342,7 @@ const AdminCommentsPage: React.FC = () => {
               aria-label="Filter by role"
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value as 'all' | ShsCommentRole)}
-              className="h-10 rounded-xl border border-[#DDD6FE] bg-[#FAF9FF] px-3 text-xs font-semibold text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+              className="h-10 rounded-xl border border-[#bce2dc] bg-[#f8fafc] px-3 text-xs font-semibold text-[#132942] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30"
             >
               <option value="all">All Roles</option>
               <option value="student">Student</option>
@@ -355,14 +355,14 @@ const AdminCommentsPage: React.FC = () => {
             <div className="relative flex-1 sm:w-64">
               <Search
                 size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#948FA8]"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#617289]"
               />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search name, class, text…"
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#DDD6FE] bg-[#FAF9FF] text-xs text-[#1E1B2E] placeholder:text-[#948FA8] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30 focus:border-[#7C3AED]"
+                className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#bce2dc] bg-[#f8fafc] text-xs text-[#132942] placeholder:text-[#617289] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 focus:border-[#0f766e]"
               />
             </div>
           </div>
@@ -384,16 +384,16 @@ const AdminCommentsPage: React.FC = () => {
 
         {/* Loading */}
         {loading ? (
-          <div className="flex items-center justify-center py-16 bg-white rounded-2xl border border-[#E4DDF8]">
-            <Loader2 size={24} className="animate-spin text-[#7C3AED]" />
+          <div className="flex items-center justify-center py-16 bg-white rounded-2xl border border-[#dce5ed]">
+            <Loader2 size={24} className="animate-spin text-[#0f766e]" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#C4B5FD] bg-white py-14 px-6 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-[#EDE9FE] text-[#7C3AED] flex items-center justify-center mx-auto mb-3">
+          <div className="rounded-2xl border border-dashed border-[#82cfc7] bg-white py-14 px-6 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-[#e1f5f2] text-[#0f766e] flex items-center justify-center mx-auto mb-3">
               <MessageSquareQuote size={22} />
             </div>
-            <h3 className="text-base font-extrabold text-[#1E1B2E]">No matching comments</h3>
-            <p className="text-xs sm:text-sm text-[#64607D] mt-1 max-w-md mx-auto">
+            <h3 className="text-base font-extrabold text-[#132942]">No matching comments</h3>
+            <p className="text-xs sm:text-sm text-[#55657a] mt-1 max-w-md mx-auto">
               {comments.length === 0
                 ? 'No comments exist yet. Click "Add Comment" to create the first entry, or approve submissions when students post.'
                 : 'Try clearing your search or status filter.'}
@@ -406,16 +406,16 @@ const AdminCommentsPage: React.FC = () => {
               return (
                 <div
                   key={comment.id}
-                  className="rounded-2xl border border-[#E4DDF8] bg-white p-5 shadow-xs space-y-4"
+                  className="rounded-2xl border border-[#dce5ed] bg-white p-5 shadow-xs space-y-4"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-[#EDE9FE] border border-[#C4B5FD] text-[#5B21B6] font-extrabold text-xs flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-full bg-[#e1f5f2] border border-[#82cfc7] text-[#134e4a] font-extrabold text-xs flex items-center justify-center shrink-0">
                         {getCommentInitials(comment.author_name)}
                       </div>
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-extrabold text-[#1E1B2E]">
+                          <h3 className="text-sm font-extrabold text-[#132942]">
                             {comment.author_name}
                           </h3>
                           <span
@@ -424,7 +424,7 @@ const AdminCommentsPage: React.FC = () => {
                             {COMMENT_ROLE_LABELS[comment.author_role]}
                           </span>
                           {comment.author_class && (
-                            <span className="text-xs font-semibold text-[#64607D]">
+                            <span className="text-xs font-semibold text-[#55657a]">
                               {comment.author_class}
                             </span>
                           )}
@@ -434,20 +434,20 @@ const AdminCommentsPage: React.FC = () => {
                             {COMMENT_STATUS_LABELS[comment.status]}
                           </span>
                           {comment.is_featured && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5F3FF] border border-[#DDD6FE] text-[#6D28D9] text-[10px] font-bold">
-                              <Star size={10} className="fill-[#7C3AED] text-[#7C3AED]" />
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f0fdfa] border border-[#bce2dc] text-[#115e59] text-[10px] font-bold">
+                              <Star size={10} className="fill-[#0f766e] text-[#0f766e]" />
                               Featured
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#706B8A]">
+                        <p className="text-[11px] text-[#52647a]">
                           {formatCommentDatePKT(comment.created_at)}
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  <p className="text-sm text-[#332F4A] leading-relaxed whitespace-pre-wrap break-words bg-[#FAF9FF] rounded-xl p-3.5 border border-[#F0ECFA]">
+                  <p className="text-sm text-[#213451] leading-relaxed whitespace-pre-wrap break-words bg-[#f8fafc] rounded-xl p-3.5 border border-[#eef3f7]">
                     {comment.comment_text}
                   </p>
 
@@ -470,7 +470,7 @@ const AdminCommentsPage: React.FC = () => {
                         type="button"
                         disabled={isBusy}
                         onClick={() => void quickStatusChange(comment, 'pending')}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F5F3FF] hover:bg-[#EDE9FE] text-[#6D28D9] border border-[#DDD6FE] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f0fdfa] hover:bg-[#e1f5f2] text-[#115e59] border border-[#bce2dc] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <Clock size={13} />
                         <span>Set Pending</span>
@@ -495,8 +495,8 @@ const AdminCommentsPage: React.FC = () => {
                       onClick={() => void toggleFeatured(comment)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                         comment.is_featured
-                          ? 'bg-[#7C3AED] text-white border-[#7C3AED] hover:bg-[#6D28D9]'
-                          : 'bg-white text-[#5B21B6] border-[#DDD6FE] hover:bg-[#F5F3FF]'
+                          ? 'bg-[#0f766e] text-white border-[#0f766e] hover:bg-[#115e59]'
+                          : 'bg-white text-[#134e4a] border-[#bce2dc] hover:bg-[#f0fdfa]'
                       }`}
                     >
                       <Star size={13} className={comment.is_featured ? 'fill-white' : ''} />
@@ -507,7 +507,7 @@ const AdminCommentsPage: React.FC = () => {
                       type="button"
                       disabled={isBusy}
                       onClick={() => openEditModal(comment)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F5F3FF] text-[#1E1B2E] border border-[#DDD6FE] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#f0fdfa] text-[#132942] border border-[#bce2dc] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <Pencil size={13} />
                       <span>Edit</span>
@@ -541,16 +541,16 @@ const AdminCommentsPage: React.FC = () => {
             if (e.target === e.currentTarget && !saving) setModalOpen(false);
           }}
         >
-          <div className="w-full max-w-lg rounded-3xl bg-white border border-[#DDD6FE] shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#EDE9FE] bg-[#FAF9FF]">
-              <h2 id="comment-modal-title" className="text-base font-extrabold text-[#1E1B2E]">
+          <div className="w-full max-w-lg rounded-3xl bg-white border border-[#bce2dc] shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#e1f5f2] bg-[#f8fafc]">
+              <h2 id="comment-modal-title" className="text-base font-extrabold text-[#132942]">
                 {editingComment ? 'Edit Comment' : 'Add Comment Manually'}
               </h2>
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg text-[#64607D] hover:text-[#1E1B2E] hover:bg-[#EDE9FE] cursor-pointer"
+                className="p-1.5 rounded-lg text-[#55657a] hover:text-[#132942] hover:bg-[#e1f5f2] cursor-pointer"
                 aria-label="Close modal"
               >
                 <X size={18} />
@@ -559,7 +559,7 @@ const AdminCommentsPage: React.FC = () => {
 
             <form onSubmit={handleSave} className="p-6 space-y-4 overflow-y-auto">
               <div>
-                <label className="block text-xs font-bold text-[#332F4A] mb-1">
+                <label className="block text-xs font-bold text-[#213451] mb-1">
                   Display Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -569,19 +569,19 @@ const AdminCommentsPage: React.FC = () => {
                   value={form.authorName}
                   onChange={(e) => setForm((p) => ({ ...p, authorName: e.target.value }))}
                   placeholder="e.g. Ayesha Khan"
-                  className="w-full h-11 rounded-xl border border-[#DDD6FE] bg-[#FAF9FF] px-3.5 text-sm text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30 focus:border-[#7C3AED]"
+                  className="w-full h-11 rounded-xl border border-[#bce2dc] bg-[#f8fafc] px-3.5 text-sm text-[#132942] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 focus:border-[#0f766e]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#332F4A] mb-1">Role</label>
+                  <label className="block text-xs font-bold text-[#213451] mb-1">Role</label>
                   <select
                     value={form.authorRole}
                     onChange={(e) =>
                       setForm((p) => ({ ...p, authorRole: e.target.value as ShsCommentRole }))
                     }
-                    className="w-full h-11 rounded-xl border border-[#DDD6FE] bg-[#FAF9FF] px-3 text-sm text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                    className="w-full h-11 rounded-xl border border-[#bce2dc] bg-[#f8fafc] px-3 text-sm text-[#132942] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30"
                   >
                     <option value="student">Student</option>
                     <option value="teacher">Teacher</option>
@@ -592,7 +592,7 @@ const AdminCommentsPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#332F4A] mb-1">
+                  <label className="block text-xs font-bold text-[#213451] mb-1">
                     Class / Board (optional)
                   </label>
                   <input
@@ -601,14 +601,14 @@ const AdminCommentsPage: React.FC = () => {
                     value={form.authorClass}
                     onChange={(e) => setForm((p) => ({ ...p, authorClass: e.target.value }))}
                     placeholder="e.g. FSC Part 1 · FBISE"
-                    className="w-full h-11 rounded-xl border border-[#DDD6FE] bg-[#FAF9FF] px-3.5 text-sm text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                    className="w-full h-11 rounded-xl border border-[#bce2dc] bg-[#f8fafc] px-3.5 text-sm text-[#132942] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <div>
-                  <label className="block text-xs font-bold text-[#332F4A] mb-1">
+                  <label className="block text-xs font-bold text-[#213451] mb-1">
                     Visibility Status
                   </label>
                   <select
@@ -616,7 +616,7 @@ const AdminCommentsPage: React.FC = () => {
                     onChange={(e) =>
                       setForm((p) => ({ ...p, status: e.target.value as ShsCommentStatus }))
                     }
-                    className="w-full h-11 rounded-xl border border-[#DDD6FE] bg-[#FAF9FF] px-3 text-sm text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                    className="w-full h-11 rounded-xl border border-[#bce2dc] bg-[#f8fafc] px-3 text-sm text-[#132942] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30"
                   >
                     <option value="approved">Approved (Public)</option>
                     <option value="pending">Pending Review</option>
@@ -629,9 +629,9 @@ const AdminCommentsPage: React.FC = () => {
                     type="checkbox"
                     checked={form.isFeatured}
                     onChange={(e) => setForm((p) => ({ ...p, isFeatured: e.target.checked }))}
-                    className="w-4 h-4 rounded accent-[#7C3AED]"
+                    className="w-4 h-4 rounded accent-[#0f766e]"
                   />
-                  <span className="text-xs font-bold text-[#332F4A]">
+                  <span className="text-xs font-bold text-[#213451]">
                     Feature at top of comments
                   </span>
                 </label>
@@ -639,10 +639,10 @@ const AdminCommentsPage: React.FC = () => {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-[#332F4A]">
+                  <label className="block text-xs font-bold text-[#213451]">
                     Comment Text <span className="text-rose-500">*</span>
                   </label>
-                  <span className="text-[11px] font-semibold text-[#706B8A]">
+                  <span className="text-[11px] font-semibold text-[#52647a]">
                     {form.commentText.length} / {COMMENT_MAX_LEN}
                   </span>
                 </div>
@@ -654,7 +654,7 @@ const AdminCommentsPage: React.FC = () => {
                   value={form.commentText}
                   onChange={(e) => setForm((p) => ({ ...p, commentText: e.target.value }))}
                   placeholder="Enter the comment message…"
-                  className="w-full rounded-2xl border border-[#DDD6FE] bg-[#FAF9FF] p-3.5 text-sm text-[#1E1B2E] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30 focus:border-[#7C3AED] resize-y"
+                  className="w-full rounded-2xl border border-[#bce2dc] bg-[#f8fafc] p-3.5 text-sm text-[#132942] focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 focus:border-[#0f766e] resize-y"
                 />
               </div>
 
@@ -668,19 +668,19 @@ const AdminCommentsPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#F0ECFA]">
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#eef3f7]">
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-[#DDD6FE] text-xs font-bold text-[#5B21B6] hover:bg-[#F5F3FF] cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl border border-[#bce2dc] text-xs font-bold text-[#134e4a] hover:bg-[#f0fdfa] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   {saving && <Loader2 size={14} className="animate-spin" />}
                   <span>{editingComment ? 'Save Changes' : 'Add Comment'}</span>

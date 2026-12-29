@@ -59,7 +59,7 @@ export const NoteCard: React.FC<NoteCardProps> = ({ note, onView }) => {
       case 'biology':
         return '#06b6d4';
       default:
-        return '#8b5cf6';
+        return '#0f766e';
     }
   };
 

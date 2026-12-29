@@ -1,9 +1,9 @@
 /* Scholario role dashboards only — do not apply these tokens to other routes. */
 .scholario-dashboard-workspace {
-  --dashboard-canvas: #f8f7f3;
+  --dashboard-canvas: #f4f7fa;
   --dashboard-ink: #171c26;
-  --dashboard-gold: #f4bf28;
-  --dashboard-border: #e1ded6;
+  --dashboard-gold: #0f766e;
+  --dashboard-border: #dfe3e9;
   --admin-text: #171c26;
   --admin-muted: #626a78;
   --admin-card-bg: #fff;
@@ -49,7 +49,7 @@
   border-radius: 999px;
   padding: 6px 12px;
   background: #ffffff19;
-  color: #f4c430;
+  color: #89f0df;
   font-size: .69rem;
   line-height: 1.2;
   letter-spacing: .06em;
@@ -62,7 +62,7 @@
 .dashboard-teacher-hero > .my-2 > div + div { font-size: .83rem; }
 .dashboard-teacher-hero > .my-2 > div.text-emerald-600 { color: #82e6ae; }
 .dashboard-teacher-hero > div:first-child { flex-wrap: wrap; gap: .5rem; }
-.dashboard-teacher-hero > div:first-child > span:first-child { color: #f4c430; }
+.dashboard-teacher-hero > div:first-child > span:first-child { color: #89f0df; }
 .dashboard-teacher-hero-editor {
   margin-top: 12px;
   background: #fff;
@@ -77,11 +77,11 @@
 .dashboard-teacher-hero-editor input { min-width: 0; }
 .dashboard-teacher-hero-editor button[title^="Save link"],
 .dashboard-student-hero button.bg-violet-600 {
-  background-color: #f4bf28;
-  color: #171c26;
+  background-color: #0f766e;
+  color: #fff;
 }
 .dashboard-teacher-hero-editor button[title^="Save link"]:hover:not(:disabled),
-.dashboard-student-hero button.bg-violet-600:hover:not(:disabled) { background-color: #e8b008; }
+.dashboard-student-hero button.bg-violet-600:hover:not(:disabled) { background-color: #115e59; }
 .dashboard-student-hero > div:nth-child(2) {
   background: transparent;
   color: #fff;
@@ -97,7 +97,7 @@
 .dashboard-student-hero > div:nth-child(2) > div:nth-child(2) .font-semibold { color: #d4d9e2; }
 .dashboard-student-hero > div:nth-child(2) > div:nth-child(2) { border-color: #ffffff29; flex-wrap: wrap; }
 .dashboard-student-hero button { flex-wrap: wrap; }
-.dashboard-student-hero button.bg-violet-600 span.text-violet-100 { color: #171c26; }
+.dashboard-student-hero button.bg-violet-600 span.text-violet-100 { color: #fff; }
 .dashboard-student-metrics > div { min-width: 0; }
 .dashboard-student-metrics > div:last-child { grid-column: 1 / -1; }
 @media(min-width: 640px) { .dashboard-student-metrics > div:last-child { grid-column: auto; } }
@@ -116,9 +116,9 @@
   overflow-wrap: anywhere;
   border-radius: 16px;
 }
-.dashboard-quick-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; background: #fbf1cc; border-radius: 12px; color: #6c5410; }
-.dashboard-quick-action:hover { border-color: #b89536; }
-.dashboard-quick-action:focus-visible, .dashboard-admin-hero:focus-visible { outline: 2px solid #d39b00; outline-offset: 3px; }
+.dashboard-quick-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; background: #ddf6f2; border-radius: 12px; color: #115e59; }
+.dashboard-quick-action:hover { border-color: #0f766e; }
+.dashboard-quick-action:focus-visible, .dashboard-admin-hero:focus-visible { outline: 2px solid #0f766e; outline-offset: 3px; }
 @keyframes scholario-dashboard-rise {
   from { opacity: .8; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
@@ -144,7 +144,7 @@
 @media(prefers-reduced-motion:reduce){.dashboard-quick-action:hover {transform:none;}}
 
 
-/* Astra-inspired layout, adapted to Scholario's charcoal-and-gold system. */
+/* Astra-inspired layout, adapted to Scholario's navy and teal system. */
 .scholario-dashboard-workspace { --dashboard-canvas:#f4f5f7; --dashboard-border:#dfe3e9; --dashboard-ink:#172033; background:transparent; padding:0; }
 .scholario-dashboard-workspace .dashboard-illustrated-class {
  background-color:#101e38;
@@ -162,12 +162,12 @@
 .dashboard-illustrated-class .sch-class-time {background:#0e1b31bb; border:0}
 .dashboard-teacher-hero.dashboard-illustrated-class {min-height:255px;}
 .dashboard-teacher-hero.dashboard-illustrated-class >.my-2 >.truncate {font-size:clamp(1.5rem,3vw,2.15rem);letter-spacing:-.035em;}
-.dashboard-primary-action { align-self:flex-start;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 15px;border:0;border-radius:13px;background:#f4bf28;color:#171c26;font-weight:800;margin-top:12px;cursor:pointer; }
+.dashboard-primary-action { align-self:flex-start;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 15px;border:0;border-radius:13px;background:#99f6e4;color:#132942;font-weight:800;margin-top:12px;cursor:pointer; }
 .dashboard-teacher-overview {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;}
 .dashboard-teacher-overview >* {min-width:0;}
 .dashboard-attendance-ring-card {grid-column:1/-1;min-width:0;}
 .dashboard-ring-layout {display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
-.dashboard-attendance-ring {flex:0 0 92px;width:92px;height:92px;border-radius:50%;background:conic-gradient(#e9b126 var(--ring-value),#eef0f4 0);display:grid;place-items:center;}
+.dashboard-attendance-ring {flex:0 0 92px;width:92px;height:92px;border-radius:50%;background:conic-gradient(#0d9488 var(--ring-value),#eef0f4 0);display:grid;place-items:center;}
 .dashboard-attendance-ring>div {display:flex;align-items:center;justify-content:center;flex-direction:column;width:76px;height:76px;border-radius:50%;background:#fff;}
 .dashboard-attendance-ring strong {font-size:22px;font-weight:850;line-height:1.1;letter-spacing:-.03em;}
 .dashboard-attendance-ring span {font-size:10px;color:#626a78;}
@@ -188,9 +188,9 @@
 .dashboard-list-row:hover {background:#fafbff;}
 .dashboard-list-icon {display:inline-grid;flex:0 0 38px;width:38px;height:38px;place-items:center;border-radius:12px;color:#46566f;background:#eef1f6;}
 .dashboard-list-icon.theme-blue {color:#305fa8;background:#e6eefc;}
-.dashboard-list-icon.theme-violet {color:#6b49ab;background:#eee8fc;}
+.dashboard-list-icon.theme-violet {color:#155777;background:#e2f0fb;}
 .dashboard-list-icon.theme-green {color:#147b5b;background:#def5ec;}
-.dashboard-list-icon.theme-gold {color:#8d6408;background:#fff1cf;}
+.dashboard-list-icon.theme-gold {color:#115e59;background:#e0f6f2;}
 .dashboard-list-icon.theme-rose {color:#b02b42;background:#fce8eb;}
 .dashboard-list-copy {min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere;}
 .dashboard-list-copy b {font-size:13px;font-weight:800;}
@@ -210,11 +210,11 @@
 .dashboard-chart-day small {font-size:9px;color:#69768a;white-space:nowrap;}
 .dashboard-chart-track {width:min(70%,42px);height:118px;display:flex;align-items:flex-end;background:#f2f4f8;border-radius:7px 7px 2px 2px;overflow:hidden;}
 .dashboard-chart-bar {width:100%;min-height:0;background:#9eb4d9;border-radius:6px 6px 0 0;transform-origin:bottom;animation:dashboard-chart-grow 720ms cubic-bezier(.22,.75,.25,1) both;}
-.dashboard-chart-bar.is-today {background:#f4bf28;}
+.dashboard-chart-bar.is-today {background:#0f766e;}
 @keyframes dashboard-chart-grow {from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .dashboard-action-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:8px 16px 16px;}
 .dashboard-action-tile {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;text-align:center;min-height:78px;padding:10px 6px;border-radius:13px;background:#f0f2f6;text-decoration:none;color:#243149;font-size:12px;font-weight:750;transition:transform 300ms ease,background 300ms ease;}
-.dashboard-action-tile:hover {transform:translateY(-2px);background:#fff1cf;}
+.dashboard-action-tile:hover {transform:translateY(-2px);background:#e0f6f2;}
 .dashboard-timecard-link {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;margin:0;background:#fff;border:1px solid #dfe3e9;border-radius:14px;color:#526078;text-decoration:none;font-size:12px;font-weight:750;}
 .dashboard-timecard-toggle {text-align:left;font-size:12px;font-weight:750;color:#526078;padding:8px;min-height:44px;background:#f7f8fa;border:0;border-radius:10px;cursor:pointer;}
 .dashboard-compact-timecard .staff-timecard-punch {min-width:0;}

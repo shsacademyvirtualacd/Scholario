@@ -662,7 +662,7 @@ export const TeacherDashboardPage: React.FC = () => {
       case 'mathematics': return '#F4C430'; // Gold
       case 'physics': return '#3b82f6'; // Blue
       case 'chemistry': return '#10b981'; // Green
-      case 'computer science': return '#8b5cf6'; // Purple
+      case 'computer science': return '#0f766e'; // Teal
       default: return '#ec4899'; // Pink
     }
   };

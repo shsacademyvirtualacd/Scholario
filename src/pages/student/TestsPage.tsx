@@ -389,7 +389,7 @@ const StudentTestsContent: React.FC = () => {
     <StudentShell>
       {writtenUnavailable && <p role="alert">Written assessments temporarily unavailable; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
       {unavailable && <p role="alert">Class papers or submission history could not be loaded; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
-      <div className="space-y-6 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
+      <div className="space-y-4 sm:space-y-5 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
         <AssessmentHeading title="My tests" detail="Open a test, submit your work or check your marks." />
         <>
         {/* IELTS Practice Studios Bar (shown only for IELTS students) */}
@@ -437,30 +437,28 @@ const StudentTestsContent: React.FC = () => {
           </div>
         )}
         {/* ── Toolbar: Search + Single "Filters" Button + Active Filter Chips ── */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 shadow-2xs space-y-3">
-          <div className="flex items-center gap-3">
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
               <input
-                type="text"
-                placeholder="Search tests by title, subject, or teacher..."
+                type="search"
+                aria-label="Search tests by title, subject or teacher"
+                placeholder="Search tests"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="min-h-[44px] w-full pl-10 pr-4 py-2 rounded-xl text-xs sm:text-sm bg-neutral-50 dark:bg-neutral-850 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-white placeholder:text-neutral-400 focus:outline-hidden focus:ring-2 focus:ring-amber-400/50"
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-600"
               />
             </div>
-
-            {/* Single Filters Button */}
             <button
               type="button"
               onClick={() => setFilterModalOpen(true)}
-              className="min-h-[44px] min-w-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-900 dark:text-white flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+              className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-800 transition-colors hover:bg-teal-50"
             >
-              <Filter size={15} />
+              <Filter size={15} aria-hidden="true" />
               <span>Filters</span>
               {hasActiveFilters && (
-                <span className="w-2 h-2 rounded-full bg-amber-500" />
+                <span className="w-2 h-2 rounded-full bg-teal-700" />
               )}
             </button>
           </div>
@@ -473,7 +471,7 @@ const StudentTestsContent: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveSubject('All')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-50 text-violet-700 border border-violet-200 text-[11px] font-bold cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 text-[11px] font-bold cursor-pointer"
                 >
                   <span>Subject: {activeSubject}</span>
                   <X size={12} />
@@ -515,7 +513,7 @@ const StudentTestsContent: React.FC = () => {
         </div>
 
         {/* ── Status Tabs with Counts: To do, Submitted, Graded, Overdue ── */}
-        <div className="flex items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 overflow-x-auto no-scrollbar hide-scrollbar snap-x snap-mandatory scroll-smooth w-full max-w-full pb-1 pr-6 sm:pr-0">
+        <div role="group" aria-label="Test status" className="grid grid-cols-[1fr_1.3fr_1fr_1.08fr] gap-1 rounded-2xl bg-slate-200/70 p-1 sm:grid-cols-4">
           {[
             { id: 'todo', label: 'To do', count: categorizedTests.todo.length },
             { id: 'submitted', label: 'Submitted', count: categorizedTests.submitted.length },
@@ -526,20 +524,19 @@ const StudentTestsContent: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => { setActiveTab(tab.id as StatusTab); setSelectedTestId(null); setMobileDetailOpen(false); }}
-              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer shrink-0 snap-start ${
+              aria-pressed={activeTab === tab.id}
+              className={`flex min-h-11 min-w-0 cursor-pointer flex-col-reverse items-center justify-center gap-1 rounded-xl px-0.5 py-2 text-[11px] font-bold transition-colors sm:flex-row sm:gap-2 sm:text-sm ${
                 activeTab === tab.id
-                  ? 'bg-violet-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-violet-50 hover:text-violet-700'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-700 hover:bg-white/80 hover:text-teal-800'
               }`}
             >
-              <span>{tab.label}</span>
+              <span className="whitespace-normal [overflow-wrap:anywhere]">{tab.label}</span>
               <span
-                className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                  activeTab === tab.id
-                    ? 'bg-white/20 text-white dark:bg-neutral-900/20 dark:text-neutral-950'
-                    : tab.id === 'overdue' && tab.count > 0
-                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                    : 'bg-neutral-200/70 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[11px] font-extrabold tabular-nums ${
+                  activeTab === tab.id ? 'bg-teal-100 text-teal-950'
+                    : tab.id === 'overdue' && tab.count > 0 ? 'bg-rose-100 text-rose-800'
+                    : 'bg-white text-slate-700'
                 }`}
               >
                 {loading && !assessment.standard && !assessment.written ? '—' : tab.count}
@@ -559,7 +556,7 @@ const StudentTestsContent: React.FC = () => {
             <div className="flex items-center justify-between pb-1">
               <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                 {loading && !assessment.standard && !assessment.written ? 'Loading assessments…' : (
-                  <>{activeTestsList.length} {activeTestsList.length === 1 ? 'assessment' : 'assessments'} in {activeTab}{unavailable || writtenUnavailable ? ' (partial / last verified)' : ''}</>
+                  <>{activeTestsList.length} {activeTestsList.length === 1 ? 'assessment' : 'assessments'} in {activeTab === 'todo' ? 'To do' : activeTab[0].toUpperCase() + activeTab.slice(1)}{unavailable || writtenUnavailable ? ' (partial / last verified)' : ''}</>
                 )}
               </span>
             </div>
@@ -574,7 +571,7 @@ const StudentTestsContent: React.FC = () => {
                     : hasActiveFilters ? 'No matching assessments'
                     : tests.length === 0
                     ? `No tests for Grade ${String(studentGrade).replace(/^(?:grade|class)\s*/i, '').trim() || studentGrade} yet`
-                    : `No tests in "${activeTab}"`}
+                    : `No tests in "${activeTab === 'todo' ? 'To do' : activeTab[0].toUpperCase() + activeTab.slice(1)}"`}
                 </h4>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
                   {unavailable || writtenUnavailable ? 'Retry before checking your remaining work.'
@@ -700,7 +697,7 @@ const StudentTestsContent: React.FC = () => {
             <button
               type="button"
               onClick={() => setFilterModalOpen(false)}
-              className="min-h-[44px] w-full py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer shadow-xs"
+              className="min-h-[44px] w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer shadow-xs"
             >
               Apply Filters
             </button>
