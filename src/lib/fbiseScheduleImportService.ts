@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { normalizeBoardKey } from './taxonomy';
 import { importedExamBounds, isImportedExamOpen } from './importedExamWindow';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { getPKTTodayString, normalizeGradeKey } from './testSessionService';
@@ -280,8 +281,7 @@ export function buildStreamOrFilter(streams: string[]): string {
 export function normalizeBoardForMatch(raw: unknown): string {
   const low = String(raw ?? '').trim().toLowerCase();
   if (!low) return '';
-  if (low.includes('fbise') || low.includes('federal')) return 'fbise';
-  return low;
+  return normalizeBoardKey(low);
 }
 
 export function getNormalizedEntryPhase(
@@ -1177,7 +1177,7 @@ export function canTeacherPrepareEntry(entry:FbiseScheduleEntry,settings:FbiseSc
   if(!bounds||now>=bounds.start)return false;
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
   return isTeacherWindowOpenPKT(entry.test_date,settings.window_days_before,today)&&
-    (settings.allow_sunday_override||!isSundayDatePKT(entry.test_date));
+    (settings.allow_sunday_override||!isSundayDatePKT(today));
 }
 
 // UI eligibility only. The publish RPC verifies actor, ready source, exact SQL
@@ -1244,7 +1244,7 @@ async function fetchPaginatedScheduleRows(
 }
 
 export async function listFbiseEntriesAdmin(): Promise<FbiseScheduleEntry[]> {
-  if (!isSupabaseConfigured) return [];
+  if (!isSupabaseConfigured) throw new Error('Schedule database unavailable.');
   const build = (table: string) =>
     db.from(table).select('*').order('test_date', { ascending: true }).order('id',{ascending:true});
   let res = await fetchPaginatedScheduleRows(build, LIVE_ENTRIES_TABLE);
@@ -1614,7 +1614,7 @@ async function mutateFbiseEntry(id:string|null,patch:FbiseSetupPatch,expectedUpd
 export async function createFbiseEntry(input:FbiseEntryInput,_actorId:string):Promise<FbiseScheduleEntry>{
   const issues=validateScheduleTiming(input);
   if(issues.length)throw Error('Invalid schedule: '+issues.join(', '));
-  if(!String(input.subject||'').trim()||!FBISE_GRADES.includes(normalizeFbiseGrade(input.grade) as any))throw Error('Grade and subject required.');
+  if(!String(input.subject||'').trim()||!normalizeFbiseGrade(input.grade))throw Error('Grade and subject required.');
   if(input.status!=='draft'&&input.status!=='published')throw Error('Create as Draft or Published and configure the paper separately.');
   return mutateFbiseEntry(null,{...input,board_id:input.board_id||'fbise',session_name:normalizeSessionName(input.session_name),grade:normalizeFbiseGrade(input.grade),stream:normalizeFbiseStream(input.stream),phase_label:input.phase_label||FBISE_PHASE_LABELS[input.phase]},null);
 }

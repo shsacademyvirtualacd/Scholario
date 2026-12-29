@@ -128,9 +128,11 @@ test('PDF bytes validated and unique write-once path, no upload on invalid file,
  const saved1=await svc.uploadTestPaperPdf('new',validPdf());const saved2=await svc.uploadTestPaperPdf('new',validPdf());
  assert.notEqual(saved1.path,saved2.path);assert.equal(uploads.length,2);
  assert.ok(uploads.every(x=>x.options.upsert===false));
- const student=readFileSync('src/components/tests/FbiseScheduleStudentPanel.tsx','utf8');
+ const student=readFileSync('src/components/tests/AssessmentCentre.tsx','utf8');
  assert.doesNotMatch(student,/getTestPaperSignedUrl|createSignedUrl/);
- assert.match(student,/Open & submit/);assert.match(student,/30000/);
+ assert.match(student,/stage==='live'.*Open assessment/);
+ assert.match(student,/role==='admin'\?30000:10000/);
+ assert.match(student,/!isImportedExamOpen\(e,Date.now\(\)\)/);
 });
 
 test('role-authorized timetable remains visible when local identity/stream metadata is incomplete or stale',async()=>{

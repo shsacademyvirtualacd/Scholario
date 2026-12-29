@@ -654,7 +654,7 @@ const LoginPage: React.FC = () => {
               },
               {
                 icon: CheckCircle2,
-                title: 'Rigorous Testing Center',
+                title: 'Rigorous Assessment Centre',
                 desc: 'Proctored written assessments, PDF test papers, and teacher-graded performance feedback.'
               },
               {

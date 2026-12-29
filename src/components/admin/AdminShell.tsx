@@ -76,7 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Academics',
     items: [
       { icon: BookMarked, label: 'Notes', path: '/admin/notes' },
-      { icon: FileCheck2, label: 'Testing Center', path: '/admin/tests' },
+      { icon: FileCheck2, label: 'Assessment Centre', path: '/admin/tests' },
       { icon: ShoppingBag, label: 'Store', path: '/admin/store' },
     ],
   },
