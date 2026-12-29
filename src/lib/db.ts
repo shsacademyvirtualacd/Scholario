@@ -2183,23 +2183,15 @@ export async function getTestsForStudent(_grade: string, _stream?: string, _boar
 /** Admin / Teacher: get all test papers with optional teacher/grade/subject filters */
 export async function getAllTests(reportLoadFailure = false): Promise<TestPaper[]> {
   try {
-    const { data: testsData, error: testsErr } = await (supabase as any)
-      .from('tests')
-      .select('*')
-      .order('created_at', { ascending: false });
+    // PostgREST may cap an otherwise successful read. Verify each complete
+    // directory before presenting counts; a truncated history is not an empty queue.
+    const [testsData, subsData] = await Promise.all([
+      readCompleteDirectory<any>((from,to)=>(supabase as any).from('tests')
+        .select('*',{count:'exact'}).order('created_at',{ascending:false}).order('id').range(from,to)),
+      readCompleteDirectory<any>((from,to)=>(supabase as any).from('test_submissions')
+        .select('id, test_id, status',{count:'exact'}).order('id').range(from,to)),
+    ]);
 
-    if (testsErr) {
-      if (reportLoadFailure) throw testsErr;
-      console.warn('[getAllTests] error:', testsErr);
-      return [];
-    }
-
-    // Fetch submissions to calculate counts
-    const { data: subsData, error: subsError } = await (supabase as any)
-      .from('test_submissions')
-      .select('id, test_id, status');
-
-    if (reportLoadFailure && subsError) throw subsError;
     const subsByTest = new Map<string, { total: number; graded: number }>();
     if (subsData) {
       subsData.forEach((s: any) => {
@@ -2683,14 +2675,18 @@ export async function getSubmissionsForTest(
       }
     }
 
-    const [subsRes, profilesRes] = await Promise.all([
-      (supabase as any).from('test_submissions').select('*').eq('test_id', testId).order('submitted_at', { ascending: false }),
-      supabase.from('profiles').select('id, full_name, email:phone, phone, avatar_url')
-    ]);
-
-    if (subsRes.error) throw subsRes.error;
-    const subs = subsRes.data || [];
-    const profiles = profilesRes.data || [];
+    const subs = await readCompleteDirectory<any>((from,to)=>(supabase as any).from('test_submissions')
+      .select('*',{count:'exact'}).eq('test_id',testId).order('submitted_at',{ascending:false}).order('id').range(from,to));
+    if(subs.some(s=>s.test_id!==testId))throw new Error('Submission history could not be verified.');
+    // Profiles are optional display enrichment. Only request IDs found on
+    // this paper, in bounded batches under the existing row-level controls.
+    const studentIds = [...new Set<string>(subs.map(s=>s.student_id).filter(id=>typeof id==='string'&&id))];
+    const profiles: any[]=[];
+    for(let i=0;i<studentIds.length;i+=100){
+      const batch=studentIds.slice(i,i+100);
+      const response=await (supabase as any).from('profiles').select('id, full_name, email:phone, phone, avatar_url').in('id',batch);
+      if(!response.error&&Array.isArray(response.data))profiles.push(...response.data.filter((p:any)=>batch.includes(p.id)));
+    }
     const profileMap = new Map(profiles.map((p: any) => [p.id, p]));
 
     const merged = subs.map((s: any) => {
