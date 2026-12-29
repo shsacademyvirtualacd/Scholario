@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/assessment-centre.yml'
       - 'src/components/tests/**'
+      - 'src/components/teacher/TestUploadModal.tsx'
+      - 'src/components/teacher/TeacherSubmissionsPanel.tsx'
+      - 'src/pages/student/StudentDashboardPage.tsx'
+      - 'functions/api/tests/**'
       - 'src/pages/**/*TestsPage.tsx'
       - 'src/lib/assessmentCentreState.ts'
       - 'src/lib/fbiseScheduleImportService.ts'
@@ -35,10 +39,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install locked dependencies
         run: bun install --frozen-lockfile --ignore-scripts
-      - name: Check lifecycle, timetable imports, PDF handling and release rules
+      - name: Check publishing, submission history, grading and legacy access protections
         run: >-
           node --import tsx --test
           tests/assessment-centre.test.ts
+          tests/exam-staff-writes.test.mjs
+          tests/student-test-refresh.test.mjs
+          tests/exam-release-safety.test.mjs
           tests/astra-test-session-workspace.test.ts
           tests/fbise-schedule-import.test.ts
           tests/fbise-schedule-durable.test.mjs
