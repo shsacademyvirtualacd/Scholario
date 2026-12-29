@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from '../common/PortalMotion';
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -17,6 +18,7 @@ export const AdminDrawer: React.FC<AdminDrawerProps> = ({
   children,
 }) => {
   // Lock background scroll without jumping or resetting scroll position
+  const present = useAnimatedPresence(open);
   useModalScrollLock(open);
 
   // Escape key handler
@@ -32,10 +34,10 @@ export const AdminDrawer: React.FC<AdminDrawerProps> = ({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!present || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 overflow-hidden" role="dialog" aria-modal="true" data-portal-motion="overlay" data-motion-state={motionState(open)} aria-hidden={!open} inert={!open}>
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/45 transition-opacity duration-300 animate-in fade-in"
@@ -44,7 +46,7 @@ export const AdminDrawer: React.FC<AdminDrawerProps> = ({
 
       <div className="absolute inset-y-0 right-0 max-w-full flex pl-0 sm:pl-10 w-full sm:w-auto">
         {/* Panel */}
-        <div className="w-full sm:w-[448px] max-w-full h-full max-h-[100dvh] bg-white flex flex-col shadow-2xl animate-in slide-in-from-right duration-300 ease-out border-l border-[#E5E5E5] overflow-hidden">
+        <div data-motion-panel="drawer" className="w-full sm:w-[448px] max-w-full h-full max-h-[100dvh] bg-white flex flex-col shadow-2xl animate-in slide-in-from-right duration-300 ease-out border-l border-[#E5E5E5] overflow-hidden">
           {/* Header */}
           <div className="h-16 px-4 sm:px-6 border-b border-[#E5E5E5] flex items-center justify-between shrink-0 bg-white">
             <h2 className="text-base font-bold text-[#111111] truncate mr-2">{title}</h2>
