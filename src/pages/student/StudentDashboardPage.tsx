@@ -12,7 +12,6 @@ import {
   Clock,
   Play,
   Pause,
-  RotateCcw,
   Zap,
   Lock,
   Video,
@@ -44,6 +43,7 @@ import type { ClassSlot, Note, Attendance, ClassOffering, TestPaper } from '../.
 import {useDashboardFloatingAlerts} from '../../components/common/DashboardFloatingAlerts';
 import {assessmentTimePKT} from '../../lib/testDeadline';
 import {nextDashboardAssessment} from '../../lib/dashboardHomePresentation';
+import {advanceFocusTimer, initialFocusTimer, resetFocusTimer, selectFocusMode, toggleFocusTimer} from '../../lib/focusTimer';
 import {
   getPKTNow,
   classWidgetState,
@@ -66,48 +66,34 @@ import {
 const FocusTimerCard: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(true);
   const timerBodyPresent = useAnimatedPresence(isExpanded);
-  const FOCUS_SECS = 25 * 60;
-  const BREAK_SECS = 5 * 60;
-
-  const [mode, setMode] = useState<'focus' | 'break'>('focus');
-  const [seconds, setSeconds] = useState(FOCUS_SECS);
-  const [running, setRunning] = useState(false);
-  const [sessions, setSessions] = useState(0);
-
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-
+  const [timer, setTimer] = useState(initialFocusTimer);
+  const { mode, sessions } = timer;
+  const running = timer.deadline !== null;
+  const seconds = Math.ceil(timer.remainingMs / 1000);
   useEffect(() => {
-    if (running) {
-      timerRef.current = setInterval(() => {
-        setSeconds((prev) => {
-          if (prev <= 1) {
-            if (mode === 'focus') {
-              setSessions((s) => s + 1);
-              setMode('break');
-              return BREAK_SECS;
-            } else {
-              setMode('focus');
-              return FOCUS_SECS;
-            }
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+    if (!running) return;
+    const update = () => {
+      const now = Date.now();
+      setTimer(previous => advanceFocusTimer(previous, now));
     };
-  }, [running, mode]);
+    // On a throttled or suspended tab, resume from the wall clock rather than
+    // treating each delayed callback as a single elapsed second.
+    const interval = setInterval(update, 1000);
+    window.addEventListener('focus', update);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', update);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [running]);
 
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   const timeFormatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-
   const reset = () => {
-    setRunning(false);
-    setSeconds(mode === 'focus' ? FOCUS_SECS : BREAK_SECS);
+    const now = Date.now();
+    setTimer(previous=>resetFocusTimer(previous,now));
   };
 
   return (
@@ -156,9 +142,8 @@ const FocusTimerCard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setMode('focus');
-                  setSeconds(FOCUS_SECS);
-                  setRunning(false);
+                  const now=Date.now();
+                  setTimer(previous=>selectFocusMode(previous,'focus',now));
                 }}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   mode === 'focus'
@@ -171,9 +156,8 @@ const FocusTimerCard: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setMode('break');
-                  setSeconds(BREAK_SECS);
-                  setRunning(false);
+                  const now=Date.now();
+                  setTimer(previous=>selectFocusMode(previous,'break',now));
                 }}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   mode === 'break'
@@ -198,7 +182,7 @@ const FocusTimerCard: React.FC = () => {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setRunning((r) => !r)}
+                onClick={() => {const now=Date.now();setTimer(previous=>toggleFocusTimer(previous,now));}}
                 className="min-h-[44px] min-w-[44px] px-4 py-2 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
               >
                 {running ? <Pause size={14} /> : <Play size={14} />}
@@ -210,7 +194,7 @@ const FocusTimerCard: React.FC = () => {
                 className="min-h-[44px] min-w-[44px] p-2 text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-xl transition-colors cursor-pointer flex items-center justify-center"
                 title="Reset timer"
               >
-                <RotateCcw size={16} />
+                <span className="text-xs font-semibold">Reset</span>
               </button>
             </div>
           </div>
