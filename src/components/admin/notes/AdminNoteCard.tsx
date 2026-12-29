@@ -1,3 +1,4 @@
+import { AnimatedSurface } from "../../common/PortalMotion";
 import React, { useState, useRef, useEffect } from 'react';
 import { FileText, Image as ImageIcon, Eye, Download, MoreVertical, Trash2, Loader2, Check } from 'lucide-react';
 import type { Note } from '../../../types';
@@ -187,8 +188,8 @@ export const AdminNoteCard: React.FC<AdminNoteCardProps> = ({
                 <MoreVertical size={16} />
               </button>
 
-              {menuOpen && (
-                <div className="absolute right-0 bottom-full mb-1 w-44 bg-white dark:bg-[#1E1E22] border border-[#E5E5E5] dark:border-[#2E2E33] rounded-xl shadow-xl py-1 z-20 animate-in fade-in zoom-in-95 duration-150">
+              <AnimatedSurface open={menuOpen} kind="popover">{() => (
+<div className="absolute right-0 bottom-full mb-1 w-44 bg-white dark:bg-[#1E1E22] border border-[#E5E5E5] dark:border-[#2E2E33] rounded-xl shadow-xl py-1 z-20 animate-in fade-in zoom-in-95 duration-150">
                   <button
                     type="button"
                     onClick={() => {
@@ -224,7 +225,7 @@ export const AdminNoteCard: React.FC<AdminNoteCardProps> = ({
                     <span>Delete Note...</span>
                   </button>
                 </div>
-              )}
+)}</AnimatedSurface>
             </div>
           )}
         </div>
