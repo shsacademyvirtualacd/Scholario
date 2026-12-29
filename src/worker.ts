@@ -40,6 +40,7 @@ import { handleWrittenTestsRequest, scopeFor, paperDeadline, withinPublishedSess
 import { readWrittenExamSchedules, withinWrittenSchedule } from '../functions/_lib/writtenScheduleAccess';
 import { handleStudentSections } from '../functions/api/admin/student-sections';
 import { handleStudentClassMeeting } from '../functions/api/student-class-meeting';
+import { handleFirstRegistration } from '../functions/api/first-registration';
 import { handleStudentDataRights } from '../functions/api/student-data-rights';
 import { handleFeeSettings } from '../functions/api/fee-settings';
 import { handleFeeReceipt } from '../functions/api/fee-receipts';
@@ -178,6 +179,7 @@ export default {
     if (normalizedPath === '/api/account/export-data' || normalizedPath === '/api/account/request-deletion') {
       return handleStudentDataRights(request, env, normalizedPath.endsWith('export-data') ? 'export' : 'deletion');
     }
+    if (normalizedPath === '/api/first-registration') return handleFirstRegistration(request,env);
     if (normalizedPath === '/api/student-class-meeting') return handleStudentClassMeeting(request, env);
 
     if (normalizedPath === '/api/admin/manual-student') return handleManualStudent(request, env, 'create');
