@@ -1,7 +1,8 @@
-import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, isPremiumBooklet, GUEST_RECOVERY_DOWNLOAD_LIMIT, gradeOf, tuitionIncludes, bookletDownloadName } from './components/store/bookletPolicy';
+import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, ENGLISH_LITERATURE_SKU, isPremiumBooklet, GUEST_RECOVERY_DOWNLOAD_LIMIT, gradeOf, tuitionIncludes, bookletDownloadName } from './components/store/bookletPolicy';
 // R2 objects under this prefix are never served through the chat attachment handler.
 const prefix = 'private-bookstore/v1/';
 const books: Record<string, string> = {
+  [ENGLISH_LITERATURE_SKU]: 'fa6616af590ef8aa213d820552833aeca1d7bdc9fa7fa4b08a36e1d10e05825b',
   [ENGLISH_GRAMMAR_SKU]: '525dc751b600c670d5644544fbf69f4c46b54536e492454784c834f8d559515f',
   [URDU_GRAMMAR_SKU]: 'a0c53e2b4478c624c8116ebc917639493a2ca9e2b1008a1773dfc06ba5a0e536',
   'tarjuma-tul-quran':
