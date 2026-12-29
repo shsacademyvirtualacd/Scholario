@@ -20,6 +20,7 @@ import {
 import type { TestPaper, TestSubmission } from '../../types';
 import { uploadTestSubmissionToR2, downloadSubmissionBlob } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
+import { verifiedStandardSubmissionReceipt } from '../../lib/studentTestRefresh';
 import { MathText } from '../common/MathText';
 import {
   formatProperName,
@@ -35,6 +36,9 @@ interface StudentSubmissionPanelProps {
   submissionHistoryVerified?: boolean;
   onOpenTestViewer: (test: TestPaper) => void;
   onOpenSubmissionViewer: (sub: TestSubmission) => void;
+  onSubmissionStart: (test: TestPaper) => boolean;
+  onSubmissionFailure: (test: TestPaper, message: string) => void;
+  uploadPending?: boolean;
   onSubmissionSuccess: (newSub: TestSubmission) => void;
   onBackToList?: () => void;
 }
@@ -45,6 +49,9 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
   submissionHistoryVerified = true,
   onOpenTestViewer,
   onOpenSubmissionViewer,
+  onSubmissionStart,
+  onSubmissionFailure,
+  uploadPending = false,
   onSubmissionSuccess,
   onBackToList,
 }) => {
@@ -101,10 +108,12 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
 
   const handleUploadSubmission = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !selectedTest || uploading || isGraded) return;
+    if (!file || !selectedTest || uploading || uploadPending || isGraded) return;
     if (!submissionHistoryVerified) { setError('Unable to verify submission history. Refresh and retry.'); return; }
     if (submissionUnavailable || Date.now() > dueDate.getTime()) { setError('Submission window closed.'); return; }
 
+    if (!profile?.id) { setError('Please sign in again before submitting. Keep your original file.'); return; }
+    if (!onSubmissionStart(selectedTest)) return;
     setUploading(true);
     setProgress(0);
     setError(null);
@@ -130,15 +139,17 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
         (pct) => setProgress(pct)
       );
 
-      const createdSub = result.submission;
-      if (!createdSub?.id || createdSub.test_id !== selectedTest.id) throw new Error('Upload not confirmed. Refresh and verify the submission.');
+      const createdSub = verifiedStandardSubmissionReceipt(result, profile.id, selectedTest.id, file.size);
 
       setFile(null);
       setShowReupload(false);
       onSubmissionSuccess(createdSub);
     } catch (err: any) {
       console.error('Submission upload error:', err);
-      setError(err.message || 'Failed to upload answer sheet. Please retry.');
+      const message = typeof err?.message === 'string' && err.message.length <= 350 && !/<(?:html|!doctype)/i.test(err.message)
+        ? err.message : 'Failed to confirm the answer sheet. Keep your original file.';
+      setError(message);
+      onSubmissionFailure(selectedTest, message);
     } finally {
       setUploading(false);
     }
@@ -327,7 +338,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
             </div>
 
             {/* Re-upload button (Respecting existing rule: allowed if !isGraded) */}
-            {submissionHistoryVerified && !isGraded && !submissionUnavailable && (
+            {submissionHistoryVerified && !isGraded && !submissionUnavailable && !uploadPending && (
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
@@ -371,7 +382,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 type="file"
                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
                 onChange={handleFileChange}
-                disabled={!submissionHistoryVerified || uploading || submissionUnavailable || isGraded}
+                disabled={!submissionHistoryVerified || uploading || uploadPending || submissionUnavailable || isGraded}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed z-10"
               />
 
@@ -422,13 +433,13 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
                 )}
                 <button
                   type="submit"
-                  disabled={!submissionHistoryVerified || uploading || submissionUnavailable || isGraded}
+                  disabled={!submissionHistoryVerified || uploading || uploadPending || submissionUnavailable || isGraded}
                   className="min-h-[44px] min-w-[44px] w-full py-2.5 px-5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-black text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shadow-xs disabled:opacity-50"
                 >
                   {uploading ? (
                     <>
                       <Loader2 size={16} className="animate-spin" />
-                      <span>Uploading ({progress}%)...</span>
+                      <span>{progress >= 100 ? 'Verifying submission…' : `Uploading (${progress}%)…`}</span>
                     </>
                   ) : (
                     <>
