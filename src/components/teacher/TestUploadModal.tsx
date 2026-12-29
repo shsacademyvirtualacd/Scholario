@@ -4,9 +4,10 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { getAllOfferings, getOfferingsForTeacher, getTaxonomy, uploadTestPaperToR2 } from '../../lib/db';
 import { normalizeBoardKey, normalizeGradeKey } from '../../lib/taxonomy';
 import { parseTestDeadline } from '../../lib/testDeadline';
+import { assessmentExaminer } from '../../lib/assessmentExaminer';
 import type { TestPaper } from '../../types';
 
-type Choice = { id:string; board:string; grade:string; subject:string; stream:string; teacherId:string|null; teacher:string };
+type Choice = { id:string; board:string; grade:string; subject:string; stream:string; teacherId:string|null; teacher:string; examinerReady:boolean };
 const distinct = (values:string[]) => Array.from(new Set(values)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
 const datePKT = (ms:number) => new Date(ms + 5 * 3600000).toISOString().slice(0,10);
 
@@ -33,11 +34,9 @@ export default function AddTest({admin, onSuccess, onCancel, onOnline}:{
         const board=normalizeBoardKey(o.class?.board_id||o.board_id), grade=normalizeGradeKey(o.class?.grade||o.grade);
         const subject=String(o.subject?.name||o.subject_name||'').trim(), stream=o.stream_id?streams.get(o.stream_id):'all';
         if(!o.id||!board||board==='ielts'||!grade||!subject||!stream)return [];
-        const t=o.teacher;
-        if(!admin && t?.user_id!==profile.id && o.teacher_id!==profile.id)return [];
-        const assigned=t?.is_active && !t.directory_archived_at && t.user_id && t.full_name;
-        return [{id:o.id,board,grade,subject,stream,teacherId:assigned?t!.id:null,
-          teacher:assigned?t!.full_name:admin?'Administration':profile.full_name||'Class teacher'}];
+        const examiner=assessmentExaminer(o,admin,profile.id);
+        if(!examiner)return [];
+        return [{id:o.id,board,grade,subject,stream,...examiner}];
       });
       setOptions(choices);
       const boards=distinct(choices.map(c=>c.board));
@@ -53,6 +52,7 @@ export default function AddTest({admin, onSuccess, onCancel, onOnline}:{
     if(lock.current)return;
     const due=date+'T'+time+':00+05:00';
     if(!profile?.id||!selected||!title.trim()||!file)return setError('Select a class and add a title and question paper.');
+    if(!selected.examinerReady)return setError('The assigned teacher account needs verification before publishing. Check the Faculty directory.');
     if(!Number.isInteger(Number(marks))||Number(marks)<1||Number(marks)>10000)return setError('Enter whole marks between 1 and 10,000.');
     if(!(parseTestDeadline(due)>Date.now()))return setError('Choose a future deadline in Pakistan time.');
     if(!file.size||file.size>25*1024*1024||!/[.](pdf|png|jpe?g)$/i.test(file.name))return setError('Choose a PDF, JPG or PNG up to 25 MB.');
@@ -77,7 +77,7 @@ export default function AddTest({admin, onSuccess, onCancel, onOnline}:{
       <label className="at-wide">Subject<select required value={choice} onChange={e=>setChoice(e.target.value)}><option value="">Select subject</option>{subjects.map(s=><option key={s.id} value={s.id}>{s.subject}{s.stream!=='all'?' / '+s.stream:''} — {s.teacher}</option>)}</select></label>
       <label className="at-wide">Test title<input required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Chapter 3 — Atomic Structure" /></label>
       <label>Total marks<input type="number" min={1} max={10000} step={1} required value={marks} onChange={e=>setMarks(e.target.value)}/></label>
-      <div className="at-grader">Grading<strong>{selected?.teacher||'Choose a subject'}</strong></div>
+      <div className="at-grader">Grading<strong>{selected?.teacher||'Choose a subject'}</strong>{selected&&!selected.examinerReady&&<small role="status">The assigned teacher must have a verified active account. Refresh classes after the link is corrected.</small>}{selected&&!selected.examinerReady&&<button type="button" className="at-link" onClick={()=>setRetry(x=>x+1)}>Refresh classes</button>}</div>
       <label>Due date<input type="date" min={datePKT(Date.now())} required value={date} onChange={e=>setDate(e.target.value)}/></label>
       <label>Due time (PKT)<input type="time" required value={time} onChange={e=>setTime(e.target.value)}/></label>
       <label className="at-wide at-file"><span><FilePlus2 size={18}/>Question paper</span><small>PDF, JPG or PNG up to 25 MB</small><input type="file" required accept=".pdf,.jpg,.jpeg,.png" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
@@ -85,6 +85,6 @@ export default function AddTest({admin, onSuccess, onCancel, onOnline}:{
     </fieldset>}
     {error&&<p role="alert" className="at-error">{error}</p>}
     <p>Publishing makes this test available immediately to eligible students.</p>
-    <div className="at-actions"><button className="at-btn" type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="submit" disabled={busy||!options.length} className="at-btn at-main">{busy?progress===100?'Saving…':'Uploading '+progress+'%':'Publish test'}</button></div>
+    <div className="at-actions"><button className="at-btn" type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="submit" disabled={busy||!options.length||!!(selected&&!selected.examinerReady)} className="at-btn at-main">{busy?progress===100?'Saving…':'Uploading '+progress+'%':'Publish test'}</button></div>
   </form>;
 }
