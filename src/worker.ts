@@ -144,6 +144,14 @@ async function writtenPhoto(request: Request, env: Env, url: URL) {
 }
 
 export default {
+  async scheduled(_event:unknown, env:Env, ctx:{waitUntil:(task:Promise<unknown>)=>void}) {
+    // Fixed Scholario origin, never supplied by a request.
+    const key=env.SUPABASE_SERVICE_ROLE_KEY||env.SCHOLARIO_PROVISIONING_SERVICE_KEY;
+    if(!key)return;
+    ctx.waitUntil(fetch('https://rxgrxjlyrfzojvirkhdc.supabase.co/functions/v1/assessment-start-notify',{
+      method:'POST',headers:{Authorization:'Bearer '+key,apikey:key,'Content-Type':'application/json'},body:'{}'
+    }).then(response=>{if(!response.ok)console.warn('Assessment start notification dispatch unavailable',response.status);}).catch(()=>console.warn('Assessment start notification dispatch failed')));
+  },
   async fetch(request: Request, env: Env, ctx: any): Promise<Response> {
     const url = new URL(request.url);
 
