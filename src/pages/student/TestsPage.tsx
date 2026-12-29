@@ -9,10 +9,8 @@ import {
   Headphones,
   PenTool,
   X,
-  Calendar,
 } from 'lucide-react';
 import StudentShell from '../../components/student/StudentShell';
-import { StudentPageHeader } from '../../components/student/shared/StudentPageHeader';
 import { StudentBottomSheet } from '../../components/student/shared/StudentBottomSheet';
 import { StudentListSkeleton } from '../../components/student/shared/StudentSkeleton';
 import StudentTestCard from '../../components/student/StudentTestCard';
@@ -20,7 +18,7 @@ import StudentSubmissionPanel from '../../components/student/StudentSubmissionPa
 import TestViewerModal from '../../components/common/TestViewerModal';
 import PdfViewer from '../../components/ui/PdfViewer';
 import { WrittenTestExamModal } from '../../components/student/WrittenTestExamModal';
-import AssessmentCentre, { AssessmentNavigation } from '../../components/tests/AssessmentCentre';
+import { AssessmentHeading } from '../../components/tests/AssessmentCentre';
 import { IELTSListeningCenter } from '../../components/ielts/IELTSListeningCenter';
 import { IELTSReadingCenter } from '../../components/ielts/IELTSReadingCenter';
 import { IELTSWritingCenter } from '../../components/ielts/IELTSWritingCenter';
@@ -62,22 +60,12 @@ export const TestsPage: React.FC = () => {
 
 const StudentTestsContent: React.FC = () => {
   const { profile } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const studentId = profile?.id || '';
   const studentClassId = profile?.class_id || profile?.class?.id || null;
   const studentGrade = profile?.class?.grade || (profile as any)?.grade || '10';
   const studentStreamId = profile?.stream_id || profile?.stream_obj?.id || null;
   const studentStream = profile?.stream_obj?.name || (profile as any)?.stream || '';
-  const sectionTab: 'test-sessions' | 'fbise-schedule' | 'tests' =
-    searchParams.get('tab') === 'tests' || searchParams.get('tab') === 'class-test'
-      ? 'tests'
-      : 'test-sessions';
-  const setSectionTab = (tab: 'test-sessions' | 'fbise-schedule' | 'tests') => {
-    const next = new URLSearchParams(searchParams);
-    if (tab === 'test-sessions') next.delete('tab');
-    else next.set('tab', tab);
-    setSearchParams(next);
-  };
   const studentBoardId =
     profile?.board_id ||
     (typeof profile?.board === 'string' ? profile.board : profile?.board?.id) ||
@@ -200,7 +188,6 @@ const StudentTestsContent: React.FC = () => {
     onAny: fetchData,
   });
 
-  useRealtimeTable({ table:'test_schedule_entries', debounceMs:1500, onAny:fetchData });
   useRealtimeTable({ table:'test_sessions', debounceMs:1500, onAny:fetchData });
 
   const submissionByTestId = useMemo(() => {
@@ -309,33 +296,6 @@ const StudentTestsContent: React.FC = () => {
   const selectedTest = selectedTestId
     ? activeTestsList.find(t => t.id === selectedTestId) ?? null
     : activeTestsList[0] ?? null;
-  const openLinkedPaper = async (id: string) => {
-    // A newly published or newly linked paper may not have existed when this
-    // page mounted. Request current server authorization and submission state.
-    const fresh = await fetchData();
-    if (!mounted.current) return;
-    if (!fresh) { window.alert('Assessment refresh in progress. Please retry.'); return; }
-    const standard = fresh.standard.ok ? fresh.standard.data : null;
-    const written = fresh.written.ok ? fresh.written.data : null;
-    const paper = standard?.tests.find(t => t.id === id) ?? written?.tests.find(t => t.id === id);
-    if (!paper) {
-      window.alert('This test is not open or could not be verified. Refresh or ask your teacher to check the paper link.');
-      return;
-    }
-    const sub = standard?.submissions.find(s => s.test_id === id) ?? written?.submissions.find(s => s.test_id === id);
-    if ('paper_access' in paper && paper.paper_access !== 'open' && !sub) {
-      window.alert('This assessment is not currently open.');
-      return;
-    }
-    setActiveTab(sub ? (sub.status === 'graded' ? 'graded' : 'submitted') : Date.now() <= deadline(paper.due_date) ? 'todo' : 'overdue');
-    setActiveSubject('All');
-    setTestTypeFilter('all');
-    setSearchTerm('');
-    setSelectedTestId(id);
-    setSectionTab('tests');
-    setMobileDetailOpen(true);
-  };
-
   const currentSubmission = selectedTest
     ? submissionByTestId.get(selectedTest.id)
     : undefined;
@@ -411,7 +371,7 @@ const StudentTestsContent: React.FC = () => {
       }
       setActiveWrittenExamTest(exam);
     } catch {
-      if (mounted.current) window.alert('Unable to verify the schedule and submission history. Please retry.');
+      if (mounted.current) window.alert('Unable to verify the test and submission history. Please retry.');
     } finally {
       if (mounted.current) setStartingWritten(false);
     }
@@ -425,13 +385,7 @@ const StudentTestsContent: React.FC = () => {
       {writtenUnavailable && <p role="alert">Written assessments temporarily unavailable; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
       {unavailable && <p role="alert">Class papers or submission history could not be loaded; any existing results are last verified only. <button onClick={fetchData}>Retry</button></p>}
       <div className="space-y-6 max-w-7xl mx-auto pb-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:pb-12">
-        <AssessmentNavigation role="student" active={sectionTab} onSelect={tab=>setSectionTab(tab as typeof sectionTab)} items={[
-          {key:'test-sessions',label:'My exams',detail:'Upcoming and open exams',icon:Calendar,id:'student-tab-test-sessions'},
-          {key:'tests',label:'My work & results',detail:'Submit papers and review marks',icon:FileCheck2,id:'student-tab-class-tests'}
-        ]}/>
-        {sectionTab === 'test-sessions' ? (
-          <AssessmentCentre key={'student:'+studentId} role="student" userId={studentId} onOpenLinkedTest={openLinkedPaper}/>
-        ) : (
+        <AssessmentHeading title="My tests" detail="Open a test, submit your work or check your marks." />
         <>
         {/* IELTS Practice Studios Bar (shown only for IELTS students) */}
         {isIelts && (
@@ -677,7 +631,6 @@ const StudentTestsContent: React.FC = () => {
         </>
         )}
         </>
-        )}
       </div>
 
       {/* ── Filters Bottom Sheet Modal ── */}
