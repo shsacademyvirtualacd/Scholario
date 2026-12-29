@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   AlertTriangle,
-  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -27,7 +26,6 @@ import PortalModal from '../common/PortalModal';
 import TestSetupModal from './TestSetupModal';
 import { getAllTeachers } from '../../lib/db';
 import { useAuth } from '../../features/auth/AuthContext';
-import { isValidOptionalUrl } from '../../lib/testSessionService';
 import {
   DEFAULT_SESSION_NAME,
   DEFAULT_WINDOW_DAYS_BEFORE,
@@ -39,7 +37,7 @@ import {
   FBISE_SESSION_START_DATE,
   FBISE_STREAM_CHIP_STYLE,
   FBISE_STREAMS_BY_GRADE,
-  createFbiseEntry,
+  normalizeBoardForMatch,
   deleteFbiseBatch,
   deleteFbiseEntry,
   flagDuplicateDraftRows,
@@ -167,12 +165,12 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
       const [e, b, t, s] = await Promise.all([
         listFbiseEntriesAdmin(),
         listFbiseBatches(),
-        getAllTeachers().catch(() => []),
+        getAllTeachers(),
         getFbiseScheduleSettings(),
       ]);
-      setEntries(e);
+      setEntries(e.filter(row => row.batch_id && normalizeBoardForMatch(row.board_id) === 'fbise'));
       setBatches(b);
-      setTeachers(t);
+      setTeachers(t.filter(teacher => teacher.is_active && !teacher.directory_archived_at && !!teacher.user_id));
       setSettings(s);
       setWindowDaysDraft(String(s.window_days_before));
       setAllowSundayDraft(s.allow_sunday_override);
@@ -221,10 +219,12 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         });
         const enriched = rows.map((row) => {
           if (!row.teacher_name) return row;
-          const match = teachers.find(
+          const matches = teachers.filter(
             (t) => t.full_name?.trim().toLowerCase() === row.teacher_name.trim().toLowerCase()
           );
-          if (!match) return row;
+          // Never assign by name when two staff members share it.
+          if (matches.length !== 1) return row;
+          const match = matches[0];
           return {
             ...row,
             teacher_id: match.id,
@@ -357,6 +357,20 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
     if (validationIssues.length > 0) {
       toast.error(formatDraftValidationError(validationIssues));
       return;
+    }
+    if (publishImmediately) {
+      const unready = selectedRows.filter(row => !row.teacher_id || !row.teacher_user_id ||
+        !teachers.some(t => t.id === row.teacher_id && t.user_id === row.teacher_user_id) ||
+        !row.total_marks || Number(row.total_marks) > 10000);
+      if (unready.length) {
+        toast.error('Check rows ' + unready.slice(0,5).map(r=>r.sourceRowNumber).join(', ') +
+          '. Assign an active examiner and enter marks from 1 to 10,000, or save as drafts.');
+        return;
+      }
+      if (selectedRows.some(row => Date.parse(row.test_date+'T'+row.start_time?.slice(0,5)+':00+05:00') <= Date.now())) {
+        toast.error('Only upcoming exams can be scheduled. Correct past start times or save as drafts.');
+        return;
+      }
     }
     setSavingBatch(true);
     try {
@@ -564,7 +578,18 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
 
   const handleSaveEntryModal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingEntry) return;
+    if (!editingEntry?.id || !editingEntry.batch_id || normalizeBoardForMatch(editingEntry.board_id) !== 'fbise') {
+      toast.error('Use Exam schedule for single assessments.');
+      return;
+    }
+    if (editingEntry.status==='published' && (!editingEntry.teacher_id || !editingEntry.teacher_user_id || !editingEntry.total_marks)) {
+      toast.error('Assign an examiner and enter total marks before scheduling.');
+      return;
+    }
+    if (editingEntry.status==='published' && Date.parse(editingEntry.test_date+'T'+editingEntry.start_time?.slice(0,5)+':00+05:00') <= Date.now()) {
+      toast.error('Choose a future start time in Pakistan time.');
+      return;
+    }
     if (!editingEntry.subject?.trim() || !editingEntry.test_date || !editingEntry.grade) {
       toast.error('Grade, subject, and test date are required.');
       return;
@@ -572,7 +597,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
     setSavingEntry(true);
     try {
       const payload = {
-        board_id: 'fbise',
+        board_id: editingEntry.board_id,
         session_name: editingEntry.session_name?.trim() || DEFAULT_SESSION_NAME,
         grade: normalizeFbiseGrade(editingEntry.grade) || editingEntry.grade,
         stream: editingEntry.stream || '',
@@ -594,13 +619,8 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         result_summary: editingEntry.result_summary?.trim() || null,
         status: (editingEntry.status || 'draft') as FbiseEntryStatus,
       };
-      if (editingEntry.id) {
-        await updateFbiseEntry(editingEntry.id, payload, currentUserId, editingEntry.updated_at || '');
-        toast.success('Schedule entry updated.');
-      } else {
-        await createFbiseEntry(payload, currentUserId);
-        toast.success('Schedule entry created.');
-      }
+      await updateFbiseEntry(editingEntry.id, payload, currentUserId, editingEntry.updated_at || '');
+      toast.success('Timetable row updated.');
       setEditingEntry(null);
       await loadData();
     } catch (err: any) {
@@ -654,10 +674,10 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
         <div className="space-y-1">
           <div className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Settings className="w-4 h-4 text-violet-600" />
-            FBISE Session Settings (PKT)
+            Paper preparation settings (PKT)
           </div>
           <p className="text-xs text-slate-600">
-            Session starts <span className="font-semibold text-slate-900">{formatScheduleDateChip(settings.session_start_date || FBISE_SESSION_START_DATE)}</span>. Add Test window opens{' '}
+            Session starts <span className="font-semibold text-slate-900">{formatScheduleDateChip(settings.session_start_date || FBISE_SESSION_START_DATE)}</span>. Examiner preparation opens{' '}
             <span className="font-semibold text-violet-700">{settings.window_days_before} days</span> before each test.
           </p>
         </div>
@@ -700,32 +720,13 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
           <div>
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
               <FileSpreadsheet className="w-5 h-5 text-violet-600" />
-              Import Schedule Spreadsheet
+              Import an FBISE timetable
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Upload .xlsx or .csv schedules, review rows, fix issues, and publish. Times are PKT.
+              Upload an .xlsx or .csv timetable in Pakistan time. Match each row to a registered subject and stream.
+              Choose General for a class without a stream. Use Exam schedule to create a single exam.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              setEditingEntry({
-                grade: '9',
-                stream: 'Biology',
-                session_name: DEFAULT_SESSION_NAME,
-                phase: 'round_1',
-                phase_label: 'Round 1',
-                test_date: '',
-                start_time: '16:00',
-                end_time: '17:30',
-                status: 'draft',
-              })
-            }
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold hover:bg-violet-100 cursor-pointer"
-          >
-            <Calendar className="w-4 h-4" />
-            Add Single Row
-          </button>
         </div>
 
         {/* Optional defaults */}
@@ -753,6 +754,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
               className="w-full min-h-[44px] rounded-xl border border-violet-200 bg-white px-2.5 text-xs text-slate-900"
             >
               <option value="">Auto</option>
+              <option value="General">General</option>
               {(defaultGrade
                 ? FBISE_STREAMS_BY_GRADE[defaultGrade] || []
                 : ['Biology', 'Computer', 'Pre-Medical', 'Pre-Engineering', 'ICS']
@@ -1289,7 +1291,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                 className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-white border border-violet-200 text-violet-700 text-xs sm:text-sm font-bold hover:bg-violet-50 disabled:opacity-60 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                Save as Draft
+                Save as draft
               </button>
               <button
                 type="button"
@@ -1298,7 +1300,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                 className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-violet-600 text-white text-xs sm:text-sm font-bold hover:bg-violet-700 disabled:opacity-60 cursor-pointer"
               >
                 {savingBatch ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                Publish {checkedCount} {checkedCount === 1 ? 'row' : 'rows'}
+                Schedule {checkedCount} {checkedCount === 1 ? 'row' : 'rows'}
               </button>
             </div>
           </div>
@@ -1308,7 +1310,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
       {/* Published & Draft Schedule */}
       <div className="rounded-2xl bg-white border border-violet-100 p-4 sm:p-5 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <h3 className="text-base font-bold text-slate-900">Published &amp; Draft Schedule</h3>
+          <h3 className="text-base font-bold text-slate-900">Imported FBISE exams</h3>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1462,7 +1464,7 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                     const statusMeta = getScheduleStatusMeta(entry);
                     const phaseStyle = FBISE_PHASE_CHIP_STYLE[entry.phase] || FBISE_PHASE_CHIP_STYLE.custom;
                     const hasTeacher = Boolean(
-                      entry.teacher_id || entry.teacher_user_id || String(entry.teacher_name || '').trim()
+                      entry.teacher_id && entry.teacher_user_id && teachers.some(t => t.id === entry.teacher_id && t.user_id === entry.teacher_user_id)
                     );
 
                     return (
@@ -1530,16 +1532,16 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
                                 Assign teacher
                               </button>
                             )}
-                            <button
+                            {hasTeacher && entry.status==='published' && !!entry.total_marks && <button
                               type="button"
                               onClick={() => setSetupEntry(entry)}
                               className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold hover:bg-violet-100 cursor-pointer"
                             >
                               <FileText className="w-3.5 h-3.5" />
                               {entry.linked_test_id || entry.test_url || entry.paper_file_path
-                                ? 'Update Test'
-                                : 'Add Test'}
-                            </button>
+                                ? 'Review paper'
+                                : 'Prepare paper'}
+                            </button>}
                             <button
                               type="button"
                               onClick={() => setEditingEntry(entry)}
