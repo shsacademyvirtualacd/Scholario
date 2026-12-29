@@ -174,7 +174,7 @@ export default function AssessmentCentre({role,scope,ielts}:Props) {
         <div className="at-line"><button className="at-btn" onClick={()=>{open(null);void fetchData();}}><ArrowLeft size={16}/>All tests</button>
           <button className="at-btn" disabled={loading} onClick={()=>{setRevision(n=>n+1);void fetchData();}}><RefreshCw size={15}/>Refresh</button></div>
         {paper?<TeacherSubmissionsPanel key={paper.id} selectedTest={paper} revision={revision} onOpenTestViewer={setView} onOpenSubmissionViewer={setAnswer}/>
-          :written?<><h2>{written.title}</h2><WrittenTestSubmissionsList key={written.id} filterTestId={written.id} isTeacher={!admin} teacherScope={scope}/></>
+          :written?<><h2>{written.title}</h2><WrittenTestSubmissionsList key={written.id} filterTestId={written.id} isTeacher={!admin} teacherScope={scope} revision={revision} onQueueChanged={()=>void fetchData()}/></>
           :<p role="status">{loading?'Loading submissions…':'This test is unavailable. Return to all tests or refresh.'}</p>}
       </section>:<>
         <div className="at-tools"><label><Search size={18}/><input type="search" aria-label="Search tests" placeholder="Search by title, subject or grade" value={query} onChange={e=>setQuery(e.target.value)}/></label>
