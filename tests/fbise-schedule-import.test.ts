@@ -172,9 +172,9 @@ test('FBISE schedule migration is additive with zero-JOIN RLS and admin-only bat
   }
 });
 
-test('Timetable import and Assessment Centre avoid unsafe rendering and native confirm prompts', () => {
+test('Direct test creation and Assessment Centre avoid unsafe rendering and native confirm prompts', () => {
   for (const file of [
-    'src/components/tests/FbiseScheduleAdminPanel.tsx',
+    'src/components/teacher/TestUploadModal.tsx',
     'src/components/tests/AssessmentCentre.tsx',
   ]) {
     const content = read(file);
@@ -589,7 +589,7 @@ test('student stream mapping, strict filtering for all grades, subject fallback,
   assert.equal(teacherResult.filterStats.droppedByDate, 0);
 });
 
-test('student/teacher portals remove debug breakdown, queries filter server-side with pagination, strict RLS blocks drafts, and Assessment Centre includes schedule rows', async () => {
+test('student/teacher portals remove debug breakdown, queries filter server-side with pagination, strict RLS blocks drafts, and direct tests open without a timetable', async () => {
   const { getGradeQueryVariants } = await import('../src/lib/fbiseScheduleImportService');
   const { UI_VERSION_BADGE } = await import('../src/utils/version');
   assert.equal(UI_VERSION_BADGE, 'UI V3');
@@ -597,20 +597,16 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
   assert.ok(getGradeQueryVariants('Grade 9').includes('IX'));
   assert.ok(!getGradeQueryVariants('Grade 9').includes('10'));
 
-  const studentPanel = read('src/components/tests/AssessmentCentre.tsx');
-  assert.doesNotMatch(studentPanel, /Filter breakdown/i);
-  assert.doesNotMatch(studentPanel, /published rows? found/i);
-  assert.doesNotMatch(studentPanel, /switching phase filter/i);
-  assert.match(studentPanel, /Your scheduled exams will appear when assigned to your class/);
-
-  const teacherPanel = read('src/components/tests/AssessmentCentre.tsx');
-  assert.doesNotMatch(teacherPanel, /Filter breakdown/i);
-  assert.doesNotMatch(teacherPanel, /published rows? found/i);
-  assert.match(teacherPanel, /Your assigned examinations will appear/);
-
-  const adminPanel = read('src/components/tests/FbiseScheduleAdminPanel.tsx');
-  assert.match(adminPanel, /isAdminRole &&/);
-  assert.match(adminPanel, /Filter breakdown/);
+  const studentPanel=read('src/pages/student/TestsPage.tsx');
+  const teacherPanel=read('src/pages/teacher/TeacherTestsPage.tsx');
+  const adminPanel=read('src/pages/admin/AdminTestsPage.tsx');
+  for(const page of [studentPanel,teacherPanel,adminPanel]){
+    assert.doesNotMatch(page,/Filter breakdown|published rows? found|switching phase filter|FbiseScheduleAdminPanel|fbise-schedule|TestSessionsSection/i);
+    assert.match(page,/AssessmentCentre/);
+  }
+  assert.match(studentPanel,/getTestsForStudent/);
+  assert.match(teacherPanel,/isIeltsAuthorized/);
+  assert.ok(adminPanel.includes('role="admin"'));
 
   for (const badgeFile of [
     'src/components/student/shared/StudentPageHeader.tsx',
@@ -638,12 +634,9 @@ test('student/teacher portals remove debug breakdown, queries filter server-side
   assert.match(sessionSvc, /resolveStudentNormalizedStream/);
 
   const sessions = read('src/components/tests/AssessmentCentre.tsx');
-  assert.match(sessions, /listFbiseEntriesForStudent/);
-  assert.match(sessions, /listFbiseEntriesForTeacher/);
-  assert.match(sessions, /listFbiseEntriesAdmin/);
-  assert.match(sessions, /Paper required/);
-  assert.match(sessions, /formatScheduleTimeRangePKT/);
-  assert.match(sessions, /assessmentStage/);
+  assert.match(sessions,/TeacherSubmissionsPanel/);
+  assert.match(sessions,/WrittenTestSubmissionsList/);
+  assert.doesNotMatch(sessions,/parseSpreadsheet|TestSetupModal|Exam schedule/);
 
   const sql = read('supabase/migrations/20261219220000_test_schedule_strict_rls.sql');
   const codeOnly = sql
@@ -743,19 +736,11 @@ test('PortalModal and TestSetupModal enforce portal, mobile sheet, tabs, helper 
   assert.doesNotMatch(setupSrc, /#F4C430/i);
   assert.doesNotMatch(setupSrc, /window\.confirm/);
 
-  const teacherSrc = read('src/components/tests/AssessmentCentre.tsx');
-  const adminSrc = read('src/components/tests/FbiseScheduleAdminPanel.tsx');
-  assert.match(teacherSrc, /TestSetupModal/);
-  assert.match(adminSrc, /TestSetupModal/);
-  assert.match(adminSrc, /PortalModal/);
-
-  const studentSrc = read('src/components/tests/AssessmentCentre.tsx');
-  assert.doesNotMatch(studentSrc, /getTestPaperSignedUrl|createSignedUrl/);
-  assert.match(studentSrc, /await onOpenLinkedTest\(e.linked_test_id\)/);
-  assert.match(studentSrc, /!isImportedExamOpen\(e,Date.now\(\)\)/);
-  assert.doesNotMatch(studentSrc, /expiresIn:\s*3600/);
-  assert.doesNotMatch(studentSrc, /window\.open\(e\.paper_file_path|href=\{e\.paper_file_path/);
-  assert.match(studentSrc, /stage==='live'.*Open assessment/);
+  const studentSrc = read('src/pages/student/TestsPage.tsx');
+  assert.doesNotMatch(studentSrc, /getTestPaperSignedUrl|createSignedUrl|paper_file_path/);
+  assert.ok(studentSrc.includes("test.paper_access === 'open'"));
+  assert.match(studentSrc, /submissionHistoryVerified/);
+  assert.match(studentSrc, /StudentSubmissionPanel/);
 });
 
 test('test-papers storage SQL migration is additive, idempotent, private, and policy-safe', () => {

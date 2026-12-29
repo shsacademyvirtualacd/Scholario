@@ -16,13 +16,21 @@ test('assessment stage requires ready paper then explicit live release during ex
   assert.equal(assessmentStage({...row,status:'draft'},start),'draft');
   assert.equal(assessmentStage({...row,status:'closed'},start),'completed');
 });
-test('all regular roles use one new centre; preserve server-scoped student list and release RPC',()=>{
-  for(const p of ['src/pages/admin/AdminTestsPage.tsx','src/pages/teacher/TeacherTestsPage.tsx','src/pages/student/TestsPage.tsx']){
-    const s=readFileSync(p,'utf8');assert.match(s,/AssessmentCentre/);assert.match(s,/AssessmentNavigation/);assert.doesNotMatch(s,/<TestSessionsSection/);
+test('regular pages no longer depend on timetable uploads or a release step',()=>{
+  for(const p of ['src/pages/admin/AdminTestsPage.tsx','src/pages/teacher/TeacherTestsPage.tsx','src/pages/student/TestsPage.tsx','src/components/tests/AssessmentCentre.tsx','src/pages/student/StudentDashboardPage.tsx']){
+    const page=readFileSync(p,'utf8');
+    assert.doesNotMatch(page,/FbiseScheduleAdminPanel|fbise-schedule|TestSessionsSection|parseSpreadsheetFile|createFbiseEntry|test-sessions|listFbiseEntries/);
   }
-  const s=readFileSync('src/components/tests/AssessmentCentre.tsx','utf8');
-  assert.match(s,/listFbiseEntriesForStudent\(\{\}\)/);assert.match(s,/isImportedExamOpen\(e,Date.now\(\)\)/);assert.match(s,/publishReadyFbiseEntry\(e\)/);
-  assert.match(s,/examinerList.find/);assert.match(s,/await createFbiseEntry/);
+  const centre=readFileSync('src/components/tests/AssessmentCentre.tsx','utf8');
+  assert.match(centre,/<AddTest /);
+  assert.ok(centre.includes('TeacherSubmissionsPanel key={paper.id}'));
+  assert.ok(centre.includes('filterTestId={written.id}'));
+  assert.ok(centre.includes('getAllTests(true)'));
+});
+test('class test publication requires a selected subject, future deadline and durable receipt',()=>{
+  const form=readFileSync('src/components/teacher/TestUploadModal.tsx','utf8');
+  for (const required of ["useState('30')",'parseTestDeadline(due)>Date.now()','getOfferingsForTeacher(profile.id)','subjects.find','uploadTestPaperToR2','receipt?.success!==true',"receipt.test.status!=='published'",'onSuccess(receipt.test)'])assert.ok(form.includes(required),required);
+  assert.doesNotMatch(form,/xlsx|spreadsheet|schedule_entry_id|test_\$\{/i);
 });
 test('migration generalizes exact offering scope while retaining actor and timing checks',()=>{
   const s=readFileSync('supabase/migrations/20261229042500_assessment_centre.sql','utf8');
