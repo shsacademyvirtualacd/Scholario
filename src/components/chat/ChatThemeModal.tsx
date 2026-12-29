@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from '../common/PortalMotion';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Paintbrush, Palette } from 'lucide-react';
@@ -21,6 +22,7 @@ export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
   onSelectTheme,
 }) => {
   const [activeCategory, setActiveCategory] = useState<FilterCategory>('all');
+  const present = useAnimatedPresence(isOpen);
   useModalScrollLock(isOpen);
 
   useEffect(() => {
@@ -33,7 +35,7 @@ export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!present || typeof document === 'undefined') return null;
 
   const filteredThemes = CHAT_THEMES.filter((t) => {
     if (activeCategory === 'all') return true;
@@ -44,7 +46,7 @@ export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
 
   return createPortal(
     <div
-      role="dialog"
+      role="dialog" data-portal-motion="overlay" data-motion-state={motionState(isOpen)} aria-hidden={!isOpen} inert={!isOpen}
       aria-modal="true"
       aria-labelledby="chat-theme-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
@@ -52,7 +54,7 @@ export const ChatThemeModal: React.FC<ChatThemeModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-3xl bg-white dark:bg-[#18181B] border border-[#E5E5E5] dark:border-zinc-800 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+      <div data-motion-panel="dialog" className="w-full max-w-2xl max-h-[90dvh] flex flex-col rounded-3xl bg-white dark:bg-[#18181B] border border-[#E5E5E5] dark:border-zinc-800 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E5E5] dark:border-zinc-800 shrink-0 bg-white dark:bg-[#18181B]">
           <div className="flex items-center gap-3">
