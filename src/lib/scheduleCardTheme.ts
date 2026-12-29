@@ -71,21 +71,21 @@ export function getSubjectCardClasses(subjectRaw?: string): SubjectThemeClasses 
 
   if (sub.includes('islam')) {
     return {
-      card: 'bg-indigo-50/90 dark:bg-indigo-500/[0.15] border-indigo-200/80 dark:border-indigo-500/25 border-l-indigo-600 dark:border-l-indigo-400',
-      title: 'text-indigo-950 dark:text-indigo-300',
-      badge: 'bg-indigo-100 text-indigo-900 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-500/40',
+      card: 'bg-sky-50/90 dark:bg-sky-500/[0.15] border-sky-200/80 dark:border-sky-500/25 border-l-sky-600 dark:border-l-sky-400',
+      title: 'text-sky-950 dark:text-sky-300',
+      badge: 'bg-sky-100 text-sky-900 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-500/40',
       teacher: 'text-slate-700 dark:text-slate-300',
-      leftBorderColor: '#4f46e5',
+      leftBorderColor: '#0369a1',
     };
   }
 
   if (sub.includes('comp') || sub.includes('cs')) {
     return {
-      card: 'bg-purple-50/90 dark:bg-purple-500/[0.15] border-purple-200/80 dark:border-purple-500/25 border-l-purple-600 dark:border-l-purple-400',
-      title: 'text-purple-950 dark:text-purple-300',
-      badge: 'bg-purple-100 text-purple-900 border-purple-200 dark:bg-purple-950/70 dark:text-purple-300 dark:border-purple-500/40',
+      card: 'bg-teal-50/90 dark:bg-teal-500/[0.15] border-teal-200/80 dark:border-teal-500/25 border-l-teal-600 dark:border-l-teal-400',
+      title: 'text-teal-950 dark:text-teal-300',
+      badge: 'bg-teal-100 text-teal-900 border-teal-200 dark:bg-teal-950/70 dark:text-teal-300 dark:border-teal-500/40',
       teacher: 'text-slate-700 dark:text-slate-300',
-      leftBorderColor: '#7c3aed',
+      leftBorderColor: '#0f766e',
     };
   }
 
@@ -117,7 +117,7 @@ export const SCHEDULE_CARD_CLASSES = {
   coreBadge:
     'bg-slate-200 text-slate-800 border border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700 font-bold',
   electiveBadge:
-    'bg-purple-100 text-purple-800 border border-purple-200 dark:bg-purple-950/70 dark:text-purple-300 dark:border-purple-700 font-bold',
+    'bg-teal-100 text-teal-800 border border-teal-200 dark:bg-teal-950/70 dark:text-teal-300 dark:border-teal-700 font-bold',
   // Link Ready pill: green text on green tint with ≥ 4.5:1 contrast
   linkReadyPill:
     'bg-emerald-100 text-emerald-900 border border-emerald-300 hover:bg-emerald-200 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700 dark:hover:bg-emerald-900/80 font-bold',
