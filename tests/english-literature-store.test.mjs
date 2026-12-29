@@ -29,7 +29,7 @@ globalThis.fetch=async input=>{
 const request=(action,book=sku,signed=true,body={})=>storeApi(new Request('https://scholario.me/api/store/'+action+'?book='+book,{method:'POST',headers:{...(signed?{Authorization:'Bearer synthetic'}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)}),env);
 test('separate purchase: no grade receives premium booklet, grade 10 filter, physical including delivery, names and prices',()=>{
  assert.deepEqual(bookletGrades(sku),[10]);assert.equal(bookletGradeLabel(sku),'Grade 10');assert.equal(PDF_PRICE,999);assert.deepEqual(bookletGrades('english-grammar-composition-2027'),[9,10]);assert.equal(physicalPrice(sku),1099);assert.match(physicalPriceLabel(sku),/1,099 including delivery/);
- assert.equal(physicalPrice('urdu'),3999);assert.equal(physicalPrice('urdu-grammar-composition-2027'),1099);assert.match(bookletDownloadName(sku),/Class 10 English Literature/);
+ assert.equal(physicalPrice('urdu'),3599);assert.equal(physicalPrice('urdu-grammar-composition-2027'),1099);assert.match(bookletDownloadName(sku),/Class 10 English Literature/);
  assert.equal(tuitionIncludes(sku,[9,10,11,12]),false);assert.equal(tuitionIncludes('urdu-grammar-composition-2027',[9,10]),false);assert.equal(tuitionIncludes('urdu',[9]),false);assert.equal(tuitionIncludes('g10-urdu',[10]),false);
 });
 test('actual Worker refuses unauthorized guest and paid tuition students in both grades; standard titles also require purchase',async()=>{
