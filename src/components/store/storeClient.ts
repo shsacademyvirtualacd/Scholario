@@ -1,12 +1,14 @@
 import { supabase } from '../../lib/supabase';
 import { DEFAULT_ACADEMIC_CONFIG as config } from '../../lib/academicConfig';
 import { books } from './catalog';
+import { formatBookletPrice } from './bookletPolicy';
 import { storeFetch } from './storeTransport';
 export type Claim = {
   ref: string;
   secret: string;
   sku: string;
   status: string;
+  amount?: number | null;
 };
 export type Order = {
   ref: string;
@@ -17,17 +19,18 @@ export type Order = {
   tx: string;
   wallet: string;
   created: string;
+  amount?: string | number | null;
 };
 export const accounts = config.paymentAccounts;
 export const academy = config.whatsappNumber.replace(/^0/, '92');
-export const contact = (sku: string, ref: string) =>
+export const contact = (sku: string, ref: string, amount?: number | null) =>
   'https://wa.me/' +
   academy +
   '?text=' +
   encodeURIComponent(
     'Assalamualaikum, I submitted payment proof for the ' +
       books.find((b) => b.sku === sku)?.title +
-      ' booklet (PDF only, PKR 999). Order ' +
+      ' booklet (PDF only' + (typeof amount === 'number' ? ', ' + formatBookletPrice(amount) : '') + '). Order ' +
       ref.slice(0, 12).toUpperCase() +
       '. Please verify my transfer and share the PDF.',
   );

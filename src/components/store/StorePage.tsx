@@ -1,4 +1,4 @@
-import { GUEST_RECOVERY_DOWNLOAD_LIMIT, isPremiumBooklet, bookletGrades, bookletGradeLabel, physicalPriceLabel, bookletDownloadName } from './bookletPolicy';
+import { GUEST_RECOVERY_DOWNLOAD_LIMIT, isPremiumBooklet, bookletGrades, bookletGradeLabel, physicalPriceLabel, bookletDownloadName, PDF_PRICE, pdfPrice, physicalListPrice, saleEligible, BOOKLET_DISCOUNT_PERCENT, formatBookletPrice, recordedBookletAmount, verifiedBookletQuote, type BookletQuote } from './bookletPolicy';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -30,7 +30,7 @@ import {
   type Claim,
   type Order,
 } from './storeClient';
-import { BookStack } from './StorePreview';
+import { BookStack, BookletSaleOffer } from './StorePreview';
 import './store.css';
 import { mergeGuestClaimRefresh } from './guestClaims';
 
@@ -41,6 +41,10 @@ const file = (sku: string, claim?: Claim) =>
     bookletDownloadName(sku),
   );
 const refLabel = (ref: string) => ref.slice(0, 12).toUpperCase();
+const recordedPriceLabel = (amount: unknown) => {
+  const value = recordedBookletAmount(amount);
+  return value === null ? 'Amount unavailable' : formatBookletPrice(value);
+};
 function Checkout({
   book,
   close,
@@ -51,6 +55,7 @@ function Checkout({
   finish: (c: Claim) => void;
 }) {
   const {user} = useAuth();
+  const price = pdfPrice(book.sku);
   const dialog = useRef<HTMLDialogElement>(null);
   const [wallet, choose] = useState(accounts[0]);
   const [copied, setCopied] = useState(false);
@@ -89,11 +94,11 @@ function Checkout({
           <h2>{book.name}</h2>
           <p>{bookletGradeLabel(book.sku)} · {book.pages} pages · PDF only</p>
         </div>
-        <b>PKR 999</b>
+        <div className="bs-checkout-price">{saleEligible(book.sku)&&<del>{formatBookletPrice(PDF_PRICE)}</del>}<b>{formatBookletPrice(price)}</b>{saleEligible(book.sku)&&<small>{BOOKLET_DISCOUNT_PERCENT}% off</small>}</div>
       </div>
       <p>{book.description}</p>
       <p>This checkout is for the PDF only. A physical copy costs {physicalPriceLabel(book.sku)} and is ordered separately.</p>
-      <h3>1. Transfer PKR 999 to one wallet</h3>
+      <h3>1. Transfer {formatBookletPrice(price)} to one wallet</h3>
       <div className="bs-wallet">
         {accounts.map((a) => (
           <button
@@ -139,11 +144,12 @@ function Checkout({
           const data = new FormData(e.currentTarget);
           data.set('wallet', wallet.id);
           data.set('secret', secret);
+          data.set('quotedAmount', String(price));
           setBusy(true);
           setWarning('');
           try {
             const r = await api('order?book=' + book.sku, data, undefined, user?.id || '');
-            finish({ ref: r.ref, status: r.status, sku: book.sku, secret });
+            finish({ ref: r.ref, status: r.status, sku: book.sku, secret, amount: recordedBookletAmount(r.amount) });
           } catch (err) {
             setWarning(err instanceof Error ? err.message : 'Please retry.');
             setBusy(false);
@@ -267,7 +273,7 @@ function Review() {
         </button>
       </div>
       <p>
-        Check the receiving wallet ledger for PKR 999 and match the transaction
+        Check the exact recorded order amount and match the transaction
         ID before approving. Approval unlocks this PDF only. Use WhatsApp for
         manual delivery.
       </p>
@@ -292,10 +298,11 @@ function Review() {
       {error && <p role="alert">{error}</p>}
       {busy && <p>Updating orders…</p>}
       {!busy && !error && !visible.length && <p>No matching orders.</p>}
-      {visible.map((o) => (
-        <article key={o.ref}>
+      {visible.map((o) => {
+        const orderAmount = recordedBookletAmount(o.amount);
+        return <article key={o.ref}>
           <div className="bs-line">
-            <h3>{books.find((b) => b.sku === o.sku)?.title} · PDF only · PKR 999</h3>
+            <h3>{books.find((b) => b.sku === o.sku)?.title} · PDF only · {recordedPriceLabel(o.amount)}</h3>
             <b>{o.status}</b>
           </div>
           <p>
@@ -325,13 +332,13 @@ function Review() {
             {o.status === 'pending' &&
               ['approved', 'rejected'].map((status) => (
                 <button
-                  disabled={busy}
+                  disabled={busy || (status === 'approved' && orderAmount === null)}
                   key={status}
                   onClick={() => {
                     if (
                       confirm(
                         status === 'approved'
-                          ? 'Verified PKR 999 in the wallet? Unlock this booklet for the buyer?'
+                          ? 'Verified ' + recordedPriceLabel(o.amount) + ' in the wallet? Unlock this booklet for the buyer?'
                           : 'Reject this voucher?',
                       )
                     )
@@ -340,6 +347,7 @@ function Review() {
                           ref: o.ref,
                           status,
                           created: o.created,
+                          ...(status === 'approved' ? { confirmedAmount: orderAmount } : {}),
                         });
                         await load();
                         if (result.entitlementPending) {
@@ -390,8 +398,8 @@ function Review() {
               WhatsApp buyer
             </a>
           </div>
-        </article>
-      ))}
+        </article>;
+      })}
     </section>
   );
 }
@@ -427,6 +435,7 @@ function StoreSession() {
     admin: boolean;
     purchases: string[];
     available: string[];
+    prices?: Record<string, BookletQuote>;
   }>();
   const [error, warn] = useState('');
   const [refreshing, setRefreshing] = useState(true);
@@ -551,7 +560,7 @@ function StoreSession() {
           </Link>
         </header>
       )}
-      <div className="bs-hero">
+      <div className={`bs-hero ${premiumOnly || purchasedOnly || reviewing ? '' : 'bs-sale-hero'}`}>
         <div>
           <span className="bs-kicker">
             <ShoppingBag size={15} /> SCHOLARIO STORE
@@ -559,9 +568,10 @@ function StoreSession() {
           <h1>{purchasedOnly ? 'My purchased PDFs' : premiumOnly ? 'Premium booklets' : 'FBISE booklets'}</h1>
           <p>Grades 9–11 · 2026–27 editions</p>
           <strong>
-            {access?.admin || (admin && profile?.role === 'admin') ? 'Administrator access' : 'PDF only · PKR 999 per title'}
+            {access?.admin || (admin && profile?.role === 'admin') ? 'Administrator access' : 'PDF and physical copies available'}
           </strong>
-          <p>Physical copies · individual prices shown, sold separately</p>
+          {premiumOnly ? <p>These independently priced titles are excluded from the academy-owned booklet sale.</p> : !purchasedOnly && !reviewing && <BookletSaleOffer />}
+          <p>Physical copies ordered separately.{!premiumOnly && !purchasedOnly && !reviewing && ' Sale prices rounded to whole rupees.'}</p>
           <p>
             All booklets require separate payment, even with paid tuition. Downloads unlock only after payment approval. Guests can buy without signing in.
           </p>
@@ -600,6 +610,9 @@ function StoreSession() {
           {error} <button onClick={() => refresh()}>Retry</button>
         </p>
       )}
+      {view === 'books' && access && !purchasedOnly && access.available.some(sku => !verifiedBookletQuote(sku, access.prices?.[sku])) && (
+        <p role="alert">Some checkout prices could not be verified. <button onClick={() => refresh()}>Refresh Store prices</button></p>
+      )}
       {reviewing && user && profile?.role === 'admin' && <Review />}
       {view === 'orders' && (
         <section className="bs-review">
@@ -625,7 +638,7 @@ function StoreSession() {
             return (
               <article key={c.ref}>
                 <div className="bs-line">
-                  <h3>{book.title} · PDF only · PKR 999</h3>
+                  <h3>{book.title} · PDF only · {recordedPriceLabel(c.amount)}</h3>
                   <b>{c.status}</b>
                 </div>
                 <p>
@@ -642,7 +655,7 @@ function StoreSession() {
                       Download PDF
                     </button>
                   )}
-                  <a href={contact(c.sku, c.ref)}>
+                  <a href={contact(c.sku, c.ref, c.amount)}>
                     <MessageCircle size={16} />
                     WhatsApp academy
                   </a>
@@ -748,12 +761,15 @@ function StoreSession() {
                 access?.purchases.includes(b.sku) ||
                 !!claim;
               const ready = access?.available.includes(b.sku);
+              const priceVerified = verifiedBookletQuote(b.sku, access?.prices?.[b.sku]);
+              const onSale = saleEligible(b.sku);
               return (
                 <article key={b.sku}>
                   <div
                     className="bs-cover"
                     style={{ backgroundColor: b.color }}
                   >
+                    {onSale && <span className="bs-card-sale">{BOOKLET_DISCOUNT_PERCENT}% OFF</span>}
                     <img src={b.cover} loading="lazy" alt={b.title + ' booklet cover'} />
                   </div>
                   <div className="bs-info">
@@ -761,11 +777,11 @@ function StoreSession() {
                     <h3>{b.name}</h3>
                     <p>{b.description}</p>
                     <strong>
-                      {free ? access?.admin ? 'Admin preview' : 'Purchased PDF' : 'PDF only · PKR 999'}
+                      {free ? access?.admin ? 'Admin preview' : 'Purchased PDF' : <span className="bs-card-price">{onSale && <del>{formatBookletPrice(PDF_PRICE)}</del>}<span>PDF · {formatBookletPrice(pdfPrice(b.sku))}</span></span>}
                     </strong>
                     <button
                       className="bs-button"
-                      disabled={!ready || !!busy}
+                      disabled={!ready || !!busy || (!free && !pending && !priceVerified)}
                       onClick={() =>
                         free
                           ? download(b, claim)
@@ -789,11 +805,11 @@ function StoreSession() {
                               ? 'Download PDF'
                               : pending
                                 ? 'View order'
-                                : 'Buy PDF'}
+                                : !priceVerified ? 'Verify price to buy' : 'Buy PDF'}
                     </button>
                     <a className="bs-print" target="_blank" rel="noopener noreferrer"
                       href={'https://wa.me/' + academy + '?text=' + encodeURIComponent('Assalamualaikum, how can I order a physical copy of the ' + b.title + ' booklet for ' + physicalPriceLabel(b.sku) + '?')}>
-                      Physical copy · {physicalPriceLabel(b.sku)}<br />Ask on WhatsApp ↗
+                      Physical copy · {onSale && <del>{formatBookletPrice(physicalListPrice(b.sku))}</del>} {physicalPriceLabel(b.sku)}<br />Ask on WhatsApp ↗
                     </a>
                   </div>
                 </article>
@@ -846,14 +862,14 @@ function StoreSession() {
           Need help?
         </a>
       </footer>
-      {selected && (
+      {selected && verifiedBookletQuote(selected.sku, access?.prices?.[selected.sku]) && (
         <Checkout
           book={selected}
           close={() => select(undefined)}
           finish={(c) => {
             add(c);
             if (user || remember([c, ...claims.filter((x) => x.ref !== c.ref)]))
-              window.location.assign(contact(c.sku, c.ref));
+              window.location.assign(contact(c.sku, c.ref, c.amount));
           }}
         />
       )}
