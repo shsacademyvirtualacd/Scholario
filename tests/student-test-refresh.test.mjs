@@ -148,3 +148,29 @@ test('actual student views wire strict reads, unavailable copy, pinned submissio
   assert.match(panel,/if \(!submissionHistoryVerified\)/);
   assert.match(panel,/disabled=\{!submissionHistoryVerified \|\| uploading/);
 });
+
+
+test('actual mobile test page returns to the list if a selected paper leaves its tab', async()=>{
+  const page=await readFile('src/pages/student/TestsPage.tsx','utf8');
+  // Execute the actual selection and responsive visibility logic using
+  // synthetic tab contents, without any network or real student records.
+  const begin=page.indexOf('  const selectedTest = selectedTestId');
+  const end=page.indexOf('  const handleSelectTest',begin);
+  assert.ok(begin>=0 && end>begin);
+  const block=page.slice(begin,end);
+  const resolve=new Function('selectedTestId','activeTestsList','mobileDetailOpen','submissionByTestId','useEffect','setMobileDetailOpen','setSelectedTestId',
+    block+'return {selectedTest,showMobileDetail};');
+  for (const [list,selectedId,open,expected] of [
+    [[paper],paper.id,true,true],
+    [[],paper.id,true,false],
+    [[{...paper,id:'other'}],paper.id,true,false],
+    [[paper],paper.id,false,false],
+  ]) {
+    const state=[];
+    const result=resolve(selectedId,list,open,new Map(),callback=>callback(),v=>state.push(['open',v]),v=>state.push(['selection',v]));
+    assert.equal(result.showMobileDetail,expected);
+    assert.deepEqual(state,open&&!expected?[['open',false],['selection',null]]:[]);
+  }
+  assert.ok(page.includes("showMobileDetail ? 'hidden lg:block' : 'block'"));
+  assert.ok(page.includes("!showMobileDetail ? 'hidden lg:block' : 'block'"));
+});

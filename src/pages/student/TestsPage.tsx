@@ -305,6 +305,17 @@ const StudentTestsContent: React.FC = () => {
     ? submissionByTestId.get(selectedTest.id)
     : undefined;
 
+  // A live deadline, grade update, or filter can remove the selected paper
+  // from this tab. On mobile, return to the visible list instead of trapping
+  // the student in an empty detail panel with the list hidden.
+  const showMobileDetail = mobileDetailOpen && selectedTest !== null;
+  useEffect(() => {
+    if (mobileDetailOpen && selectedTest === null) {
+      setMobileDetailOpen(false);
+      setSelectedTestId(null);
+    }
+  }, [mobileDetailOpen, selectedTest]);
+
   const handleSelectTest = (test: TestPaper) => {
     setSelectedTestId(test.id);
     setMobileDetailOpen(true);
@@ -550,7 +561,7 @@ const StudentTestsContent: React.FC = () => {
           {/* Left Column: Test List (Visible on desktop always; on mobile only when NOT in mobile detail mode) */}
           <div
             className={`space-y-4 lg:col-span-5 ${
-              mobileDetailOpen ? 'hidden lg:block' : 'block'
+              showMobileDetail ? 'hidden lg:block' : 'block'
             }`}
           >
             <div className="flex items-center justify-between pb-1">
@@ -604,7 +615,7 @@ const StudentTestsContent: React.FC = () => {
           {/* Right Column: Detail / Submission Panel (Visible on desktop; on mobile only when mobileDetailOpen is true) */}
           <div
             className={`lg:col-span-7 ${
-              !mobileDetailOpen ? 'hidden lg:block' : 'block'
+              !showMobileDetail ? 'hidden lg:block' : 'block'
             }`}
           >
             {selectedTest && isWritten(selectedTest) ? (
