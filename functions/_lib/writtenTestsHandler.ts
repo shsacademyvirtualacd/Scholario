@@ -374,6 +374,38 @@ async function submissions(req:Request,path:string,actor:Actor,env:any){
   if(!grading && !(path==='/api/written-submissions' && req.method==='GET')) return json({error:'Unknown request'},404);
   if(!actor.isAdmin && actor.role!=='teacher' && (grading || actor.role!=='student')) return json({error:'Forbidden'},403);
   const allowed=await scopeFor(actor);
+  const selectedId=!grading?new URL(req.url).searchParams.get('test_id'):null;
+  if(selectedId!==null){
+    if(!selectedId||selectedId.length>180)return json({error:'Invalid assessment'},400);
+    // A selected paper is verified before loading any answer body. The former
+    // all-history query could be capped before the selected paper was reached.
+    const paper=await db.from('tests').select('*').eq('id',selectedId)
+      .in('file_type',['short_question_proctored','long_question_proctored']).maybeSingle();
+    if(paper.error)throw paper.error;
+    if(!paper.data||!allowed(paper.data))return json({submissions:[]});
+    const rows:any[]=[];
+    const seen=new Set<string>();
+    const pageSize=250;
+    let expected:number|null=null;
+    for(let offset=0;;offset+=pageSize){
+      let page=db.from('test_submissions').select('*',{count:'exact'}).eq('test_id',selectedId)
+        .in('file_type',['short_written','long_written']);
+      if(!actor.isAdmin&&actor.role==='student')page=page.eq('student_id',actor.userId);
+      const result=await page.order('id',{ascending:true}).range(offset,offset+pageSize-1);
+      if(result.error||!Array.isArray(result.data)||!Number.isSafeInteger(result.count)||result.count<0||
+        (expected!==null&&result.count!==expected))throw Error('Selected submissions unavailable');
+      expected=Number(result.count);
+      if(result.data.length!==Math.min(pageSize,expected-offset))throw Error('Selected submissions incomplete');
+      for(const row of result.data){
+        if(typeof row.id!=='string'||seen.has(row.id)||row.test_id!==selectedId||
+          (!actor.isAdmin&&actor.role==='student'&&row.student_id!==actor.userId))
+          throw Error('Selected submissions invalid');
+        seen.add(row.id);rows.push(row);
+      }
+      if(seen.size===expected)break;
+    }
+    return json({submissions:await Promise.all(rows.map(row=>present(row,paper.data)))});
+  }
   const body:any=grading?await req.json():null;
   let query=db.from('test_submissions').select('*').in('file_type',['short_written','long_written']);
   if(grading) query=query.eq('id',body.submission_id);
