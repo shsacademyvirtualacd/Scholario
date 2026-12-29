@@ -1,4 +1,4 @@
-/** Paid-only special title. This policy is shared between storefront and Worker. */
+/** Store purchase and physical pricing policy shared by storefront and Worker. */
 export const URDU_GRAMMAR_SKU = 'urdu-grammar-composition-2027';
 export const URDU_GRAMMAR_DOWNLOAD = 'FBISE Urdu Grammar and Composition - Classes 9 and 10 - 2027 - Muhammad Sohaib Ulfat';
 export const ENGLISH_GRAMMAR_SKU = 'english-grammar-composition-2027';
@@ -11,10 +11,11 @@ export function isPremiumBooklet(sku: string) { return sku === URDU_GRAMMAR_SKU 
 export function gradeOf(sku: string) { return Number(/^g(\d+)-/.exec(sku)?.[1] || 9); }
 export function bookletGrades(sku: string) { return sku === ENGLISH_GRAMMAR_SKU || sku === URDU_GRAMMAR_SKU ? [9,10] : [gradeOf(sku)]; }
 export function bookletGradeLabel(sku: string) { return bookletGrades(sku).length === 2 ? 'Grades 9 & 10' : 'Grade '+gradeOf(sku); }
-export function tuitionIncludes(sku: string, grades: readonly number[] = []) {
-  return !isPremiumBooklet(sku) && grades.includes(gradeOf(sku));
+export function tuitionIncludes(_sku: string, _grades: readonly number[] = []) {
+  return false;
 }
-export function physicalPrice(sku: string) { return isPremiumBooklet(sku)?1099:3499; }
+export function isStudyGuide(sku: string) { return /^g(?:9|10|11)-toppers-study-notes-2027$/.test(sku); }
+export function physicalPrice(sku: string) { return isPremiumBooklet(sku)?1099:3999; }
 export function physicalPriceLabel(sku: string) {
   return 'PKR '+physicalPrice(sku).toLocaleString('en-US')+(isPremiumBooklet(sku)?' including delivery':'');
 }
