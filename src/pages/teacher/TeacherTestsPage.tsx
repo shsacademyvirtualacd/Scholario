@@ -21,11 +21,11 @@ function TeacherWorkspace() {
     if (!profile?.id) return;
     let active = true;
     setError(false);
-    Promise.all([getOfferingsForTeacher(profile.id), getTeacherAssignedScope(profile.id, user?.email || profile.email, profile.full_name, true)])
+    Promise.all([getOfferingsForTeacher(profile.id), getTeacherAssignedScope(profile.id, user?.email, profile.full_name, true)])
       .then(([rows, scope]) => { if (active) { setOfferings(rows); setTeacherScope(scope); } })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [profile?.id, profile?.email, user?.email, profile?.full_name, retry]);
+  }, [profile?.id, user?.email, profile?.full_name, retry]);
   // Strict subject authorization check: IELTS tools must only be shown to authorized IELTS instructors
   const isIeltsAuthorized = React.useMemo(() => {
     if (teacherScope && teacherScope.isAssigned) {
