@@ -1,9 +1,9 @@
 /* Scoped to signed-in portal shells. No landing-page or root style overrides. */
 .portal-workspace.portal-workspace {
-  background: #f7f6f2;
-  color: #171c25;
+  background: #f4f7fa;
+  color: #132942;
 }
-.portal-workspace .admin-page { background-color: #f7f6f2; }
+.portal-workspace .admin-page { background-color: #f4f7fa; }
 .dark .portal-workspace .admin-page { background-color: #0e0e10; }
 .dark .portal-workspace.portal-workspace {
   background: #0e0e10;
@@ -29,7 +29,7 @@
     align-items: stretch;
     gap: 2px;
     padding: 5px 6px;
-    border: 1px solid #dedbd4;
+    border: 1px solid #dce4ee;
     border-radius: 36px;
     background: rgba(255, 255, 255, 0.97);
     box-shadow: 0 8px 30px rgba(23, 28, 37, 0.12), 0 1px 4px rgba(23, 28, 37, 0.06);
@@ -70,14 +70,14 @@
   }
   .portal-mobile-nav-button.is-active {
     font-weight: 800;
-    color: #171c25;
+    color: #132942;
   }
   .portal-mobile-nav-button.is-active .portal-mobile-nav-icon {
-    background: #171c25;
-    color: #f2c230;
+    background: #132942;
+    color: #83eee0;
   }
   .portal-mobile-nav-button:focus-visible {
-    outline: 2px solid #8a6a00;
+    outline: 2px solid #0f766e;
     outline-offset: 1px;
   }
   .portal-mobile-nav-button:active:not(:disabled) {
@@ -98,8 +98,8 @@
     color: #fff;
   }
   .dark .portal-mobile-nav-button.is-active .portal-mobile-nav-icon {
-    background: #f2c230;
-    color: #171c25;
+    background: #83eee0;
+    color: #132942;
   }
 }
 @keyframes portal-nav-enter {
@@ -117,18 +117,18 @@
 
 /* The shared workspace design carries through every authenticated route. */
 .portal-workspace {
-  --portal-ink: #171c25;
+  --portal-ink: #132942;
   --portal-muted: #626a78;
   --portal-paper: #fff;
   --portal-line: #e3dfd7;
-  --portal-gold: #f2c230;
-  --teacher-page-bg: #f7f6f2;
+  --portal-gold: #0f766e;
+  --teacher-page-bg: #f4f7fa;
   --teacher-card-bg: var(--portal-paper);
   --teacher-card-border: var(--portal-line);
-  --admin-page-bg: #f7f6f2;
+  --admin-page-bg: #f4f7fa;
   --admin-card-bg: var(--portal-paper);
   --admin-card-border: var(--portal-line);
-  --admin-gold-icon-bg: #faf0cf;
+  --admin-gold-icon-bg: #ddf6f2;
 }
 .dark .portal-workspace {
   --portal-ink: #f4f4f5;
@@ -239,13 +239,13 @@
     color: var(--portal-muted);
   }
   .portal-workspace .portal-desktop-nav-item[aria-current="page"]:not(:disabled) {
-    background: #171c25;
+    background: #132942;
     color: #fff;
     font-weight: 750;
     box-shadow: 0 5px 12px rgba(23, 28, 37, .12);
   }
   .portal-workspace .portal-desktop-nav-item[aria-current="page"]:not(:disabled) svg {
-    color: #f2c230;
+    color: #83eee0;
   }
   .portal-workspace .portal-desktop-nav-item[aria-current="page"]::before {
     display: none;
@@ -292,7 +292,7 @@ body:has(.portal-workspace) button:has(>svg:is(.lucide-refresh-cw,.lucide-refres
 body:has(.portal-workspace) [data-sonner-toast] [data-close-button] {display:none;}
 
 /* Unified authenticated interior. Preserve floating navigation, existing
-   interaction contracts and the approved gold/charcoal selection states. */
+   interaction contracts and the navy and teal selection states. */
 .portal-workspace.portal-workspace, .portal-workspace .admin-page {
   background:#f4f5f7;
 }
@@ -307,7 +307,7 @@ body:has(.portal-workspace) [data-sonner-toast] [data-close-button] {display:non
 .portal-workspace .portal-inner-page table thead {background:#f1f3f7;color:#56657e;}
 .portal-workspace .portal-inner-page table tbody tr {transition:background-color 250ms ease;}
 .portal-workspace .portal-inner-page table tbody tr:hover {background-color:#f7f8fb;}
-.portal-workspace :is(button,a,input,select,textarea):focus-visible {outline:2px solid #b78918;outline-offset:3px;}
+.portal-workspace :is(button,a,input,select,textarea):focus-visible {outline:2px solid #0f766e;outline-offset:3px;}
 .portal-workspace .portal-desktop-nav-item {transition:background 340ms ease,color 260ms ease,box-shadow 300ms ease;}
 .portal-workspace .portal-page-header-actions >button {min-height:44px;}
 body:has(.portal-workspace) [role="dialog"].animate-in {animation-duration:620ms;animation-timing-function:cubic-bezier(.22,.75,.25,1);}
@@ -339,7 +339,7 @@ body:has(.portal-workspace) [role="dialog"].animate-in {animation-duration:620ms
 .portal-workspace .portal-test-tabs >button.bg-violet-600 {background:#172033;color:#fff;}
 .portal-workspace .portal-test-tabs >button:not(.bg-violet-600) {color:#536178;}
 .portal-workspace .portal-test-tabs >button:not(.bg-violet-600) svg {color:#536178;}
-.portal-workspace .portal-test-tabs >button:not(.bg-violet-600):hover {background:#fff1cf;color:#302919;}
+.portal-workspace .portal-test-tabs >button:not(.bg-violet-600):hover {background:#e1f5f2;color:#115e59;}
 .portal-workspace .portal-test-tabs >button {transition-duration:380ms;border-radius:11px;}
 .portal-workspace .sage-chat-shell,.portal-workspace [data-chat-view="true"] {border-color:#dce1e9;border-radius:22px;box-shadow:0 3px 20px #17203308;}
 @media(min-width:1024px) {
@@ -348,3 +348,91 @@ body:has(.portal-workspace) [role="dialog"].animate-in {animation-duration:620ms
  .portal-workspace [data-chat-view="true"] {max-height:none;}
 }
 @media(prefers-reduced-motion:reduce) {.portal-workspace .portal-test-tabs >button {transition:none;}}
+
+/* Include dialogs rendered at the body level. The public site keeps its own theme. */
+body:has(.portal-workspace) {
+  --gold: #0f766e;
+  --gold-light: #dff6f2;
+  --gold-dark: #115e59;
+  --black: #12243b;
+  --teacher-gold-text: #115e59;
+  --admin-gold-text: #115e59;
+  --color-text-primary: #12243b;
+  --color-text-secondary: #43546b;
+  --color-text-muted: #53657a;
+  --color-text-subtle: #64748b;
+  --color-bg-canvas: #f4f7fa;
+  --color-bg-card-subtle: #f7f9fc;
+  --color-border: #dae3ec;
+  --color-border-subtle: #e8eef4;
+  --policy-canvas: #f4f7fa;
+  --policy-surface-subtle: #f1f5f9;
+  --policy-surface-hover: #e1f5f2;
+  --policy-hero-to: #eaf5fa;
+  --policy-border: #dce5ed;
+  --policy-border-gold: #99d7cf;
+  --policy-accent: #115e59;
+  --policy-accent-bg: #def5f1;
+  accent-color: #0f766e;
+  --color-violet-50: #f0fdfa;
+  --color-violet-100: #ccfbf1;
+  --color-violet-200: #99f6e4;
+  --color-violet-300: #5eead4;
+  --color-violet-400: #2dd4bf;
+  --color-violet-500: #0d9488;
+  --color-violet-600: #0f766e;
+  --color-violet-700: #115e59;
+  --color-violet-800: #134e4a;
+  --color-violet-900: #123e43;
+  --color-violet-950: #0b2f35;
+  --color-purple-50: #f0f7fc;
+  --color-purple-100: #deedf9;
+  --color-purple-200: #bfdcf3;
+  --color-purple-300: #8dc5e9;
+  --color-purple-400: #51a7d7;
+  --color-purple-500: #2280b5;
+  --color-purple-600: #176293;
+  --color-purple-700: #174e75;
+  --color-purple-800: #173f60;
+  --color-purple-900: #15334e;
+  --color-purple-950: #0d2238;
+  --color-indigo-50: #f0f7fc;
+  --color-indigo-100: #deedf9;
+  --color-indigo-200: #bfdcf3;
+  --color-indigo-300: #8dc5e9;
+  --color-indigo-400: #51a7d7;
+  --color-indigo-500: #2280b5;
+  --color-indigo-600: #176293;
+  --color-indigo-700: #174e75;
+  --color-indigo-800: #173f60;
+  --color-indigo-900: #15334e;
+  --color-indigo-950: #0d2238;
+  --color-fuchsia-50: #f0fdfa;
+  --color-fuchsia-100: #ccfbf1;
+  --color-fuchsia-200: #99f6e4;
+  --color-fuchsia-300: #5eead4;
+  --color-fuchsia-400: #2dd4bf;
+  --color-fuchsia-500: #0d9488;
+  --color-fuchsia-600: #0f766e;
+  --color-fuchsia-700: #115e59;
+  --color-fuchsia-800: #134e4a;
+  --color-fuchsia-900: #123e43;
+  --color-fuchsia-950: #0b2f35;
+}
+
+/* Legacy actions and icons with literal brand colors. */
+body:has(.portal-workspace) :is(.text-gold, [class~="text-[#7C3AED]" i], [class~="text-[#8B5CF6]" i], [class~="text-[#6D28D9]" i]) { color: #0f766e; }
+body:has(.portal-workspace) :is(.bg-gold, .btn-gold, .bg-gold-btn, [class~="bg-[#7C3AED]" i], [class~="bg-[#8B5CF6]" i]) { background: #0f766e; color: white !important; }
+body:has(.portal-workspace) :is(.btn-gold, [class~="hover:bg-[#6D28D9]" i]):hover { background: #115e59; }
+body:has(.portal-workspace) button.bg-violet-600 { color: white !important; }
+body:has(.portal-workspace) :is(.border-gold, [class~="focus:border-[#7C3AED]" i]:focus) { border-color: #0f766e; }
+body:has(.portal-workspace) [class*="focus:ring-[#7C3AED]" i]:focus { --tw-ring-color: #0f766e40; }
+body:has(.portal-workspace) .badge-gold { background: #dff6f2; color: #115e59 !important; }
+.portal-workspace .portal-workspace-header { background: rgb(255 255 255 / 96%); border-color: var(--portal-line); }
+.portal-workspace .portal-inner-page .sch-test-card:has(> button[aria-pressed="true"]) { border-color: #0f766e; box-shadow: 0 0 0 2px #0f766e14, 0 5px 16px #15334e0a; }
+.portal-workspace .sch-test-card:focus-within { outline: 2px solid #0f766e; outline-offset: 3px; }
+.portal-workspace .portal-desktop-sidebar :is([class~="text-[#8a6a00]" i], [class~="text-[#765900]" i]):not(.portal-desktop-nav-item) { color: #115e59; }
+.portal-workspace .portal-desktop-sidebar [class*="hover:bg-[#fcf4db]" i]:hover { background: #e1f5f2; color: #115e59; }
+.portal-workspace .portal-desktop-sidebar [class~="bg-[#f2c230]" i] { background: #99f6e4; color: #123e43; }
+.portal-workspace .portal-desktop-sidebar [class~="bg-[#fcf4db]/40" i] { background: #f7f9fc; }
+.portal-workspace .portal-desktop-sidebar [class~="bg-[#f8edc7]" i] { background: #dff6f2; border-color: #b1e3da; }
