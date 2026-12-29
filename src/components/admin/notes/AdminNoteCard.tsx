@@ -85,7 +85,7 @@ export const AdminNoteCard: React.FC<AdminNoteCardProps> = ({
       case 'physics': return '#3b82f6';
       case 'chemistry': return '#10b981';
       case 'biology': return '#ec4899';
-      case 'computer science': return '#8b5cf6';
+      case 'computer science': return '#0f766e';
       default: return '#6b7280';
     }
   };
