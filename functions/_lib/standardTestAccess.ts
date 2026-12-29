@@ -4,7 +4,7 @@ import { normalizeBoardKey, normalizeGradeKey } from '../../src/lib/taxonomy';
 import { normalizeStream } from '../../src/lib/streamUtils';
 import { importedExamBounds, isImportedExamOpen } from '../../src/lib/importedExamWindow';
 import { readWrittenExamSchedules } from './writtenScheduleAccess';
-import { parseTestDeadline } from '../../src/lib/testDeadline';
+import { parseTestDeadline, directTestWindow } from '../../src/lib/testDeadline';
 
 type Row = Record<string, any>;
 const trim=(value:unknown)=>String(value??'').trim();
@@ -49,13 +49,13 @@ async function checkedRows(result:any):Promise<Row[]> {
 
 async function loadOfferings(db:any,userId:string,role:string,profile:Row):Promise<{offerings:Row[];teacherIds:string[]}> {
   if(role==='student'){
-    const rows=await checkedRows(await db.from('enrollments').select('offering:class_offerings('+scopeFields+')').eq('student_id',userId));
+    const rows=await checkedRows(await db.from('enrollments').select('offering:class_offerings('+scopeFields+')').eq('student_id',userId).is('retired_at',null));
     const enrolled=rows.map(row=>row.offering).filter(Boolean).map(offering=>({...offering,_verifiedEnrollment:true}));
     const plan=norm(profile.plan_type);
     // Legacy paid all-subject profiles may not yet have individual enrollment
     // rows. Keep the current authoritative class/stream/subject access without
     // trusting browser caches. Unknown plans receive only verified enrollments.
-    if(profile.class_id&&['all','all_subjects','custom'].includes(plan)){
+    if(profile.class_id&&!profile.admin_academic_plan_managed_at&&['all','all_subjects','custom'].includes(plan)){
       const extras=await checkedRows(await db.from('class_offerings').select(scopeFields).eq('class_id',profile.class_id));
       const known=new Set(enrolled.map(o=>o.id));
       enrolled.push(...extras.filter(o=>!known.has(o.id)).map(o=>({...o,_verifiedEnrollment:false})));
@@ -89,7 +89,7 @@ export async function resolveStandardActor(request:Request,env:Env|Record<string
   const service=createSafeSupabaseClient(env as Env,undefined,{useServiceRole:true,forwardAuthHeader:false});
   if(!service.supabase||!service.usingServiceRole)throw unavailable();
   const db:any=service.supabase;
-  const {data:profile,error:profileError}=await db.from('profiles').select('id,role,full_name,board_id,class_id,stream_id,stream,subjects,plan_type,stream_obj:streams(name)').eq('id',userId).maybeSingle();
+  const {data:profile,error:profileError}=await db.from('profiles').select('id,role,full_name,board_id,class_id,stream_id,stream,subjects,plan_type,admin_academic_plan_managed_at,stream_obj:streams(name)').eq('id',userId).maybeSingle();
   if(profileError)throw unavailable();
   const role=norm(profile?.role),isAdmin=['admin','super_admin'].includes(role);
   if(!profile||!['student','teacher','admin','super_admin'].includes(role))throw forbidden();
@@ -166,7 +166,7 @@ function legacyOpen(row:Row,now:number):boolean {
 }
 type ScheduleMap=Awaited<ReturnType<typeof readWrittenExamSchedules>>;
 export interface StandardPaperAccess {
-  paper:Row; scheduled:boolean; studentOpen:boolean; deadline:number;
+  paper:Row; scheduled:boolean; directTimed:boolean; startsAt:number|null; studentOpen:boolean; deadline:number;
   canSubmit:boolean; validUntil:number; importedRows:Row[]; legacyRows:Row[];
 }
 export function resolveStandardPaperAccess(actor:StandardActor,paper:Row,schedules:ScheduleMap,now=Date.now()):StandardPaperAccess {
@@ -174,7 +174,11 @@ export function resolveStandardPaperAccess(actor:StandardActor,paper:Row,schedul
   const allImported=schedules.imported.get(trim(paper.id))??[];
   const allLegacy=schedules.standard.get(trim(paper.id))??[];
   const isImported=!!trim(paper.schedule_entry_id)||allImported.length>0;
-  const scheduled=isImported||allLegacy.length>0;
+  const linkedSchedule=isImported||allLegacy.length>0;
+  const timedField=paper.duration_minutes!==null&&paper.duration_minutes!==undefined;
+  const directTimed=!linkedSchedule&&timedField;
+  const direct=directTimed?directTestWindow(paper.due_date,paper.duration_minutes):null;
+  const scheduled=linkedSchedule||directTimed;
   const importedRows=exactImportedRows(paper,allImported);
   const legacyRows=allLegacy.filter(row=>sameScope(row,paper));
   const applicableRows=isImported?importedRows:legacyRows;
@@ -192,9 +196,9 @@ export function resolveStandardPaperAccess(actor:StandardActor,paper:Row,schedul
   const endOfWindow=openRows.length?Math.max(...openRows.map(row=>importedExamBounds(row)!.end)):NaN;
   // Unlinked ordinary homework remains reviewable after its due date. Imported
   // or legacy scheduled papers do not reveal questions outside the exact time.
-  const deadline=scheduled?Math.min(baseDeadline,endOfWindow):baseDeadline;
-  const studentOpen=published&&(!scheduled||(openRows.length>0&&Number.isFinite(deadline)&&now<=deadline));
-  return {paper,scheduled,studentOpen,deadline,canSubmit:studentOpen&&Number.isFinite(deadline)&&now<=deadline,
+  const deadline=linkedSchedule?Math.min(baseDeadline,endOfWindow):baseDeadline;
+  const studentOpen=published&&(directTimed?!!direct&&now>=direct.start&&now<direct.end:!linkedSchedule||(openRows.length>0&&Number.isFinite(deadline)&&now<=deadline));
+  return {paper,scheduled,directTimed,startsAt:direct?.start??null,studentOpen,deadline,canSubmit:studentOpen&&Number.isFinite(deadline)&&now<=deadline,
     validUntil:scheduled?deadline:Infinity,importedRows,legacyRows};
 }
 
@@ -246,6 +250,7 @@ function paperDto(paper:Row,access:StandardPaperAccess|null,ownHistory:boolean) 
     instructions:open?(paper.instructions||null):null,
     file_url:open?'/api/tests/view/'+encodeURIComponent(paper.id):'',
     due_date:access?.scheduled&&Number.isFinite(access.deadline)?new Date(access.deadline).toISOString():paper.due_date,
+    starts_at:access?.directTimed&&access.startsAt!==null?new Date(access.startsAt).toISOString():null,
     paper_access:open?'open':'closed',can_submit:valid,scheduled:access?.scheduled??true,
     published_at:paper.published_at,created_at:paper.created_at,history_only:ownHistory&&!valid,
   };
@@ -268,7 +273,7 @@ export async function listStudentStandardPapers(actor:StandardActor):Promise<Row
     // Hidden schedules must not leak even the ordinary paper title in Class
     // Tests before opening. Keep redacted metadata for previously submitted work.
     if(access?.studentOpen&&!trim(paper.file_path))access={...access,studentOpen:false,canSubmit:false};
-    if((access?.studentOpen&&isOrdinaryPublished(paper))||own.has(paper.id)){
+    if((access?.studentOpen&&isOrdinaryPublished(paper))||(access?.directTimed&&access.startsAt!==null&&isOrdinaryPublished(paper))||own.has(paper.id)){
       if(access?.studentOpen)standardPrivatePdfPath(access);
       out.push(paperDto(paper,access,own.has(paper.id)));
     }
