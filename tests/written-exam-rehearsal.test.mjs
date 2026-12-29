@@ -325,3 +325,57 @@ test('student assessment countdown flag is own-history only even during an open 
    tables.test_submissions=tables.test_submissions.filter(x=>x.test_id!==id);
  }
 });
+
+test('direct timed PDF answer uploaded through actual browser helper and Worker, persists, appears for admin and teacher',async()=>{
+ const id='direct-test-audit-'+randomUUID();
+ const clock=Date.now();
+ const paper=ordinaryPaper(id,{title:'ENGLISH T1 synthetic reproduction',status:'published',stream:'all',
+  published_at:new Date(clock-15*60000).toISOString(),duration_minutes:50,due_date:new Date(clock+35*60000).toISOString()});
+ tables.tests.push(paper);
+ const db=await bundled('src/lib/db.ts');
+ class IsolatedXHR {
+   constructor(){this.upload={};this.headers={};}
+   open(method,path){this.method=method;this.path=path;}
+   setRequestHeader(key,val){this.headers[key]=val;}
+   send(form){
+     assert.equal(this.timeout,5*60*1000);
+     Promise.resolve().then(async()=>{
+       const response=await worker.fetch(new Request('https://scholario-fixture.invalid'+this.path,{method:this.method,headers:this.headers,body:form}),env,{waitUntil(){}});
+       this.status=response.status;this.responseText=await response.text();this.onload();
+     }).catch(err=>{console.error('synthetic XHR error',err);this.onerror();});
+   }
+ }
+ globalThis.XMLHttpRequest=IsolatedXHR;
+ fakeRole='student';
+ const found=(await paperList()).find(x=>x.id===id);
+ assert.equal(found.can_submit,true);
+ await assert.rejects(db.uploadTestSubmissionToR2(new File([], 'empty.pdf'),{test_id:id}),/non-empty answer sheet/);
+ await assert.rejects(db.uploadTestSubmissionToR2(new File(['x'], 'wrong.exe'),{test_id:id}),/Unsupported answer format/);
+ assert.equal(tables.test_submissions.filter(x=>x.test_id===id).length,0);
+ for(const [ext,mime] of [['pdf','application/pdf'],['jpg','image/jpeg'],['png','image/png']]){
+  const file=new File(['synthetic answer only'], 'answer.'+ext,{type:mime});
+  const result=await db.uploadTestSubmissionToR2(file,{test_id:id,file_type:ext==='pdf'?'pdf':'image'});
+  assert.equal(result.success,true);
+  assert.equal(result.submission.student_id,ids.student);
+  assert.equal(result.submission.status,'submitted');
+  assert.ok(stored.has(result.submission.file_path));
+ }
+ assert.equal(tables.test_submissions.filter(x=>x.test_id===id).length,1);
+ const own=await db.getSubmissionsForStudent(ids.student,true);
+ assert.ok(own.some(x=>x.test_id===id));
+ fakeRole='admin';
+ const foundForGrading=(await db.getAllTests(true)).find(x=>x.id===id);
+ assert.equal(foundForGrading.submissions_count,1);
+ assert.equal(foundForGrading.graded_count,0);
+ const staffRows=await db.getSubmissionsForTest(id,undefined,true);
+ assert.equal(staffRows.length,1);
+ assert.equal(staffRows[0].file_type,'image');
+ fakeRole='teacher';
+ assert.equal((await ordinaryRequest('/api/submissions/view/'+staffRows[0].id,'teacher')).status,200);
+ const expired=new Date(Date.now()-1).toISOString();paper.due_date=expired;
+ fakeRole='student';
+ await assert.rejects(db.uploadTestSubmissionToR2(new File(['another synthetic file'],'answer.pdf'),{test_id:id,file_type:'pdf'}),/window is not open or has closed/);
+ assert.equal(tables.test_submissions.filter(x=>x.test_id===id).length,1);
+ fakeRole='admin';
+ assert.equal((await db.getAllTests(true)).find(x=>x.id===id).submissions_count,1);
+});
