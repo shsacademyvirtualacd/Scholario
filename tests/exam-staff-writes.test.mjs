@@ -42,11 +42,11 @@ test('answer-key upload keeps old bytes, uses unique key, preserves on failed CA
  reset();state.queryFailure=true;assert.equal((await akUpload(ctx(answerForm()))).status,409);assert.deepEqual(deletes,writes);assert.ok(!deletes.includes(state.paper.answer_key_path));
  reset();state.denyPaper=true;assert.equal((await akUpload(ctx(answerForm()))).status,403);assert.deepEqual(writes,[]);
 });
-function testForm(teacher='directory-own'){const f=new FormData();for(const[k,v] of Object.entries({title:'Fixture',grade:'9',board:'fbise',stream:'all',subject:'Mathematics',teacher_id:teacher,teacher_name:'Fixture',due_date:'2099-01-01',total_marks:'20',uploaded_by:'forged'}))f.set(k,v);f.set('file',new File(['%PDF-fixture'],'fixture.pdf',{type:'application/pdf'}));return f}
+function testForm(teacher='directory-own'){const f=new FormData();for(const[k,v] of Object.entries({title:'Fixture',grade:'9',board:'fbise',stream:'all',subject:'Mathematics',teacher_id:teacher,teacher_name:'Fixture',starts_at:'2099-01-01T21:00:00+05:00',due_date:'2099-01-01T21:30:00+05:00',total_marks:'20',uploaded_by:'forged'}))f.set(k,v);f.set('file',new File(['%PDF-fixture'],'fixture.pdf',{type:'application/pdf'}));return f}
 test('ordinary paper upload staff verifies scope, does not trust uploader identity, requires durable record',async()=>{
  reset('student');assert.equal((await testUpload(ctx(testForm()))).status,403);assert.deepEqual(writes,[]);
  reset();state.scope=false;assert.equal((await testUpload(ctx(testForm()))).status,403);assert.deepEqual(writes,[]);
  reset();assert.equal((await testUpload(ctx(testForm('directory-other')))).status,403);assert.deepEqual(writes,[]);
- reset();assert.equal((await testUpload(ctx(testForm()))).status,200);assert.equal(dbWrites[0].uploaded_by,'teacher-own');assert.equal(dbWrites[0].status,'published');assert.equal(writes.length,1);
+ reset();assert.equal((await testUpload(ctx(testForm()))).status,200);assert.equal(dbWrites[0].uploaded_by,'teacher-own');assert.equal(dbWrites[0].status,'published');assert.equal(dbWrites[0].duration_minutes,30);assert.equal(writes.length,1);
  reset();state.queryFailure=true;assert.equal((await testUpload(ctx(testForm()))).status,409);assert.deepEqual(deletes,writes);
 });
