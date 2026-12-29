@@ -162,7 +162,7 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                   <th className="w-[50%] py-3 px-2 sm:px-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#737373] dark:text-[#A3A3A3] align-bottom">
                     Feature
                   </th>
-                  <th className="w-[25%] py-3 px-1.5 sm:px-2 text-center align-bottom bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-t border-[#7C3AED]/35 rounded-t-[16px]">
+                  <th className="w-[25%] py-3 px-1.5 sm:px-2 text-center align-bottom bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] rounded-t-[16px]">
                     <div className="flex flex-col items-center">
                       <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#7C3AED] text-white shadow-xs mb-1">
                         Recommended
@@ -206,8 +206,8 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                       </td>
 
                       <td
-                        className={`py-3 px-1.5 sm:px-2 text-center bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-[#7C3AED]/35 ${
-                          isLastRow ? 'border-b rounded-b-[16px]' : ''
+                        className={`py-3 px-1.5 sm:px-2 text-center bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] ${
+                          isLastRow ? 'rounded-b-[16px]' : ''
                         }`}
                       >
                         <div className="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full bg-[#7C3AED] text-white flex items-center justify-center shadow-xs mx-auto">
@@ -246,8 +246,8 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                     Feature
                   </th>
 
-                  {/* Scholario: Highlighted Gold Lane Header */}
-                  <th className="w-[16%] py-3.5 px-2 text-center align-bottom bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-t border-[#7C3AED]/35 rounded-t-[16px]">
+                  {/* Scholario: Highlighted Purple Lane Header */}
+                  <th className="w-[16%] py-3.5 px-2 text-center align-bottom bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] rounded-t-[16px]">
                     <div className="flex flex-col items-center">
                       <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#7C3AED] text-white shadow-xs mb-1">
                         Recommended
@@ -285,10 +285,10 @@ const ComparisonSection: React.FC<ComparisonSectionProps> = ({ onNavigate }) => 
                         </span>
                       </td>
 
-                      {/* Scholario Gold Lane Column */}
+                      {/* Scholario Purple Lane Column */}
                       <td
-                        className={`py-3 px-2 text-center bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] border-x border-[#7C3AED]/35 ${
-                          isLastRow ? 'border-b rounded-b-[16px]' : ''
+                        className={`py-3 px-2 text-center bg-[#7C3AED]/[0.10] dark:bg-[#7C3AED]/[0.12] ${
+                          isLastRow ? 'rounded-b-[16px]' : ''
                         }`}
                       >
                         <div className="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full bg-[#7C3AED] text-white flex items-center justify-center shadow-xs mx-auto">
