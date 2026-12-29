@@ -742,12 +742,9 @@ export default {
 
     // Serve Static Assets for all other routes
     if (env.ASSETS) {
-      const isApi = false;
       const hasFileExt = /\.[a-zA-Z0-9]+$/.test(url.pathname);
-
       const assetResponse = await env.ASSETS.fetch(request);
-      
-      // If index.html or root navigation, enforce no-cache header
+
       if (url.pathname === '/' || url.pathname === '/index.html') {
         const headers = new Headers(assetResponse.headers);
         headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -758,16 +755,18 @@ export default {
         });
       }
 
-      // If not-found (status 404 or >= 400) and the request is for a web page (not an API or static file with extension)
-      if (
-        (assetResponse.status === 404 || assetResponse.status >= 400) && 
-        !isApi && 
-        !hasFileExt
-      ) {
-        // SPA Fallback: serve /index.html for React client-side routing with no-cache
-        const indexUrl = new URL('/index.html', request.url);
-        const indexRequest = new Request(indexUrl, request);
-        const indexResponse = await env.ASSETS.fetch(indexRequest);
+      if (assetResponse.status === 404) {
+        if (hasFileExt || url.pathname.startsWith('/assets/')) {
+          return new Response('Not Found', { status: 404, headers: {
+            'Cache-Control': 'no-store',
+            'Content-Type': 'text/plain; charset=utf-8',
+            'X-Content-Type-Options': 'nosniff',
+          } });
+        }
+        // Only navigation paths use SPA fallback. Fetch "/" rather than
+        // "/index.html", which the asset service canonicalizes with a redirect.
+        const indexUrl = new URL('/', request.url);
+        const indexResponse = await env.ASSETS.fetch(new Request(indexUrl, request));
         const headers = new Headers(indexResponse.headers);
         headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
         return new Response(indexResponse.body, {
@@ -776,7 +775,7 @@ export default {
           headers,
         });
       }
-      
+
       return assetResponse;
     }
 
