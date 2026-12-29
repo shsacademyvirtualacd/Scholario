@@ -1,7 +1,6 @@
 import { motionState, useAnimatedPresence } from './PortalMotion';
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 // Stack of active modal IDs so Escape closes only the topmost open modal.
@@ -142,7 +141,7 @@ export const PortalModal: React.FC<PortalModalProps> = ({
                     aria-label="Close"
                     className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-violet-50 text-slate-500 hover:text-slate-800 inline-flex items-center justify-center transition cursor-pointer"
                   >
-                    <X className="w-5 h-5" />
+                    <span className="px-2 text-xs font-semibold whitespace-nowrap">Close</span>
                   </button>
                 )}
               </div>

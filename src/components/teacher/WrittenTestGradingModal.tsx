@@ -2,7 +2,6 @@ import { AnimatedDisclosure } from "../common/PortalMotion";
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X,
   Clock,
   CheckCircle2,
   AlertTriangle,
@@ -277,7 +276,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 onClick={onClose}
                 className="p-1 text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] rounded-lg transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <span className="text-xs font-semibold">Close</span>
               </button>
             </div>
           </div>
@@ -340,7 +339,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 onClick={onClose}
                 className="p-1.5 text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] rounded-lg transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <span className="text-xs font-semibold">Close</span>
               </button>
             </div>
           </div>
@@ -631,7 +630,7 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                 onClick={() => setZoomedPhotoUrl(null)}
                 className="absolute -top-10 right-0 p-2 text-white/80 hover:text-white cursor-pointer"
               >
-                <X className="w-6 h-6" />
+                <span className="text-xs font-semibold">Close</span>
               </button>
               <img
                 src={zoomedPhotoUrl}

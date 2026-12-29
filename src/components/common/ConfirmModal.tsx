@@ -1,7 +1,7 @@
 import { motionState, useAnimatedPresence } from './PortalMotion';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, X, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import { useEscapeToClose } from './PortalModal';
 
@@ -112,7 +112,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             className="min-h-[44px] min-w-[44px] -mt-1 -mr-2 rounded-xl hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors disabled:opacity-40 cursor-pointer inline-flex items-center justify-center shrink-0"
             aria-label="Close dialog"
           >
-            <X size={18} />
+            <span className="px-2 text-xs font-semibold whitespace-nowrap">Close</span>
           </button>
         </div>
 

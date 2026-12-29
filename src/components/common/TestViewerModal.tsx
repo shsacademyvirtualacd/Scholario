@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Download, FileText, Calendar, Award, User, BookOpen, AlertCircle, Loader2, ExternalLink } from 'lucide-react';
+import { Download, FileText, Calendar, Award, User, BookOpen, AlertCircle, Loader2, ExternalLink } from 'lucide-react';
 import type { TestPaper, TestSubmission } from '../../types';
 import { downloadTestBlob, downloadSubmissionBlob } from '../../lib/db';
 import { supabase } from '../../lib/supabase';
@@ -234,10 +234,10 @@ export const TestViewerModal: React.FC<TestViewerModalProps> = ({
             <button
               id="test-modal-close-btn"
               onClick={onClose}
-              className="p-2 rounded-xl text-[#737373] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white hover:bg-[#E5E5E5] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="min-h-[44px] px-2 rounded-xl text-[#737373] dark:text-zinc-400 hover:text-[#111111] dark:hover:text-white hover:bg-[#E5E5E5] dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               aria-label="Close"
             >
-              <X size={20} />
+              <span className="text-xs font-semibold whitespace-nowrap">Close</span>
             </button>
           </div>
         </div>

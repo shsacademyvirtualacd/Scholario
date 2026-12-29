@@ -7,7 +7,6 @@ import {
   LogOut,
   ChevronRight,
   Loader2,
-  X,
   AlertTriangle,
 } from 'lucide-react';
 import ProfileAvatar from './ProfileAvatar';
@@ -349,7 +348,7 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
               >
                 {/* Drag Handle & Mobile Close */}
                 <div className="pt-3 pb-1 px-4 flex items-center justify-between">
-                  <div className="w-8" />
+                  <div className="w-14" aria-hidden="true" />
                   <div
                     className="w-10 h-1 rounded-full bg-neutral-300 dark:bg-neutral-600 cursor-grab"
                     onClick={handleClose}
@@ -357,10 +356,10 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
                   <button
                     type="button"
                     onClick={handleClose}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+                    className="w-14 min-h-[44px] rounded-lg flex items-center justify-center text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
                     aria-label="Close menu"
                   >
-                    <X size={18} />
+                    <span className="text-xs font-semibold">Close</span>
                   </button>
                 </div>
 

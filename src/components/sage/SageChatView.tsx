@@ -626,7 +626,7 @@ const PdfPreviewModal: React.FC<{
               className="p-1.5 rounded-xl hover:bg-zinc-700 text-zinc-400 hover:text-white transition-colors cursor-pointer"
               title="Close Preview"
             >
-              <X size={18} />
+              <span className="px-1 text-xs font-semibold whitespace-nowrap">Close</span>
             </button>
           </div>
         </div>
@@ -2229,7 +2229,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
                 title="Dismiss page context"
                 aria-label="Dismiss page context"
               >
-                <X size={12} />
+                <span className="px-1 text-[11px] font-semibold">Dismiss</span>
               </button>
             </div>
           </div>
@@ -2646,7 +2646,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
                 className="p-1 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-300 transition-colors cursor-pointer"
                 title="Dismiss"
               >
-                <X size={13} />
+                <span className="px-1 text-[11px] font-semibold">Dismiss</span>
               </button>
             </div>
           </div>
@@ -3001,11 +3001,11 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
               <button
                 type="button"
                 onClick={() => setAvatarPickerOpen(false)}
-                className="w-9 h-9 rounded-full bg-[#F5F5F5] dark:bg-[#27272A] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F46] text-[#525252] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4C430]"
+                className="min-w-[52px] min-h-[44px] px-2 rounded-full bg-[#F5F5F5] dark:bg-[#27272A] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F46] text-[#525252] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4C430]"
                 aria-label="Close companion picker"
                 title="Close (Esc)"
               >
-                <X size={17} />
+                <span className="text-xs font-semibold">Close</span>
               </button>
             </div>
 

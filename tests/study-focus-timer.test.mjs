@@ -17,11 +17,11 @@ for(const expanded of [true,false]){
   for(const running of [true,false]){
     for(const mode of ['focus','break']){
       test(`single timer: ${expanded?'expanded':'collapsed'}, ${running?'running':'paused'}, ${mode}`,()=>{
-        const states=[expanded,mode,296,running,2];
+        const states=[expanded,{mode,remainingMs:296000,deadline:running?Date.now()+296000:null,sessions:2}];
         const module={exports:null};
-        const names=['React','useState','useEffect','useRef','Timer','ChevronUp','ChevronDown','Play','Pause','RotateCcw','AnimatedDisclosure','useAnimatedPresence','module'];
+        const names=['React','useState','useEffect','useRef','Timer','ChevronUp','ChevronDown','Play','Pause','AnimatedDisclosure','useAnimatedPresence','initialFocusTimer','advanceFocusTimer','resetFocusTimer','selectFocusMode','toggleFocusTimer','module'];
         const icons=require('lucide-react');
-        new Function(...names,code)(React,()=>[states.shift(),()=>{}],()=>{},()=>({current:null}),icons.Timer,icons.ChevronUp,icons.ChevronDown,icons.Play,icons.Pause,icons.RotateCcw,({open,children})=>open?(typeof children==='function'?children():children):null,open=>open,module);
+        new Function(...names,code)(React,()=>[states.shift(),()=>{}],()=>{},()=>({current:null}),icons.Timer,icons.ChevronUp,icons.ChevronDown,icons.Play,icons.Pause,({open,children})=>open?(typeof children==='function'?children():children):null,open=>open,()=>({}),()=>{},()=>{},()=>{},()=>{},module);
         const html=renderToStaticMarkup(React.createElement(module.exports));
         assert.equal((html.match(/04:56/g)||[]).length,1);
         assert.match(html,new RegExp('aria-expanded="'+expanded+'"'));

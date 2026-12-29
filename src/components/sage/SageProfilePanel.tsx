@@ -1,7 +1,6 @@
 import { motionState, useAnimatedPresence } from '../common/PortalMotion';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  X,
   Pencil,
   Check,
   RotateCcw,
@@ -337,11 +336,11 @@ export const SageProfilePanel: React.FC<SageProfilePanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-[#F5F5F5] dark:bg-[#27272A] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F46] text-[#525252] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="min-w-[52px] min-h-[44px] px-2 rounded-full bg-[#F5F5F5] dark:bg-[#27272A] hover:bg-[#E5E5E5] dark:hover:bg-[#3F3F46] text-[#525252] dark:text-zinc-300 hover:text-[#111111] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             title="Close drawer"
             aria-label="Close Profile and Voice drawer"
           >
-            <X size={17} />
+            <span className="text-xs font-semibold">Close</span>
           </button>
         </div>
 

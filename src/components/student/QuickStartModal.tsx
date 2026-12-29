@@ -5,7 +5,6 @@ import {
   FileCheck2,
   Bot,
   MessageSquare,
-  X,
   ChevronRight,
   ChevronLeft,
   CheckCircle2,
@@ -101,7 +100,7 @@ export const QuickStartModal: React.FC<QuickStartModalProps> = ({ isOpen, onClos
             className="min-h-[44px] min-w-[44px] p-2 text-neutral-400 hover:text-neutral-700 dark:hover:text-white rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors flex items-center justify-center cursor-pointer"
             aria-label="Close"
           >
-            <X size={18} />
+            <span className="text-xs font-semibold whitespace-nowrap">Close</span>
           </button>
         </div>
 

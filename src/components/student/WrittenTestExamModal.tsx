@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X,
   ShieldAlert,
   AlertTriangle,
   Clock,
@@ -705,10 +704,12 @@ export const WrittenTestExamModal: React.FC<WrittenTestExamModalProps> = ({
 
             {phase !== 'in_exam' && (
               <button
+                type="button"
                 onClick={onClose}
-                className="p-1.5 text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] rounded-xl transition-colors cursor-pointer"
+                aria-label="Close exam preview"
+                className="min-h-[44px] px-2 text-[#737373] hover:text-[#111111] hover:bg-[#F5F5F5] rounded-xl transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <span className="text-xs font-semibold whitespace-nowrap">Close</span>
               </button>
             )}
           </div>

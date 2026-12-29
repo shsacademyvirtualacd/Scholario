@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RotateCw, X } from 'lucide-react';
+import { Info } from 'lucide-react';
 import {
   UPDATE_AVAILABLE_EVENT,
   hasHandledVersion,
@@ -78,7 +78,7 @@ export const UpdatePrompt: React.FC = () => {
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs sm:text-sm">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-7 h-7 rounded-lg bg-[#F4C430] text-black flex items-center justify-center shrink-0 shadow-xs">
-                <RotateCw size={15} className="text-black stroke-[2.5]" />
+                <Info size={15} aria-hidden="true" className="text-black stroke-[2.5]" />
               </span>
               <span className="font-extrabold text-white text-xs sm:text-sm truncate">
                 A new version is available
@@ -92,7 +92,6 @@ export const UpdatePrompt: React.FC = () => {
                 onClick={handleUpdate}
                 className="min-h-[36px] sm:min-h-[38px] px-4 py-1.5 bg-[#F4C430] hover:bg-[#E5B520] active:scale-95 text-black font-black text-xs sm:text-sm rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-md disabled:opacity-75 disabled:cursor-wait"
               >
-                <RotateCw size={14} className={isUpdating ? 'animate-spin' : ''} />
                 <span>{isUpdating ? 'Updating...' : 'Update App'}</span>
               </button>
             </div>
@@ -102,7 +101,7 @@ export const UpdatePrompt: React.FC = () => {
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs sm:text-sm">
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F4C430] text-black flex items-center justify-center shrink-0 shadow-xs">
-                <RotateCw size={14} className="text-black stroke-[2.5]" />
+                <Info size={14} aria-hidden="true" className="text-black stroke-[2.5]" />
               </span>
               <div className="flex items-center gap-1.5 truncate">
                 <span className="font-extrabold text-white">New update available:</span>
@@ -119,7 +118,6 @@ export const UpdatePrompt: React.FC = () => {
                 onClick={handleUpdate}
                 className="min-h-[32px] sm:min-h-[36px] px-3.5 py-1 bg-[#F4C430] hover:bg-[#E5B520] active:scale-95 text-black font-extrabold text-xs sm:text-sm rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-xs disabled:opacity-75 disabled:cursor-wait"
               >
-                <RotateCw size={13} className={isUpdating ? 'animate-spin' : ''} />
                 <span>{isUpdating ? 'Updating...' : 'Refresh'}</span>
               </button>
               <button
@@ -128,15 +126,6 @@ export const UpdatePrompt: React.FC = () => {
                 className="min-h-[32px] sm:min-h-[36px] px-2.5 py-1 text-neutral-400 hover:text-white rounded-lg transition-colors cursor-pointer text-xs"
               >
                 Later
-              </button>
-              <button
-                type="button"
-                onClick={handleDismiss}
-                className="min-h-[32px] min-w-[32px] p-1 text-neutral-400 hover:text-white rounded-lg flex items-center justify-center cursor-pointer"
-                title="Dismiss"
-                aria-label="Dismiss"
-              >
-                <X size={15} />
               </button>
             </div>
           </div>
