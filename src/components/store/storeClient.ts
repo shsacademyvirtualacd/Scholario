@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import { DEFAULT_ACADEMIC_CONFIG as config } from '../../lib/academicConfig';
 import { books } from './catalog';
+import { storeFetch } from './storeTransport';
 export type Claim = {
   ref: string;
   secret: string;
@@ -78,7 +79,7 @@ export async function api(path: string, payload?: object, filename?: string, exp
     if (!(payload instanceof FormData))
       headers['Content-Type'] = 'application/json';
   }
-  const result = await fetch('/api/store/' + path, {
+  const result = await storeFetch(path, {
     headers,
     method: payload ? 'POST' : 'GET',
     body:

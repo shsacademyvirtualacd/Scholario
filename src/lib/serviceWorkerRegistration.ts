@@ -116,8 +116,11 @@ export function triggerUpdatePrompt(reason = 'major-deploy', version?: string): 
 export async function fetchServerDeployInfo(): Promise<ServerDeployInfo | null> {
   if (typeof window === 'undefined') return null;
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
   try {
     const res = await fetch(`/version.json?_t=${Date.now()}`, {
+      signal: controller.signal,
       cache: 'no-store',
       headers: {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -141,6 +144,8 @@ export async function fetchServerDeployInfo(): Promise<ServerDeployInfo | null> 
     }
   } catch {
     // Offline or transient network error — fail silently without showing a popup
+  } finally {
+    clearTimeout(timeout);
   }
 
   return null;
@@ -162,8 +167,13 @@ export async function fetchServerDeployVersion(): Promise<string | null> {
  * 3. Remembers the applied version in localStorage so it won't re-prompt.
  * 4. Reloads the page cleanly.
  */
-export async function performFullUpdateAndReload(versionKey?: string): Promise<void> {
+export async function performFullUpdateAndReload(versionKey?: string, recoveryUrl?: string): Promise<void> {
   if (typeof window === 'undefined') return;
+
+  // 1. Check for and activate a newer service worker, but never block recovery.
+  if (registrationInstance) {
+    await Promise.race([registrationInstance.update().catch(() => {}), new Promise<void>(resolve => setTimeout(resolve, 2500))]);
+  }
 
   // 1. Activate waiting service worker if one is queued (keeps Push subscription intact)
   if (registrationInstance && registrationInstance.waiting) {
@@ -175,12 +185,9 @@ export async function performFullUpdateAndReload(versionKey?: string): Promise<v
   // 2. Clear only Scholario static asset caches (never touch auth, storage, or push registrations)
   if ('caches' in window) {
     try {
-      const keys = await caches.keys();
-      await Promise.all(
-        keys
-          .filter((k) => k.startsWith('scholario-cache-'))
-          .map((k) => caches.delete(k))
-      );
+      await Promise.race([caches.keys().then(keys => Promise.all(
+        keys.filter((k) => k.startsWith('scholario-cache-')).map((k) => caches.delete(k))
+      )), new Promise<void>(resolve => setTimeout(resolve, 2500))]);
     } catch (err) {
       console.warn('[SW Registration] Failed clearing old asset caches:', err);
     }
@@ -189,7 +196,7 @@ export async function performFullUpdateAndReload(versionKey?: string): Promise<v
   // 3. Remember applied version in localStorage so banner will never reappear for it
   const targetVersion =
     (versionKey && versionKey.trim()) ||
-    (await fetchServerDeployVersion()) ||
+    (recoveryUrl ? null : await fetchServerDeployVersion()) ||
     RUNNING_APP_VERSION;
 
   if (targetVersion && targetVersion !== 'dev') {
@@ -197,12 +204,9 @@ export async function performFullUpdateAndReload(versionKey?: string): Promise<v
   }
   safeLocalSet(LAST_UPDATE_TIME_KEY, String(Date.now()));
 
-  try {
-    sessionStorage.removeItem('scholario_chunk_reload_done');
-  } catch {}
-
-  // 4. Reload cleanly
-  window.location.reload();
+  // Preserve the chunk-recovery guard across normal update reloads.
+  if (recoveryUrl) window.location.replace(recoveryUrl);
+  else window.location.reload();
 }
 
 /**

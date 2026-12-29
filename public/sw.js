@@ -46,6 +46,10 @@ self.addEventListener('message', (event) => {
   }
 });
 
+function isJavaScriptResponse(response) {
+  return Boolean(response && response.ok && /(?:java|ecma)script/i.test(response.headers.get('content-type') || ''));
+}
+
 // ── Fetch Handler with Stale-Cache Protection ────────────────────────────────
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -77,7 +81,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isNavigation) {
     event.respondWith(
-      fetch(req, { cache: 'no-cache' })
+      fetch(req, { cache: 'no-store' })
         .then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const responseClone = networkResponse.clone();
@@ -100,15 +104,23 @@ self.addEventListener('fetch', (event) => {
   const isJsAsset = url.pathname.startsWith('/assets/') && url.pathname.endsWith('.js');
   if (isJsAsset) {
     event.respondWith(
-      fetch(req)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.ok) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, responseClone));
+      fetch(req, { cache: 'reload' })
+        .then(async (networkResponse) => {
+          // The SPA must never cache an HTML fallback as an immutable script.
+          if (isJavaScriptResponse(networkResponse)) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(req, networkResponse.clone());
+            return networkResponse;
+          }
+          if (networkResponse.ok) {
+            return new Response('JavaScript asset unavailable', { status: 404, headers: { 'Cache-Control': 'no-store' } });
           }
           return networkResponse;
         })
-        .catch(() => caches.match(req))
+        .catch(async () => {
+          const cached = await caches.match(req);
+          return isJavaScriptResponse(cached) ? cached : Response.error();
+        })
     );
     return;
   }

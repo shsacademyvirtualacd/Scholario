@@ -23,7 +23,8 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { useUnreadChatCount } from '../../hooks/useUnreadChatCount';
 import { useSidebarNav } from '../../hooks/useSidebarNav';
 import { useStudentSections } from '../../features/auth/StudentSectionsContext';
-import { canOpenStudentPath } from '../../lib/studentSections';
+import { canOpenStudentPath, unpaidStudentHome } from '../../lib/studentSections';
+import PremiumBookletShelf from './PremiumBookletShelf';
 import { AnnouncementBanner } from '../common/AnnouncementBanner';
 import { formatProperName, formatBoardLabel } from '../../utils/studentFormatting';
 import QuickStartModal from './QuickStartModal';
@@ -375,6 +376,7 @@ export const StudentShell: React.FC<StudentShellProps> = ({ children }) => {
         {/* Main Viewport */}
         <main className={`portal-page-content ${location.pathname === '/student' || location.pathname.startsWith('/student/profile') ? '' : 'portal-inner-page'} flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-full`}>
           {children}
+          {feeStatus !== 'paid' && location.pathname === unpaidStudentHome(sections).split('?')[0] && <PremiumBookletShelf />}
         </main>
 
         <PortalPolicyFooter />

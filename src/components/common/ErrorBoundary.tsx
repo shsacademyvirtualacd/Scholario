@@ -1,6 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
-import { CHUNK_RELOAD_STORAGE_KEY } from '../../utils/lazyWithRetry';
-import { performFullUpdateAndReload } from '../../lib/serviceWorkerRegistration';
+import { canManuallyRecoverChunk, isChunkLoadError, recoverChunkOnce } from '../../utils/lazyWithRetry';
 
 interface Props {
   children?: ReactNode;
@@ -10,21 +9,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
-}
-
-function isChunkLoadError(error: Error | null): boolean {
-  if (!error) return false;
-  const msg = error.message || String(error);
-  return (
-    msg.includes('Failed to fetch dynamically imported module') ||
-    msg.includes('Importing a module script failed') ||
-    msg.includes('error loading dynamically imported module') ||
-    msg.includes('Loading chunk') ||
-    msg.includes('dynamically imported module') ||
-    msg.includes('Loading CSS chunk') ||
-    (error.name === 'TypeError' && msg.includes('fetch')) ||
-    (msg.includes('/assets/') && msg.includes('.js'))
-  );
+  recovering: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -32,6 +17,7 @@ export class ErrorBoundary extends Component<Props, State> {
     hasError: false,
     error: null,
     errorInfo: null,
+    recovering: false,
   };
 
   public static getDerivedStateFromError(error: Error): Partial<State> {
@@ -46,14 +32,10 @@ export class ErrorBoundary extends Component<Props, State> {
     }
     this.setState({ errorInfo });
 
-    // Automatic single-reload recovery for chunk load errors
+    // Only genuine import failures qualify. A failed recovery remains visible
+    // rather than indefinitely reloading or displaying a pending promise.
     if (isChunkLoadError(error)) {
-      const hasRetried = window.sessionStorage.getItem(CHUNK_RELOAD_STORAGE_KEY) === 'true';
-      if (!hasRetried) {
-        console.warn('[ErrorBoundary] Stale build chunk detected. Automatically reloading once...');
-        window.sessionStorage.setItem(CHUNK_RELOAD_STORAGE_KEY, 'true');
-        window.location.reload();
-      }
+      void recoverChunkOnce().catch(() => {});
     }
   }
 
@@ -72,20 +54,30 @@ export class ErrorBoundary extends Component<Props, State> {
                 </svg>
               </div>
               <h1 className="text-lg sm:text-xl font-black text-[#111111] dark:text-white mb-2">
-                A new version is available
+                Unable to load this page
               </h1>
               <p className="text-xs sm:text-sm text-[#737373] dark:text-zinc-400 mb-6 leading-relaxed">
-                Scholario has been updated with the latest improvements. Tap below to refresh and load the latest release.
+                {canManuallyRecoverChunk()
+                  ? 'Some application files could not load. Try loading a fresh copy. Your sign-in and saved work will be preserved.'
+                  : 'Refreshing did not resolve the problem. Return to the homepage and reopen the dashboard when your connection is stable.'}
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  performFullUpdateAndReload();
-                }}
-                className="w-full py-3 px-5 bg-[#111111] hover:bg-black text-[#F4C430] rounded-2xl font-bold text-sm shadow-md transition-all interactive cursor-pointer"
-              >
-                Tap to refresh
-              </button>
+              {canManuallyRecoverChunk() && (
+                <button
+                  type="button"
+                  disabled={this.state.recovering}
+                  onClick={() => {
+                    if (this.state.recovering) return;
+                    this.setState({ recovering: true });
+                    void recoverChunkOnce(true).catch(() => this.setState({ recovering: false }));
+                  }}
+                  className="w-full py-3 px-5 bg-[#111111] hover:bg-black text-[#F4C430] rounded-2xl font-bold text-sm shadow-md transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {this.state.recovering ? 'Refreshing…' : 'Refresh page'}
+                </button>
+              )}
+              <a href="/" className="block mt-3 py-2 text-sm font-bold text-[#111111] dark:text-white">
+                Return to homepage
+              </a>
             </div>
           </div>
         );

@@ -113,5 +113,14 @@ books.push({
   description: 'FBISE SSC-II · 2027 Annual Exams · Comprehension, poems, essays and narrative writing · Compiled by Muhammad Sohaib Ulfat. Separate purchase required for all students.',
   cover: new URL('./g10-english-literature-2027.jpg', import.meta.url).href,
 });
+for (const [grade, subtitle] of [[9, 'Build the habit'], [10, 'Master the finish'], [11, 'Think deeper']] as const) {
+  books.push({
+    sku: 'g' + grade + '-toppers-study-notes-2027', name: 'Toppers’ Study Notes', pages: 18,
+    group: 'Study guides', color: '#e0f2f1', grade,
+    title: 'Grade ' + grade + ' · Toppers’ Study Notes (2027)',
+    description: subtitle + ' · Study routines, exam tips and planners. Separate purchase required for all students.',
+    cover: new URL(`./notes-${grade}.jpg`, import.meta.url).href,
+  });
+}
 export type Book = (typeof books)[number];
 
