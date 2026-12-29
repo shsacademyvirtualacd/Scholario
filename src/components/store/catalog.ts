@@ -1,4 +1,4 @@
-import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU } from './bookletPolicy';
+import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, ENGLISH_LITERATURE_SKU } from './bookletPolicy';
 const subjects = [
   [
     'Physics',
@@ -105,6 +105,13 @@ books.push({
   title: 'Grades 9 & 10 · English Grammar & Composition (2027)',
   description: 'FBISE SSC-I & SSC-II · 2027 Annual Exams · Compiled by Muhammad Sohaib Ulfat. Separate purchase required for all students.',
   cover: new URL('./english-grammar-composition-2027.jpg', import.meta.url).href,
+});
+books.push({
+  sku: ENGLISH_LITERATURE_SKU, name: 'English Literature Notes', pages: 100,
+  group: 'Languages', color: '#e9e4f6', grade: 10,
+  title: 'Grade 10 · English Literature Notes (2027)',
+  description: 'FBISE SSC-II · 2027 Annual Exams · Comprehension, poems, essays and narrative writing · Compiled by Muhammad Sohaib Ulfat. Separate purchase required for all students.',
+  cover: new URL('./g10-english-literature-2027.jpg', import.meta.url).href,
 });
 export type Book = (typeof books)[number];
 
