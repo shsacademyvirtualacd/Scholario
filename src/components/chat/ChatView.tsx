@@ -1,3 +1,4 @@
+import { AnimatedDisclosure } from "../common/PortalMotion";
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search,
@@ -2029,8 +2030,8 @@ const ChatViewAccount: React.FC<ChatViewProps> = ({
                 </div>
 
                 {/* ── In-Chat Message Search Bar ── */}
-                {showInChatSearch && (
-                  <div
+                <AnimatedDisclosure open={showInChatSearch}>{() => (
+<div
                     className="px-3 sm:px-4 py-2 bg-white/70 dark:bg-zinc-900/85 backdrop-blur-[20px] border-b border-black/[0.08] dark:border-zinc-800 flex items-center justify-between gap-2.5 animate-in slide-in-from-top-2 duration-150 shadow-[0_4px_16px_rgba(0,0,0,0.03)] shrink-0"
                     style={{
                       WebkitBackdropFilter: 'blur(20px)',
@@ -2116,7 +2117,7 @@ const ChatViewAccount: React.FC<ChatViewProps> = ({
                       </button>
                     </div>
                   </div>
-                )}
+)}</AnimatedDisclosure>
               </div>
 
               {/* Messages Area with WhatsApp Doodle Wallpaper - spans behind top and bottom frosted bars */}
@@ -2461,15 +2462,15 @@ const ChatViewAccount: React.FC<ChatViewProps> = ({
                 )}
 
                 {/* Full WhatsApp Categorized Emoji Keyboard */}
-                {showEmojiPicker && (
-                  <div className="w-full mb-1 rounded-xl overflow-hidden border border-[#E9EDEF] shadow-md animate-in fade-in slide-in-from-bottom-2 duration-150">
+                <AnimatedDisclosure open={showEmojiPicker}>{() => (
+<div className="w-full mb-1 rounded-xl overflow-hidden border border-[#E9EDEF] shadow-md animate-in fade-in slide-in-from-bottom-2 duration-150">
                     <WhatsAppEmojiPicker
                       onSelectEmoji={handleInsertEmoji}
                       onClose={() => setShowEmojiPicker(false)}
                       onBackspace={handleEmojiBackspace}
                     />
                   </div>
-                )}
+)}</AnimatedDisclosure>
 
                 <div className="flex items-end gap-2 w-full">
                   {isVoiceRecording ? (

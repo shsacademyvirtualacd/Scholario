@@ -1,3 +1,4 @@
+import { AnimatedSurface } from "../../components/common/PortalMotion";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Plus,
@@ -909,8 +910,8 @@ export const ScheduleManagerPage: React.FC = () => {
                 <MoreVertical size={16} />
               </button>
 
-              {overflowMenuOpen && (
-                <div className="absolute right-0 top-full mt-1.5 z-40 w-52 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl py-1 text-xs">
+              <AnimatedSurface open={overflowMenuOpen} kind="popover">{() => (
+<div className="absolute right-0 top-full mt-1.5 z-40 w-52 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl py-1 text-xs">
                   <button
                     type="button"
                     onClick={() => {
@@ -938,7 +939,7 @@ export const ScheduleManagerPage: React.FC = () => {
                     <span>{onlyMissingLinks ? 'Show all classes' : 'Filter missing links'}</span>
                   </button>
                 </div>
-              )}
+)}</AnimatedSurface>
             </div>
           </div>
 
@@ -1081,8 +1082,8 @@ export const ScheduleManagerPage: React.FC = () => {
                   <MoreVertical size={16} />
                 </button>
 
-                {overflowMenuOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 z-40 w-52 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl py-1 text-xs">
+                <AnimatedSurface open={overflowMenuOpen} kind="popover">{() => (
+<div className="absolute right-0 top-full mt-1.5 z-40 w-52 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl shadow-xl py-1 text-xs">
                     <button
                       type="button"
                       onClick={() => {
@@ -1110,7 +1111,7 @@ export const ScheduleManagerPage: React.FC = () => {
                       <span>{onlyMissingLinks ? 'Show all classes' : 'Filter missing links'}</span>
                     </button>
                   </div>
-                )}
+)}</AnimatedSurface>
               </div>
             </div>
           </div>
@@ -1198,13 +1199,13 @@ export const ScheduleManagerPage: React.FC = () => {
         )}
 
         {/* ── Mobile / Tablet Filter Bottom Sheet ── */}
-        {showMobileFilterSheet && (
-          <div
+        <AnimatedSurface open={showMobileFilterSheet} kind="overlay">{() => (
+<div
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
           >
-            <div className="w-full sm:max-w-md bg-white dark:bg-neutral-900 border-t sm:border border-neutral-200 dark:border-neutral-800 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200 max-h-[90vh] overflow-y-auto">
+            <div data-motion-panel="dialog" className="w-full sm:max-w-md bg-white dark:bg-neutral-900 border-t sm:border border-neutral-200 dark:border-neutral-800 rounded-t-2xl sm:rounded-2xl p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
                 <h3 className="font-bold text-base text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
                   <Filter size={16} />
@@ -1323,7 +1324,7 @@ export const ScheduleManagerPage: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
+)}</AnimatedSurface>
 
         {/* ── Slot Detail & Quick-Action Drawer ── */}
         <SlotDetailDrawer

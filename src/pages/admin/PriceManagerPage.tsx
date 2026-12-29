@@ -1,3 +1,4 @@
+import { AnimatedDisclosure, AnimatedSurface } from "../../components/common/PortalMotion";
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Coins,
@@ -472,8 +473,8 @@ export const PriceManagerPage: React.FC = () => {
                       </button>
 
                       {/* Class Rows */}
-                      {!isCollapsed && (
-                        <div className="divide-y divide-neutral-100 dark:divide-neutral-800/80">
+                      <AnimatedDisclosure open={!isCollapsed}>{() => (
+<div className="divide-y divide-neutral-100 dark:divide-neutral-800/80">
                           {classes.map((cls) => {
                             const original = originalPrices[cls.id] || 0;
                             const current = editedPrices[cls.id] !== undefined ? editedPrices[cls.id] : original;
@@ -546,7 +547,7 @@ export const PriceManagerPage: React.FC = () => {
                             );
                           })}
                         </div>
-                      )}
+)}</AnimatedDisclosure>
                     </section>
                   );
                 })
@@ -589,13 +590,13 @@ export const PriceManagerPage: React.FC = () => {
         )}
 
         {/* ── Review & Confirm Save Dialog (Listing only edited rows) ── */}
-        {reviewModalOpen && (
-          <div
+        <AnimatedSurface open={reviewModalOpen} kind="overlay">{() => (
+<div
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
           >
-            <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+            <div data-motion-panel="dialog" className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
                 <div className="flex items-center gap-2">
                   <Coins size={18} className="text-amber-500" />
@@ -679,16 +680,16 @@ export const PriceManagerPage: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
+)}</AnimatedSurface>
 
         {/* ── Bulk Set / Increase Modal ── */}
-        {bulkModalOpen && (
-          <div
+        <AnimatedSurface open={bulkModalOpen} kind="overlay">{() => (
+<div
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
           >
-            <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div data-motion-panel="dialog" className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
               <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal size={18} className="text-amber-500" />
@@ -803,7 +804,7 @@ export const PriceManagerPage: React.FC = () => {
               </div>
             </div>
           </div>
-        )}
+)}</AnimatedSurface>
       </div>
     </AdminShell>
   );

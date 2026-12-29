@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from '../../common/PortalMotion';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -429,17 +430,18 @@ export const AdminCreateUnifiedTestModal: React.FC<AdminCreateUnifiedTestModalPr
   };
 
   // Lock background scroll and preserve position
+  const present = useAnimatedPresence(isOpen);
   useModalScrollLock(isOpen);
 
-  if (!isOpen) return null;
+  if (!present || typeof document === 'undefined') return null;
 
   return createPortal(
     <div 
       className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
-      role="dialog"
+      role="dialog" data-portal-motion="overlay" data-motion-state={motionState(isOpen)} aria-hidden={!isOpen} inert={!isOpen}
       aria-modal="true"
     >
-      <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-[#E5E5E5] flex flex-col max-h-[90dvh] overflow-hidden animate-in zoom-in-95 duration-150">
+      <div data-motion-panel="dialog" className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl border border-[#E5E5E5] flex flex-col max-h-[90dvh] overflow-hidden animate-in zoom-in-95 duration-150">
         
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-[#E5E5E5] bg-[#FAFAFA] flex items-center justify-between shrink-0">

@@ -1,3 +1,4 @@
+import { AnimatedDisclosure, useAnimatedPresence } from "../../components/common/PortalMotion";
 import '../dashboard-workspace.css';
 import './student-workspace-detail.css';
 import React, { useState, useEffect, useRef } from 'react';
@@ -63,6 +64,7 @@ import {
 // ─── Compact Collapsible Pomodoro Timer ──────────────────────────────
 const FocusTimerCard: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(true);
+  const timerBodyPresent = useAnimatedPresence(isExpanded);
   const FOCUS_SECS = 25 * 60;
   const BREAK_SECS = 5 * 60;
 
@@ -137,7 +139,7 @@ const FocusTimerCard: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          {!isExpanded && (
+          {!timerBodyPresent && (
             <span className="font-mono font-bold text-sm text-neutral-700 dark:text-neutral-300">
               {timeFormatted}
             </span>
@@ -146,8 +148,8 @@ const FocusTimerCard: React.FC = () => {
         </div>
       </button>
 
-      {isExpanded && (
-        <div className="px-5 pb-5 pt-2 border-t border-neutral-100 dark:border-neutral-800 space-y-4">
+      <AnimatedDisclosure open={isExpanded}>{() => (
+<div className="px-5 pb-5 pt-2 border-t border-neutral-100 dark:border-neutral-800 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 p-1 rounded-xl bg-neutral-100 dark:bg-neutral-800">
               <button
@@ -212,7 +214,7 @@ const FocusTimerCard: React.FC = () => {
             </div>
           </div>
         </div>
-      )}
+)}</AnimatedDisclosure>
     </div>
   );
 };

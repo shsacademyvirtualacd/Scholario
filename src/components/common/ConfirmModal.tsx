@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from './PortalMotion';
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X, Loader2 } from 'lucide-react';
@@ -33,6 +34,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
+  const present = useAnimatedPresence(open);
   useModalScrollLock(open);
   useEscapeToClose(open, onClose, isPending);
 
@@ -46,7 +48,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
     }
   }, [open]);
 
-  if (!open || typeof document === 'undefined') return null;
+  if (!present || typeof document === 'undefined') return null;
 
   const handleConfirm = async () => {
     setIsPending(true);
@@ -67,6 +69,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   return createPortal(
     <div
       id="confirm-modal-backdrop"
+      data-portal-motion="overlay" data-motion-state={motionState(open)}
+      aria-hidden={!open} inert={!open}
       className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
@@ -78,6 +82,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       }}
     >
       <div
+        data-motion-panel="dialog"
         id="confirm-modal-container"
         className="relative bg-white dark:bg-neutral-900 w-full max-w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-neutral-800 animate-in zoom-in-95 duration-150 max-h-[90dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}

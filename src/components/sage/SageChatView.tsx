@@ -1,3 +1,4 @@
+import { AnimatedSurface, AnimatedDisclosure } from "../common/PortalMotion";
 import React, { useState, useRef, useEffect, Suspense } from 'react';
 import 'katex/dist/katex.min.css';
 import Markdown from 'react-markdown';
@@ -2050,8 +2051,8 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
                 <MoreHorizontal size={16} />
               </button>
 
-              {overflowMenuOpen && (
-                <div
+              <AnimatedSurface open={overflowMenuOpen} kind="popover">{() => (
+<div
                   role="menu"
                   aria-label="Sage chat options"
                   className="sage-overflow-menu absolute right-0 top-full mt-2 w-64 rounded-[20px] bg-white dark:bg-[#18181B] text-[#111111] dark:text-[#F4F4F5] border border-[#E5E5E5] dark:border-[#27272A] shadow-[0_12px_36px_rgba(0,0,0,0.12)] p-1.5 z-40 animate-in fade-in zoom-in-95 duration-150 origin-top-right"
@@ -2194,7 +2195,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
                     <span>Reset chat session</span>
                   </button>
                 </div>
-              )}
+)}</AnimatedSurface>
             </div>
           </div>
         </div>
@@ -2670,8 +2671,8 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
             </button>
           </div>
 
-          {!suggestionsCollapsed && (
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          <AnimatedDisclosure open={!suggestionsCollapsed}>{() => (
+<div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
               {starters.map((item, idx) => {
                 const Icon = item.icon;
                 return (
@@ -2702,7 +2703,7 @@ const SageChatAccount: React.FC<SageChatViewProps & {owner:string}> = ({ role, e
                 );
               })}
             </div>
-          )}
+)}</AnimatedDisclosure>
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { AnimatedDisclosure } from "../../components/common/PortalMotion";
 import { getPKTDateString } from '../../utils/pktUtils';
 import './teacher-workspace.css';
 import '../../components/common/schedule-workspace.css';
@@ -1105,8 +1106,8 @@ export const TeacherAttendancePage: React.FC = () => {
                   </div>
 
                   {/* Expanded Class Roster */}
-                  {isExpanded && (
-                    <div className="border-t border-[#E5E5E5] bg-[#FAFAFA] p-4 sm:p-5">
+                  <AnimatedDisclosure open={isExpanded}>{() => (
+<div className="border-t border-[#E5E5E5] bg-[#FAFAFA] p-4 sm:p-5">
                       <div className="flex items-center justify-between mb-3">
                         <h5 className="text-xs font-bold text-[#111111] uppercase tracking-wider">
                           Student Attendance Breakdown ({enrolledStudentList.length})
@@ -1261,7 +1262,7 @@ export const TeacherAttendancePage: React.FC = () => {
                         </div>
                       )}
                     </div>
-                  )}
+)}</AnimatedDisclosure>
                 </div>
               );
             })

@@ -1,3 +1,4 @@
+import { AnimatedSurface, AnimatedTableRow, AnimatedDisclosure } from "../../common/PortalMotion";
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -427,8 +428,8 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
         </div>
 
         {/* Mobile Filter Bottom Sheet */}
-        {showMobileFilters && (
-          <div className="sm:hidden">
+        <AnimatedSurface open={showMobileFilters} kind="overlay">{() => (
+<div className="sm:hidden">
             {/* Backdrop */}
             <div
               className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs"
@@ -436,7 +437,7 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
               aria-hidden="true"
             />
             {/* Bottom Sheet */}
-            <div className="fixed inset-x-0 bottom-0 z-50 rounded-t-[28px] admin-card p-5 shadow-2xl border-b-0 space-y-4 max-h-[85vh] overflow-y-auto">
+            <div data-motion-panel="sheet" className="fixed inset-x-0 bottom-0 z-50 rounded-t-[28px] admin-card p-5 shadow-2xl border-b-0 space-y-4 max-h-[85vh] overflow-y-auto">
               <div className="w-10 h-1 bg-neutral-300 dark:bg-neutral-600 rounded-full mx-auto mb-1" />
               <div className="flex items-center justify-between pb-2 border-b border-[var(--admin-card-border)]">
                 <div className="text-base font-bold text-[var(--admin-text)]">Filter Attendance</div>
@@ -541,7 +542,7 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
               </button>
             </div>
           </div>
-        )}
+)}</AnimatedSurface>
 
         {/* Desktop Filters (Always visible on sm and up) */}
         <div className="hidden sm:block space-y-3">
@@ -807,8 +808,8 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
                       </tr>
 
                       {/* Expandable Notes */}
-                      {isExpanded && log.notes && (
-                        <tr className="bg-black/[0.02] dark:bg-white/[0.02]">
+                      <AnimatedTableRow open={Boolean(isExpanded && log.notes)}>{() => (
+<tr className="bg-black/[0.02] dark:bg-white/[0.02]">
                           <td colSpan={7} className="py-2.5 px-4 text-xs text-[var(--admin-muted)]">
                             <span className="font-semibold text-[var(--admin-text)] mr-2">
                               Session notes:
@@ -816,7 +817,7 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
                             {log.notes}
                           </td>
                         </tr>
-                      )}
+)}</AnimatedTableRow>
                     </React.Fragment>
                   );
                 })}
@@ -917,11 +918,11 @@ export const TeacherAttendanceOverviewCard: React.FC<TeacherAttendanceOverviewCa
                     )}
                   </div>
 
-                  {isExpanded && log.notes && (
-                    <div className="text-xs text-[var(--admin-muted)] p-2.5 bg-black/5 dark:bg-white/5 rounded-xl border border-[var(--admin-card-border)]">
+                  <AnimatedDisclosure open={Boolean(isExpanded && log.notes)}>{() => (
+<div className="text-xs text-[var(--admin-muted)] p-2.5 bg-black/5 dark:bg-white/5 rounded-xl border border-[var(--admin-card-border)]">
                       {log.notes}
                     </div>
-                  )}
+)}</AnimatedDisclosure>
                 </div>
               );
             })}

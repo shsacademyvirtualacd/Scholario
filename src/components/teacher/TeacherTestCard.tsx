@@ -1,3 +1,4 @@
+import { AnimatedSurface } from "../common/PortalMotion";
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Calendar,
@@ -190,8 +191,8 @@ export const TeacherTestCard: React.FC<TeacherTestCardProps> = ({
                 <MoreVertical size={16} />
               </button>
 
-              {menuOpen && (
-                <div className="absolute right-0 bottom-full mb-1 w-44 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-xl z-30 py-1 text-left">
+              <AnimatedSurface open={menuOpen} kind="popover">{() => (
+<div className="absolute right-0 bottom-full mb-1 w-44 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-xl z-30 py-1 text-left">
                   <button
                     type="button"
                     onClick={handleDeleteTrigger}
@@ -201,7 +202,7 @@ export const TeacherTestCard: React.FC<TeacherTestCardProps> = ({
                     <span>Delete Paper...</span>
                   </button>
                 </div>
-              )}
+)}</AnimatedSurface>
             </div>
           )}
         </div>

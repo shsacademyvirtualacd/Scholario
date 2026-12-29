@@ -1,3 +1,4 @@
+import { AnimatedDisclosure } from "../common/PortalMotion";
 import React, { useState, useMemo } from 'react';
 import {
   UserCheck, Search, CheckCircle2,
@@ -606,8 +607,8 @@ export const TeacherAttendanceRatingsAdminView: React.FC<TeacherAttendanceRating
                 </div>
 
                 {/* Expanded Individual Student Votes Section */}
-                {isExpanded && (
-                  <div className="border-t border-[#E5E5E5] bg-[#FAFAFA] p-4 sm:p-5 space-y-3 animate-in fade-in duration-200">
+                <AnimatedDisclosure open={isExpanded}>{() => (
+<div className="border-t border-[#E5E5E5] bg-[#FAFAFA] p-4 sm:p-5 space-y-3 animate-in fade-in duration-200">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-[#737373] flex items-center gap-1.5">
                         <Users size={13} />
@@ -654,7 +655,7 @@ export const TeacherAttendanceRatingsAdminView: React.FC<TeacherAttendanceRating
                       ))}
                     </div>
                   </div>
-                )}
+)}</AnimatedDisclosure>
               </div>
             );
           })

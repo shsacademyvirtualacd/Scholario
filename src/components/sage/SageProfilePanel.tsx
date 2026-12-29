@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from '../common/PortalMotion';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -146,7 +147,8 @@ export const SageProfilePanel: React.FC<SageProfilePanelProps> = ({
     return { urdu, english, other };
   }, [voices]);
 
-  if (!isOpen) return null;
+  const present = useAnimatedPresence(isOpen);
+  if (!present) return null;
 
   const liveStatusLabel =
     avatarState === 'speaking' || isPreviewingVoice
@@ -269,6 +271,7 @@ export const SageProfilePanel: React.FC<SageProfilePanelProps> = ({
   return (
     <div
       data-testid="sage-profile-panel-backdrop"
+      data-portal-motion="overlay" data-motion-state={motionState(isOpen)} aria-hidden={!isOpen} inert={!isOpen}
       className="sage-profile-backdrop fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
       onClick={onClose}
     >
@@ -319,7 +322,7 @@ export const SageProfilePanel: React.FC<SageProfilePanelProps> = ({
 
       <aside
         data-testid="sage-profile-panel"
-        role="dialog"
+        role="dialog" data-motion-panel="responsive-drawer"
         aria-modal="true"
         aria-label="Profile and Voice"
         onClick={(e) => e.stopPropagation()}

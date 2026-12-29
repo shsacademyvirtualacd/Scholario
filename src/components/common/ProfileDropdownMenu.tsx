@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from './PortalMotion';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -38,6 +39,7 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
 }) => {
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalOpen;
+  const present = useAnimatedPresence(isOpen);
 
   const handleToggle = useCallback(() => {
     if (controlledOnToggle) {
@@ -300,14 +302,15 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
       </button>
 
       {/* ── Portaled Dropdown / Bottom Sheet ── */}
-      {isOpen &&
+      {present &&
         createPortal(
           <>
             {/* Light Dim Backdrop */}
             <div
               className="fixed inset-0 z-[9998] bg-black/35 backdrop-blur-xs transition-opacity duration-150"
               onClick={handleClose}
-              aria-hidden="true"
+              aria-hidden="true" inert={!isOpen}
+              data-portal-motion="backdrop" data-motion-state={motionState(isOpen)}
             />
 
             {/* Desktop / Tablet anchored card (>=768px) vs Phone Bottom Sheet (<768px) */}
@@ -315,6 +318,8 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
               <div
                 id="profile-dropdown-menu"
                 role="menu"
+                aria-hidden={!isOpen} inert={!isOpen}
+                data-portal-motion="popover" data-motion-state={motionState(isOpen)}
                 aria-orientation="vertical"
                 aria-labelledby="profile-dropdown-trigger"
                 tabIndex={-1}
@@ -334,6 +339,8 @@ export const ProfileDropdownMenu: React.FC<ProfileDropdownMenuProps> = ({
               <div
                 id="profile-dropdown-menu"
                 role="menu"
+                aria-hidden={!isOpen} inert={!isOpen}
+                data-portal-motion="sheet" data-motion-state={motionState(isOpen)}
                 aria-orientation="vertical"
                 aria-labelledby="profile-dropdown-trigger"
                 tabIndex={-1}

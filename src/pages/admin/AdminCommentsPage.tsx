@@ -1,3 +1,4 @@
+import { AnimatedSurface } from "../../components/common/PortalMotion";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -531,8 +532,8 @@ const AdminCommentsPage: React.FC = () => {
       </div>
 
       {/* Add / Edit Comment Modal */}
-      {modalOpen && (
-        <div
+      <AnimatedSurface open={modalOpen} kind="overlay">{() => (
+<div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
@@ -541,7 +542,7 @@ const AdminCommentsPage: React.FC = () => {
             if (e.target === e.currentTarget && !saving) setModalOpen(false);
           }}
         >
-          <div className="w-full max-w-lg rounded-3xl bg-white border border-[#bce2dc] shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+          <div data-motion-panel="dialog" className="w-full max-w-lg rounded-3xl bg-white border border-[#bce2dc] shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
             <div className="flex items-center justify-between px-6 py-4 border-b border-[#e1f5f2] bg-[#f8fafc]">
               <h2 id="comment-modal-title" className="text-base font-extrabold text-[#132942]">
                 {editingComment ? 'Edit Comment' : 'Add Comment Manually'}
@@ -689,7 +690,7 @@ const AdminCommentsPage: React.FC = () => {
             </form>
           </div>
         </div>
-      )}
+)}</AnimatedSurface>
 
       {/* Delete Confirm Modal */}
       <ConfirmModal

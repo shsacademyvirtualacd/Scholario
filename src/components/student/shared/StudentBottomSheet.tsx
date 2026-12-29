@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from '../../common/PortalMotion';
 import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -25,10 +26,11 @@ export const StudentBottomSheet: React.FC<StudentBottomSheetProps> = ({
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
 
+  const present = useAnimatedPresence(isOpen);
   useModalScrollLock(isOpen);
   useEscapeToClose(isOpen, onClose);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!present || typeof document === 'undefined') return null;
 
   const widthClass = {
     sm: 'sm:max-w-md',
@@ -40,6 +42,8 @@ export const StudentBottomSheet: React.FC<StudentBottomSheetProps> = ({
   return createPortal(
     <div
       role="dialog"
+      data-portal-motion="overlay" data-motion-state={motionState(isOpen)}
+      aria-hidden={!isOpen} inert={!isOpen}
       aria-modal="true"
       aria-labelledby="sheet-title"
       className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -54,6 +58,7 @@ export const StudentBottomSheet: React.FC<StudentBottomSheetProps> = ({
       {/* Sheet / Modal Container */}
       <div
         ref={sheetRef}
+        data-motion-panel="dialog"
         className={`relative w-full ${widthClass} max-h-[90dvh] sm:max-h-[85dvh] bg-white dark:bg-[#141416] rounded-t-3xl sm:rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col z-10 overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-200`}
         onClick={(e) => e.stopPropagation()}
       >

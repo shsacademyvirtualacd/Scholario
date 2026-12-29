@@ -1,0 +1,95 @@
+/* Consistent workspace motion. CSS only changes visual presentation; opening
+   and closing state, authorization, navigation and submission remain immediate. */
+:root {
+  --portal-motion-enter: 480ms;
+  --portal-motion-exit: 380ms;
+  --portal-motion-ease: cubic-bezier(.22,.75,.25,1);
+  --portal-motion-out: cubic-bezier(.4,0,.35,1);
+}
+
+[data-portal-motion="disclosure"] {
+  display:grid;
+  grid-template-rows:1fr;
+  min-width:0;
+}
+.portal-disclosure-clip { min-height:0; min-width:0; }
+[data-portal-motion="disclosure"][data-motion-state="entering"] {
+  animation:portal-disclose-in var(--portal-motion-enter) var(--portal-motion-ease) both;
+}
+[data-portal-motion="disclosure"][data-motion-state="leaving"] {
+  animation:portal-disclose-out var(--portal-motion-exit) var(--portal-motion-out) both;
+}
+@keyframes portal-disclose-in { 0% {grid-template-rows:0fr; opacity:0; overflow:hidden} 99% {overflow:hidden} 100% {grid-template-rows:1fr; opacity:1; overflow:visible} }
+@keyframes portal-disclose-out { from {grid-template-rows:1fr; opacity:1; overflow:hidden} to {grid-template-rows:0fr; opacity:0; overflow:hidden} }
+
+[data-portal-motion="table-row"] > td { transition:padding-block var(--portal-motion-exit) var(--portal-motion-out), border-width var(--portal-motion-exit) var(--portal-motion-out); }
+[data-portal-motion="table-row"][data-motion-state="leaving"] > td { padding-block:0; border-top-width:0; border-bottom-width:0; }
+
+[data-portal-motion][data-motion-state="leaving"] { pointer-events:none !important; }
+[data-portal-motion="overlay"][data-motion-state="entering"],
+[data-portal-motion="backdrop"][data-motion-state="entering"] { animation:portal-fade-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; }
+[data-portal-motion="overlay"][data-motion-state="leaving"],
+[data-portal-motion="backdrop"][data-motion-state="leaving"] { animation:portal-fade-out var(--portal-motion-exit) var(--portal-motion-out) both !important; }
+
+[data-portal-motion="popover"][data-motion-state="entering"] { animation:portal-pop-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; transform-origin:top right; }
+[data-portal-motion="popover"][data-motion-state="leaving"] { animation:portal-pop-out var(--portal-motion-exit) var(--portal-motion-out) both !important; transform-origin:top right; }
+
+[data-portal-motion="sheet"][data-motion-state="entering"],
+[data-portal-motion="overlay"][data-motion-state="entering"] [data-motion-panel="sheet"] { animation:portal-sheet-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; }
+[data-portal-motion="sheet"][data-motion-state="leaving"],
+[data-portal-motion="overlay"][data-motion-state="leaving"] [data-motion-panel="sheet"] { animation:portal-sheet-out var(--portal-motion-exit) var(--portal-motion-out) both !important; }
+[data-portal-motion="overlay"][data-motion-state="entering"] [data-motion-panel="drawer"] { animation:portal-drawer-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; }
+[data-portal-motion="overlay"][data-motion-state="leaving"] [data-motion-panel="drawer"] { animation:portal-drawer-out var(--portal-motion-exit) var(--portal-motion-out) both !important; }
+
+/* Centered windows lift gently; phone windows slide up/down. */
+[data-portal-motion="overlay"][data-motion-state="entering"] [data-motion-panel="dialog"] { animation:portal-sheet-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; }
+[data-portal-motion="overlay"][data-motion-state="leaving"] [data-motion-panel="dialog"] { animation:portal-sheet-out var(--portal-motion-exit) var(--portal-motion-out) both !important; }
+@media (min-width:640px) {
+ [data-portal-motion="overlay"][data-motion-state="entering"] [data-motion-panel="dialog"] { animation:portal-dialog-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; }
+ [data-portal-motion="overlay"][data-motion-state="leaving"] [data-motion-panel="dialog"] { animation:portal-dialog-out var(--portal-motion-exit) var(--portal-motion-out) both !important; }
+}
+@keyframes portal-fade-in {from {opacity:0} to {opacity:1}}
+@keyframes portal-fade-out {from {opacity:1} to {opacity:0}}
+@keyframes portal-pop-in {from {opacity:0;transform:translateY(-12px) scale(.97)} to {opacity:1;transform:none}}
+@keyframes portal-pop-out {from {opacity:1;transform:none} to {opacity:0;transform:translateY(-10px) scale(.97)}}
+@keyframes portal-sheet-in {from {transform:translateY(100%)} to {transform:none}}
+@keyframes portal-sheet-out {from {transform:none} to {transform:translateY(100%)}}
+@keyframes portal-dialog-in {from {opacity:0;transform:translateY(16px) scale(.975)} to {opacity:1;transform:none}}
+@keyframes portal-dialog-out {from {opacity:1;transform:none} to {opacity:0;transform:translateY(12px) scale(.98)}}
+@keyframes portal-drawer-in {from {transform:translateX(100%)} to {transform:none}}
+@keyframes portal-drawer-out {from {transform:none} to {transform:translateX(100%)}}
+
+/* Native expandable sections remain native, keyboard accessible, and use
+   intrinsic-height transitions only on browsers supporting details-content. */
+@supports selector(details::details-content) {
+  .portal-workspace details { interpolate-size:allow-keywords; }
+  .portal-workspace details::details-content {
+    block-size:0;
+    opacity:0;
+    overflow:clip;
+    transition:block-size var(--portal-motion-enter) var(--portal-motion-ease), opacity var(--portal-motion-exit) ease, content-visibility var(--portal-motion-exit) allow-discrete;
+  }
+  .portal-workspace details[open]::details-content {block-size:auto;opacity:1}
+}
+@media(prefers-reduced-motion:reduce) {
+ [data-portal-motion],[data-portal-motion] [data-motion-panel],[data-portal-motion="table-row"]>td,.portal-workspace details::details-content {animation:none !important;transition:none !important;}
+}
+
+/* Raw secured viewers may disappear immediately on access loss. Their entry
+   may fade in, but never retain a paper or account record after access closes. */
+body:has(.portal-workspace) [role="dialog"].animate-in:not([data-portal-motion]):not(.portal-bell-mobile):not(.portal-bell-desktop):not(.portal-drawer-motion) {
+  animation:portal-fade-in var(--portal-motion-enter) var(--portal-motion-ease) both;
+}
+@media(prefers-reduced-motion:reduce) {
+  body:has(.portal-workspace) [role="dialog"].animate-in:not([data-portal-motion]) {animation:none !important;}
+}
+
+[data-portal-motion="overlay"][data-motion-state="entering"] [data-motion-panel="responsive-drawer"] { animation:portal-sheet-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; }
+[data-portal-motion="overlay"][data-motion-state="leaving"] [data-motion-panel="responsive-drawer"] { animation:portal-sheet-out var(--portal-motion-exit) var(--portal-motion-out) both !important; }
+@media(min-width:640px) {
+ [data-portal-motion="overlay"][data-motion-state="entering"] [data-motion-panel="responsive-drawer"] { animation:portal-drawer-in var(--portal-motion-enter) var(--portal-motion-ease) both !important; }
+ [data-portal-motion="overlay"][data-motion-state="leaving"] [data-motion-panel="responsive-drawer"] { animation:portal-drawer-out var(--portal-motion-exit) var(--portal-motion-out) both !important; }
+}
+@media(prefers-reduced-motion:reduce) {
+ [data-portal-motion] [data-motion-panel="responsive-drawer"] {animation:none !important;}
+}
