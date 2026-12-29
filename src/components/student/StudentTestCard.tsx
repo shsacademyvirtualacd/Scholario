@@ -5,6 +5,7 @@ import {
   Award,
   User,
   Eye,
+  LockKeyhole,
   Download,
   CheckCircle2,
   AlertCircle,
@@ -101,106 +102,81 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
     dueLabel = `Due in ${diffDays} ${diffDays === 1 ? 'day' : 'days'}`;
   }
 
+  const sameSubject = titleClean.trim().toLowerCase() === test.subject?.trim().toLowerCase();
+
   return (
-    <div
-      onClick={() => onSelect(test)}
-      className={`w-full p-4 rounded-2xl border transition-all cursor-pointer text-left flex flex-col justify-between gap-3 shadow-2xs ${
-        isSelected
-          ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-400 dark:border-amber-500 ring-2 ring-amber-400/20'
-          : 'bg-white dark:bg-neutral-900 border-neutral-200/90 dark:border-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700'
+    <article
+      className={`sch-test-card relative isolate flex min-w-0 flex-col gap-3 rounded-2xl border bg-white p-4 text-left shadow-[0_3px_14px_rgba(15,40,66,0.045)] transition-colors hover:border-teal-500 ${
+        isSelected ? 'border-teal-600 ring-2 ring-teal-600/10' : 'border-slate-200'
       }`}
     >
-      <div className="space-y-2">
-        {/* Top Header: Subject Badge + Status Badge */}
-        <div className="flex items-start justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded-lg text-xs font-black bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900">
-              {test.subject}
-            </span>
-            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700">
-              Grade {test.grade}
-            </span>
-          </div>
-
-          {/* Single Status Badge strictly matching requirement */}
-          {isGraded ? (
-            <StudentStatusBadge
-              status="graded"
-              label={`Graded (${submission?.marks_obtained ?? '—'}/${test.total_marks})`}
-              size="sm"
-            />
-          ) : isSubmittedLate ? (
-            <StudentStatusBadge status="submitted_late" label="Submitted late" size="sm" />
-          ) : isSubmitted ? (
-            <StudentStatusBadge status="submitted" label="Submitted" size="sm" />
-          ) : timedWindow?.phase==='upcoming' ? (
-            <StudentStatusBadge status="upcoming" label="Upcoming" size="sm" />
-          ) : timedWindow?.phase==='open' ? (
-            <StudentStatusBadge status="todo" label="Live test" size="sm" />
-          ) : isOverdue ? (
-            <StudentStatusBadge status="overdue" label="Overdue" size="sm" />
-          ) : isDueSoon || isDueToday ? (
-            <StudentStatusBadge status="due_soon" label={isDueToday ? 'Due today' : 'Due soon'} size="sm" />
-          ) : (
-            <StudentStatusBadge status="todo" label="To do" size="sm" />
-          )}
-        </div>
-
-        {/* Title in clean Title Case */}
-        <h4 className="text-sm font-bold text-neutral-900 dark:text-white line-clamp-2 leading-snug">
-          {titleClean}
-        </h4>
-
-        {/* Teacher & Total Marks */}
-        <div className="flex items-center gap-3 text-xs text-neutral-600 dark:text-neutral-400 flex-wrap">
-          <span className="flex items-center gap-1">
-            <User size={13} className="text-neutral-400" />
-            <span className="truncate max-w-[130px] font-medium">{teacherName}</span>
-          </span>
-          <span>•</span>
-          <span className="flex items-center gap-1 font-bold text-neutral-800 dark:text-neutral-200">
-            <Award size={13} className="text-amber-500" />
-            {test.total_marks} Marks
-          </span>
-        </div>
-      </div>
-
-      {timedWindow&&<div className="text-xs text-neutral-600 flex flex-wrap gap-x-3 gap-y-1"><span>Starts {assessmentTimePKT(timedWindow.start)}</span><span>Closes {assessmentTimePKT(timedWindow.end)}</span></div>}
-      {/* Footer: Due Timing & Quick View Button */}
-      <div className="pt-2.5 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 mt-auto text-xs">
-        <span
-          className={`font-semibold ${
-            !isSubmitted && isOverdue
-              ? 'text-rose-600 dark:text-rose-400 font-bold'
-              : !isSubmitted && (isDueSoon || isDueToday)
-              ? 'text-amber-600 dark:text-amber-400 font-bold'
-              : 'text-neutral-500 dark:text-neutral-400'
-          }`}
-        >
-          {dueLabel}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
+          <span className="rounded-lg bg-teal-50 px-2 py-1 font-bold text-teal-800">Grade {test.grade}</span>
+          {!sameSubject && <span className="break-words">{test.subject}</span>}
         </span>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleView}
-            disabled={paperUnavailable}
-            className="min-h-[44px] min-w-[44px] px-2.5 py-1 text-xs font-semibold rounded-lg text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 flex items-center gap-1 transition-colors cursor-pointer"
-            title="Preview paper"
-          >
-            <Eye size={13} />
-            <span>{timedWindow?.phase==='upcoming'?'Locked until start':paperUnavailable?'Paper closed':'Paper'}</span>
-          </button>
-
-          <ChevronRight
-            size={16}
-            className={`transition-transform ${
-              isSelected ? 'text-amber-500 translate-x-0.5' : 'text-neutral-400'
-            }`}
+        {isGraded ? (
+          <StudentStatusBadge
+            status="graded"
+            label={`Graded (${submission?.marks_obtained ?? '—'}/${test.total_marks})`}
+            size="sm"
           />
-        </div>
+        ) : isSubmittedLate ? (
+          <StudentStatusBadge status="submitted_late" label="Submitted late" size="sm" />
+        ) : isSubmitted ? (
+          <StudentStatusBadge status="submitted" label="Submitted" size="sm" />
+        ) : timedWindow?.phase==='upcoming' ? (
+          <StudentStatusBadge status="upcoming" label="Upcoming" size="sm" />
+        ) : timedWindow?.phase==='open' ? (
+          <StudentStatusBadge status="todo" label="Live test" size="sm" />
+        ) : isOverdue ? (
+          <StudentStatusBadge status="overdue" label="Overdue" size="sm" />
+        ) : isDueSoon || isDueToday ? (
+          <StudentStatusBadge status="due_soon" label={isDueToday ? 'Due today' : 'Due soon'} size="sm" />
+        ) : (
+          <StudentStatusBadge status="todo" label="To do" size="sm" />
+        )}
       </div>
-    </div>
+      <h4 className="text-base font-extrabold leading-snug tracking-tight text-slate-900 [overflow-wrap:anywhere]">
+        {titleClean || test.subject}
+      </h4>
+      <button
+        type="button"
+        aria-label={`Open details for ${titleClean || test.subject}, Grade ${test.grade}`}
+        aria-pressed={isSelected}
+        onClick={() => onSelect(test)}
+        className="absolute inset-0 cursor-pointer rounded-2xl bg-transparent"
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-600">
+        <span className="flex min-w-0 items-center gap-1.5"><User size={14} aria-hidden="true" className="shrink-0" />{teacherName}</span>
+        <span className="flex items-center gap-1.5 font-bold text-slate-800"><Award size={15} aria-hidden="true" className="text-teal-700" />{test.total_marks} marks</span>
+      </div>
+      {timedWindow && (
+        <dl className="grid grid-cols-2 divide-x divide-slate-200 rounded-xl bg-slate-50 py-3 text-xs text-slate-800">
+          {([['Starts', timedWindow.start], ['Closes', timedWindow.end]] as const).map(([label, time]) => (
+            <div key={label} className="min-w-0 px-3">
+              <dt className="mb-1 flex items-center gap-1.5 font-medium text-slate-600"><Calendar size={13} aria-hidden="true" />{label}</dt>
+              <dd className="font-bold leading-relaxed tabular-nums text-balance">{assessmentTimePKT(time)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className={`flex items-center gap-1.5 font-bold tabular-nums ${!isSubmitted && isOverdue ? 'text-rose-700' : 'text-teal-800'}`}>
+          <Clock size={14} aria-hidden="true" />{dueLabel}
+        </span>
+        {paperUnavailable ? (
+          <span className="flex min-h-9 items-center gap-1.5 font-semibold text-slate-600">
+            <LockKeyhole size={14} aria-hidden="true" />
+            {timedWindow?.phase === 'upcoming' ? 'Locked until start' : 'Paper closed'}
+          </span>
+        ) : (
+          <button type="button" onClick={handleView} className="relative z-10 flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-slate-900 px-3 font-bold text-white hover:bg-teal-800">
+            <Eye size={15} aria-hidden="true" /> View paper
+          </button>
+        )}
+      </div>
+    </article>
   );
 };
 
