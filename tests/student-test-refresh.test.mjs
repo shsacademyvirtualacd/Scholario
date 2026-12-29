@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { build } from 'esbuild';
+import { build, transformSync } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 
 let fixtureFailure = null;
@@ -173,4 +173,65 @@ test('actual mobile test page returns to the list if a selected paper leaves its
   }
   assert.ok(page.includes("showMobileDetail ? 'hidden lg:block' : 'block'"));
   assert.ok(page.includes("!showMobileDetail ? 'hidden lg:block' : 'block'"));
+});
+
+
+test('only a durable, exact owner and paper receipt may show submission success',()=>{
+  const row={...attempt('confirmed'), file_type:'pdf',file_path:'submissions/student-only/fixture.pdf',file_size_bytes:17};
+  const good={success:true,submission:row};
+  assert.equal(refresh.verifiedStandardSubmissionReceipt(good,'student-only','T1',17),row);
+  for(const broken of [null,{submission:row},{...good,success:false},{...good,submission:{...row,student_id:'other'}},
+    {...good,submission:{...row,test_id:'other'}},{...good,submission:{...row,status:'pending'}},
+    {...good,submission:{...row,file_path:'submissions/other/fixture.pdf'}},{...good,submission:{...row,file_path:null}},
+    {...good,submission:{...row,file_size_bytes:0}},{...good,submission:{...row,file_size_bytes:18}},
+    {...good,submission:{...row,submitted_at:'invalid'}}]){
+    assert.throws(()=>refresh.verifiedStandardSubmissionReceipt(broken,'student-only','T1',17),/Submission not confirmed/);
+  }
+});
+test('upload state survives paper panel removal and cannot confuse another test',async()=>{
+  const state=refresh.updateStudentUploadNotice({},'T1',{testId:'T1',title:'English',phase:'uploading'});
+  const parallel=refresh.updateStudentUploadNotice(state,'T2',{testId:'T2',title:'Math',phase:'uploading'});
+  const fail=refresh.updateStudentUploadNotice(parallel,'T1',{testId:'T1',title:'English',phase:'failed',message:'Window closed'});
+  assert.equal(fail.T1.phase,'failed');assert.equal(fail.T2.phase,'uploading');
+  assert.deepEqual(refresh.updateStudentUploadNotice(fail,'T2',null),{T1:fail.T1});
+  const page=await readFile('src/pages/student/TestsPage.tsx','utf8');
+  const panel=await readFile('src/components/student/StudentSubmissionPanel.tsx','utf8');
+  assert.match(page,/activeUploads\.current\.has\(test\.id\)/);
+  assert.match(page,/Object\.values\(uploadNotices\)\.map/);
+  assert.match(page,/onSubmissionFailure=\{handleSubmissionFailure\}/);
+  assert.match(page,/uploadPending=\{!!selectedTest && uploadNotices\[selectedTest\.id\]\?\.phase === 'uploading'\}/);
+  assert.match(panel,/verifiedStandardSubmissionReceipt\(result, profile.id, selectedTest.id, file.size\)/);
+  assert.match(panel,/onSubmissionFailure\(selectedTest, message\)/);
+  assert.match(panel,/progress >= 100 \? 'Verifying submission…'/);
+});
+
+
+test('actual upload callback delivers a failure after the selected panel has been unmounted',async()=>{
+  const panel=await readFile('src/components/student/StudentSubmissionPanel.tsx','utf8');
+  const start=panel.indexOf('  const handleUploadSubmission =');
+  const end=panel.indexOf('  const handleDownloadSub =',start);
+  assert.ok(start>=0&&end>start);
+  const transformed=transformSync(panel.slice(start,end),{loader:'ts',format:'cjs'}).code;
+  let release, visible=true, pageNotices={}, localError='';
+  const deferred=new Promise((_resolve,reject)=>{release=reject;});
+  const names=['file','selectedTest','uploading','uploadPending','isGraded','submissionHistoryVerified',
+    'submissionUnavailable','dueDate','profile','setError','onSubmissionStart','setUploading','setProgress',
+    'uploadTestSubmissionToR2','verifiedStandardSubmissionReceipt','setFile','setShowReupload',
+    'onSubmissionSuccess','onSubmissionFailure','console'];
+  const run=new Function(...names,transformed+'\nreturn handleUploadSubmission;');
+  const submit=run({name:'fixture.pdf',size:17,type:'application/pdf'},paper,false,false,false,true,false,
+    new Date(Date.now()+60000),{id:'student-only'},v=>{if(visible)localError=v;},test=>{
+      pageNotices=refresh.updateStudentUploadNotice(pageNotices,test.id,{testId:test.id,title:test.title,phase:'uploading'});return true;
+    },()=>{},()=>{},()=>deferred,refresh.verifiedStandardSubmissionReceipt,()=>{},()=>{},
+    ()=>assert.fail('must not show success for a rejected upload'),(test,message)=>{
+      pageNotices=refresh.updateStudentUploadNotice(pageNotices,test.id,{testId:test.id,title:test.title,phase:'failed',message});
+    },{error(){}});
+  const pending=submit({preventDefault(){}});
+  assert.equal(pageNotices.T1.phase,'uploading');
+  visible=false; // cutoff/filter removes the old detail panel
+  release(new Error('Submission window is not open or has closed.'));
+  await pending;
+  assert.equal(localError,null);
+  assert.equal(pageNotices.T1.phase,'failed');
+  assert.match(pageNotices.T1.message,/closed/);
 });

@@ -42,6 +42,8 @@ import {
   commitStudentAssessmentState,
   upsertStudentAttempt,
   isStudentAttemptAcknowledged,
+  updateStudentUploadNotice,
+  type StudentUploadNotice,
 } from '../../lib/studentTestRefresh';
 import type { TestPaper, TestSubmission } from '../../types';
 import type { WrittenTest, WrittenSubmission } from '../../types/writtenTest';
@@ -94,6 +96,8 @@ const StudentTestsContent: React.FC = () => {
   const confirmedStandard = useRef<TestSubmission[]>([]);
   const confirmedWritten = useRef<WrittenSubmission[]>([]);
   const [submissionReceipt, setSubmissionReceipt] = useState<{ testId: string; title: string } | null>(null);
+  const [uploadNotices, setUploadNotices] = useState<Record<string, StudentUploadNotice>>({});
+  const activeUploads = useRef(new Set<string>());
   const unavailable = assessment.standardFailed;
   const writtenUnavailable = assessment.writtenFailed;
   const offerings = assessment.offerings;
@@ -330,8 +334,27 @@ const StudentTestsContent: React.FC = () => {
     setMobileDetailOpen(true);
   };
 
+  // Own the upload notice at page level, not inside the selected test panel.
+  // A deadline, status change or filter may unmount the panel mid-request.
+  const handleSubmissionStart = (test: TestPaper) => {
+    if (!mounted.current || activeUploads.current.has(test.id)) return false;
+    activeUploads.current.add(test.id);
+    setSubmissionReceipt(previous => previous?.testId === test.id ? null : previous);
+    setUploadNotices(previous => updateStudentUploadNotice(previous, test.id,
+      { testId: test.id, title: test.title, phase: 'uploading' }));
+    return true;
+  };
+  const handleSubmissionFailure = (test: TestPaper, message: string) => {
+    activeUploads.current.delete(test.id);
+    if (!mounted.current) return;
+    setUploadNotices(previous => updateStudentUploadNotice(previous, test.id,
+      { testId: test.id, title: test.title, phase: 'failed', message }));
+    void fetchData();
+  };
   const handleSubmissionSuccess = (newSub: TestSubmission) => {
     if (!mounted.current || newSub.student_id !== studentId) return;
+    activeUploads.current.delete(newSub.test_id);
+    setUploadNotices(previous => updateStudentUploadNotice(previous, newSub.test_id, null));
     gate.current.invalidate();
     confirmedStandard.current = upsertStudentAttempt(confirmedStandard.current, newSub);
     setAssessment(previous => ({
@@ -447,6 +470,17 @@ const StudentTestsContent: React.FC = () => {
             <button type="button" className="underline" onClick={() => setSubmissionReceipt(null)}>Dismiss</button>
           </div>
         )}
+        {Object.values(uploadNotices).map(notice => (
+          <div key={notice.testId} role={notice.phase === 'failed' ? 'alert' : 'status'}
+            className={`p-4 rounded-xl border flex items-start justify-between gap-3 ${notice.phase === 'failed' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+            <div><strong>{notice.phase === 'failed' ? 'Submission not confirmed' : 'Uploading answer sheet'}: {notice.title}</strong>
+              <p className="text-sm mt-1">{notice.phase === 'failed' ? notice.message : 'Waiting for the server to save your answer. Keep this page open.'}</p>
+              {notice.phase === 'failed' && <p className="text-sm mt-1">Keep your original answer file. Check Submitted before retrying or contact your teacher if the test has closed.</p>}
+            </div>
+            {notice.phase === 'failed' && <button type="button" className="underline shrink-0" onClick={() =>
+              setUploadNotices(previous => updateStudentUploadNotice(previous, notice.testId, null))}>Dismiss</button>}
+          </div>
+        ))}
         {/* ── Toolbar: Search + Single "Filters" Button + Active Filter Chips ── */}
         <div className="space-y-3">
           <div className="flex items-center gap-2">
@@ -635,6 +669,9 @@ const StudentTestsContent: React.FC = () => {
               submissionHistoryVerified={!!assessment.standard && !loading && !unavailable}
               onOpenTestViewer={(test) => { if (test.paper_access === 'open' && (!test.scheduled || Date.now() <= deadline(test.due_date))) setViewingTest(test); else window.alert('This assessment paper is not open.'); }}
               onOpenSubmissionViewer={(sub) => setViewingSubmission(sub)}
+              onSubmissionStart={handleSubmissionStart}
+              onSubmissionFailure={handleSubmissionFailure}
+              uploadPending={!!selectedTest && uploadNotices[selectedTest.id]?.phase === 'uploading'}
               onSubmissionSuccess={handleSubmissionSuccess}
               onBackToList={() => setMobileDetailOpen(false)}
             />

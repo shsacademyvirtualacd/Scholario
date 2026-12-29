@@ -2597,8 +2597,15 @@ export async function uploadTestSubmissionToR2(
   },
   onProgress?: (pct: number) => void
 ): Promise<any> {
-  const { data: { session } } = await supabase.auth.getSession();
+  if (!file.size || file.size > 25 * 1024 * 1024) {
+    throw new Error('Select a non-empty answer sheet of 25 MB or less.');
+  }
+  if (!/\.(pdf|jpe?g|png|docx?)$/i.test(file.name)) {
+    throw new Error('Unsupported answer format. Choose PDF, JPG, PNG, DOC or DOCX.');
+  }
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
   const token = session?.access_token || '';
+  if (sessionError || !token) throw new Error('Please sign in again before submitting.');
 
   return new Promise((resolve, reject) => {
     const formData = new FormData();
@@ -2613,7 +2620,9 @@ export async function uploadTestSubmissionToR2(
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/submissions/upload');
-    xhr.timeout = 45000;
+    // 25MB can take several minutes on a mobile upload connection. The
+    // server still enforces the exact assessment closing instant.
+    xhr.timeout = 5 * 60 * 1000;
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     }
@@ -2646,10 +2655,10 @@ export async function uploadTestSubmissionToR2(
     };
 
     xhr.ontimeout = () => {
-      reject(new Error('Submission upload timed out after 45 seconds. Please retry.'));
+      reject(new Error('Submission not confirmed after five minutes. Keep your original file and check Submitted before retrying.'));
     };
 
-    xhr.onerror = () => reject(new Error('Network error during submission upload.'));
+    xhr.onerror = () => reject(new Error('Network interrupted the upload. Keep your original file and check Submitted before retrying.'));
     xhr.send(formData);
   });
 }

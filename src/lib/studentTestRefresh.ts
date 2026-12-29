@@ -102,3 +102,32 @@ export function commitStudentAssessmentState<O>(
     offerings: result.offerings.ok ? result.offerings.data : previous.offerings,
   };
 }
+
+
+// A completed HTTP upload is not sufficient evidence of an accepted answer.
+// Require the exact durable receipt, bound to the student and paper.
+export function verifiedStandardSubmissionReceipt(
+  result: unknown, studentId: string, testId: string, expectedBytes: number,
+): TestSubmission {
+  const response = result as { success?: unknown; submission?: TestSubmission } | null;
+  const row = response?.submission;
+  if (response?.success !== true || !row || typeof row.id !== 'string' || !row.id ||
+    row.student_id !== studentId || row.test_id !== testId || row.status !== 'submitted' ||
+    !['pdf', 'image', 'doc'].includes(String(row.file_type)) ||
+    typeof row.file_path !== 'string' || !row.file_path.startsWith('submissions/' + studentId + '/') ||
+    !Number.isFinite(Date.parse(row.submitted_at)) || !Number.isSafeInteger(expectedBytes) ||
+    expectedBytes <= 0 || Number(row.file_size_bytes) !== expectedBytes) {
+    throw new Error('Submission not confirmed. Keep your original answer file and check Submitted before retrying.');
+  }
+  return row;
+}
+
+export type StudentUploadNotice = { testId: string; title: string; phase: 'uploading' | 'failed'; message?: string };
+export function updateStudentUploadNotice(
+  previous: Record<string, StudentUploadNotice>, testId: string, notice: StudentUploadNotice | null,
+): Record<string, StudentUploadNotice> {
+  const next = { ...previous };
+  if (notice === null) delete next[testId];
+  else next[testId] = notice;
+  return next;
+}
