@@ -108,8 +108,8 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
   const [defaultGrade, setDefaultGrade] = useState<string>('');
   const [defaultStream, setDefaultStream] = useState<string>('');
   const [defaultPhase, setDefaultPhase] = useState<FbisePhase | ''>('');
-  const [defaultStartTime, setDefaultStartTime] = useState('16:00');
-  const [defaultEndTime, setDefaultEndTime] = useState('17:30');
+  const [defaultStartTime, setDefaultStartTime] = useState('21:00');
+  const [defaultEndTime, setDefaultEndTime] = useState('21:30');
   const [criteriaFileName, setCriteriaFileName] = useState<string | null>(null);
   const [criteriaNotes, setCriteriaNotes] = useState<string>('');
   const [uploadedFileNames, setUploadedFileNames] = useState<string[]>([]);
@@ -800,6 +800,15 @@ export const FbiseScheduleAdminPanel: React.FC<FbiseScheduleAdminPanelProps> = (
           </div>
         </div>
 
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-xs font-bold">Evening defaults for rows without times (PKT)</legend>
+          <div className="ac-button-row">{[['21:00','21:30','9:00 – 9:30 PM'],['21:30','22:00','9:30 – 10:00 PM']].map(([start,end,label])=>(
+            <button key={start} className="ac-secondary" type="button" aria-pressed={defaultStartTime===start&&defaultEndTime===end}
+              onClick={()=>{setDefaultStartTime(start);setDefaultEndTime(end)}}>
+              {defaultStartTime===start&&defaultEndTime===end&&<CheckCircle2 aria-hidden="true" size={16}/>}{label}
+            </button>
+          ))}</div>
+        </fieldset>
         {/* Upload buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
           <input
