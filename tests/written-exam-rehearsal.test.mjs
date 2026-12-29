@@ -9,6 +9,7 @@ const teacherRow='20000000-0000-4000-8000-000000000003';
 const classId='30000000-0000-4000-8000-000000000001';
 const offering={id:'fixture-offering',class_id:classId,class:{id:classId,board_id:'fbise',grade:'11'},subject:{name:'Physics'},stream_id:'fixture-stream',stream:{name:'Pre-Engineering'},teacher_id:teacherRow};
 const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role,...(role==='student'?{class_id:classId,board_id:'fbise',stream:'Pre-Engineering',plan_type:'all'}:{})})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_schedule_entries:[],fbise_schedule_entries:[],test_submissions:[]};
+let fixtureRowCap=null;
 let fakeRole='admin',rejectStorage=false,rejectGrade=false,replaceOnGrade=null,entitled=true,afterPut=null,rejectGradingCounts=false;
 const privatePdfs=new Map();
 globalThis.fetch=async()=>{throw Error('External network prohibited during fixture initialization');};
@@ -34,6 +35,7 @@ function dbClient(){
         else if(mode==='update'){if(rejectGrade&&table==='test_submissions')return {data:null,error:{message:'fixture write failed'}};for(const row of results)Object.assign(row,copies(payload));}
         const count=countRequested?results.length:null;
         if(bounds)results=results.slice(bounds[0],bounds[1]+1);
+        if(fixtureRowCap!==null&&mode==='read')results=results.slice(0,fixtureRowCap);
         return {data:copies(results),error:null,count};
       };
       const convert=single=>{const res=evaluate();if(res.error)return res;if(single==='maybe'&&res.data.length===0)return {...res,data:null};if(res.data.length!==1)return {data:null,error:{message:'not one row'}};return {...res,data:res.data[0]};};
@@ -452,4 +454,27 @@ test('actual written review effect refreshes with parent revision and grade succ
  for(const revision of [0,0,1,1,2])run(useEffect,async()=>{loads++;},request,'admin','fixture-paper',scope,profile,false,revision);
  assert.equal(loads,3);assert.equal(request.current,2);
  assert.match(child,/onQueueChanged\?\.\(\);\s+void fetchData\(\);/);
+});
+
+
+test('regular staff queue and selected paper read beyond capped history, never reporting truncated totals',async()=>{
+ const db=await bundled('src/lib/db.ts');
+ const oldTests=tables.tests,oldSubs=tables.test_submissions,oldRole=fakeRole;
+ const paper=ordinaryPaper('regular-target',{title:'Synthetic selected paper'});
+ const history=Array.from({length:1001},(_,i)=>ordinaryPaper('regular-history-'+i,{title:'Synthetic history'}));
+ const others=history.map((t,i)=>({id:'history-sub-'+i,test_id:t.id,student_id:ids.student,file_type:'pdf',status:'graded'}));
+ const selected=Array.from({length:1002},(_,i)=>({id:'selected-sub-'+i,test_id:paper.id,student_id:ids.student,file_type:'pdf',status:i===1001?'submitted':'graded',student_name:'Fixture student'}));
+ try {
+  fakeRole='admin';fixtureRowCap=1000;tables.tests=[...history,paper];tables.test_submissions=[...others,...selected];
+  const all=await db.getAllTests(true);
+  assert.equal(all.length,1002);
+  const target=all.find(t=>t.id===paper.id);
+  assert.equal(target.submissions_count,1002);assert.equal(target.graded_count,1001);
+  const exact=await db.getSubmissionsForTest(paper.id,undefined,true);
+  assert.equal(exact.length,1002);assert.ok(exact.every(s=>s.test_id===paper.id));
+  assert.equal(exact.filter(s=>s.status==='submitted').length,1);
+  rejectGradingCounts=true;
+  await assert.rejects(db.getAllTests(true));
+  await assert.rejects(db.getSubmissionsForTest(paper.id,undefined,true));
+ }finally{fixtureRowCap=null;rejectGradingCounts=false;fakeRole=oldRole;tables.tests=oldTests;tables.test_submissions=oldSubs;}
 });
