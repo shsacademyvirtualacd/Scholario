@@ -659,10 +659,10 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="hidden sm:flex w-9 h-9 items-center justify-center rounded-xl text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+            className="hidden sm:flex min-w-[52px] min-h-[44px] px-2 items-center justify-center rounded-xl text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
             aria-label="Close search"
           >
-            <X size={18} />
+            <span className="text-xs font-semibold">Close</span>
           </button>
         </div>
 
