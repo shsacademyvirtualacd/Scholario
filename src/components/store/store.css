@@ -624,3 +624,17 @@
  .portal-workspace .bs-store .bs-view-switch {margin:16px 0 20px;}
  .portal-workspace .bs-store .bs-view-switch .bs-button {width:100%;}
 }
+
+/* Keep the public storefront theme separate from the dashboard. */
+body:has(.portal-workspace) :is(.bs-store, .bs-preview, .bs-dialog) {
+  --navy: #132942;
+  --muted: #53647b;
+  --gold: #0f766e;
+  --line: #dce5ed;
+}
+body:has(.portal-workspace) .bs-preview { background: linear-gradient(135deg,#f1faf9,#e5f2fa); border-color:#bfdedc; }
+body:has(.portal-workspace) .bs-preview::before { background: radial-gradient(ellipse at 84% 12%, #0f766e1a, transparent 56%); }
+body:has(.portal-workspace) :is(.bs-kicker,.bs-hero strong) { color:#115e59; }
+body:has(.portal-workspace) .bs-preview p { color:#43546b; }
+body:has(.portal-workspace) .bs-button:hover { background:#115e59; }
+body:has(.portal-workspace) .bs-store nav button[aria-pressed='true'] { border-color:var(--gold); }
