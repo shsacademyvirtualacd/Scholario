@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { TestPaper, TestSubmission } from '../../types';
 import { downloadTestBlob } from '../../lib/db';
-import { getTestDeadlineState } from '../../lib/testDeadline';
+import { getTestDeadlineState, assessmentWindowState, assessmentCountdown, assessmentTimePKT } from '../../lib/testDeadline';
 import { MathText } from '../common/MathText';
 import {
   formatProperName,
@@ -43,7 +43,8 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
 
   // Calendar labels are Pakistan-local; submission access uses the exact instant.
   const {deadlineMs,diffDays,isOverdue,isDueToday,isDueSoon}=getTestDeadlineState(test.due_date);
-  const paperUnavailable = test.paper_access === 'closed' || (test.scheduled === true && isOverdue);
+  const timedWindow=assessmentWindowState(test.starts_at,test.due_date);
+  const paperUnavailable = test.paper_access === 'closed' || (test.scheduled === true && isOverdue) || (!!timedWindow&&timedWindow.phase!=='open');
 
   const isSubmitted = Boolean(submission);
   const isGraded = submission?.status === 'graded';
@@ -85,6 +86,8 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
   let dueLabel = '';
   if (isSubmitted) {
     dueLabel = `Submitted ${formatStandardDate(submission?.submitted_at)}`;
+  } else if (timedWindow) {
+    dueLabel=timedWindow.phase==='upcoming'?'Starts in '+assessmentCountdown(timedWindow.remaining):timedWindow.phase==='open'?'Closes in '+assessmentCountdown(timedWindow.remaining):'Test closed';
   } else if (!Number.isFinite(diffDays)) {
     dueLabel = 'Deadline unavailable';
   } else if (isOverdue && diffDays === 0) {
@@ -130,6 +133,10 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
             <StudentStatusBadge status="submitted_late" label="Submitted late" size="sm" />
           ) : isSubmitted ? (
             <StudentStatusBadge status="submitted" label="Submitted" size="sm" />
+          ) : timedWindow?.phase==='upcoming' ? (
+            <StudentStatusBadge status="upcoming" label="Upcoming" size="sm" />
+          ) : timedWindow?.phase==='open' ? (
+            <StudentStatusBadge status="todo" label="Live test" size="sm" />
           ) : isOverdue ? (
             <StudentStatusBadge status="overdue" label="Overdue" size="sm" />
           ) : isDueSoon || isDueToday ? (
@@ -158,6 +165,7 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
         </div>
       </div>
 
+      {timedWindow&&<div className="text-xs text-neutral-600 flex flex-wrap gap-x-3 gap-y-1"><span>Starts {assessmentTimePKT(timedWindow.start)}</span><span>Closes {assessmentTimePKT(timedWindow.end)}</span></div>}
       {/* Footer: Due Timing & Quick View Button */}
       <div className="pt-2.5 border-t border-neutral-100 dark:border-neutral-800 flex items-center justify-between gap-2 mt-auto text-xs">
         <span
@@ -181,7 +189,7 @@ export const StudentTestCard: React.FC<StudentTestCardProps> = ({
             title="Preview paper"
           >
             <Eye size={13} />
-            <span>{paperUnavailable?'Paper closed':'Paper'}</span>
+            <span>{timedWindow?.phase==='upcoming'?'Locked until start':paperUnavailable?'Paper closed':'Paper'}</span>
           </button>
 
           <ChevronRight

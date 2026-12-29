@@ -3,7 +3,7 @@ import { FilePlus2 } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
 import { getAllOfferings, getOfferingsForTeacher, getTaxonomy, uploadTestPaperToR2 } from '../../lib/db';
 import { normalizeBoardKey, normalizeGradeKey } from '../../lib/taxonomy';
-import { parseTestDeadline } from '../../lib/testDeadline';
+import { parseAssessmentWindow } from '../../lib/testDeadline';
 import { assessmentExaminer } from '../../lib/assessmentExaminer';
 import type { TestPaper } from '../../types';
 
@@ -19,10 +19,11 @@ export default function AddTest({admin, onSuccess, onCancel, onOnline}:{
   const [loading,setLoading]=useState(true), [retry,setRetry]=useState(0);
   const [board,setBoard]=useState(''), [grade,setGrade]=useState(''), [choice,setChoice]=useState('');
   const [title,setTitle]=useState(''), [instructions,setInstructions]=useState('');
-  const [marks,setMarks]=useState('30'), [date,setDate]=useState(()=>datePKT(Date.now()+86400000)), [time,setTime]=useState('21:30');
+  const [marks,setMarks]=useState('30'), [date,setDate]=useState(()=>datePKT(Date.now()+86400000)), [startTime,setStartTime]=useState('21:00'), [time,setTime]=useState('21:30');
   const [file,setFile]=useState<File|null>(null), [error,setError]=useState('');
   const [progress,setProgress]=useState<number|null>(null), lock=useRef(false);
   const busy=progress!==null;
+  const requestKey=useRef<string|null>(null);
   useEffect(()=>{
     if(!profile?.id)return;
     let alive=true;
@@ -50,18 +51,19 @@ export default function AddTest({admin, onSuccess, onCancel, onOnline}:{
   async function submit(event:React.FormEvent){
     event.preventDefault();
     if(lock.current)return;
-    const due=date+'T'+time+':00+05:00';
+    const start=date+'T'+startTime+':00+05:00', due=date+'T'+time+':00+05:00';
     if(!profile?.id||!selected||!title.trim()||!file)return setError('Select a class and add a title and question paper.');
     if(!selected.examinerReady)return setError('The assigned teacher account needs verification before publishing. Check the Faculty directory.');
     if(!Number.isInteger(Number(marks))||Number(marks)<1||Number(marks)>10000)return setError('Enter whole marks between 1 and 10,000.');
-    if(!(parseTestDeadline(due)>Date.now()))return setError('Choose a future deadline in Pakistan time.');
+    if(!parseAssessmentWindow(start,due))return setError('Choose a future start and a later closing time (PKT).');
     if(!file.size||file.size>25*1024*1024||!/[.](pdf|png|jpe?g)$/i.test(file.name))return setError('Choose a PDF, JPG or PNG up to 25 MB.');
     lock.current=true;setProgress(0);setError('');
+    if(!requestKey.current)requestKey.current=crypto.randomUUID();
     try {
       const receipt=await uploadTestPaperToR2(file,{
         title:title.trim(),instructions:instructions.trim()||undefined,board:selected.board,grade:selected.grade,
-        subject:selected.subject,stream:selected.stream,total_marks:Number(marks),due_date:due,
-        teacher_id:selected.teacherId,teacher_name:selected.teacher,file_type:/[.]pdf$/i.test(file.name)?'pdf':'image',
+        subject:selected.subject,stream:selected.stream,total_marks:Number(marks),starts_at:start,due_date:due,
+        teacher_id:selected.teacherId,teacher_name:selected.teacher,request_id:requestKey.current,file_type:/[.]pdf$/i.test(file.name)?'pdf':'image',
       },setProgress);
       if(receipt?.success!==true||!receipt.test?.id||receipt.test.status!=='published')throw Error('Publication was not confirmed. Refresh your tests before retrying.');
       onSuccess(receipt.test);
@@ -78,13 +80,14 @@ export default function AddTest({admin, onSuccess, onCancel, onOnline}:{
       <label className="at-wide">Test title<input required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Chapter 3 — Atomic Structure" /></label>
       <label>Total marks<input type="number" min={1} max={10000} step={1} required value={marks} onChange={e=>setMarks(e.target.value)}/></label>
       <div className="at-grader">Grading<strong>{selected?.teacher||'Choose a subject'}</strong>{selected&&!selected.examinerReady&&<small role="status">The assigned teacher must have a verified active account. Refresh classes after the link is corrected.</small>}{selected&&!selected.examinerReady&&<button type="button" className="at-link" onClick={()=>setRetry(x=>x+1)}>Refresh classes</button>}</div>
-      <label>Due date<input type="date" min={datePKT(Date.now())} required value={date} onChange={e=>setDate(e.target.value)}/></label>
-      <label>Due time (PKT)<input type="time" required value={time} onChange={e=>setTime(e.target.value)}/></label>
-      <label className="at-wide at-file"><span><FilePlus2 size={18}/>Question paper</span><small>PDF, JPG or PNG up to 25 MB</small><input type="file" required accept=".pdf,.jpg,.jpeg,.png" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
+      <label className="at-wide">Test date (PKT)<input type="date" min={datePKT(Date.now())} required value={date} onChange={e=>setDate(e.target.value)}/></label>
+      <label>Start time (PKT)<input type="time" required value={startTime} onChange={e=>setStartTime(e.target.value)}/></label>
+      <label>Closing time (PKT)<input type="time" required value={time} onChange={e=>setTime(e.target.value)}/></label>
+      <label className="at-wide at-file"><span><FilePlus2 size={18}/>Question paper</span><small>PDF, JPG or PNG up to 25 MB</small><input type="file" required accept=".pdf,.jpg,.jpeg,.png" onChange={e=>{requestKey.current=null;setFile(e.target.files?.[0]||null);}}/></label>
       <label className="at-wide">Instructions (optional)<textarea rows={2} maxLength={3000} value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="What should students submit?"/></label>
     </fieldset>}
     {error&&<p role="alert" className="at-error">{error}</p>}
-    <p>Publishing makes this test available immediately to eligible students.</p>
+    <p>Publishing announces the test. The paper and answer submission unlock automatically at the start and close at the closing time.</p>
     <div className="at-actions"><button className="at-btn" type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="submit" disabled={busy||!options.length||!!(selected&&!selected.examinerReady)} className="at-btn at-main">{busy?progress===100?'Saving…':'Uploading '+progress+'%':'Publish test'}</button></div>
   </form>;
 }

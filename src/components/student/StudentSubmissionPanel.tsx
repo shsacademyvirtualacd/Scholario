@@ -1,4 +1,4 @@
-import {parseTestDeadline} from '../../lib/testDeadline';
+import {parseTestDeadline, assessmentWindowState, assessmentCountdown, assessmentTimePKT} from '../../lib/testDeadline';
 import React, { useState } from 'react';
 import {
   Upload,
@@ -78,7 +78,8 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
   const deadline = parseTestDeadline;
   const dueDate = new Date(deadline(selectedTest.due_date));
   const isPastDue = !Number.isFinite(dueDate.getTime()) || Date.now() > dueDate.getTime();
-  const paperUnavailable = selectedTest.paper_access === 'closed' || (selectedTest.scheduled === true && isPastDue);
+  const timedWindow=assessmentWindowState(selectedTest.starts_at,selectedTest.due_date);
+  const paperUnavailable = selectedTest.paper_access === 'closed' || (selectedTest.scheduled === true && isPastDue) || (!!timedWindow&&timedWindow.phase!=='open');
   const submissionUnavailable = paperUnavailable || selectedTest.can_submit === false || isPastDue;
   const isSubmittedLate =
     Boolean(submission?.submitted_at) &&
@@ -219,6 +220,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
         </div>
       </div>
 
+      {timedWindow&&<div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm"><strong>{timedWindow.phase==='upcoming'?'Starts in '+assessmentCountdown(timedWindow.remaining):timedWindow.phase==='open'?'Closes in '+assessmentCountdown(timedWindow.remaining):'Test closed'}</strong><p className="mt-1 text-xs">Starts {assessmentTimePKT(timedWindow.start)} · Closes {assessmentTimePKT(timedWindow.end)}</p></div>}
       {/* ── 3. Open Question Paper Button ── */}
       <div>
         <button
@@ -228,7 +230,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
           className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-neutral-100 hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-neutral-900 dark:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
           <Eye size={16} />
-          <span>{paperUnavailable ? 'Question paper is closed' : 'Open Question Paper'}</span>
+          <span>{timedWindow?.phase==='upcoming'?'Question paper unlocks at start':paperUnavailable ? 'Question paper is closed' : 'Open Question Paper'}</span>
         </button>
       </div>
 
@@ -249,7 +251,7 @@ export const StudentSubmissionPanel: React.FC<StudentSubmissionPanelProps> = ({
         <div className="p-3.5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-2xl text-xs text-rose-800 dark:text-rose-300 flex items-center gap-2.5">
           <AlertTriangle size={16} className="text-rose-600 shrink-0" />
           <span>
-            This assessment is past its deadline. Contact your teacher if you need more time to submit.
+            {timedWindow?.phase==='upcoming'?'Answer submission opens when the test starts.':isPastDue?'This assessment is past its deadline. Contact your teacher if you need more time to submit.':'The submission window is not open yet.'}
           </span>
         </div>
       )}

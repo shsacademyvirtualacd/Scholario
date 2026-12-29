@@ -2452,6 +2452,8 @@ export async function uploadTestPaperToR2(
     stream: string;
     total_marks: number;
     due_date: string;
+    starts_at: string;
+    request_id?: string;
     teacher_id?: string | null;
     teacher_name: string;
     uploaded_by?: string | null;
@@ -2474,6 +2476,8 @@ export async function uploadTestPaperToR2(
     formData.append('stream', payload.stream || 'all');
     formData.append('total_marks', String(payload.total_marks || 100));
     formData.append('due_date', payload.due_date);
+    formData.append('starts_at', payload.starts_at);
+    formData.append('request_id', payload.request_id || crypto.randomUUID());
     if (payload.teacher_id) formData.append('teacher_id', payload.teacher_id);
     formData.append('teacher_name', payload.teacher_name);
     if (payload.uploaded_by) formData.append('uploaded_by', payload.uploaded_by);
@@ -2482,7 +2486,7 @@ export async function uploadTestPaperToR2(
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/tests/upload');
-    xhr.timeout = 45000; // 45s timeout guard against hung connections
+    xhr.timeout = 120000; // allow large authorized mobile uploads on slow connections
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     }
@@ -2515,10 +2519,25 @@ export async function uploadTestPaperToR2(
     };
 
     xhr.ontimeout = () => {
-      reject(new Error('Upload timed out after 45 seconds. The server connection may be busy. Please check your connection and retry.'));
+      reject(new Error('Upload not confirmed after two minutes. Refresh the tests list before trying again.'));
     };
 
-    xhr.onerror = () => reject(new Error('Network error during test upload. Please verify your connection.'));
+    // Network failures on mobile may not disclose whether the first request
+    // committed. Retry the same request ID once; the server returns the exact
+    // existing receipt instead of publishing a duplicate.
+    xhr.onerror = async () => {
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),120000);
+      try {
+        onProgress?.(0);
+        const response=await fetch('/api/tests/upload',{method:'POST',body:formData,headers:token?{Authorization:`Bearer ${token}`}:undefined,signal:controller.signal});
+        const body=await response.json().catch(()=>null);
+        if(!response.ok||body?.success!==true||!body.test?.id)throw new Error(body?.error||'Test upload could not be confirmed. Refresh your tests before retrying.');
+        onProgress?.(100);resolve(body);
+      }catch(err){
+        reject(err instanceof Error && err.name!=='AbortError' && err.message!=='Failed to fetch'?err:new Error('Network connection interrupted. Publication was not confirmed. Refresh your tests before retrying.'));
+      }finally{clearTimeout(timer);}
+    };
     xhr.send(formData);
   });
 }

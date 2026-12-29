@@ -18,3 +18,13 @@ test('managed registration keeps verified school plan and old client cannot rout
  assert.match(db,/School-assigned academic plan must be preserved/);
  assert.match(auth,/!prof\.admin_academic_plan_managed_at && !prof\.plan_type && !prof\.subjects/);
 });
+
+test('registration taxonomy load cannot overwrite an assigned board, class or stream',()=>{
+ const page=readFileSync('src/pages/public/UnregisteredPage.tsx','utf8');
+ assert.match(page,/selectedBoardId=assignedPlan\?\.classId&&assignedPlan\.boardId\?assignedPlan\.boardId:localBoardId/);
+ assert.match(page,/selectedClassId=assignedPlan\?\.classId\|\|localClassId/);
+ assert.match(page,/selectedStreamId=assignedPlan\?\.classId\?assignedPlan\.streamId\|\|null:localStreamId/);
+ const fetch=page.slice(page.indexOf('// Fetch taxonomy only.'),page.indexOf('// Helper to resolve available subjects'));
+ assert.doesNotMatch(fetch,/setSelectedClassId|setSelectedBoardId|setSelectedStreamId/);
+ assert.match(page,/if \(assignedPlan\?\.classId\) return;\s*if \(selectedBoardId === 'ielts'\)/);
+});

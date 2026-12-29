@@ -6,7 +6,7 @@ import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { getAllTests, deleteTestPaper, type TeacherAssignedScope } from '../../lib/db';
 import { getWrittenTests, publishWrittenTest, deleteWrittenTest } from '../../lib/writtenTestService';
-import { parseTestDeadline } from '../../lib/testDeadline';
+import { parseTestDeadline, directTestWindow, assessmentWindowState, assessmentTimePKT } from '../../lib/testDeadline';
 import type { TestPaper, TestSubmission } from '../../types';
 import type { WrittenTest } from '../../types/writtenTest';
 import AddTest from '../teacher/TestUploadModal';
@@ -184,15 +184,17 @@ export default function AssessmentCentre({role,scope,ielts}:Props) {
           <ClipboardCheck size={34}/><h2>{query||filter!=='all'?'No matching tests':failed||onlineFailed?'No tests to display':'No tests yet'}</h2>
           {query||filter!=='all'?<button className="at-link" onClick={()=>{setQuery('');setFilter('all');}}>Show all tests</button>:<p>Choose Add Test to publish a paper. Student answers will appear here for grading.</p>}
         </div>:<div className="at-list">{matches.map(({test,kind,count})=>{
-          const draft=kind==='written'&&test.status==='draft';
+          const draft=test.status==='draft';
+          const window=kind==='standard'?directTestWindow(test.due_date,test.duration_minutes):null;
+          const timed=window?assessmentWindowState(new Date(window.start).toISOString(),test.due_date,now):null;
           const closed=parseTestDeadline(test.due_date)<=now;
           return <article className="at-item" key={kind+test.id}>
-            <div className="at-line"><span className="at-meta">{(test.board_id||test.board||'').toUpperCase()} / Grade {test.grade} / {test.subject}</span><span className={'at-tag'+(closed||draft?' at-muted':'')}>{draft?'Draft':closed?'Closed':'Open'}</span></div>
+            <div className="at-line"><span className="at-meta">{(test.board_id||test.board||'').toUpperCase()} / Grade {test.grade} / {test.subject}</span><span className={'at-tag'+(closed||draft?' at-muted':'')}>{draft?'Draft':closed?'Closed':timed?.phase==='upcoming'?'Upcoming':'Open'}</span></div>
             <h2>{test.title}</h2><p>{test.total_marks} marks · {kind==='standard'?test.teacher_name||'Class paper':'Online test'}</p>
-            <p>Due {dueLabel(test.due_date)}</p>
+            <p>{timed?'Starts '+assessmentTimePKT(timed.start)+' · Closes '+assessmentTimePKT(timed.end):'Due '+dueLabel(test.due_date)}</p>
             {kind==='standard'&&<div className="at-count"><CheckCheck size={16}/>{test.graded_count||0} of {test.submissions_count||0} graded {count>0&&<b>{count} pending</b>}</div>}
             <div className="at-actions">
-              {draft?admin&&<button className="at-btn at-main" disabled={publishing||closed} onClick={()=>void publish(test.id)}>Publish test</button>:<button type="button" className="at-btn at-main" onClick={()=>open(test.id)}><ClipboardCheck size={17}/>{count?'Grade submissions':'Submissions'}</button>}
+              {draft&&kind==='written'?admin&&<button className="at-btn at-main" disabled={publishing||closed} onClick={()=>void publish(test.id)}>Publish test</button>:<button type="button" className="at-btn at-main" onClick={()=>open(test.id)}><ClipboardCheck size={17}/>{count?'Grade submissions':'Submissions'}</button>}
               {kind==='standard'&&<button className="at-btn" onClick={()=>setView(test)}><FileText size={16}/>Paper</button>}
               {admin&&<button className="at-btn at-delete" aria-label={'Delete '+test.title} onClick={()=>triggerDelete(test.id,test.title,kind)}><Trash2 size={16}/></button>}
             </div>
