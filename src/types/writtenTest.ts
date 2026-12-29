@@ -37,6 +37,8 @@ export interface WrittenTest {
   created_by_name: string;
   is_proctored: boolean;
   file_type?: string;
+  submissions_count?: number;
+  graded_count?: number;
 }
 
 export interface WrittenQuestionAnswer {

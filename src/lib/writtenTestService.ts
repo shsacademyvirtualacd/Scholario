@@ -186,9 +186,13 @@ export async function getWrittenTests(filter?: {
   subject?: string;
   role?: string;
   teacherScope?: TeacherAssignedScope;
+  includeGradingCounts?: boolean;
 }): Promise<WrittenTest[]> {
-  const tests:WrittenTest[] = (await written('written-tests')).tests;
+  const tests:WrittenTest[] = (await written('written-tests'+(filter?.includeGradingCounts?'?grading_counts=1':''))).tests;
   if(!Array.isArray(tests)) throw new Error('Tests unavailable');
+  if(filter?.includeGradingCounts&&tests.some(t=>typeof t.submissions_count!=='number'||typeof t.graded_count!=='number'||
+    !Number.isSafeInteger(t.submissions_count)||!Number.isSafeInteger(t.graded_count)||t.graded_count<0||t.submissions_count<t.graded_count))
+    throw new Error('Grading counts unavailable');
   const callerRoleNorm = (filter?.role || '').toLowerCase();
 
   // Apply filters
