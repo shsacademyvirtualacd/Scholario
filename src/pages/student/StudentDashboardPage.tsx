@@ -2,10 +2,7 @@ import '../dashboard-workspace.css';
 import './student-workspace-detail.css';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { upcomingDashboardExams } from "../../lib/dashboardHomePresentation";
-import { getEnrolledSubjectsForStudent } from "../../lib/taxonomy";
-import { formatPKTDate, formatPKTTime } from "../../utils/pktUtils";
-import type { FbiseScheduleEntry } from "../../lib/fbiseScheduleImportService";
+import { formatPKTDate } from '../../utils/pktUtils';
 import {
   BookMarked,
   CheckCircle2,
@@ -226,23 +223,7 @@ export const StudentDashboardPage: React.FC = () => {
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [recentNotes, setRecentNotes] = useState<Note[]>([]);
   const [pktnow, setPktnow] = useState(getPKTNow);
-  const [examSchedule, setExamSchedule] = useState<{ owner: string; rows: FbiseScheduleEntry[]; error: boolean } | null>(null);
   const grade = profile?.class?.grade || (profile as any)?.grade || '';
-  const board = profile?.board_id || profile?.board?.id || profile?.class?.board_id || '';
-  const stream = profile?.stream_obj?.name || profile?.stream || '';
-  const subjectsKey = JSON.stringify(getEnrolledSubjectsForStudent(profile, offerings));
-  useEffect(() => {
-    if (!studentId || !grade || !board || loading) return;
-    let alive = true;
-    setExamSchedule(null);
-    import('../../lib/fbiseScheduleImportService').then(m =>
-      m.listFbiseEntriesForStudent({ boardId: board, grade, stream, subjects: JSON.parse(subjectsKey) })
-    ).then(rows => { if (alive) setExamSchedule({ owner: studentId, rows, error: false }); })
-      .catch(() => { if (alive) setExamSchedule({ owner: studentId, rows: [], error: true }); });
-    return () => { alive = false; };
-  }, [studentId, grade, board, stream, subjectsKey, loading]);
-  const visibleSchedule = examSchedule?.owner === studentId ? examSchedule : null;
-  const upcomingExams = upcomingDashboardExams(visibleSchedule?.rows || []);
 
   // Sync clock every 30 seconds
   useEffect(() => {
@@ -563,17 +544,15 @@ export const StudentDashboardPage: React.FC = () => {
 
           {/* Right Column: Collapsible Focus Timer + Attendance Summary + Notes (if available) */}
           <div className="space-y-6">
-            <section className="dashboard-content-card" aria-label="Upcoming scheduled tests">
-              <div className="dashboard-card-heading"><h2>Upcoming tests</h2><Link to="/student/tests?tab=fbise-schedule">View schedule <ChevronRight size={14}/></Link></div>
-              {visibleSchedule?.error ? <p className="dashboard-card-message" role="status">Test schedule could not be verified. Open the testing centre to retry.</p> :
-                !grade || !board ? <p className="dashboard-card-message">Your class details are not yet configured.</p> :
-                !visibleSchedule ? <p className="dashboard-card-message" role="status">Checking your scheduled tests…</p> :
-                upcomingExams.length === 0 ? <p className="dashboard-card-message">No upcoming published schedule entries. Check the testing centre for other assessments.</p> :
-                <div className="dashboard-list-rows">{upcomingExams.map(exam => <Link key={exam.id} to="/student/tests?tab=fbise-schedule" className="dashboard-list-row">
+            <section className="dashboard-content-card" aria-label="Assessment Centre">
+              <div className="dashboard-card-heading"><h2>Assessment Centre</h2></div>
+              <div className="dashboard-list-rows">
+                <Link to="/student/tests" className="dashboard-list-row">
                   <span className="dashboard-list-icon theme-blue"><ClipboardCheck size={20}/></span>
-                  <span className="dashboard-list-copy"><b>{exam.subject}</b><small>{formatPKTDate(exam.start)} · {formatPKTTime(exam.start)} PKT</small></span>
-                  <span className="dashboard-list-trailing">{exam.isLive ? 'Live' : <ChevronRight size={16}/>}</span>
-                </Link>)}</div>}
+                  <span className="dashboard-list-copy"><b>My tests</b><small>Open papers, submit answers and review grades</small></span>
+                  <ChevronRight size={16}/>
+                </Link>
+              </div>
             </section>
             {/* Focus timer keeps its original state/actions. */}
             <FocusTimerCard />
