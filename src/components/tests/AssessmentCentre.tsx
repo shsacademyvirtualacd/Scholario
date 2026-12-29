@@ -1,3 +1,4 @@
+import { AnimatedMount } from '../common/PortalMotion';
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCheck, ClipboardCheck, FileText, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
@@ -202,7 +203,7 @@ export default function AssessmentCentre({role,scope,ielts}:Props) {
         })}</div>}
       </>}
     </>}
-    {admin&&online&&<AdminCreateUnifiedTestModal isOpen onClose={()=>setOnline(false)} onTestCreated={afterSave}/>}
+    {admin&&<AnimatedMount open={online}>{()=> <AdminCreateUnifiedTestModal isOpen={online} onClose={()=>setOnline(false)} onTestCreated={afterSave}/>}</AnimatedMount>}
     {(view||answer)&&<TestViewerModal test={view} submission={answer} onClose={()=>{setView(null);setAnswer(null);}}/>}
         <ConfirmModal
           open={confirmDeleteOpen}
