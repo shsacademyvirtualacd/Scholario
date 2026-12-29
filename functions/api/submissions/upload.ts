@@ -39,7 +39,7 @@ export async function onRequestPost({request,env}:EventContext<Env,any,any>):Pro
       if(freshActor.userId!==actor.userId||freshActor.role!=='student')throw new StandardAccessError(403,'Student access changed.');
       latest=await readStandardPaper(freshActor,testId);
       if(!latest.canSubmit||latest.paper.file_path!==access.paper.file_path||latest.paper.due_date!==access.paper.due_date||
-        latest.paper.total_marks!==access.paper.total_marks||Date.now()>latest.deadline)throw new StandardAccessError(409,'Assessment changed or closed during the upload.');
+        latest.paper.total_marks!==access.paper.total_marks||latest.paper.duration_minutes!==access.paper.duration_minutes||Date.now()>latest.deadline)throw new StandardAccessError(409,'Assessment changed or closed during the upload.');
     }catch(err){await discard(key);return standardAccessError(err);}
     const record={test_id:testId,student_id:actor.userId,student_name:actor.profile.full_name||'Student',
       student_email:actor.email,file_url:'/api/submissions/view/'+id,file_path:key,file_type:fileType,
