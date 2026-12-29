@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {assessmentStage} from '../src/lib/assessmentCentreState';
+import {assessmentExaminer} from '../src/lib/assessmentExaminer';
 const row={status:'published',setup_status:'ready',test_date:'2027-01-04',session_date:'2027-01-04',start_time:'21:00',end_time:'21:30',starts_at:'2027-01-04T16:00:00Z',ends_at:'2027-01-04T16:30:00Z'};
 const before=Date.parse('2027-01-04T15:59:59Z'),start=before+1000,close=Date.parse(row.ends_at);
 test('assessment stage requires ready paper then explicit live release during exact PKT window',()=>{
@@ -43,4 +44,28 @@ test('migration generalizes exact offering scope while retaining actor and timin
   assert.match(s,/PDF upload is not verified/);
   assert.match(s,/e.board,e.board_id,canonical_teacher/);
   assert.doesNotMatch(s,/TRUNCATE TABLE|DROP TABLE|DELETE FROM public\.(profiles|classes|enrollments|scholarship)/i);
+});
+
+const examinerTeacher={id:'directory',user_id:'auth',full_name:'Assigned teacher',is_active:true,directory_archived_at:null};
+test('verified assigned teacher is shown for admins and the same authenticated teacher',()=>{
+ const expected={teacherId:'directory',teacher:'Assigned teacher',examinerReady:true};
+ assert.deepEqual(assessmentExaminer({teacher_id:'directory',teacher:examinerTeacher},true,'admin'),expected);
+ assert.deepEqual(assessmentExaminer({teacher_id:'directory',teacher:examinerTeacher},false,'auth'),expected);
+ assert.equal(assessmentExaminer({teacher_id:'directory',teacher:examinerTeacher},false,'other'),null);
+});
+test('only genuinely unassigned offerings may use Administration',()=>{
+ assert.deepEqual(assessmentExaminer({teacher_id:null},true,'admin'),{teacherId:null,teacher:'Administration (unassigned)',examinerReady:true});
+ assert.equal(assessmentExaminer({teacher_id:null},false,'auth'),null);
+ for (const teacher of [null,{...examinerTeacher,user_id:null},{...examinerTeacher,is_active:false},{...examinerTeacher,directory_archived_at:'2026-12-28'},{...examinerTeacher,id:'other'}]) {
+  const result=assessmentExaminer({teacher_id:'directory',teacher},true,'admin');
+  assert.equal(result?.examinerReady,false);
+  assert.match(result?.teacher||'',/verification pending/);
+  assert.equal(result?.teacherId,null);
+ }
+});
+test('publication form blocks unavailable examiner and retains the selected subject',()=>{
+ const form=readFileSync('src/components/teacher/TestUploadModal.tsx','utf8');
+ assert.ok(form.includes('assessmentExaminer(o,admin,profile.id)'));
+ assert.ok(form.includes('if(!selected.examinerReady)return setError'));
+ assert.ok(form.includes('disabled={busy||!options.length||!!(selected&&!selected.examinerReady)}'));
 });
