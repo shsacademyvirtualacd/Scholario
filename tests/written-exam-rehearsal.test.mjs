@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { build } from 'esbuild';
+import { build, transformSync } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
 const ids={admin:'10000000-0000-4000-8000-000000000001',student:'10000000-0000-4000-8000-000000000002',teacher:'10000000-0000-4000-8000-000000000003',other:'10000000-0000-4000-8000-000000000004'};
@@ -8,7 +9,7 @@ const teacherRow='20000000-0000-4000-8000-000000000003';
 const classId='30000000-0000-4000-8000-000000000001';
 const offering={id:'fixture-offering',class_id:classId,class:{id:classId,board_id:'fbise',grade:'11'},subject:{name:'Physics'},stream_id:'fixture-stream',stream:{name:'Pre-Engineering'},teacher_id:teacherRow};
 const tables={profiles:Object.entries(ids).map(([role,id])=>({id,role:role==='other'?'teacher':role,full_name:'Synthetic '+role,...(role==='student'?{class_id:classId,board_id:'fbise',stream:'Pre-Engineering',plan_type:'all'}:{})})),teachers:[{id:teacherRow,user_id:ids.teacher},{id:'other-teacher-row',user_id:ids.other}],class_offerings:[offering],enrollments:[{student_id:ids.student,offering}],tests:[],test_sessions:[],test_schedule_entries:[],fbise_schedule_entries:[],test_submissions:[]};
-let fakeRole='admin',rejectStorage=false,rejectGrade=false,replaceOnGrade=null,entitled=true,afterPut=null;
+let fakeRole='admin',rejectStorage=false,rejectGrade=false,replaceOnGrade=null,entitled=true,afterPut=null,rejectGradingCounts=false;
 const privatePdfs=new Map();
 globalThis.fetch=async()=>{throw Error('External network prohibited during fixture initialization');};
 const copies=value=>structuredClone(value);
@@ -18,7 +19,7 @@ function dbClient(){
     storage:{from(bucketName){assert.equal(bucketName,'test-papers');return {download:async path=>({data:privatePdfs.get(path)||null,error:privatePdfs.has(path)?null:{message:'not found'}})};}},
     from(table){
       assert.ok(table in tables,'Unexpected local table '+table);
-      let mode='read',payload=null,filters=[],head=false;
+      let mode='read',payload=null,filters=[],head=false,countRequested=false,bounds=null;
       const evaluate=()=>{
         const rows=tables[table];
         if (mode==='update'&&table==='test_submissions'&&replaceOnGrade) {
@@ -27,13 +28,16 @@ function dbClient(){
         }
         const match=row=>filters.every(f=>f(row));
         let results=rows.filter(match);
+        if(countRequested&&table==='test_submissions'&&rejectGradingCounts)return {data:null,error:{message:'fixture count unavailable'},count:null};
         if(mode==='upsert'){let existing=rows.find(r=>r.id===payload.id);if(existing)Object.assign(existing,copies(payload));else rows.push(existing=copies(payload));results=[existing];}
         else if(mode==='insert'){if(rows.some(r=>r.id===payload.id))return {data:null,error:{message:'duplicate'}};rows.push(copies(payload));results=[rows.at(-1)];}
         else if(mode==='update'){if(rejectGrade&&table==='test_submissions')return {data:null,error:{message:'fixture write failed'}};for(const row of results)Object.assign(row,copies(payload));}
-        return {data:copies(results),error:null,count:head?results.length:null};
+        const count=countRequested?results.length:null;
+        if(bounds)results=results.slice(bounds[0],bounds[1]+1);
+        return {data:copies(results),error:null,count};
       };
       const convert=single=>{const res=evaluate();if(res.error)return res;if(single==='maybe'&&res.data.length===0)return {...res,data:null};if(res.data.length!==1)return {data:null,error:{message:'not one row'}};return {...res,data:res.data[0]};};
-      const q={select(_x,opts){head=opts?.head||false;return q;},eq(k,v){filters.push(r=>r[k]===v);return q;},in(k,v){filters.push(r=>v.includes(r[k]));return q;},is(k,v){filters.push(r=>r[k]===v);return q;},order(){return q;},insert(v){mode='insert';payload=v;return q;},upsert(v){mode='upsert';payload=v;return q;},update(v){mode='update';payload=v;return q;},single:async()=>convert('one'),maybeSingle:async()=>convert('maybe'),then:(ok,err)=>Promise.resolve().then(evaluate).then(ok,err)};
+      const q={select(_x,opts){head=opts?.head||false;countRequested=head||opts?.count==='exact';return q;},range(a,b){bounds=[a,b];return q;},eq(k,v){filters.push(r=>r[k]===v);return q;},in(k,v){filters.push(r=>v.includes(r[k]));return q;},is(k,v){filters.push(r=>r[k]===v);return q;},order(){return q;},insert(v){mode='insert';payload=v;return q;},upsert(v){mode='upsert';payload=v;return q;},update(v){mode='update';payload=v;return q;},single:async()=>convert('one'),maybeSingle:async()=>convert('maybe'),then:(ok,err)=>Promise.resolve().then(evaluate).then(ok,err)};
       return q;
     }};
 }
@@ -83,6 +87,18 @@ test('isolated full written exam: admin publishes, student uploads and reloads, 
  fakeRole='other';assert.equal((await client.getWrittenSubmissions()).length,0);
  await assert.rejects(client.gradeWrittenSubmission({submission_id:sub.id,per_question_grades:[{question_id:'q1',marks_awarded:3}],graded_by:ids.other,graded_by_name:'Mock unrelated'}));
  fakeRole='teacher';const found=(await client.getWrittenSubmissions())[0];assert.equal(found.id,sub.id);assert.equal(found.status,'submitted');
+ // The actual staff list must count pending written answers without sending
+ // answer payloads, while students cannot request staff-wide counts.
+ const countPaper=async()=> (await client.getWrittenTests({includeGradingCounts:true})).find(t=>t.id===paper.id);
+ for(const role of ['admin','teacher']){
+   fakeRole=role;const counted=await countPaper();assert.equal(counted.submissions_count,1);assert.equal(counted.graded_count,0);
+ }
+ fakeRole='other';assert.equal((await client.getWrittenTests({includeGradingCounts:true})).length,0);
+ fakeRole='student';const studentList=await worker.fetch(new Request('https://scholario-fixture.invalid/api/written-tests?grading_counts=1',{headers:{Authorization:'Bearer student'}}),env,{waitUntil(){}});
+ const ownMetadata=(await studentList.json()).tests.find(t=>t.id===paper.id);
+ assert.equal(Object.hasOwn(ownMetadata,'submissions_count'),false);assert.equal(Object.hasOwn(ownMetadata,'graded_count'),false);
+ fakeRole='admin';rejectGradingCounts=true;await assert.rejects(client.getWrittenTests({includeGradingCounts:true}),/Tests unavailable/);
+ rejectGradingCounts=false;fakeRole='teacher';
  const originalBytes=await client.readAnswerPhoto(found.answers[0].photo_url,sub.id,new AbortController().signal);
  assert.deepEqual(new Uint8Array(await originalBytes.arrayBuffer()),new Uint8Array(image));
  const payload={submission_id:sub.id,answer_revision:found.answer_revision,per_question_grades:[{question_id:'q1',marks_awarded:3,remarks:'Good'}],teacher_feedback:'Mock feedback',graded_by:ids.teacher,graded_by_name:'Mock teacher'};
@@ -103,8 +119,17 @@ test('isolated full written exam: admin publishes, student uploads and reloads, 
  rejectGrade=true;await assert.rejects(client.gradeWrittenSubmission(payload),/Grade unconfirmed/);rejectGrade=false;
  assert.equal(tables.test_submissions[0].status,'submitted');assert.ok(stored.has(uploaded.r2_key));
  assert.equal((await client.gradeWrittenSubmission(payload)).status,'graded');
+ for(const role of ['admin','teacher']){
+   fakeRole=role;const counted=await countPaper();assert.equal(counted.submissions_count,1);assert.equal(counted.graded_count,1);
+ }
  fakeRole='student';const fresh=(await client.getWrittenSubmissions())[0];assert.equal(fresh.status,'graded');assert.equal(fresh.final_score,3);assert.equal(fresh.answers[0].r2_key,uploaded.r2_key);assert.equal(fresh.teacher_feedback,'Mock feedback');
  assert.equal(tables.test_submissions.length,1);assert.equal(stored.size,1);
+ // Exact metadata count must not silently truncate at a single 500-row page.
+ const many=Array.from({length:501},(_,i)=>({id:'synthetic-count-'+i,test_id:paper.id,file_type:'short_written',status:i%2===0?'submitted':'graded'}));
+ tables.test_submissions.push(...many);
+ try{
+   fakeRole='admin';const counted=await countPaper();assert.equal(counted.submissions_count,502);assert.equal(counted.graded_count,251);
+ }finally{tables.test_submissions=tables.test_submissions.filter(row=>!row.id.startsWith('synthetic-count-'));fakeRole='student';}
  console.log('Actual Worker + client service isolated rehearsal passed:',requests.length,'requests; no network or production records.');
 });
 
@@ -378,4 +403,19 @@ test('direct timed PDF answer uploaded through actual browser helper and Worker,
  assert.equal(tables.test_submissions.filter(x=>x.test_id===id).length,1);
  fakeRole='admin';
  assert.equal((await db.getAllTests(true)).find(x=>x.id===id).submissions_count,1);
+});
+
+test('actual combined assessment queue includes pending online tests and excludes fully graded tests',()=>{
+ const source=readFileSync('src/components/tests/AssessmentCentre.tsx','utf8');
+ const pending=source.slice(source.indexOf('const pending='),source.indexOf('export default function AssessmentCentre'));
+ const listing=source.slice(source.indexOf('  const items=['),source.indexOf('  const open='));
+ const code=transformSync(pending+listing+'\nreturn matches.map(({test,count})=>({id:test.id,count}));',{loader:'ts'}).code;
+ const run=new Function('tests','writtenTests','failed','onlineFailed','query','filter',code);
+ const paper=(id,submissions_count,graded_count)=>({id,title:id,subject:'Physics',grade:'11',created_at:'2026-12-29T00:00:00Z',submissions_count,graded_count});
+ const standard=[paper('pdf-pending',3,2),paper('pdf-done',2,2)];
+ const online=[paper('online-pending',2,1),paper('online-done',3,3),paper('online-empty',0,0)];
+ assert.deepEqual(run(standard,online,false,false,'','pending'),[{id:'pdf-pending',count:1},{id:'online-pending',count:1}]);
+ assert.deepEqual(run(standard,online,false,false,'','online').map(x=>x.id),online.map(x=>x.id));
+ assert.deepEqual(run(standard,online,false,true,'','pending'),[{id:'pdf-pending',count:1}]);
+ assert.match(source,/filter==='pending'&&\(failed\|\|onlineFailed\)\?'Grading queue could not be verified'/);
 });
