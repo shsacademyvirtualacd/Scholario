@@ -1,4 +1,4 @@
-import {parseTestDeadline} from '../../lib/testDeadline';
+import {parseTestDeadline,assessmentWindowState} from '../../lib/testDeadline';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -217,11 +217,16 @@ const StudentTestsContent: React.FC = () => {
 
   // Standard Test categorized lists
   const [currentTime,setCurrentTime]=useState(Date.now);
+  const openingRefresh=useRef(0);
   useEffect(()=>{const timer=window.setInterval(()=>setCurrentTime(Date.now()),1000);return ()=>window.clearInterval(timer);},[]);
+  useEffect(()=>{
+    if(loading||currentTime-openingRefresh.current<15000)return;
+    if(tests.some(t=>t.paper_access==='closed'&&assessmentWindowState(t.starts_at,t.due_date,currentTime)?.phase==='open')){openingRefresh.current=currentTime;void fetchData();}
+  },[currentTime,tests,loading]);
   useEffect(()=>{
     if(!viewingTest||!viewingTest.scheduled)return;
     const fresh=tests.find(t=>t.id===viewingTest.id);
-    if(!fresh||fresh.paper_access!=='open'||!(currentTime<=deadline(fresh.due_date))||unavailable)setViewingTest(null);
+    if(!fresh||fresh.paper_access!=='open'||(fresh.starts_at?currentTime>=deadline(fresh.due_date):!(currentTime<=deadline(fresh.due_date)))||unavailable)setViewingTest(null);
   },[currentTime,tests,viewingTest,unavailable]);
   const categorizedTests = useMemo(() => {
     const now = new Date(currentTime);
