@@ -490,11 +490,11 @@ export const StudentDashboardPage: React.FC = () => {
         </SectionErrorBoundary>
         </div></div>
 
-        <Link to="/student/store?view=included" className="flex items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900 hover:border-amber-400 sm:p-5">
+        <Link to="/student/store?view=purchased" className="flex items-center gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-slate-900 hover:border-amber-400 sm:p-5">
           <BookMarked size={24} className="shrink-0 text-amber-700" aria-hidden="true" />
           <div className="min-w-0 flex-1">
-            <h2 className="font-black">My booklets</h2>
-            <p className="text-sm text-slate-700">Download included PDFs for your grade. Printed copies are sold separately.</p>
+            <h2 className="font-black">My purchased PDFs</h2>
+            <p className="text-sm text-slate-700">Download your individually purchased PDFs. Booklets are not included in tuition.</p>
           </div>
           <ArrowRight size={18} className="shrink-0" aria-hidden="true" />
         </Link>
