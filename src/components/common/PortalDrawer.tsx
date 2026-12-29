@@ -1,3 +1,4 @@
+import { AnimatedDisclosure } from "./PortalMotion";
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -283,8 +284,8 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
                 </button>
 
                 {/* Group Nav Items */}
-                {!isCollapsed && (
-                  <div className="space-y-1">
+                <AnimatedDisclosure open={!isCollapsed}>{() => (
+<div className="space-y-1">
                     {group.items.map(({ icon: Icon, label, path, badge, badgeColor, disabled }) => {
                       const isActive = !disabled && isPathActive(path);
 
@@ -338,7 +339,7 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
                       );
                     })}
                   </div>
-                )}
+)}</AnimatedDisclosure>
               </div>
             );
           })}

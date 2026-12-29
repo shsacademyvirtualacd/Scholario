@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from './PortalMotion';
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -86,15 +87,18 @@ export const PortalModal: React.FC<PortalModalProps> = ({
 }) => {
   const titleId = useId();
 
+  const present = useAnimatedPresence(open);
   useModalScrollLock(open);
   useEscapeToClose(open, onClose, disableEscapeClose);
 
-  if (!open || typeof document === 'undefined') return null;
+  if (!present || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
       className={`fixed inset-0 ${zIndexClass} bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4`}
       role="dialog"
+      data-portal-motion="overlay" data-motion-state={motionState(open)}
+      aria-hidden={!open} inert={!open}
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
       aria-label={!title ? ariaLabel : undefined}
@@ -108,6 +112,7 @@ export const PortalModal: React.FC<PortalModalProps> = ({
         children
       ) : (
         <div
+          data-motion-panel="dialog"
           className={`bg-white w-full ${maxWidthClass} max-h-[90dvh] rounded-t-2xl sm:rounded-2xl border border-violet-200 shadow-2xl flex flex-col overflow-hidden ${panelClassName}`}
           onClick={(e) => e.stopPropagation()}
         >

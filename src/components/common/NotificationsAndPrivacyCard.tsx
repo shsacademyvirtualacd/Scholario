@@ -1,3 +1,4 @@
+import { AnimatedDisclosure } from "./PortalMotion";
 import React, { useState, useEffect } from 'react';
 import {
   Bell,
@@ -435,13 +436,13 @@ export const NotificationsAndPrivacyCard: React.FC<NotificationsAndPrivacyCardPr
                   {showPrivacyLearnMore ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                 </button>
 
-                {showPrivacyLearnMore && (
-                  <div className="mt-2 p-2.5 bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-neutral-800 rounded-xl text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed animate-in fade-in duration-150">
+                <AnimatedDisclosure open={showPrivacyLearnMore}>{() => (
+<div className="mt-2 p-2.5 bg-neutral-50 dark:bg-neutral-900/80 border border-neutral-200 dark:border-neutral-800 rounded-xl text-[11px] text-neutral-600 dark:text-neutral-400 leading-relaxed animate-in fade-in duration-150">
                     Turning this off enables mutual privacy. You won&apos;t share your active status or
                     last seen time with others, and you will not see other users&apos; online or last
                     seen status in return.
                   </div>
-                )}
+)}</AnimatedDisclosure>
               </div>
             </div>
           </div>

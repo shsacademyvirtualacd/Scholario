@@ -1,3 +1,4 @@
+import { motionState, useAnimatedPresence } from './PortalMotion';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -582,15 +583,18 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     );
   };
 
+  const present = useAnimatedPresence(isOpen);
   useModalScrollLock(isOpen);
   useEscapeToClose(isOpen, onClose);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!present || typeof document === 'undefined') return null;
 
   return createPortal(
     <div
       className="fixed inset-0 z-[1000] overflow-hidden flex items-end sm:items-center justify-center"
       role="dialog"
+      data-portal-motion="overlay" data-motion-state={motionState(isOpen)}
+      aria-hidden={!isOpen} inert={!isOpen}
       aria-modal="true"
       aria-label="Global search"
     >
@@ -603,6 +607,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
       {/* Modal Surface: Fullscreen sheet on mobile (<640px), centered dialog on tablet & desktop */}
       <div
+        data-motion-panel="dialog"
         className="relative z-10 w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[70vh] h-[85dvh] sm:h-auto flex flex-col rounded-t-[28px] sm:rounded-[24px] bg-white dark:bg-[#121214] border-t sm:border border-black/[0.08] dark:border-white/[0.14] shadow-2xl overflow-hidden animate-in slide-in-from-bottom sm:zoom-in-95 duration-220 ease-out"
         style={{
           backdropFilter: 'blur(28px)',
