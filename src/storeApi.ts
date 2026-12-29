@@ -1,7 +1,10 @@
-import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, ENGLISH_LITERATURE_SKU, isPremiumBooklet, GUEST_RECOVERY_DOWNLOAD_LIMIT, gradeOf, tuitionIncludes, bookletDownloadName } from './components/store/bookletPolicy';
+import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, ENGLISH_LITERATURE_SKU, isPremiumBooklet, GUEST_RECOVERY_DOWNLOAD_LIMIT, gradeOf, bookletDownloadName } from './components/store/bookletPolicy';
 // R2 objects under this prefix are never served through the chat attachment handler.
 const prefix = 'private-bookstore/v1/';
 const books: Record<string, string> = {
+  'g9-toppers-study-notes-2027': '475fced22bd9455668263320c0fa943b71b7a22a7fb899de813d6e772ae5335d',
+  'g10-toppers-study-notes-2027': 'bf0ec27249eaf2340136f89c2e658106ca15feb9b49d499c6fbeb6f9bb4eea92',
+  'g11-toppers-study-notes-2027': '33f8c912dd8f8a96ba6eee0013805bfd256867a79b71d8684e988a1b5c1812cb',
   [ENGLISH_LITERATURE_SKU]: 'fa6616af590ef8aa213d820552833aeca1d7bdc9fa7fa4b08a36e1d10e05825b',
   [ENGLISH_GRAMMAR_SKU]: '525dc751b600c670d5644544fbf69f4c46b54536e492454784c834f8d559515f',
   [URDU_GRAMMAR_SKU]: 'a0c53e2b4478c624c8116ebc917639493a2ca9e2b1008a1773dfc06ba5a0e536',
@@ -82,44 +85,10 @@ async function identity(req: Request, env: any) {
   };
   const { id } = await get('/auth/v1/user');
   if (!id) throw Error('auth');
-  const [profile] = await get(
-    '/rest/v1/profiles?id=eq.' + id + '&select=role,class_id',
-  );
-  if (!profile) return { id, admin: false, grades: [] as number[] };
-  if (profile.role === 'admin') return { id, admin: true, grades: [] as number[] };
-  if (profile.role !== 'student') return { id, admin: false, grades: [] as number[] };
-  const [fees, roster] = await Promise.all([
-    get('/rest/v1/fee_statuses?student_id=eq.' + id + '&select=status'),
-    get(
-      '/rest/v1/roster?profile_id=eq.' +
-        id +
-        '&role=eq.student&select=suspended,fee_suspended,class_ids',
-    ),
-  ]);
-  const eligible = roster.filter((r: any) => !r.suspended && !r.fee_suspended);
-  const classes = [
-    ...new Set(
-      eligible
-        .flatMap((r: any) => r.class_ids || [])
-        .filter((v: string) => /^[a-f0-9-]{36}$/i.test(v)),
-    ),
-  ];
-  if (!classes.length && eligible.length && profile.class_id)
-    classes.push(profile.class_id);
-  // Older rosters store offering IDs instead of class IDs.
-  if (classes.length && fees[0]?.status === 'paid') {
-    const offerings = await get(
-      '/rest/v1/class_offerings?select=class_id&id=in.(' +
-        classes.join(',') +
-        ')',
-    );
-    for (const row of offerings) if (row.class_id) classes.push(row.class_id);
-  }
-  const grades: number[] = fees[0]?.status === 'paid' && classes.length
-    ? (await get('/rest/v1/classes?select=grade&id=in.(' + classes.join(',') + ')'))
-        .map((row: any) => Number(row.grade))
-    : [];
-  return { id, admin: false, grades };
+  const [profile] = await get('/rest/v1/profiles?id=eq.' + id + '&select=role');
+  // Store purchases are independent of tuition, class, and roster.
+  // Keep verified identity and admin status; no fee or enrollment queries.
+  return { id, admin: profile?.role === 'admin', grades: [] as number[] };
 
 }
 const keyOf = (sku: string) => prefix + 'files/' + sku + '.pdf';
@@ -198,17 +167,16 @@ export async function storeApi(req: Request, env: any) {
             (o: any) => o.key.split('/').pop(),
           )
         : [];
-      return json({ included: actor.grades.includes(9), grades: actor.grades, admin: actor.admin, purchases });
+      return json({ included: false, grades: [], admin: actor.admin, purchases });
     }
     if (action === 'order') {
       if (!(await bucket.head(keyOf(sku))))
         return error('Booklet unavailable. Please contact the academy.', 409);
       if (
-        tuitionIncludes(sku, actor.grades) ||
         actor.admin ||
         (actor.id && (await bucket.head(owned(actor.id, sku))))
       )
-        return error('This booklet is already included. Refresh your Store.');
+        return error('This booklet is already accessible to your account. Refresh your Store.');
       const length = Number(req.headers.get('content-length'));
       if (!length || length > 3200000)
         return error('Choose a receipt under 3 MB.');
@@ -339,7 +307,6 @@ export async function storeApi(req: Request, env: any) {
     if (action === 'download') {
       if (
         !actor.admin &&
-        !tuitionIncludes(sku, actor.grades) &&
         !(actor.id && (await bucket.head(owned(actor.id, sku)))) &&
         !(access && m.status === 'approved' && m.sku === sku)
       )
