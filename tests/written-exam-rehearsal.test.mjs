@@ -130,6 +130,22 @@ test('isolated full written exam: admin publishes, student uploads and reloads, 
  try{
    fakeRole='admin';const counted=await countPaper();assert.equal(counted.submissions_count,502);assert.equal(counted.graded_count,251);
  }finally{tables.test_submissions=tables.test_submissions.filter(row=>!row.id.startsWith('synthetic-count-'));fakeRole='student';}
+ // The selected test must be scoped before reading answers, including when
+ // other history is malformed or the selected paper spans multiple pages.
+ const otherPaper={...tables.tests.find(t=>t.id===paper.id),id:'synthetic-review-other'};
+ tables.tests.push(otherPaper);
+ const reviewRows=Array.from({length:251},(_,i)=>({...raw,id:'synthetic-review-'+i,student_id:'synthetic-student-'+i,test_id:paper.id}));
+ tables.test_submissions.push(...reviewRows,{...raw,id:'synthetic-review-unrelated',test_id:otherPaper.id,feedback:'malformed unrelated history'});
+ try{
+   fakeRole='admin';const selected=await client.getWrittenSubmissions({testId:paper.id});
+   assert.equal(selected.length,252);assert.ok(selected.every(x=>x.test_id===paper.id));
+   fakeRole='teacher';assert.equal((await client.getWrittenSubmissions({testId:paper.id})).length,252);
+   fakeRole='other';assert.deepEqual(await client.getWrittenSubmissions({testId:paper.id}),[]);
+   fakeRole='student';const onlyMine=await client.getWrittenSubmissions({testId:paper.id});
+   assert.deepEqual(onlyMine.map(x=>x.id),[sub.id]);
+   fakeRole='admin';rejectGradingCounts=true;
+   await assert.rejects(client.getWrittenSubmissions({testId:paper.id}),/Could not verify written submissions/);
+ }finally{rejectGradingCounts=false;tables.tests=tables.tests.filter(t=>t.id!==otherPaper.id);tables.test_submissions=tables.test_submissions.filter(row=>!row.id.startsWith('synthetic-review-'));fakeRole='student';}
  console.log('Actual Worker + client service isolated rehearsal passed:',requests.length,'requests; no network or production records.');
 });
 
@@ -418,4 +434,22 @@ test('actual combined assessment queue includes pending online tests and exclude
  assert.deepEqual(run(standard,online,false,false,'','online').map(x=>x.id),online.map(x=>x.id));
  assert.deepEqual(run(standard,online,false,true,'','pending'),[{id:'pdf-pending',count:1}]);
  assert.match(source,/filter==='pending'&&\(failed\|\|onlineFailed\)\?'Grading queue could not be verified'/);
+});
+
+test('actual written review effect refreshes with parent revision and grade success refreshes queue',()=>{
+ const parent=readFileSync('src/components/tests/AssessmentCentre.tsx','utf8');
+ const child=readFileSync('src/components/teacher/WrittenTestSubmissionsList.tsx','utf8');
+ assert.match(parent,/<WrittenTestSubmissionsList[^>]+revision=\{revision\} onQueueChanged=\{\(\)=>void fetchData\(\)\}/);
+ assert.match(parent,/setRevision\(n=>n\+1\);void fetchData\(\)/);
+ // Execute the actual refresh effect using a tiny dependency-aware hook fixture.
+ const begin=child.indexOf('  useEffect(() => {\n    void fetchData();');
+ const end=child.indexOf('\n\n  useEffect(',begin);
+ assert.ok(begin>=0&&end>begin);
+ const run=new Function('useEffect','fetchData','request','userRole','filterTestId','teacherScope','profile','effIsTeacher','revision',child.slice(begin,end));
+ let previous,cleanup,loads=0;const request={current:0};
+ const useEffect=(effect,deps)=>{if(previous&&deps.every((v,i)=>Object.is(v,previous[i])))return;cleanup?.();previous=deps;cleanup=effect();};
+ const scope={},profile={id:'synthetic-admin'};
+ for(const revision of [0,0,1,1,2])run(useEffect,async()=>{loads++;},request,'admin','fixture-paper',scope,profile,false,revision);
+ assert.equal(loads,3);assert.equal(request.current,2);
+ assert.match(child,/onQueueChanged\?\.\(\);\s+void fetchData\(\);/);
 });

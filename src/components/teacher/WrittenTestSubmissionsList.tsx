@@ -24,12 +24,16 @@ interface WrittenTestSubmissionsListProps {
   isTeacher?: boolean;
   filterTestId?: string;
   teacherScope?: TeacherAssignedScope | null;
+  revision?: number;
+  onQueueChanged?: () => void;
 }
 
 export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProps> = ({
   isTeacher = false,
   filterTestId,
   teacherScope,
+  revision = 0,
+  onQueueChanged,
 }) => {
   const { profile } = useAuth();
   const userRole = (profile?.role || (isTeacher ? 'teacher' : 'admin')).toLowerCase();
@@ -100,7 +104,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
   useEffect(() => {
     void fetchData();
     return () => { request.current++; };
-  }, [userRole, filterTestId, teacherScope, profile?.id, effIsTeacher]);
+  }, [userRole, filterTestId, teacherScope, profile?.id, effIsTeacher, revision]);
 
   useEffect(() => {
     setSelectedSubmission(null);
@@ -389,6 +393,7 @@ export const WrittenTestSubmissionsList: React.FC<WrittenTestSubmissionsListProp
             request.current++;
             setLoading(false);
             setSubmissions(prev => prev.map(s => s.id === updated.id && s.answer_revision === selectedSubmission?.answer_revision ? updated : s));
+            onQueueChanged?.();
             void fetchData();
           }}
         />

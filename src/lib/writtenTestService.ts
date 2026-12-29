@@ -324,8 +324,9 @@ export async function getWrittenSubmissions(filter?: {
   teacherId?: string;
   teacherScope?: TeacherAssignedScope;
 }): Promise<WrittenSubmission[]> {
-  const list:WrittenSubmission[] = (await written('written-submissions')).submissions;
-  if (!Array.isArray(list)) throw new Error('Submissions unavailable');
+  const endpoint='written-submissions'+(filter?.testId?'?test_id='+encodeURIComponent(filter.testId):'');
+  const list:WrittenSubmission[] = (await written(endpoint)).submissions;
+  if (!Array.isArray(list)||list.some(s=>filter?.testId&&s.test_id!==filter.testId)) throw new Error('Submissions unavailable');
   // Attach expiry metadata
   const enriched = list.map((s) => {
     const expiry = getRemainingGradingTime(s);
