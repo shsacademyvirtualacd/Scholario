@@ -122,19 +122,25 @@ export const UnregisteredPage: React.FC = () => {
   const manualPlan = user?.app_metadata.scholario_manual_student_plan as
     { boardId?: BoardId; classId?: string; streamId?: string | null; subjectNames?: string[]; mode?: 'all'|'custom' } | undefined;
   // An administrator may have changed the class after initial account setup. Current verified profile wins.
-  const assignedPlan = managedAcademic && profile ? { boardId:profile.board_id as BoardId, classId:profile.class_id || undefined,
+  const suggestedPlan = profile?.id===user?.id && profile?.class_id ? { boardId:profile.board_id as BoardId, classId:profile.class_id || undefined,
     streamId:profile.stream_id || null, subjectNames:profile.plan_type==='custom' ? profile.subjects || [] : undefined,
     mode:profile.plan_type==='custom' ? 'custom' as const : 'all' as const } : manualPlan;
+  const firstAssigned=Boolean(needsOnboarding&&suggestedPlan?.classId);
+  const assignedPlan=firstAssigned?undefined:suggestedPlan;
   const selectedBoardId=assignedPlan?.classId&&assignedPlan.boardId?assignedPlan.boardId:localBoardId;
   const selectedClassId=assignedPlan?.classId||localClassId;
   const selectedStreamId=assignedPlan?.classId?assignedPlan.streamId||null:localStreamId;
+  const seededPlan=React.useRef<string|null>(null);
+  const [prefillReady,setPrefillReady]=useState(false);
   useEffect(() => {
-    if (!assignedPlan?.boardId || !assignedPlan.classId) return;
-    setSelectedBoardId(assignedPlan.boardId);
-    setSelectedClassId(assignedPlan.classId);
-    setSelectedStreamId(assignedPlan.streamId || null);
-    setEnrollmentMode(assignedPlan.mode || 'custom');
-  }, [assignedPlan?.boardId, assignedPlan?.classId,assignedPlan?.streamId,assignedPlan?.mode]);
+    if (!suggestedPlan?.boardId || !suggestedPlan.classId || !user?.id || seededPlan.current===user.id) return;
+    seededPlan.current=user.id;
+    setSelectedBoardId(suggestedPlan.boardId);
+    setSelectedClassId(suggestedPlan.classId);
+    setSelectedStreamId(suggestedPlan.streamId || null);
+    setEnrollmentMode(suggestedPlan.mode || 'custom');
+    setSelectedSubjects(suggestedPlan.subjectNames||[]);setPrefillReady(true);
+  }, [user?.id,suggestedPlan?.boardId,suggestedPlan?.classId,suggestedPlan?.streamId,suggestedPlan?.mode]);
   const [pricingSettings, setPricingSettings] = useState<SubjectPricingSettings>(getCachedSubjectPricingSettings());
   const [showPlanComparison, setShowPlanComparison] = useState<boolean>(false);
 
@@ -213,7 +219,7 @@ export const UnregisteredPage: React.FC = () => {
 
   // When board changes, ensure selectedClassId moves to the corresponding class in that board
   useEffect(() => {
-    if (!taxonomy || assignedPlan?.classId) return;
+    if (!taxonomy || assignedPlan?.classId || (firstAssigned&&!prefillReady)) return;
     if (selectedBoardId === 'ielts') {
       const ieltsClass = taxonomy.classes.find((c: any) => c.board_id === 'ielts');
       if (ieltsClass) {
@@ -231,7 +237,7 @@ export const UnregisteredPage: React.FC = () => {
         setSelectedStreamId(null);
       }
     }
-  }, [selectedBoardId, taxonomy, assignedPlan?.classId]);
+  }, [selectedBoardId, taxonomy, assignedPlan?.classId,firstAssigned,prefillReady]);
 
   const priceGeneration=React.useRef(0);
   const refreshLivePrice = () => {
@@ -248,7 +254,7 @@ export const UnregisteredPage: React.FC = () => {
 
   // Reset stream only for self-selected plans; the admin plan is authoritative.
   useEffect(() => {
-    if (assignedPlan?.classId) return;
+    if (assignedPlan?.classId || (firstAssigned&&!prefillReady)) return;
     if (selectedBoardId === 'ielts') {
       setSelectedStreamId(enrollmentIntent?.board==='ielts'&&enrollmentIntent.stream?enrollmentIntent.stream:'IELTS Preparation');
     } else {
@@ -258,7 +264,7 @@ export const UnregisteredPage: React.FC = () => {
         return valid?prev:enrollmentIntent?.board===selectedBoardId&&String(grade)===enrollmentIntent.grade?enrollmentIntent.stream:null;
       });
     }
-  }, [selectedClassId, selectedBoardId, taxonomy, assignedPlan?.classId]);
+  }, [selectedClassId, selectedBoardId, taxonomy, assignedPlan?.classId,firstAssigned,prefillReady]);
   useEffect(()=>{refreshLivePrice();return()=>{priceGeneration.current++;};},[selectedClassId,selectedBoardId,selectedStreamId,taxonomy]);
 
   // Realtime subscription to fee_configs updates
@@ -365,7 +371,7 @@ export const UnregisteredPage: React.FC = () => {
     const isCambridge = selectedBoardId === 'alevel' || selectedBoardId === 'olevel';
     const desiredMode = assignedPlan?.classId ? assignedPlan.mode || 'custom' : isCambridge ? 'custom' : enrollmentMode;
     const availableSubs = getAvailableSubjects();
-    const subscriptionSubjects = assignedPlan?.subjectNames || (desiredMode === 'all' ? availableSubs : selectedSubjects);
+    const subscriptionSubjects = assignedPlan?.subjectNames || (desiredMode === 'all' ? availableSubs : selectedSubjects.filter(s=>availableSubs.some(a=>a.trim().toLowerCase()===s.trim().toLowerCase())));
     const quote=calculateSubjectEnrollmentFee({baseClassFee, selectedSubjects:subscriptionSubjects, enrollmentMode:desiredMode, perSubjectFee:pricingSettings.per_subject_fee, threshold:pricingSettings.auto_upgrade_threshold, boardId:selectedBoardId});
     const effectiveEnrollmentMode = assignedPlan?.classId ? assignedPlan.mode || 'custom' : quote.plan_type;
     const finalSubjects = effectiveEnrollmentMode === 'all' ? availableSubs : subscriptionSubjects;
@@ -423,6 +429,24 @@ export const UnregisteredPage: React.FC = () => {
         } catch (streamErr) {
           console.warn('[Register] Stream DB lookup notice:', streamErr);
         }
+      }
+
+      if(firstAssigned){
+        if(!cleanClassId)throw Error('Choose a valid class from the academy directory.');
+        const {data:{session},error:authError}=await supabase.auth.getSession();
+        if(authError||!session?.access_token)throw Error('Sign in again to finish registration.');
+        const receipt=await fetch('/api/first-registration',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({
+          board:selectedBoardId,class_id:cleanClassId,stream_id:cleanStreamId,full_name:fullName.trim(),plan:effectiveEnrollmentMode,
+          subjects:effectiveEnrollmentMode==='custom'?finalSubjects:[],phone:phoneValidation.normalized,consent:termsConsent,
+          referral_source:referralSource,referral_source_other:referralSourceOther,joining_goals:joiningGoals,joining_goals_other:joiningGoalsOther,
+        })});
+        const result=await receipt.json().catch(()=>null);
+        if(!receipt.ok||result?.saved!==true)throw Error(result?.error||'Registration was not confirmed. Refresh before retrying.');
+        if(isMinor&&parentEmail.trim()){
+          await supabase.auth.updateUser({data:{parent_email:parentEmail.trim(),is_minor:true}}).catch(()=>{});
+          localStorage.setItem(`scholario_parent_email_${user.id}`,parentEmail.trim());
+        }
+        clearEnrollment();await refreshProfile();navigate('/student/checkout',{replace:true});toast.success('Registration completed successfully.');return;
       }
 
       // 2. Check or insert Roster entry linked to student profile
@@ -582,7 +606,7 @@ export const UnregisteredPage: React.FC = () => {
 
   // UI v2 Feature Flag: Render redesigned 4-step registration experience
   // The manual-admission form preserves the school-assigned courses.
-  if (registrationAllowed && !suspended && !isBillingSuspended && !assignedPlan?.classId && isFeatureV2Enabled('ui_v2_registration')) {
+  if (registrationAllowed && !suspended && !isBillingSuspended && !suggestedPlan?.classId && isFeatureV2Enabled('ui_v2_registration')) {
     return (
       <StudentRegistrationV2
         taxonomy={taxonomy}
@@ -818,9 +842,7 @@ export const UnregisteredPage: React.FC = () => {
                 </p>
               </div>
 
-              {assignedPlan?.classId && <p role="note" className="rounded-xl border border-violet-300 p-3 text-sm">
-                Your school has assigned your class and courses: {assignedPlan.mode==='all'?'All stream subjects':assignedPlan.subjectNames?.join(', ')}. Complete your personal details and accept the policies to continue.
-              </p>}
+              {firstAssigned && <p role="note" className="rounded-xl border border-violet-300 p-3 text-sm">Your school has suggested a class and courses. Review and choose your correct board, grade, stream and subjects below. After completing registration, administration manages any changes.</p>}
               {error && (
                 <div className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#fecaca] text-xs text-[#dc2626] font-semibold flex items-center gap-2">
                   <ShieldAlert size={16} className="shrink-0" />

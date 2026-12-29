@@ -77,3 +77,16 @@ test('actual server access rejects early and late paper reads, draft, and cross-
  assert.equal(resolveStandardPaperAccess(actor,{...paper,duration_minutes:0},maps,t).studentOpen,false);
  assert.throws(()=>resolveStandardPaperAccess(actor,{...paper,grade:'10'},maps,t),/unavailable/);
 });
+
+import {assessmentExaminer} from '../src/lib/assessmentExaminer';
+test('verified teacher mapping, unassigned classes, and unavailable examiners remain distinct',()=>{
+ const teacher={id:'directory',user_id:'auth',full_name:'Assigned teacher',is_active:true,directory_archived_at:null};
+ assert.deepEqual(assessmentExaminer({teacher_id:'directory',teacher},true,'admin'),{teacherId:'directory',teacher:'Assigned teacher',examinerReady:true});
+ assert.equal(assessmentExaminer({teacher_id:'directory',teacher},false,'other'),null);
+ assert.deepEqual(assessmentExaminer({teacher_id:null},true,'admin'),{teacherId:null,teacher:'Administration (unassigned)',examinerReady:true});
+ for(const t of [null,{...teacher,user_id:null},{...teacher,is_active:false},{...teacher,directory_archived_at:'2026-12-28'},{...teacher,id:'other'}]){
+   const result=assessmentExaminer({teacher_id:'directory',teacher:t},true,'admin');
+   assert.equal(result?.examinerReady,false);assert.match(result?.teacher||'',/verification pending/);assert.equal(result?.teacherId,null);
+ }
+ assert.match(readFileSync('src/components/teacher/TestUploadModal.tsx','utf8'),/if\(!selected.examinerReady\)return setError/);
+});

@@ -15,6 +15,11 @@ on:
       - 'src/lib/importedExamWindow.ts'
       - 'supabase/migrations/*assessment_centre*.sql'
       - 'tests/assessment-centre.test.ts'
+      - 'src/pages/public/UnregisteredPage.tsx'
+      - 'functions/api/first-registration.ts'
+      - 'supabase/migrations/*first_registration_choice.sql'
+      - 'tests/first-registration.test.mjs'
+      - 'tests/admin-managed-enrollment.test.ts'
       - 'tests/astra-test-session-workspace.test.ts'
       - 'tests/fbise-schedule-*.test.*'
 
@@ -43,6 +48,9 @@ jobs:
         run: >-
           node --import tsx --test
           tests/assessment-centre.test.ts
+          tests/first-registration.test.mjs
+          tests/admin-managed-enrollment.test.ts
+          tests/student-onboarding.test.ts
           tests/exam-staff-writes.test.mjs
           tests/student-test-refresh.test.mjs
           tests/exam-release-safety.test.mjs
