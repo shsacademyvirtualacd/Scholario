@@ -1,19 +1,19 @@
 /* Student role only: live class, self-attendance, weekly schedule and attendance history. */
 .sch-student-class-card {
-  border: 1px solid #e2ded5; border-left: 1px solid #e2ded5; border-radius: 20px;
+  border: 1px solid #dce4ee; border-left: 1px solid #dce4ee; border-radius: 20px;
   background: #fff; padding: 16px; gap: 13px; box-shadow: 0 3px 12px #171c2608;
 }
 .sch-student-class-card[data-session-state="live"] { border-color: #8fc8a9; box-shadow: 0 3px 14px #15784d0c; }
 .sch-class-heading { gap: 10px; flex-wrap: wrap; }
 .sch-class-heading > .min-w-0 { min-width: 125px; }
 .sch-class-heading h3 { font-size: clamp(1rem,2vw,1.22rem); line-height: 1.35; }
-.sch-class-icon { display:grid; place-items:center; width:44px;height:44px; flex:0 0 44px; background:#fbf1d0; color:#80600a; border-radius:14px; }
-.sch-class-time { padding: 11px; background: #f8f7f4; border:0; border-radius: 12px; flex-wrap: wrap; }
+.sch-class-icon { display:grid; place-items:center; width:44px;height:44px; flex:0 0 44px; background:#ddf6f2; color:#115e59; border-radius:14px; }
+.sch-class-time { padding: 11px; background: #f4f7fa; border:0; border-radius: 12px; flex-wrap: wrap; }
 .sch-class-action button { min-height: 48px; border-radius: 13px; gap:7px; flex-wrap:wrap; }
-.sch-class-action button.bg-violet-600 { background:#f4bf28; color:#171c26; }
-.sch-class-action button.bg-violet-600:hover:not(:disabled) { background:#e7ad0f; }
-.sch-class-action button.bg-violet-600 span.text-violet-100 { color:#171c26; background:#171c2610; }
-.sch-class-action div[title^="Class link is ready"], .sch-class-action div[title^="Your teacher"] { background:#fbf7e9; border-color:#e6d6a8; color:#624d15; flex-wrap:wrap; }
+.sch-class-action button.bg-violet-600 { background:#0f766e; color:white; }
+.sch-class-action button.bg-violet-600:hover:not(:disabled) { background:#115e59; }
+.sch-class-action button.bg-violet-600 span.text-violet-100 { color:white; background:#ffffff20; }
+.sch-class-action div[title^="Class link is ready"], .sch-class-action div[title^="Your teacher"] { background:#edf8fb; border-color:#bddce5; color:#174e75; flex-wrap:wrap; }
 .sch-class-action div[title] { min-width:0; }
 .sch-class-action div[title] span { white-space:normal; overflow-wrap:anywhere; }
 .sch-class-attendance-status { display:flex;align-items:center;gap:7px;padding:10px 12px;margin-top:8px;border-radius:12px;background:#eef8f0;color:#166848;font-size:12px;font-weight:650; }
@@ -30,9 +30,9 @@
 .sch-attendance-hero .text-neutral-900 {color:#fff;}
 .sch-attendance-hero .text-neutral-600,.sch-attendance-hero .text-neutral-500 {color:#d1d5db;}
 .sch-attendance-hero .text-emerald-600 {color:#90e1b3;}
-.sch-attendance-hero .text-amber-600 {color:#f4bf28;}
+.sch-attendance-hero .text-amber-600 {color:#99f6e4;}
 .sch-attendance-hero .bg-neutral-100 {background:#ffffff23;}
-.sch-week-strip { background:#f8f7f3; }
+.sch-week-strip { background:#f4f7fa; }
 .sch-week-strip >div {border-radius:18px;padding:8px;box-shadow:none;}
 .sch-week-strip button {min-height:56px; border-radius:12px;}
 @media(min-width:1024px) {
