@@ -1,0 +1,47 @@
+name: Assessment Centre
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/assessment-centre.yml'
+      - 'src/components/tests/**'
+      - 'src/pages/**/*TestsPage.tsx'
+      - 'src/lib/assessmentCentreState.ts'
+      - 'src/lib/fbiseScheduleImportService.ts'
+      - 'src/lib/importedExamWindow.ts'
+      - 'supabase/migrations/*assessment_centre*.sql'
+      - 'tests/assessment-centre.test.ts'
+      - 'tests/astra-test-session-workspace.test.ts'
+      - 'tests/fbise-schedule-*.test.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assessment-centre-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  assessments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Check lifecycle, timetable imports, PDF handling and release rules
+        run: >-
+          node --import tsx --test
+          tests/assessment-centre.test.ts
+          tests/astra-test-session-workspace.test.ts
+          tests/fbise-schedule-import.test.ts
+          tests/fbise-schedule-durable.test.mjs
+      - name: Type check and lint the application
+        if: success() || failure()
+        run: bun run lint
