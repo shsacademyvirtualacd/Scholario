@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAlertCountdown, isDashboardAlertRoute, confirmedPushDelivery } from '../src/lib/dashboardAlertRules';
+import { formatAlertCountdown, isDashboardAlertRoute, confirmedPushDelivery, combineAlertExit, applyAlertExit } from '../src/lib/dashboardAlertRules';
 
 test('dashboard alerts remain within authenticated role routes and exclude onboarding', () => {
   for (const role of ['student', 'teacher', 'admin']) {
@@ -54,4 +54,23 @@ test('countdown and assessment link are visually separated and timer is not a pe
  assert.match(component,/className="sch-floating-alert__meta"/);
  assert.match(component,/className="sch-floating-alert__timer" role="timer" aria-live="off"/);
  assert.match(css,/\.sch-floating-alert__meta\s*\{[^}]*flex-wrap:\s*wrap;[^}]*column-gap:\s*12px/);
+});
+
+
+test('removed assessment can never return to the queue after a pending rotation',()=>{
+ const queue=[{id:'assessment-countdown:one:upcoming'},{id:'notice:a'},{id:'notice:b'}];
+ const first=queue[0].id;
+ const rotation=combineAlertExit(null,{id:first,rotate:true});
+ assert.deepEqual(applyAlertExit(queue,rotation).map(a=>a.id),['notice:a','notice:b',first]);
+ const removed=combineAlertExit(rotation,{id:first,rotate:false});
+ assert.deepEqual(applyAlertExit(queue,removed).map(a=>a.id),['notice:a','notice:b']);
+ assert.equal(combineAlertExit(removed,{id:first,rotate:true}).rotate,false);
+});
+
+test('mounted queue reads latest exit intent at animation completion and cancels it on reset',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync('src/components/common/DashboardFloatingAlerts.tsx','utf8');
+ assert.ok(source.indexOf('exitIntent.current = combineAlertExit')<source.indexOf('if (closingRef.current) return;'));
+ assert.match(source,/const intent = exitIntent.current;\s*exitIntent.current = null;\s*if \(intent\) setQueue\(prev => applyAlertExit\(prev, intent\)\)/);
+ assert.ok((source.match(/exitIntent.current = null/g)||[]).length>=3);
 });

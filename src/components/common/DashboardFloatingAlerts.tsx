@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { Bell, Calendar, Megaphone, ClipboardCheck, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../features/auth/AuthContext';
 import './dashboardFloatingAlerts.css';
-import { formatAlertCountdown, isDashboardAlertRoute } from '../../lib/dashboardAlertRules';
+import { formatAlertCountdown, isDashboardAlertRoute, combineAlertExit, applyAlertExit, type AlertExitIntent } from '../../lib/dashboardAlertRules';
 
 export interface DashboardAlert {
   id: string;
@@ -48,6 +48,7 @@ const AlertQueue: React.FC<{ children: React.ReactNode; enabled: boolean; owner:
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitIntent = useRef<AlertExitIntent | null>(null);
   const queueRef = useRef(queue);
   queueRef.current = queue;
   const enabledRef = useRef(enabled);
@@ -65,6 +66,7 @@ const AlertQueue: React.FC<{ children: React.ReactNode; enabled: boolean; owner:
     if (exists && queueRef.current[0]?.id === alert.id && closingRef.current && (alert.persistent || alert.sticky)) {
       if (exitTimer.current) clearTimeout(exitTimer.current);
       exitTimer.current = null;
+      exitIntent.current = null;
       closingRef.current = false;
       setClosing(false);
     }
@@ -88,16 +90,15 @@ const AlertQueue: React.FC<{ children: React.ReactNode; enabled: boolean; owner:
       setQueue(prev => prev.filter(item => item.id !== id));
       return;
     }
+    exitIntent.current = combineAlertExit(exitIntent.current, { id, rotate });
     if (closingRef.current) return;
     closingRef.current = true;
     setClosing(true);
     exitTimer.current = setTimeout(() => {
       exitTimer.current = null;
-      setQueue(prev => {
-        const target = prev.find(item => item.id === id);
-        const rest = prev.filter(item => item.id !== id);
-        return rotate && target ? [...rest, target] : rest;
-      });
+      const intent = exitIntent.current;
+      exitIntent.current = null;
+      if (intent) setQueue(prev => applyAlertExit(prev, intent));
       closingRef.current = false;
       setClosing(false);
     }, motionReduced() ? 0 : ENTER_EXIT_MS);
@@ -109,6 +110,7 @@ const AlertQueue: React.FC<{ children: React.ReactNode; enabled: boolean; owner:
     if (!enabled) {
       if (exitTimer.current) clearTimeout(exitTimer.current);
       exitTimer.current = null;
+      exitIntent.current = null;
       closingRef.current = false;
       setClosing(false);
       setQueue([]);

@@ -22,3 +22,14 @@ export function confirmedPushDelivery(data: unknown): number {
   const count = row.delivered ?? row.sent;
   return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0;
 }
+
+// An authoritative dismissal/removal must win over a queued rotation.
+export type AlertExitIntent = { id: string; rotate: boolean };
+export function combineAlertExit(current: AlertExitIntent | null, incoming: AlertExitIntent): AlertExitIntent {
+  return current?.id === incoming.id ? { id: incoming.id, rotate: current.rotate && incoming.rotate } : incoming;
+}
+export function applyAlertExit<T extends {id:string}>(queue: readonly T[], intent: AlertExitIntent): T[] {
+  const target = queue.find(item => item.id === intent.id);
+  const rest = queue.filter(item => item.id !== intent.id);
+  return intent.rotate && target ? [...rest,target] : rest;
+}
