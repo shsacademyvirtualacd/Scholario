@@ -1,3 +1,4 @@
+import { AnimatedDisclosure } from "../common/PortalMotion";
 import React, { useState, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -235,8 +236,8 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
                 </button>
 
                 {/* Group Nav Items */}
-                {!isCollapsed && (
-                  <div className="space-y-0.5">
+                <AnimatedDisclosure open={!isCollapsed}>{() => (
+<div className="space-y-0.5">
                     {group.items.map(({ icon: Icon, label, path, disabled }) => {
                       const isActive = !disabled && isPathActive(path);
                       const isChat = path === '/teacher/chat';
@@ -281,7 +282,7 @@ export const TeacherShell: React.FC<TeacherShellProps> = ({ children }) => {
                       );
                     })}
                   </div>
-                )}
+)}</AnimatedDisclosure>
               </div>
             );
           })}

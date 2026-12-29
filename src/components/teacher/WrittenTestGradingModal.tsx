@@ -1,3 +1,4 @@
+import { AnimatedDisclosure } from "../common/PortalMotion";
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -533,15 +534,15 @@ export const WrittenTestGradingModal: React.FC<WrittenTestGradingModalProps> = (
                                 </button>
                               </div>
 
-                              {isExpanded && (
-                                <textarea
+                              <AnimatedDisclosure open={isExpanded}>{() => (
+<textarea
                                   rows={3}
                                   value={currentGrade.remarks}
                                   onChange={(e) => handleRemarksChange(ans.question_id, e.target.value)}
                                   placeholder="Add specific feedback for this question..."
                                   className="w-full p-2.5 rounded-xl border border-[#E5E5E5] text-xs font-medium text-[#111111] bg-white focus:ring-2 focus:ring-[#111111] focus:outline-hidden"
                                 />
-                              )}
+)}</AnimatedDisclosure>
                             </div>
                           )}
                         </div>
