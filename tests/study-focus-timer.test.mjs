@@ -19,9 +19,9 @@ for(const expanded of [true,false]){
       test(`single timer: ${expanded?'expanded':'collapsed'}, ${running?'running':'paused'}, ${mode}`,()=>{
         const states=[expanded,mode,296,running,2];
         const module={exports:null};
-        const names=['React','useState','useEffect','useRef','Timer','ChevronUp','ChevronDown','Play','Pause','RotateCcw','module'];
+        const names=['React','useState','useEffect','useRef','Timer','ChevronUp','ChevronDown','Play','Pause','RotateCcw','AnimatedDisclosure','useAnimatedPresence','module'];
         const icons=require('lucide-react');
-        new Function(...names,code)(React,()=>[states.shift(),()=>{}],()=>{},()=>({current:null}),icons.Timer,icons.ChevronUp,icons.ChevronDown,icons.Play,icons.Pause,icons.RotateCcw,module);
+        new Function(...names,code)(React,()=>[states.shift(),()=>{}],()=>{},()=>({current:null}),icons.Timer,icons.ChevronUp,icons.ChevronDown,icons.Play,icons.Pause,icons.RotateCcw,({open,children})=>open?(typeof children==='function'?children():children):null,open=>open,module);
         const html=renderToStaticMarkup(React.createElement(module.exports));
         assert.equal((html.match(/04:56/g)||[]).length,1);
         assert.match(html,new RegExp('aria-expanded="'+expanded+'"'));
