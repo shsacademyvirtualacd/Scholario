@@ -110,9 +110,9 @@ export const UnregisteredPage: React.FC = () => {
   const initialBoard = (queryBoard && BOARDS.some((b) => b.id.toLowerCase() === queryBoard.toLowerCase())
     ? queryBoard.toLowerCase()
     : 'fbise') as BoardId;
-  const [selectedBoardId, setSelectedBoardId] = useState<BoardId>(initialBoard);
-  const [selectedClassId, setSelectedClassId] = useState<string>('');
-  const [selectedStreamId, setSelectedStreamId] = useState<string | null>(enrollmentIntent?.stream||null);
+  const [localBoardId, setSelectedBoardId] = useState<BoardId>(initialBoard);
+  const [localClassId, setSelectedClassId] = useState<string>('');
+  const [localStreamId, setSelectedStreamId] = useState<string | null>(enrollmentIntent?.stream||null);
   const [baseClassFee, setBaseClassFee] = useState<number>(3000);
   const [enrollmentMode, setEnrollmentMode] = useState<'all' | 'custom'>(
     initialBoard === 'alevel' || initialBoard === 'olevel' ? 'custom' : enrollmentIntent?.mode || 'all'
@@ -125,6 +125,9 @@ export const UnregisteredPage: React.FC = () => {
   const assignedPlan = managedAcademic && profile ? { boardId:profile.board_id as BoardId, classId:profile.class_id || undefined,
     streamId:profile.stream_id || null, subjectNames:profile.plan_type==='custom' ? profile.subjects || [] : undefined,
     mode:profile.plan_type==='custom' ? 'custom' as const : 'all' as const } : manualPlan;
+  const selectedBoardId=assignedPlan?.classId&&assignedPlan.boardId?assignedPlan.boardId:localBoardId;
+  const selectedClassId=assignedPlan?.classId||localClassId;
+  const selectedStreamId=assignedPlan?.classId?assignedPlan.streamId||null:localStreamId;
   useEffect(() => {
     if (!assignedPlan?.boardId || !assignedPlan.classId) return;
     setSelectedBoardId(assignedPlan.boardId);
@@ -154,34 +157,13 @@ export const UnregisteredPage: React.FC = () => {
       .catch(console.warn);
   }, []);
 
-  // Fetch taxonomy and set initial classes
+  // Fetch taxonomy only. The board/class synchronization effect below owns
+  // defaults, so an asynchronous response cannot overwrite an admin assignment.
   useEffect(() => {
-    getTaxonomy()
-      .then((tax) => {
-        setTaxonomy(tax);
-        if (selectedBoardId === 'ielts') {
-          const ieltsClass = tax.classes.find((c: any) => c.board_id === 'ielts');
-          if (ieltsClass) {
-            setSelectedClassId(ieltsClass.id);
-            setSelectedStreamId(enrollmentIntent?.board==='ielts'&&enrollmentIntent.stream?enrollmentIntent.stream:'IELTS Preparation');
-          }
-        } else {
-          // Default class to selected board's target grade or first class
-          const boardClasses = tax.classes.filter((c: any) => c.board_id === selectedBoardId);
-          const matchingClass = queryGrade
-            ? boardClasses.find((c: any) => String(c.grade) === String(queryGrade))
-            : boardClasses[0];
-
-          if (matchingClass) {
-            setSelectedClassId(matchingClass.id);
-          } else if (boardClasses.length > 0) {
-            setSelectedClassId(boardClasses[0].id);
-          }
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to load taxonomy:', err);
-      });
+    let active=true;
+    getTaxonomy().then(tax=>{if(active)setTaxonomy(tax);})
+      .catch(err=>console.error('Failed to load taxonomy:',err));
+    return ()=>{active=false;};
   }, []);
 
   // Helper to resolve available subjects for selected stream
@@ -264,8 +246,9 @@ export const UnregisteredPage: React.FC = () => {
       .catch(()=>{if(generation===priceGeneration.current)setBaseClassFee(defaultFee);});
   };
 
-  // Reset stream and calculate live price when class or board changes
+  // Reset stream only for self-selected plans; the admin plan is authoritative.
   useEffect(() => {
+    if (assignedPlan?.classId) return;
     if (selectedBoardId === 'ielts') {
       setSelectedStreamId(enrollmentIntent?.board==='ielts'&&enrollmentIntent.stream?enrollmentIntent.stream:'IELTS Preparation');
     } else {
@@ -275,7 +258,7 @@ export const UnregisteredPage: React.FC = () => {
         return valid?prev:enrollmentIntent?.board===selectedBoardId&&String(grade)===enrollmentIntent.grade?enrollmentIntent.stream:null;
       });
     }
-  }, [selectedClassId, selectedBoardId, taxonomy]);
+  }, [selectedClassId, selectedBoardId, taxonomy, assignedPlan?.classId]);
   useEffect(()=>{refreshLivePrice();return()=>{priceGeneration.current++;};},[selectedClassId,selectedBoardId,selectedStreamId,taxonomy]);
 
   // Realtime subscription to fee_configs updates
@@ -473,7 +456,7 @@ export const UnregisteredPage: React.FC = () => {
           .update({
             profile_id: user.id,
             full_name: fullName.trim(),
-            class_ids: cleanClassId ? [cleanClassId] : []
+            ...(assignedPlan?.classId?{}:{class_ids: cleanClassId ? [cleanClassId] : []})
           })
           .eq('id', existingRoster.id);
       }
