@@ -1,5 +1,8 @@
 import { AnimatedDisclosure } from "./PortalMotion";
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
+import { drawerViewportBounds, drawerSwipeIntent, type DrawerViewport } from '../../lib/drawerViewport';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -54,21 +57,54 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
   const drawerRef = useRef<HTMLElement>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
 
-  // Swipe left detection
-  const touchStartXRef = useRef<number | null>(null);
+  // Both layers use the same visual viewport when mobile browser chrome moves.
+  const [viewport,setViewport]=useState<DrawerViewport|null>(null);
+  const [mobile,setMobile]=useState(()=>typeof window==='undefined'||!window.matchMedia('(min-width: 1024px)').matches);
+  const mobileOpen=isOpen&&mobile;
+  useModalScrollLock(mobileOpen);
+  useLayoutEffect(()=>{
+    if(typeof window==='undefined')return;
+    const query=window.matchMedia('(min-width: 1024px)');
+    const refresh=()=>setMobile(!query.matches);
+    refresh();query.addEventListener('change',refresh);
+    return ()=>query.removeEventListener('change',refresh);
+  },[]);
+  useEffect(()=>{if(isOpen&&!mobile)onClose();},[isOpen,mobile,onClose]);
+  useLayoutEffect(()=>{
+    if(!mobileOpen)return;
+    const vv=window.visualViewport;
+    let frame=0;
+    const update=()=>{
+      const bounds=drawerViewportBounds(vv,{width:window.innerWidth,height:window.innerHeight});
+      setViewport(previous=>bounds&&previous&&Object.keys(bounds).every(key=>bounds[key as keyof DrawerViewport]===previous[key as keyof DrawerViewport])?previous:bounds);
+    };
+    const queue=()=>{if(frame)window.cancelAnimationFrame(frame);frame=window.requestAnimationFrame(()=>{frame=0;update();});};
+    update();
+    window.addEventListener('resize',queue);
+    vv?.addEventListener('resize',queue);
+    vv?.addEventListener('scroll',queue);
+    return ()=>{
+      if(frame)window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize',queue);
+      vv?.removeEventListener('resize',queue);
+      vv?.removeEventListener('scroll',queue);
+    };
+  },[mobileOpen]);
 
+  // Swipe left closes; vertical menu scrolling never closes the drawer.
+  const touchStartRef = useRef<{x:number;y:number}|null>(null);
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartXRef.current = e.touches[0].clientX;
+    if(e.touches.length!==1){touchStartRef.current=null;return;}
+    touchStartRef.current={x:e.touches[0].clientX,y:e.touches[0].clientY};
   };
-
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (touchStartXRef.current === null) return;
-    const diff = touchStartXRef.current - e.touches[0].clientX;
-    if (diff > 50) {
-      onClose();
-      touchStartXRef.current = null;
-    }
+    const from=touchStartRef.current;if(!from||e.touches.length!==1)return;
+    const dx=from.x-e.touches[0].clientX,dy=Math.abs(from.y-e.touches[0].clientY);
+    const intent=drawerSwipeIntent(dx,dy);
+    if(intent==='vertical'){touchStartRef.current=null;return;}
+    if(intent==='close'){touchStartRef.current=null;onClose();}
   };
+  const handleTouchEnd=()=>{touchStartRef.current=null;};
 
   // Close on route change
   useEffect(() => {
@@ -97,53 +133,27 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
     return () => window.removeEventListener('popstate', handlePopState);
   }, [isOpen, onClose]);
 
-  // Lock body scroll and handle focus trapping when overlay drawer is open
+  // Focus without jumping the underlying page. The shared hook owns scroll lock.
   useEffect(() => {
-    if (isOpen) {
-      previousActiveElementRef.current = document.activeElement as HTMLElement;
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-
-      // Focus first focusable element inside drawer
-      const focusableElements = drawerRef.current?.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusableElements && focusableElements.length > 0) {
-        focusableElements[0].focus();
-      }
-
-      const handleTrapTab = (e: KeyboardEvent) => {
-        if (e.key !== 'Tab' || !drawerRef.current) return;
-        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        );
-        if (!focusables || focusables.length === 0) return;
-
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-
-        if (e.shiftKey) {
-          if (document.activeElement === first) {
-            last.focus();
-            e.preventDefault();
-          }
-        } else {
-          if (document.activeElement === last) {
-            first.focus();
-            e.preventDefault();
-          }
-        }
-      };
-
-      window.addEventListener('keydown', handleTrapTab);
-
-      return () => {
-        document.body.style.overflow = originalOverflow;
-        window.removeEventListener('keydown', handleTrapTab);
-        previousActiveElementRef.current?.focus();
-      };
-    }
-  }, [isOpen]);
+    if(!mobileOpen)return;
+    previousActiveElementRef.current=document.activeElement as HTMLElement;
+    const focusable=()=>Array.from(drawerRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )||[]).filter(el=>!el.closest('[inert], [aria-hidden="true"]'));
+    focusable()[0]?.focus({preventScroll:true});
+    const handleTrapTab=(e:KeyboardEvent)=>{
+      if(e.key!=='Tab')return;
+      const elements=focusable(),first=elements[0],last=elements.at(-1);
+      if(!first||!last)return;
+      if(e.shiftKey&&document.activeElement===first){last.focus({preventScroll:true});e.preventDefault();}
+      else if(!e.shiftKey&&document.activeElement===last){first.focus({preventScroll:true});e.preventDefault();}
+    };
+    window.addEventListener('keydown',handleTrapTab);
+    return ()=>{
+      window.removeEventListener('keydown',handleTrapTab);
+      if(previousActiveElementRef.current?.isConnected)previousActiveElementRef.current.focus({preventScroll:true});
+    };
+  },[mobileOpen]);
 
   // Collapsible group state (saved per role in localStorage)
   const storageKey = `scholario_${role}_drawer_collapsed_groups`;
@@ -193,12 +203,13 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
     return currentPath.startsWith(path);
   };
 
-  return (
-    <>
+  if(typeof document==='undefined')return null;
+  return createPortal(
+    <div className="portal-drawer-viewport lg:hidden" style={viewport||undefined} aria-hidden={!mobileOpen} inert={!mobileOpen}>
       {/* ── Backdrop Overlay (Visible on phones & tablets, hidden on desktop lg:) ── */}
       <div
-        className={`fixed inset-0 z-40 bg-black/60 backdrop-blur-xs portal-drawer-backdrop lg:hidden ${
-          isOpen
+        className={`absolute inset-0 bg-black/60 backdrop-blur-xs portal-drawer-backdrop ${
+          mobileOpen
             ? 'is-open'
             : 'is-closed'
         }`}
@@ -212,13 +223,15 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
         id="portal-sidebar-nav"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
-        aria-hidden={!isOpen}
-        inert={!isOpen}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        aria-hidden={!mobileOpen}
+        inert={!mobileOpen}
         role="dialog"
-        aria-modal="true"
+        aria-modal={mobileOpen?true:undefined}
         aria-label="Navigation drawer"
-        className={`fixed inset-y-0 left-0 z-50 w-[min(85vw,320px)] md:w-[280px] bg-white dark:bg-[#111111] border-r border-black/[0.08] dark:border-white/[0.12] rounded-r-[28px] shadow-2xl flex flex-col portal-drawer-motion lg:hidden ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`absolute inset-y-0 left-0 w-[min(85vw,320px)] md:w-[280px] bg-white dark:bg-[#111111] border-r border-black/[0.08] dark:border-white/[0.12] rounded-r-[28px] shadow-2xl flex flex-col overflow-hidden min-h-0 portal-drawer-motion ${
+          mobileOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
         }`}
         style={{
           backdropFilter: 'blur(28px)',
@@ -262,7 +275,7 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
         </div>
 
         {/* ── Navigation Links (Fills freed space, Independent Scrolling, 52px Touch Height, Bottom Safe Area Padding) ── */}
-        <nav className="flex-1 overflow-y-auto p-2.5 space-y-3 custom-scrollbar min-h-0 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
+        <nav className="portal-drawer-scroll flex-1 overflow-y-auto p-2.5 space-y-3 custom-scrollbar min-h-0 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
           {navGroups.map((group, groupIdx) => {
             const hasActiveChild = group.items.some(
               (item) => !item.disabled && isPathActive(item.path)
@@ -351,7 +364,8 @@ export const PortalDrawer: React.FC<PortalDrawerProps> = ({
           )}
         </nav>
       </aside>
-    </>
+    </div>,
+    document.body
   );
 };
 
