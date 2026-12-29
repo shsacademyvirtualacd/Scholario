@@ -45,3 +45,13 @@ test('all internal shells omit the repeated policy strip but retain policy navig
   }
   assert.match(readFileSync('src/components/layout/Footer.tsx','utf8'), /View All Policies/);
 });
+
+
+test('countdown and assessment link are visually separated and timer is not a per-second live region',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const component=readFileSync('src/components/common/DashboardFloatingAlerts.tsx','utf8');
+ const css=readFileSync('src/components/common/dashboardFloatingAlerts.css','utf8');
+ assert.match(component,/className="sch-floating-alert__meta"/);
+ assert.match(component,/className="sch-floating-alert__timer" role="timer" aria-live="off"/);
+ assert.match(css,/\.sch-floating-alert__meta\s*\{[^}]*flex-wrap:\s*wrap;[^}]*column-gap:\s*12px/);
+});

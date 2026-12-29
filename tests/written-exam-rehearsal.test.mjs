@@ -201,7 +201,7 @@ test('ordinary endpoints retain legacy class papers, deny unauthenticated, unent
  assert.equal(view.headers.get('cache-control'),'private, no-store');
  assert.equal(await view.text(),new TextDecoder().decode(data));
  const found=(await paperList()).find(t=>t.id===id);
- assert.equal(found.paper_access,'open');assert.equal(found.can_submit,true);
+ assert.equal(found.paper_access,'open');assert.equal(found.can_submit,true);assert.equal(found.has_submission,false);
  assert.equal('answer_key_path' in found,false);assert.equal('answer_key_url' in found,false);
  assert.equal('file_path' in found,false);
  // Existing all-subject class profile remains eligible even without an enrollment row.
@@ -273,7 +273,7 @@ test('ordinary imported exam: Save Ready/early/closed denied, exact live private
  assert.equal((await submitOrdinary(id)).status,409);
  const history=(await paperList()).find(t=>t.id===id);
  assert.equal(history.paper_access,'closed');assert.equal(history.file_url,'');assert.equal(history.instructions,null);
- assert.equal(history.history_only,true);assert.equal(history.can_submit,false);
+ assert.equal(history.history_only,true);assert.equal(history.can_submit,false);assert.equal(history.has_submission,true);
  assert.equal((await ordinaryRequest('/api/submissions/view/'+saved.id,'student')).status,200);
  assert.equal((await ordinaryRequest('/api/submissions/dl/'+saved.id,'other')).status,403);
  assert.equal((await ordinaryRequest('/api/submissions/dl/'+saved.id,'teacher')).status,200);
@@ -303,4 +303,25 @@ test('actual worker fee-settings route reads defaults and persists only authoriz
  assert.deepEqual(await (await call()).json(),{per_subject_fee:1800,auto_upgrade_threshold:4});
  assert.equal(configObjects.size,1);
  assert.deepEqual([...configObjects.keys()],['system-config/subject-pricing-v1.json']);
+});
+
+
+test('student assessment countdown flag is own-history only even during an open paper',async()=>{
+ const id='countdown-projection-'+randomUUID();
+ const paper=ordinaryPaper(id,{status:'published',duration_minutes:30,due_date:new Date(Date.now()+15*60000).toISOString()});
+ tables.tests.push(paper);
+ try {
+   const first=(await paperList()).find(t=>t.id===id);
+   assert.equal(first.has_submission,false);assert.equal(first.paper_access,'open');
+   tables.test_submissions.push({id:'other-history-'+id,test_id:id,student_id:ids.other,file_type:'pdf'});
+   assert.equal((await paperList()).find(t=>t.id===id).has_submission,false);
+   tables.test_submissions.push({id:'own-history-'+id,test_id:id,student_id:ids.student,file_type:'pdf'});
+   const submitted=(await paperList()).find(t=>t.id===id);
+   assert.equal(submitted.has_submission,true);assert.equal(submitted.paper_access,'open');
+   assert.equal(submitted.history_only,false);
+   assert.equal('student_id' in submitted,false);assert.equal('file_path' in submitted,false);
+ } finally {
+   tables.tests.splice(tables.tests.indexOf(paper),1);
+   tables.test_submissions=tables.test_submissions.filter(x=>x.test_id!==id);
+ }
 });

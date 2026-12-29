@@ -185,8 +185,10 @@ const AlertCard: React.FC<{ alert: DashboardAlert; closing: boolean; remove: (id
           <button type="button" className="sch-floating-alert__title sch-floating-alert__title--action" onClick={onAction} disabled={closing}>{alert.title}</button>
         ) : <p className="sch-floating-alert__title">{alert.title}</p>}
         {alert.body && <p className="sch-floating-alert__body" title={alert.body}>{alert.body}</p>}
-        {remaining ? <span className="sch-floating-alert__timer">{alert.deadlineLabel || 'Time left'} {remaining}</span> : null}
-        {alert.onAction && <button type="button" className="sch-floating-alert__action" disabled={closing} onClick={onAction}>{alert.actionLabel || 'Tap to view'} <ChevronRight size={14}/></button>}
+        {(remaining || alert.onAction) && <div className="sch-floating-alert__meta">
+          {remaining ? <span className="sch-floating-alert__timer" role="timer" aria-live="off">{alert.deadlineLabel || 'Time left'} {remaining}</span> : null}
+          {alert.onAction && <button type="button" className="sch-floating-alert__action" disabled={closing} onClick={onAction}>{alert.actionLabel || 'Tap to view'} <ChevronRight size={14}/></button>}
+        </div>}
       </div>
       <div className="sch-floating-alert__controls">
       {pending > 0 && <button type="button" className="sch-floating-alert__next" aria-label={`Show next alert, ${pending} waiting`} onClick={() => next(alert.id)} disabled={closing}><ChevronRight size={17}/><span>{pending}</span></button>}

@@ -251,7 +251,7 @@ function paperDto(paper:Row,access:StandardPaperAccess|null,ownHistory:boolean) 
     file_url:open?'/api/tests/view/'+encodeURIComponent(paper.id):'',
     due_date:access?.scheduled&&Number.isFinite(access.deadline)?new Date(access.deadline).toISOString():paper.due_date,
     starts_at:access?.directTimed&&access.startsAt!==null?new Date(access.startsAt).toISOString():null,
-    paper_access:open?'open':'closed',can_submit:valid,scheduled:access?.scheduled??true,
+    paper_access:open?'open':'closed',can_submit:valid,scheduled:access?.scheduled??true,has_submission:ownHistory,
     published_at:paper.published_at,created_at:paper.created_at,history_only:ownHistory&&!valid,
   };
 }

@@ -42,7 +42,8 @@ import { pageCache } from '../../lib/pageCache';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import type { ClassSlot, Note, Attendance, ClassOffering, TestPaper } from '../../types';
 import {useDashboardFloatingAlerts} from '../../components/common/DashboardFloatingAlerts';
-import {assessmentWindowState,assessmentTimePKT} from '../../lib/testDeadline';
+import {assessmentTimePKT} from '../../lib/testDeadline';
+import {nextDashboardAssessment} from '../../lib/dashboardHomePresentation';
 import {
   getPKTNow,
   classWidgetState,
@@ -232,23 +233,21 @@ export const StudentDashboardPage: React.FC = () => {
   const [pktnow, setPktnow] = useState(getPKTNow);
   const grade = profile?.class?.grade || (profile as any)?.grade || '';
   const {enqueue,remove}=useDashboardFloatingAlerts();
-  const [timedPapers,setTimedPapers]=useState<TestPaper[]>([]);
+  const [timedSnapshot,setTimedSnapshot]=useState<{owner:string;papers:TestPaper[]}>({owner:'',papers:[]});
   const [examNow,setExamNow]=useState(Date.now);
   const floatingId=useRef<string|null>(null), dismissedExam=useRef<string|null>(null);
   useEffect(()=>{
     if(!studentId)return;
     let alive=true, sequence=0;
-    setTimedPapers([]);dismissedExam.current=null;
-    const refresh=async()=>{const id=++sequence;try{const rows=await getTestsForStudent('',undefined,undefined,true);if(alive&&id===sequence)setTimedPapers(rows.filter(t=>!!t.starts_at));}catch{if(alive&&id===sequence)setTimedPapers([]);}};
+    setTimedSnapshot({owner:studentId,papers:[]});dismissedExam.current=null;
+    const refresh=async()=>{const id=++sequence;try{const rows=await getTestsForStudent('',undefined,undefined,true);if(alive&&id===sequence)setTimedSnapshot({owner:studentId,papers:rows.filter(t=>!!t.starts_at)});}catch{if(alive&&id===sequence)setTimedSnapshot({owner:studentId,papers:[]});}};
     void refresh();
     const refreshTimer=setInterval(()=>void refresh(),60000),clock=setInterval(()=>setExamNow(Date.now()),1000);
     const focus=()=>{if(document.visibilityState==='visible')void refresh();};
     document.addEventListener('visibilitychange',focus);
     return ()=>{alive=false;clearInterval(refreshTimer);clearInterval(clock);document.removeEventListener('visibilitychange',focus);if(floatingId.current)remove(floatingId.current);floatingId.current=null;};
   },[studentId,remove]);
-  const examChoice=timedPapers.map(test=>({test,window:assessmentWindowState(test.starts_at,test.due_date,examNow)}))
-    .filter(row=>row.window&&row.window.phase!=='closed'&&Math.floor((row.window.start+5*3600000)/86400000)===Math.floor((examNow+5*3600000)/86400000))
-    .sort((a,b)=>Number(a.window!.phase!=='open')-Number(b.window!.phase!=='open')||a.window!.start-b.window!.start)[0];
+  const examChoice=nextDashboardAssessment(timedSnapshot.owner===studentId?timedSnapshot.papers:[],examNow);
   const examAlertId=examChoice?'assessment-countdown:'+examChoice.test.id+':'+examChoice.window!.phase:null;
   useEffect(()=>{
     if(floatingId.current&&floatingId.current!==examAlertId){remove(floatingId.current);floatingId.current=null;}

@@ -64,7 +64,7 @@ test('test deletion endpoint enforces JWT auth, profiles.role RBAC, 409 submissi
   assert.match(server, /\.select\('id'\)/);
 });
 
-test('writtenTestService and AdminTestsPage propagate delete errors and require force confirmation for submissions', () => {
+test('writtenTestService and AssessmentCentre propagate delete errors and require force confirmation for submissions', () => {
   const writtenSvc = read('src/lib/writtenTestService.ts');
   assert.match(writtenSvc, /super_admin/);
   assert.match(writtenSvc, /force\?:\s*boolean/);
@@ -72,8 +72,13 @@ test('writtenTestService and AdminTestsPage propagate delete errors and require 
   assert.match(writtenSvc, /err\.submissionCount\s*=\s*parsed\?\.submissionCount/);
   assert.match(writtenSvc, /err\.canForceDelete\s*=\s*parsed\?\.canForceDelete/);
 
-  const adminPage = read('src/pages/admin/AdminTestsPage.tsx');
+  assert.match(read('src/pages/admin/AdminTestsPage.tsx'), /<AssessmentCentre key=\{profile.id\} role="admin"/);
+  const adminPage = read('src/components/tests/AssessmentCentre.tsx');
   assert.match(adminPage, /HAS_SUBMISSIONS/);
+  assert.match(adminPage, /force: isForced/);
+  assert.match(adminPage, /err\?\.canForceDelete && !isForced/);
+  assert.match(adminPage, /force: false/);
+  assert.match(adminPage, /Delete permanently/);
   assert.match(adminPage, /Delete permanently/);
   assert.match(adminPage, /autoCloseOnConfirm=\{false\}/);
   assert.match(adminPage, /Test deleted/);

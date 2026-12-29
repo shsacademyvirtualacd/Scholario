@@ -256,6 +256,7 @@ export interface TestPaper {
   can_submit?: boolean;
   scheduled?: boolean;
   history_only?: boolean;
+  has_submission?: boolean;
   // joined
   offering?: ClassOffering;
   teacher?: Teacher;
