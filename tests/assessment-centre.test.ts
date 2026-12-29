@@ -23,9 +23,9 @@ test('regular pages no longer depend on timetable uploads or a release step',()=
   }
   const centre=readFileSync('src/components/tests/AssessmentCentre.tsx','utf8');
   assert.match(centre,/<AddTest /);
-  assert.match(centre,/TeacherSubmissionsPanel key=.{1}paper.id/);
-  assert.match(centre,/filterTestId=.{1}written.id/);
-  assert.match(centre,/getAllTests.true./);
+  assert.ok(centre.includes('TeacherSubmissionsPanel key={paper.id}'));
+  assert.ok(centre.includes('filterTestId={written.id}'));
+  assert.ok(centre.includes('getAllTests(true)'));
 });
 test('class test publication requires a selected subject, future deadline and durable receipt',()=>{
   const form=readFileSync('src/components/teacher/TestUploadModal.tsx','utf8');
