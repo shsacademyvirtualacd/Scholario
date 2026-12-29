@@ -8,7 +8,7 @@ const prefix='private-bookstore/v1/';
 const bytes=new Uint8Array([37,80,68,70,45,49,46,55]);
 test('33 real titles, no tuition entitlements, owner pricing separate from Muhammad Sohaib Ulfat titles',()=>{
  assert.equal(books.length,33);assert.equal(new Set(books.map(b=>b.sku)).size,33);assert.equal(PDF_PRICE,999);
- for(const b of books){assert.equal(tuitionIncludes(b.sku,[9,10,11,12]),false);assert.equal(physicalPrice(b.sku),isPremiumBooklet(b.sku)?1099:3999);}
+ for(const b of books){assert.equal(tuitionIncludes(b.sku,[9,10,11,12]),false);assert.equal(physicalPrice(b.sku),isPremiumBooklet(b.sku)?1099:3599);}
  for(const grade of [9,10,11])assert.equal(books.find(b=>b.sku==='g'+grade+'-toppers-study-notes-2027')?.pages,18);
 });
 test('every catalog item refuses anonymous and tuition-only downloads, verified ownership works without academic queries',async()=>{

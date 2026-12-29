@@ -1,4 +1,4 @@
-import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, ENGLISH_LITERATURE_SKU, isPremiumBooklet, GUEST_RECOVERY_DOWNLOAD_LIMIT, gradeOf, bookletDownloadName } from './components/store/bookletPolicy';
+import { URDU_GRAMMAR_SKU, ENGLISH_GRAMMAR_SKU, ENGLISH_LITERATURE_SKU, isPremiumBooklet, GUEST_RECOVERY_DOWNLOAD_LIMIT, gradeOf, bookletDownloadName, bookletQuote, pdfPrice, saleEligible, recordedBookletAmount, PDF_PRICE } from './components/store/bookletPolicy';
 // R2 objects under this prefix are never served through the chat attachment handler.
 const prefix = 'private-bookstore/v1/';
 const books: Record<string, string> = {
@@ -129,7 +129,8 @@ export async function storeApi(req: Request, env: any) {
     const available = (
       await bucket.list({ prefix: prefix + 'files/' })
     ).objects.map((x: any) => x.key.slice((prefix + 'files/').length, -4));
-    return json({ available });
+    const prices = Object.fromEntries(available.filter((id:string)=>Object.prototype.hasOwnProperty.call(books,id)).map((id:string)=>[id,bookletQuote(id)]));
+    return json({ available, prices });
   }
   if (
     req.method !== 'POST' ||
@@ -155,7 +156,7 @@ export async function storeApi(req: Request, env: any) {
         for (const item of page.objects) {
           const m = item.customMetadata;
           if (m?.owner === actor.id)
-            orders.push({ ref: m.ref, sku: m.sku, status: m.status, created: m.created });
+            orders.push({ ref: m.ref, sku: m.sku, status: m.status, created: m.created, amount: recordedBookletAmount(m.amount) });
         }
         cursor = page.truncated ? page.cursor : undefined;
       } while (cursor);
@@ -227,12 +228,18 @@ export async function storeApi(req: Request, env: any) {
         old.customMetadata.digest === digest &&
         old.customMetadata.sku === sku
       )
-        return json({ ref, status: old.customMetadata.status });
+        return json({ ref, status: old.customMetadata.status, amount: recordedBookletAmount(old.customMetadata.amount) });
       if (old && old.customMetadata.status !== 'rejected')
         return error(
           'Transaction already submitted. Check My orders or contact the academy before paying again.',
           409,
         );
+      const amount = pdfPrice(sku);
+      const quotedAmount = read('quotedAmount');
+      // The server owns the price. Legacy clients did not submit a quote; a
+      // new client cannot lower the amount by editing its form.
+      if (quotedAmount && quotedAmount !== String(amount))
+        return error('The booklet price changed. Refresh the Store before proceeding. If you already transferred money, contact the academy with your receipt.', 409);
       const ip = await hash(req.headers.get('CF-Connecting-IP') || phone);
       const limit = prefix + 'limits/' + ip;
       const last = await bucket.get(limit);
@@ -250,7 +257,7 @@ export async function storeApi(req: Request, env: any) {
       const meta = {
         ref,
         sku,
-        amount: '999',
+        amount: String(amount),
         proofSize: String(bytes.byteLength),
         name: encodeURIComponent(name),
         phone,
@@ -267,7 +274,7 @@ export async function storeApi(req: Request, env: any) {
         httpMetadata: { contentType: type },
       });
       if (!result) return error('This payment is already under review.', 409);
-      return json({ ref, status: 'pending' });
+      return json({ ref, status: 'pending', amount });
     }
     if (Number(req.headers.get('content-length')) > 8192)
       return error('Invalid request.');
@@ -303,7 +310,7 @@ export async function storeApi(req: Request, env: any) {
           valid(secret) &&
           (await hash(secret)) === m.digest));
     if (action === 'status' && access)
-      return json({ status: m.status, sku: m.sku, ref });
+      return json({ status: m.status, sku: m.sku, ref, amount: recordedBookletAmount(m.amount) });
     if (action === 'download') {
       if (
         !actor.admin &&
@@ -386,6 +393,12 @@ export async function storeApi(req: Request, env: any) {
       if (m.status === payload.status) return finishReview();
       if (m.status !== 'pending')
         return error('Order changed. Refresh orders.', 409);
+      if (payload.status === 'approved') {
+        const expectedAmount = recordedBookletAmount(m.amount);
+        if (expectedAmount === null || (expectedAmount !== PDF_PRICE && (!saleEligible(m.sku) || payload.confirmedAmount !== expectedAmount)) ||
+            (payload.confirmedAmount !== undefined && payload.confirmedAmount !== expectedAmount))
+          return error('Verify the exact recorded order amount before approving.', 409);
+      }
       const receipt = await bucket.get(orderKey(ref));
       const result = await bucket.put(
         orderKey(ref),
