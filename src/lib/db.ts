@@ -534,13 +534,13 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
   const ids = enrolledOfferings.map(o => o.id);
 
   const [profRes, classRes, streamRes] = await Promise.all([
-    (supabase as any).from('profiles').select('class_id, stream, stream_id, class:classes(*, board:boards(*)), stream_obj:streams(*)').eq('id', studentId).maybeSingle(),
+    (supabase as any).from('profiles').select('class_id, stream, stream_id, plan_type, subjects, class:classes(*, board:boards(*)), stream_obj:streams(*)').eq('id', studentId).maybeSingle(),
     (supabase as any).from('classes').select('*'),
     (supabase as any).from('streams').select('*'),
   ]);
-  const profData = profRes.data;
-  const allClasses = classRes.data || [];
-  const allStreams = streamRes.data || [];
+  const profData = throwOnError(profRes.data, profRes.error, 'getSlotsForStudent profile');
+  const allClasses = throwOnError(classRes.data, classRes.error, 'getSlotsForStudent classes');
+  const allStreams = throwOnError(streamRes.data, streamRes.error, 'getSlotsForStudent streams');
 
   const classId: string | null = profData?.class_id || enrolledOfferings[0]?.class?.id || null;
   const studentGrade = String(profData?.class?.grade || allClasses.find((c: any) => c.id === classId)?.grade || enrolledOfferings[0]?.class?.grade || (enrolledOfferings[0] as any)?.grade || '10');
@@ -627,27 +627,17 @@ export async function getSlotsForStudent(studentId: string): Promise<ClassSlot[]
     return !slotStreamId || slotStreamId === studentStreamId;
   });
 
-  // 4. Custom subject plan access control: strictly restrict schedule to enrolled subjects
-  try {
-    let customSubjects: string[] | null = null;
-    if (profData?.plan_type === 'custom' && Array.isArray(profData?.subjects) && profData.subjects.length > 0) {
-      customSubjects = profData.subjects;
-    } else if (typeof window !== 'undefined') {
-      const cachedPlans = localStorage.getItem('scholario_student_subject_plans');
-      const plan = cachedPlans ? JSON.parse(cachedPlans)[studentId] : null;
-      if (plan?.plan_type === 'custom' && Array.isArray(plan.subjects) && plan.subjects.length > 0) {
-        customSubjects = plan.subjects;
-      }
-    }
-    if (customSubjects && customSubjects.length > 0) {
-      const allowedSubs = new Set(customSubjects.map((s: string) => s.toLowerCase().trim()));
-      return filtered.filter((r: any) => {
-        const subName = (r.offering?.subject_name || r.offering?.subject?.name || r.subject || r.custom_title || '').toLowerCase().trim();
-        return Array.from(allowedSubs).some((allowed) => subName.includes(allowed) || allowed.includes(subName));
-      });
-    }
-  } catch {
-    // ignore
+  // The saved profile is authoritative. A stale browser draft must never
+  // hide an enrolled class, or grant classes outside a verified custom plan.
+  if (profData.plan_type === 'custom') {
+    const allowedSubs = new Set<string>(Array.isArray(profData.subjects)
+      ? profData.subjects.filter((s: unknown): s is string => typeof s === 'string' && !!s.trim()).map((s: string) => s.toLowerCase().trim())
+      : []);
+    if (!allowedSubs.size) throw new Error('Student subject plan unavailable.');
+    return filtered.filter((r: any) => {
+      const subName = (r.offering?.subject_name || r.offering?.subject?.name || r.subject || r.custom_title || '').toLowerCase().trim();
+      return !!subName && Array.from(allowedSubs).some(allowed => subName.includes(allowed) || allowed.includes(subName));
+    });
   }
 
   return filtered;
