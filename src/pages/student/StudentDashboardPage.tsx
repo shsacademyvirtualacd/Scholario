@@ -210,6 +210,14 @@ export const StudentDashboardPage: React.FC = () => {
   const studentId = profile?.id || '';
 
   const [loading, setLoading] = useState(true);
+  const [scheduleError, setScheduleError] = useState(false);
+  const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [attendanceError, setAttendanceError] = useState(false);
+  const [offeringsLoading, setOfferingsLoading] = useState(true);
+  const [offeringsError, setOfferingsError] = useState(false);
+  const loadOwner = useRef(studentId);
+  loadOwner.current = studentId;
+  const scheduleRequest = useRef(0), attendanceRequest = useRef(0), offeringsRequest = useRef(0);
   const [scheduleSlots, setScheduleSlots] = useState<ClassSlot[]>([]);
   const [offerings, setOfferings] = useState<ClassOffering[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
@@ -251,49 +259,77 @@ export const StudentDashboardPage: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
-  // Fetch initial student data
-  const fetchData = async () => {
+  const fetchSchedule = async () => {
     if (!studentId) return;
+    const id = ++scheduleRequest.current;
+    const current = () => loadOwner.current === studentId && id === scheduleRequest.current;
+    setLoading(true);
+    setScheduleError(false);
     try {
-      setLoading(true);
-      const [slotsData, attData, offsData] = await Promise.all([
-        getSlotsForStudent(studentId),
-        getAttendanceForStudent(studentId),
-        getOfferingsForStudent(studentId),
-      ]);
-
-      setScheduleSlots(slotsData || []);
-      setAttendanceRecords(attData || []);
-      setOfferings(offsData || []);
-
-      if (offsData && offsData.length > 0) {
-        const offIds = offsData.map((o) => o.id);
-        const notesData = await getNotesForOfferings(offIds);
-        setRecentNotes(notesData?.slice(0, 3) || []);
-      }
+      const rows = await getSlotsForStudent(studentId);
+      if (current()) setScheduleSlots(rows || []);
     } catch (err) {
-      console.error('[StudentDashboard] Fetch error:', err);
+      console.warn('[StudentDashboard] Schedule unavailable:', err);
+      if (current()) setScheduleError(true);
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
+  const fetchAttendance = async () => {
+    if (!studentId) return;
+    const id = ++attendanceRequest.current;
+    const current = () => loadOwner.current === studentId && id === attendanceRequest.current;
+    setAttendanceLoading(true);
+    try {
+      const rows = await getAttendanceForStudent(studentId);
+      if (current()) { setAttendanceRecords(rows || []); setAttendanceError(false); }
+    } catch (err) {
+      console.warn('[StudentDashboard] Attendance unavailable:', err);
+      if (current()) setAttendanceError(true);
+    } finally {
+      if (current()) setAttendanceLoading(false);
+    }
+  };
+
+  const fetchOfferings = async () => {
+    if (!studentId) return;
+    const id = ++offeringsRequest.current;
+    const current = () => loadOwner.current === studentId && id === offeringsRequest.current;
+    setOfferingsLoading(true);
+    try {
+      const rows = await getOfferingsForStudent(studentId);
+      if (!current()) return;
+      setOfferings(rows || []);
+      setOfferingsError(false);
+      setOfferingsLoading(false);
+      try {
+        const notes = rows?.length ? await getNotesForOfferings(rows.map(o => o.id)) : [];
+        if (current()) setRecentNotes(notes?.slice(0, 3) || []);
+      } catch (err) { console.warn('[StudentDashboard] Notes unavailable:', err); }
+    } catch (err) {
+      console.warn('[StudentDashboard] Offerings unavailable:', err);
+      if (current()) setOfferingsError(true);
+    } finally {
+      if (current()) setOfferingsLoading(false);
+    }
+  };
+
+  const fetchData = () => { void fetchSchedule(); void fetchAttendance(); void fetchOfferings(); };
   useEffect(() => {
+    setScheduleSlots([]);
+    setAttendanceRecords([]);
+    setOfferings([]);
+    setRecentNotes([]);
+    setScheduleError(false);
+    setAttendanceError(false);
+    setOfferingsError(false);
     fetchData();
+    return () => { ++scheduleRequest.current; ++attendanceRequest.current; ++offeringsRequest.current; };
   }, [studentId]);
 
-  // Realtime updates for attendance & schedule
-  useRealtimeTable({
-    table: 'attendance',
-    debounceMs: 500,
-    onAny: () => {
-      if (studentId) {
-        getAttendanceForStudent(studentId).then((data) => setAttendanceRecords(data || [])).catch(err=>console.warn('Attendance refresh unavailable',err));
-      }
-    },
-  });
-
-  useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:()=>{if(studentId)getAttendanceForStudent(studentId).then(setAttendanceRecords).catch(err=>console.warn('Claim refresh unavailable',err));}});
+  useRealtimeTable({table:'attendance',debounceMs:500,onAny:fetchAttendance});
+  useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:fetchAttendance});
 
   // Calculate stats
   const safeAttendance = attendanceRecords || [];
@@ -318,7 +354,7 @@ export const StudentDashboardPage: React.FC = () => {
 
   // Today's classes
   const todayDateStr = pktnow.dateString;
-  const safeSlots = scheduleSlots.filter((s) => !s.is_cancelled);
+  const safeSlots = scheduleError ? [] : scheduleSlots.filter((s) => !s.is_cancelled);
   const todayClasses = safeSlots
     .filter((slot) => slot && slot.day_of_week === pktnow.dayIndex)
     .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
@@ -410,8 +446,10 @@ export const StudentDashboardPage: React.FC = () => {
         {/* ── Compact Stat Row (3 Tiles: Attendance Rate, Streak, Term Remaining) ── */}
         <div className="sch-student-progress"><h2 className="dashboard-section-heading">My attendance & progress</h2>
         <SectionErrorBoundary name="Student Stats">
-          {loading ? (
+          {attendanceLoading || offeringsLoading ? (
             <StudentStatSkeleton />
+          ) : attendanceError || offeringsError ? (
+            <div role="status" className="workspace-schedule-error">Attendance or course progress is temporarily unavailable. <button type="button" onClick={() => { void fetchAttendance(); void fetchOfferings(); }}>Try again</button></div>
           ) : (
             <div className="dashboard-student-metrics grid grid-cols-2 sm:grid-cols-3 gap-3.5">
               {/* Attendance Rate */}
@@ -503,7 +541,7 @@ export const StudentDashboardPage: React.FC = () => {
                   </p>
                 </div>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
-                  {todayClasses.length} {todayClasses.length === 1 ? 'class' : 'classes'}
+                  {loading || scheduleError ? '—' : `${todayClasses.length} ${todayClasses.length === 1 ? 'class' : 'classes'}`}
                 </span>
               </div>
 
@@ -512,6 +550,8 @@ export const StudentDashboardPage: React.FC = () => {
                   <StudentClassCardSkeleton />
                   <StudentClassCardSkeleton />
                 </div>
+              ) : scheduleError ? (
+                <div role="alert" className="workspace-schedule-error">Could not load your schedule. <button type="button" onClick={fetchSchedule}>Try again</button></div>
               ) : todayClasses.length === 0 ? (
                 <div className="p-8 rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-800 bg-white dark:bg-neutral-900/40 text-center space-y-2">
                   <CheckCircle2 size={32} className="text-emerald-500 mx-auto" />
@@ -596,7 +636,11 @@ export const StudentDashboardPage: React.FC = () => {
                 </button>
               </div>
 
-              {recentAttendanceSessions.length === 0 ? (
+              {attendanceLoading ? (
+                <p role="status" className="text-xs text-neutral-500 py-3">Loading attendance…</p>
+              ) : attendanceError ? (
+                <p role="status" className="text-xs text-neutral-500 py-3">Attendance temporarily unavailable. <button type="button" onClick={fetchAttendance}>Try again</button></p>
+              ) : recentAttendanceSessions.length === 0 ? (
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 py-3 text-center">
                   No attendance sessions logged yet.
                 </p>

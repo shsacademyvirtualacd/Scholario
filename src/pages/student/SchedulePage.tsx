@@ -1,5 +1,5 @@
 import './student-workspace-detail.css';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Calendar, ClipboardCheck, CreditCard, BookOpen } from 'lucide-react';
 import { ScheduleDayPanel, ScheduleSummary, ScheduleShortcut, ScheduleHint } from '../../components/common/ScheduleWorkspace';
@@ -44,6 +44,10 @@ export const SchedulePage: React.FC = () => {
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
+  const [attendanceError, setAttendanceError] = useState(false);
+  const loadOwner = useRef(studentId);
+  loadOwner.current = studentId;
+  const scheduleRequest = useRef(0), attendanceRequest = useRef(0);
   const [pktnow, setPktnow] = useState(getPKTNow);
 
   // Sync clock every 30s
@@ -75,27 +79,43 @@ export const SchedulePage: React.FC = () => {
     }
   }, [searchParams]);
 
-  const fetchSlots = async () => {
+  const fetchAttendance = async () => {
     if (!studentId) return;
+    const id = ++attendanceRequest.current;
+    const current = () => loadOwner.current === studentId && id === attendanceRequest.current;
     try {
-      setLoading(true);
-      setFetchError(false);
-      const [slots, att] = await Promise.all([
-        getSlotsForStudent(studentId),
-        getAttendanceForStudent(studentId),
-      ]);
-      setScheduleSlots(slots || []);
-      setAttendanceRecords(att || []);
+      const att = await getAttendanceForStudent(studentId);
+      if (current()) { setAttendanceRecords(att || []); setAttendanceError(false); }
     } catch (err) {
-      console.warn('[SchedulePage] Fetch error:', err);
-      setFetchError(true);
-    } finally {
-      setLoading(false);
+      if (current()) setAttendanceError(true);
+      console.warn('[SchedulePage] Attendance unavailable:', err);
     }
   };
 
+  const fetchSlots = async () => {
+    if (!studentId) return;
+    const id = ++scheduleRequest.current;
+    const current = () => loadOwner.current === studentId && id === scheduleRequest.current;
+    setLoading(true);
+    setFetchError(false);
+    try {
+      const slots = await getSlotsForStudent(studentId);
+      if (current()) setScheduleSlots(slots || []);
+    } catch (err) {
+      console.warn('[SchedulePage] Fetch error:', err);
+      if (current()) setFetchError(true);
+    } finally {
+      if (current()) setLoading(false);
+    }
+  };
+
+  const refresh = () => { void fetchSlots(); void fetchAttendance(); };
   useEffect(() => {
-    fetchSlots();
+    setScheduleSlots([]);
+    setAttendanceRecords([]);
+    setAttendanceError(false);
+    refresh();
+    return () => { ++scheduleRequest.current; ++attendanceRequest.current; };
   }, [studentId]);
 
   useRealtimeTable({
@@ -103,19 +123,8 @@ export const SchedulePage: React.FC = () => {
     debounceMs: 1500,
     onAny: fetchSlots,
   });
-
-  useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:()=>{if(studentId)getAttendanceForStudent(studentId).then(setAttendanceRecords).catch(err=>console.warn('Claim refresh unavailable',err));}});
-
-  useRealtimeTable({
-    table: 'attendance',
-    debounceMs: 500,
-    onAny: async () => {
-      if (studentId) {
-        const att = await getAttendanceForStudent(studentId);
-        setAttendanceRecords(att || []);
-      }
-    },
-  });
+  useRealtimeTable({table:'attendance_claims',filter:studentId?`student_id=eq.${studentId}`:undefined,debounceMs:700,onAny:fetchAttendance});
+  useRealtimeTable({table:'attendance',debounceMs:500,onAny:fetchAttendance});
 
   const handleSelectDay = (dayIndex: number) => {
     setActiveDay(dayIndex);
@@ -177,6 +186,8 @@ export const SchedulePage: React.FC = () => {
             </span>
           </div>
 
+          {attendanceError && !fetchError && <div className="workspace-schedule-error" role="status">Attendance status is temporarily unavailable. Your class schedule is independent. <button type="button" onClick={fetchAttendance}>Retry attendance</button></div>}
+
           {loading ? (
             <div className="space-y-3">
               <StudentClassCardSkeleton />
@@ -184,7 +195,7 @@ export const SchedulePage: React.FC = () => {
               <StudentClassCardSkeleton />
             </div>
           ) : fetchError ? (
-            <div className="workspace-schedule-error" role="alert">Could not load your schedule. Please try again.<br/><button type="button" onClick={fetchSlots}>Try again</button></div>
+            <div className="workspace-schedule-error" role="alert">Could not load your schedule. Please try again.<br/><button type="button" onClick={refresh}>Try again</button></div>
           ) : activeSlots.length === 0 ? (
             <StudentEmptyState
               icon={<Calendar size={28} />}
