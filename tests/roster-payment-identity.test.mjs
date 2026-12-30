@@ -191,3 +191,31 @@ test('profile subject plan overrides stale browser cache; verified per-subject p
   assert.equal(result.paymentDetailsVerified,false);
  }finally{globalThis.fetch=originalFetch;if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else delete globalThis.localStorage;}
 });
+
+test('Punjab Wednesday schedule uses server plan even when a stale browser draft excludes both saved classes',async()=>{
+ const classId='punjab-grade-9';
+ const clazz={id:classId,grade:'9',board_id:'punjab',board:{id:'punjab',name:'Punjab Board'}};
+ const chemistry={id:'chemistry',class_id:classId,class:clazz,subject:{name:'Chemistry'}};
+ const math={id:'mathematics',class_id:classId,class:clazz,subject:{name:'Mathematics'}};
+ const slots=[{id:'chem-slot',class_id:classId,offering_id:chemistry.id,offering:chemistry,day_of_week:2,start_time:'20:30:00',end_time:'21:00:00',is_deleted:false},
+ {id:'math-slot',class_id:classId,offering_id:math.id,offering:math,day_of_week:2,start_time:'21:00:00',end_time:'21:30:00',is_deleted:false}];
+ const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ const oldWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
+ Object.defineProperty(globalThis,'window',{configurable:true,value:{}});
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>JSON.stringify({[id]:{plan_type:'custom',subjects:['English']}})}});
+ let plan={id,class_id:classId,class:clazz,stream:'Computer Science',plan_type:'all',subjects:null};
+ responses={profiles:ops=>{
+  const requested=ops.find(x=>x[0]==='select')?.[1][0]||'';
+  return data(Object.fromEntries(Object.entries(plan).filter(([k])=>requested.includes(k))));
+ },enrollments:()=>data([{offering:chemistry},{offering:math}]),classes:()=>data([clazz]),streams:()=>data([]),class_slots:()=>data(slots)};
+ try{
+  assert.deepEqual((await db.getSlotsForStudent(id)).map(s=>s.id),['chem-slot','math-slot']);
+  plan={...plan,plan_type:'custom',subjects:['Chemistry']};
+  assert.deepEqual((await db.getSlotsForStudent(id)).map(s=>s.id),['chem-slot']);
+  responses.profiles=ops=>has(ops,'maybeSingle')?{data:null,error:Error('schedule profile read failed')}:data(plan);
+  await assert.rejects(db.getSlotsForStudent(id),/schedule profile read failed/);
+ }finally{
+  if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else delete globalThis.localStorage;
+  if(oldWindow)Object.defineProperty(globalThis,'window',oldWindow);else delete globalThis.window;
+ }
+});
