@@ -2710,21 +2710,11 @@ export async function getSubmissionsForTest(
 /** Student: get all submissions submitted by a specific student */
 export async function getSubmissionsForStudent(studentId: string, reportLoadFailure = false): Promise<TestSubmission[]> {
   try {
-    const { data, error } = await (supabase as any)
-      .from('test_submissions')
-      .select('*')
-      .eq('student_id', studentId)
-      .in('file_type', ['pdf', 'image', 'doc'])
-      .order('submitted_at', { ascending: false });
-
-    if (error) {
-      if (reportLoadFailure) throw error;
-      console.warn('[getSubmissionsForStudent] error:', error);
-      return [];
-    }
-
-    if (reportLoadFailure && !Array.isArray(data)) throw new Error('Submission history unavailable');
-    return await enrichSubmissionsUrls(data || []);
+    const data=await readCompleteDirectory<any>((from,to)=>(supabase as any)
+      .from('test_submissions').select('*',{count:'exact'}).eq('student_id',studentId)
+      .in('file_type',['pdf','image','doc']).order('submitted_at',{ascending:false}).order('id').range(from,to));
+    if(data.some(row=>row.student_id!==studentId))throw new Error('Submission history unavailable');
+    return await enrichSubmissionsUrls(data);
   } catch (err) {
     if (reportLoadFailure) throw err;
     console.warn('[getSubmissionsForStudent] catch:', err);

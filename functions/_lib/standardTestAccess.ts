@@ -2,6 +2,7 @@ import type { Env } from '../env';
 import { createSafeSupabaseClient, extractBearerToken, resolveAuthenticatedSupabaseClient, resolveSupabaseRuntimeConfig } from './supabaseAuth';
 import { normalizeBoardKey, normalizeGradeKey } from '../../src/lib/taxonomy';
 import { normalizeStream } from '../../src/lib/streamUtils';
+import { readCompleteDirectory } from '../../src/lib/adminDirectory';
 import { importedExamBounds, isImportedExamOpen } from '../../src/lib/importedExamWindow';
 import { readWrittenExamSchedules } from './writtenScheduleAccess';
 import { parseTestDeadline, directTestWindow } from '../../src/lib/testDeadline';
@@ -258,9 +259,10 @@ function paperDto(paper:Row,access:StandardPaperAccess|null,ownHistory:boolean) 
 export async function listStudentStandardPapers(actor:StandardActor):Promise<Row[]> {
   if(actor.role!=='student')throw forbidden();
   const [papers,history]=await Promise.all([
-    checkedRows(await actor.db.from('tests').select('*').in('file_type',ordinaryTypes)),
-    checkedRows(await actor.db.from('test_submissions').select('test_id,file_type').eq('student_id',actor.userId).in('file_type',ordinaryTypes)),
+    readCompleteDirectory<Row>((from,to)=>actor.db.from('tests').select('*',{count:'exact'}).in('file_type',ordinaryTypes).order('id').range(from,to)),
+    readCompleteDirectory<Row>((from,to)=>actor.db.from('test_submissions').select('id,test_id,student_id,file_type',{count:'exact'}).eq('student_id',actor.userId).in('file_type',ordinaryTypes).order('id').range(from,to)),
   ]);
+  if(history.some(r=>r.student_id!==actor.userId))throw unavailable();
   const own=new Set(history.map(r=>r.test_id));
   const candidates=papers.filter(p=>own.has(p.id)||standardPaperScopeMatches(actor,p));
   const schedules=await readWrittenExamSchedules(actor.db,candidates);

@@ -9,12 +9,14 @@ globalThis.__studentAssessmentFixtureDb = {
   auth:{getSession:async()=>({data:{session:{access_token:'fixture'}}})},
   from(table) {
     assert.ok(table === 'tests' || table === 'test_submissions');
+    let bounds=null;
     const q = {
-      select(){return q}, order(){return q}, eq(){return q}, in(){return q},
+      select(){return q}, order(){return q}, eq(){return q}, in(){return q},range(from,to){bounds=[from,to];return q},
       then(ok, err) {
+        const rows=table==='tests'?fixtureTests:fixtureSubs;
         return Promise.resolve(fixtureFailure===table
           ? {data:null,error:{message:'Synthetic '+table+' query failure'}}
-          : {data:table==='tests'?fixtureTests:fixtureSubs,error:null}).then(ok, err);
+          : {data:bounds?rows.slice(bounds[0],bounds[1]+1):rows,error:null,count:rows.length}).then(ok, err);
       }
     };
     return q;

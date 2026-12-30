@@ -478,3 +478,26 @@ test('regular staff queue and selected paper read beyond capped history, never r
   await assert.rejects(db.getSubmissionsForTest(paper.id,undefined,true));
  }finally{fixtureRowCap=null;rejectGradingCounts=false;fakeRole=oldRole;tables.tests=oldTests;tables.test_submissions=oldSubs;}
 });
+
+test('student listing remains available past the global paper cap and only returns eligible papers and own history',async()=>{
+ const db=await bundled('src/lib/db.ts');
+ const oldTests=tables.tests,oldSubs=tables.test_submissions,oldRole=fakeRole;
+ const eligible=ordinaryPaper('student-new-paper');
+ const prior=ordinaryPaper('student-prior-paper',{subject:'Chemistry'});
+ const foreignPaper=ordinaryPaper('student-foreign-paper',{subject:'Chemistry'});
+ const unrelated=Array.from({length:1001},(_,i)=>ordinaryPaper('student-unrelated-'+i,{subject:'Chemistry'}));
+ const attempts=Array.from({length:1001},(_,i)=>({id:'student-old-attempt-'+i,test_id:'student-unrelated-'+i,student_id:ids.student,file_type:'pdf',status:'graded'}));
+ const last={id:'student-last-attempt',test_id:prior.id,student_id:ids.student,file_type:'pdf',status:'graded'};
+ const foreign={id:'student-foreign-attempt',test_id:eligible.id,student_id:ids.other,file_type:'pdf',status:'graded'};
+ const foreignHistory={...foreign,id:'student-foreign-history',test_id:foreignPaper.id};
+ try{
+  fakeRole='student';fixtureRowCap=1000;tables.tests=[...unrelated,eligible,prior,foreignPaper];tables.test_submissions=[...attempts,last,foreign,foreignHistory];
+  const papers=await paperList();
+  assert.equal(papers.length,1003);assert.equal(papers.find(p=>p.id===eligible.id).has_submission,false);assert.equal(papers.some(p=>p.id===foreignPaper.id),false);
+  assert.equal(papers.find(p=>p.id===prior.id).paper_access,'closed');assert.equal(papers.find(p=>p.id===prior.id).has_submission,true);
+  assert.ok(papers.every(p=>!('answer_key_path' in p)&&!('file_path' in p)));
+  const receipts=await db.getSubmissionsForStudent(ids.student,true);
+  assert.equal(receipts.length,1002);assert.ok(receipts.every(r=>r.student_id===ids.student));assert.ok(receipts.some(r=>r.id===last.id));
+  rejectGradingCounts=true;assert.equal((await ordinaryRequest('/api/student-class-tests')).status,503);await assert.rejects(db.getSubmissionsForStudent(ids.student,true));
+ }finally{fixtureRowCap=null;rejectGradingCounts=false;fakeRole=oldRole;tables.tests=oldTests;tables.test_submissions=oldSubs;}
+});
