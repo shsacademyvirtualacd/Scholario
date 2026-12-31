@@ -25,7 +25,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { calculateSubjectEnrollmentFee, getCachedSubjectPricingSettings, getSubjectPricingSettings } from '../../../lib/subjectEnrollmentService';
 import { isCambridgeBoard, monthlyDefaultFee, MONTHLY_BILLING_LABEL, subjectRate, admissionsWhatsApp } from '../../../lib/tuitionPolicy';
 import { clearEnrollment, type EnrollmentSelection } from '../../../lib/enrollmentSelection';
-import { CURRENT_POLICY_VERSION } from '../../../config/policies';
+import { CURRENT_POLICY_VERSION, FINAL_SALE_DISCLOSURE } from '../../../config/policies';
 import { useAuth } from '../../../features/auth/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import {
@@ -1402,6 +1402,11 @@ export const StudentRegistrationV2: React.FC<StudentRegistrationV2Props> = ({
                     </span>
                   </div>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 space-y-1">
+                <strong>Final sale · zero voluntary refunds</strong>
+                <p>{FINAL_SALE_DISCLOSURE}</p>
               </div>
 
               {/* Single Consent Checkbox with Sheet links */}
