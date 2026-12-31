@@ -49,3 +49,11 @@ test('checkout disclosure is shown before transfer details in both purchase flow
   assert.ok(modal.includes('{FINAL_SALE_DISCLOSURE}') && modal.includes('{FINAL_SALE_SCOPE}'));
   for (const f of [tuition,pdf,registration,modal]) assert.match(f,/["']\/refund["']/);
 });
+
+test('refund header omits the date label but links to dated terms; other policy headers remain dated', () => {
+  const layout = readFileSync('src/components/policies/PolicyLayout.tsx', 'utf8');
+  assert.match(layout, /policy\.id === 'refund' \? \([\s\S]*?to=\{getPolicyHref\(getPolicyById\('terms'\)\)\}[\s\S]*?Publication details[\s\S]*?\) : \([\s\S]*?Last updated: \{policy\.lastUpdated\}/);
+  assert.equal(getPolicyById('refund').lastUpdated, getPolicyById('terms').lastUpdated);
+  assert.equal(getPolicyById('refund').lastUpdated, 'December 31, 2026');
+  assert.ok(JSON.stringify(getPolicyById('refund')).includes(FINAL_SALE_SCOPE));
+});
