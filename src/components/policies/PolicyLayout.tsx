@@ -26,6 +26,7 @@ import {
 import {
   ACADEMY_POLICIES,
   CURRENT_POLICY_VERSION,
+  getPolicyById,
   POLICY_CONTACTS,
   type PolicyDefinition,
   type PolicyIconKey,
@@ -154,10 +155,19 @@ export const PolicyLayout: React.FC<PolicyLayoutProps> = ({ policy }) => {
               <span className="px-2.5 py-1 rounded-md bg-[var(--policy-accent-bg)] text-[var(--policy-accent)] border border-[var(--policy-accent-border)]">
                 {policy.category}
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[var(--policy-text-muted)]">
-                <Calendar size={12} className="text-[var(--policy-accent)]" />
-                Last updated: {policy.lastUpdated}
-              </span>
+              {policy.id === 'refund' ? (
+                <Link
+                  to={getPolicyHref(getPolicyById('terms'))}
+                  className="text-[var(--policy-text-muted)] hover:text-[var(--policy-accent)] underline underline-offset-2"
+                >
+                  Publication details
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[var(--policy-text-muted)]">
+                  <Calendar size={12} className="text-[var(--policy-accent)]" />
+                  Last updated: {policy.lastUpdated}
+                </span>
+              )}
               <span className="text-[var(--policy-text-muted)]" aria-hidden="true">
                 ·
               </span>
