@@ -16,8 +16,8 @@ import {
 import { toast } from 'sonner';
 import PortalModal from '../../common/PortalModal';
 import { useAuth } from '../../../features/auth/AuthContext';
-import { adminOverrideClassLink, getSessionLink, deleteSessionLink } from '../../../lib/db';
-import { normalizeMeetingUrl } from '../../../lib/meetingLinkValidation';
+import { adminOverrideClassLink, getSessionLink } from '../../../lib/db';
+import { getMeetingLinkScope, normalizeMeetingUrl } from '../../../lib/meetingLinkValidation';
 import { formatTime12h, getPKTNow, getClosestDateForDayOfWeek } from '../../../lib/scheduleUtils';
 import type { ClassSlot, ClassSessionLink, Teacher } from '../../../types';
 
@@ -162,8 +162,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
         slotId: slot.id,
         sessionDate,
         linkUrl: trimmedLink || '',
-        applyToSessionDate: applyScope === 'both' || applyScope === 'session_only',
-        applyToRecurringSlot: applyScope === 'both' || applyScope === 'slot_default',
+        ...getMeetingLinkScope(applyScope),
         offeringId: slot.offering_id || slot.offering?.id,
         adminProfileId: user?.id,
         substituteTeacherId: substituteTeacherId || null,
@@ -197,32 +196,34 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
   };
 
   const handleClearLink = async () => {
-    if (!slot.id) return;
+    if (!slot.id || !sessionDate || isLoadingSessionLink || isSaving || isRemoving || linkReadError) return;
     setIsRemoving(true);
     try {
-      // Clear session link for this date
-      await deleteSessionLink(slot.id, sessionDate);
+      const scope = getMeetingLinkScope(applyScope);
+      const res = await adminOverrideClassLink({
+        slotId: slot.id,
+        sessionDate,
+        linkUrl: '',
+        ...scope,
+        offeringId: slot.offering_id || slot.offering?.id,
+        adminProfileId: user?.id,
+        notifyStudents: false,
+      });
 
-      // Clear recurring slot link if in both or slot_default scope
-      if (applyScope === 'both' || applyScope === 'slot_default') {
-        await adminOverrideClassLink({
-          slotId: slot.id,
-          sessionDate,
-          linkUrl: '',
-          applyToSessionDate: true,
-          applyToRecurringSlot: true,
-          offeringId: slot.offering_id,
-          adminProfileId: user?.id,
-          notifyStudents: false,
-        });
-      }
+      const remainingSession = scope.applyToSessionDate ? null : existingSessionLink;
+      const remainingDefault = scope.applyToRecurringSlot ? res.slot?.room_or_link : slot.room_or_link;
+      const remainingSavedLink = normalizeMeetingUrl(remainingSession?.link_url || remainingDefault);
+      const clearedScope = applyScope === 'both' ? 'Dated and recurring links' :
+        applyScope === 'session_only' ? 'Dated link' : 'Recurring default link';
 
-      setLinkUrl('');
-      setExistingSessionLink(null);
-      toast.success('Class meeting link has been cleared.');
+      setLinkUrl(remainingSavedLink || '');
+      setExistingSessionLink(remainingSession);
+      toast.success(`${clearedScope} cleared.`);
 
       onLinkUpdated?.({
-        linkUrl: null,
+        sessionLink: remainingSession || undefined,
+        slot: res.slot,
+        linkUrl: remainingSavedLink,
       });
       onClose();
     } catch (err: any) {
@@ -530,7 +531,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
               <button
                 type="button"
                 onClick={handleClearLink}
-                disabled={isRemoving || isSaving}
+                disabled={isRemoving || isSaving || isLoadingSessionLink || Boolean(linkReadError)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-red-600 hover:text-red-700 hover:bg-red-50 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isRemoving ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
