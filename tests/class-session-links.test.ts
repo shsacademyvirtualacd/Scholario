@@ -436,3 +436,89 @@ test('admin recurring link write failure is not reported as successful',async t=
   setupMockFetch(t,state);
   await assert.rejects(adminOverrideClassLink({slotId:SLOT_ID,sessionDate:'2026-12-16',linkUrl:'https://meet.google.com/fixture-admin',applyToRecurringSlot:true,offeringId:OFFERING_ID}),/could not be verified/i);
 });
+
+import { getMeetingLinkScope, reconcileMeetingLinkDrafts } from '../src/lib/meetingLinkValidation';
+
+const ADMIN_EDITOR = 'src/components/admin/schedule/AdminClassLinkModal.tsx';
+const TEACHER_EDITOR = 'src/components/teacher/ConcurrentLiveLinkEditor.tsx';
+
+for (const scope of ['session_only', 'slot_default', 'both'] as const) {
+  test(`admin Clear Link honors ${scope} and reports only the remaining saved link`, async () => {
+    // Run the exact component handler with synthetic records and stubbed writes.
+    const source = fs.readFileSync(ADMIN_EDITOR, 'utf8');
+    const start = source.indexOf('const handleClearLink = async () => {');
+    const end = source.indexOf('\n  return (', start);
+    assert.ok(start >= 0 && end > start);
+    const handler = source.slice(start, end).replace('catch (err: any)', 'catch (err)');
+    const dated = { link_url: 'https://meet.google.com/fixture-dated' };
+    const recurring = 'https://meet.google.com/fixture-recurring';
+    let datedRecord: typeof dated | null = dated;
+    let defaultRecord: string | null = recurring;
+    let dateDeletes = 0;
+    let recurringClears = 0;
+    let result: any;
+    let errors = 0;
+    const deleteSessionLink = async () => { dateDeletes++; datedRecord = null; };
+    const adminOverrideClassLink = async (params: any) => {
+      assert.equal(params.notifyStudents, false);
+      if (params.applyToSessionDate) await deleteSessionLink();
+      if (params.applyToRecurringSlot) {
+        recurringClears++;
+        defaultRecord = null;
+        return { slot: { id: SLOT_ID, room_or_link: defaultRecord } };
+      }
+      return {};
+    };
+    const fixture = {
+      slot: { id: SLOT_ID, offering_id: OFFERING_ID, room_or_link: recurring },
+      sessionDate: '2026-12-16', applyScope: scope, user: { id: TEACHER_ID },
+      isLoadingSessionLink: false, isSaving: false, isRemoving: false, linkReadError: '',
+      existingSessionLink: dated, getMeetingLinkScope, normalizeMeetingUrl,
+      setIsRemoving: () => {}, setLinkUrl: () => {}, setExistingSessionLink: () => {},
+      adminOverrideClassLink, deleteSessionLink,
+      onLinkUpdated: (value: any) => { result = value; }, onClose: () => {},
+      toast: { success: () => {}, error: () => { errors++; } },
+    };
+    const run = new Function(...Object.keys(fixture), handler + '\nreturn handleClearLink();');
+    await run(...Object.values(fixture));
+    assert.equal(errors, 0);
+    assert.equal(dateDeletes, scope === 'slot_default' ? 0 : 1);
+    assert.equal(recurringClears, scope === 'session_only' ? 0 : 1);
+    assert.equal(result.linkUrl, datedRecord ? datedRecord.link_url : defaultRecord);
+    if (scope === 'slot_default') assert.equal(result.sessionLink, dated);
+    if (scope !== 'session_only') assert.equal(result.slot.room_or_link, null);
+    assert.match(source, /\.\.\.getMeetingLinkScope\(applyScope\)/, 'Save uses same scope');
+  });
+}
+
+test('refresh preserves replacement, new, and intentionally empty drafts across classes', () => {
+  const previous = { a: 'old', b: null, c: 'remove-me', d: 'saved-d' };
+  const current = { ...previous, d: 'updated-d' };
+  const original = { inputs: { a: 'replacement', b: 'new', c: '', d: 'saved-d' }, conflicts: {} };
+  assert.deepEqual(reconcileMeetingLinkDrafts(original, previous, current), {
+    inputs: { a: 'replacement', b: 'new', c: '', d: 'updated-d' }, conflicts: {},
+  });
+});
+
+test('concurrent saved link changes keep dirty drafts and persist conflict until explicitly resolved', () => {
+  const previous = { a: 'old', b: null, c: 'old-c' };
+  const current = { a: 'other', b: 'new-server', c: null };
+  const draft = { inputs: { a: 'mine', b: 'mine-new', c: '' }, conflicts: {} };
+  const conflict = reconcileMeetingLinkDrafts(draft, previous, current);
+  assert.deepEqual(conflict, { inputs: { a: 'mine', b: 'mine-new', c: '' }, conflicts: { a: true, b: true } });
+  assert.deepEqual(reconcileMeetingLinkDrafts(conflict, current, current), conflict);
+  const accepted = { inputs: { ...conflict.inputs, a: current.a }, conflicts: { ...conflict.conflicts, a: false } };
+  assert.deepEqual(reconcileMeetingLinkDrafts(accepted, current, current).conflicts, { b: true });
+  assert.deepEqual(reconcileMeetingLinkDrafts(conflict, current, { a: 'mine', b: 'mine-new' }), {
+    inputs: { a: 'mine', b: 'mine-new' }, conflicts: {},
+  });
+});
+
+test('teacher editor reconciles exact occurrence drafts, blocks conflicted writes and offers explicit resolution', () => {
+  const src = fs.readFileSync(TEACHER_EDITOR, 'utf8');
+  assert.match(src, /reconcileMeetingLinkDrafts\(previous, prevLinks, newMap\)/);
+  assert.equal((src.match(/if \(saving\.current \|\| readError \|\| conflicts\[slot\.id\]\) return;/g) || []).length, 2);
+  assert.match(src, /Use saved link/);
+  assert.match(src, /Keep my draft/);
+  assert.match(src, /disabled=\{isSlotSaving\}/);
+});
