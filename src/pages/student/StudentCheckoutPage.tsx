@@ -18,6 +18,7 @@ import { getBoardDef, formatGradeDisplay, BoardId } from '../../lib/taxonomy';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { getAcademicConfig } from '../../lib/academicConfig';
 import { toast } from 'sonner';
+import { FINAL_SALE_DISCLOSURE } from '../../config/policies';
 import { canSubmitTuitionProof, checkoutWhatsAppNumber, needsReplacementProof } from '../../lib/checkoutPresentation';
 
 export const StudentCheckoutPage: React.FC = () => {
@@ -421,6 +422,10 @@ const StudentCheckoutContent:React.FC=()=>{
                 {paid?<div className="space-y-3"><p className="sch-fee-caption">Your tuition status is verified. Your classroom access follows your existing enrollment and access settings.</p><button type="button" onClick={()=>navigate('/student')} className="sch-fee-gold w-full flex justify-center items-center gap-2 min-h-[44px] rounded-xl"><GraduationCap size={17}/> Enter Classroom Dashboard <ArrowRight size={15}/></button></div>:currentStatus==='pending'?<div className="space-y-3"><p className="sch-fee-caption">Your payment proof is awaiting administrative review. Do not pay again unless the verification desk instructs you to.</p>{whatsappLink&&<a href={whatsappLink} target="_blank" rel="noreferrer" className="font-bold text-sm flex items-center gap-2 min-h-[44px]"><MessageSquare size={17}/> Message verification desk</a>}</div>:maySubmit?<p className="sch-fee-caption">Use the academy's verified details and submit your receipt for review. Access is managed by the existing verification system.</p>:<p className="sch-fee-caption">Contact administration about your current payment status before transferring funds.</p>}
                 {rejected&&<div className="rounded-xl bg-rose-50 text-rose-900 p-3 text-sm space-y-2"><strong>Payment verification unsuccessful</strong><p>{feeStatus.rejection_reason||'Contact the verification desk for the reason.'}</p><button type="button" disabled={updating} onClick={handleResubmitProof} className="font-bold min-h-[44px] underline">Update proof</button></div>}
                 {maySubmit&&!feeConfig?.paymentDetailsVerified&&<div role="alert" className="rounded-xl p-3 border border-amber-300 bg-amber-50 text-sm text-amber-900">{feeConfig?.paymentDetailsMessage||'Payment details are not verified. Please contact administration before transferring.'} If already paid, you can still submit proof below.</div>}
+                {maySubmit&&<div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 space-y-1">
+                  <strong>Final sale · zero voluntary refunds</strong>
+                  <p>{FINAL_SALE_DISCLOSURE} Read our <Link to="/refund" className="font-bold underline">Refund &amp; Cancellation Policy</Link> before transferring.</p>
+                </div>}
                 {maySubmit&&feeConfig?.paymentDetailsVerified&&<div className="space-y-3 border-t border-slate-100 pt-4">
                   <div className="flex items-center justify-between flex-wrap gap-2"><h3 className="font-extrabold text-sm flex items-center gap-2"><CreditCard size={17}/> Verified payment accounts</h3><button type="button" onClick={handleCopyAllDetails} className="min-h-[44px] text-xs flex items-center gap-2 font-bold">{copiedAll?<Check size={15}/>:<Copy size={15}/>} {copiedAll?'Copied':'Copy transfer details'}</button></div>
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium whitespace-pre-wrap break-words">{feeConfig.payment_instructions}</div>
