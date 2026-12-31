@@ -14,7 +14,7 @@ import {
   getDefaultPrice,
   type BoardDef,
 } from '../lib/taxonomy';
-import { ACADEMY_POLICIES, POLICY_CONTACTS } from '../config/policies';
+import { ACADEMY_POLICIES, POLICY_CONTACTS, FINAL_SALE_DISCLOSURE, FINAL_SALE_SCOPE } from '../config/policies';
 
 export interface PublicGuideQuickChip {
   id: string;
@@ -384,7 +384,7 @@ VERIFIED FACTS ABOUT SHS VIRTUAL ACADEMY & SCHOLARIO:
 - How to Join / Enroll:
   ${ACADEMY_KNOWLEDGE_BASE.howToJoinSteps.join('\n  ')}
 - Official Academy Policies (share relevant short answers AND include clickable markdown links using exact paths below when asked about policies, refunds, fees, privacy, recordings, rules, AI, safety, or complaints):
-  - Refund & Cancellation Policy ([Refund Policy](/refund)): Refunds can be requested before first class / paid portal access is granted. Once paid access is activated for the month, fees are non-refundable. Wrong or duplicate payments are refunded after verification.
+  - Refund & Cancellation Policy ([Refund Policy](/refund)): ${FINAL_SALE_DISCLOSURE} ${FINAL_SALE_SCOPE} No voluntary 48-hour refund period; verified payment errors and lawful remedies are reviewed by the academy.
   - Fee & Payment Policy ([Fee & Payment Policy](/policies/fees)): Matric all subjects PKR 3,000 (PKR 1,000/subject); FSc all subjects PKR 4,000 (PKR 1,000/subject); O Levels PKR 5,000/subject; A Levels PKR 6,500/subject; Every individual subject is charged the full monthly per-subject rate; the full-subject package is a separate explicit choice. Paid via Easypaisa, JazzCash, or bank transfer with manual verification (pending, approved, rejected).
   - Privacy Policy ([Privacy Policy](/privacy)): We collect only name, email (Google/Supabase auth), board, class, phone, payment proofs, and test/attendance data. Stored securely on Supabase, never sold, and students/parents can request access, correction, or deletion anytime.
   - Live Class & Recording Policy ([Live Class & Recording Policy](/policies/live-classes)): Classes may be recorded by the academy for student revision; students must never record or share live classes or recordings. Join on time (PKT); missed classes can be reviewed via notes and official recordings.
@@ -460,7 +460,7 @@ export function getPublicGuideLocalAnswer(rawQuery: string): string {
 
   // 2c. Policy-specific grounded answers (Refunds, Privacy, Recordings, Rules/Conduct, AI, Child Safety, Complaints, All Policies)
   if (/\b(refund|refunds|cancel|cancellation|money\s*back|duplicate\s*payment|wrong\s*payment)\b/.test(q)) {
-    return `You can request a refund before your first live class or paid portal access is granted. Once paid monthly access is activated, tuition fees are non-refundable, though verified duplicate or wrong payments are refunded in full. Read the full details in our [Refund & Cancellation Policy](/refund).`;
+    return `${FINAL_SALE_DISCLOSURE} ${FINAL_SALE_SCOPE} You can stop future tuition by not renewing. Read the full details in our [Refund & Cancellation Policy](/refund).`;
   }
 
   if (/\b(privacy|personal\s*data|my\s*data|delete\s*account|delete\s*my\s*data|sell\s*data|supabase)\b/.test(q)) {
