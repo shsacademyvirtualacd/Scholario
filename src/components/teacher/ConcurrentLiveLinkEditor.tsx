@@ -29,6 +29,7 @@ import {
   upsertSessionLink,
   deleteSessionLink,
 } from '../../lib/db';
+import { normalizeMeetingUrl } from '../../lib/meetingLinkValidation';
 import { getSlotSubject, formatTime12h } from '../../lib/scheduleUtils';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { toast } from 'sonner';
@@ -42,7 +43,12 @@ interface ConcurrentLiveLinkEditorProps {
   compact?: boolean;
 }
 
-export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
+// A draft and every in-flight UI update belong to one exact dated slot set.
+export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = props => (
+  <OccurrenceLinkEditor key={JSON.stringify([props.teacherId, props.sessionDate, props.slots.map(slot => [slot.id, slot.offering_id]).sort()])} {...props} />
+);
+
+const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
   slots,
   sessionDate,
   teacherId,
@@ -56,6 +62,10 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
   const [errorSlotMap, setErrorSlotMap] = useState<Record<string, string | null>>({});
   const [successSlotMap, setSuccessSlotMap] = useState<Record<string, string | null>>({});
   const [isLoading, setIsLoading] = useState(true);
+  const [readError, setReadError] = useState(false);
+  const readSequence = React.useRef(0);
+  const active = React.useRef(true);
+  const saving = React.useRef(false);
 
   const slotIds = slots.map((s) => s.id);
   const isConcurrent = slots.length > 1;
@@ -66,13 +76,21 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
       setIsLoading(false);
       return;
     }
+    if (saving.current) return;
+    const seq = ++readSequence.current;
     try {
       const records = await getSessionLinksForSlots(slotIds, sessionDate);
+      if (!active.current || seq !== readSequence.current) return;
+      setReadError(false);
       const newMap: Record<string, string | null> = {};
       const newInputs: Record<string, string> = {};
 
       slotIds.forEach((id) => {
-        const url = records[id]?.link_url || null;
+        const row = records[id];
+        const slot = slots.find(item => item.id === id);
+        const conflict = row?.offering_id && row.offering_id !== slot?.offering_id;
+        const url = !conflict ? normalizeMeetingUrl(row?.link_url) : null;
+        if (conflict || (row?.link_url && !url)) setErrorSlotMap(previous => ({...previous,[id]:'The saved link no longer matches this class. Verify and save the correct link.'}));
         newMap[id] = url;
         newInputs[id] = url || '';
       });
@@ -96,15 +114,20 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
 
       onLinkUpdated?.(newMap);
     } catch (err) {
-      console.warn('[ConcurrentLiveLinkEditor] error fetching session links:', err);
+      if (active.current && seq === readSequence.current) {
+        console.warn('[ConcurrentLiveLinkEditor] error fetching session links:', err);
+        setReadError(true);
+      }
     } finally {
-      setIsLoading(false);
+      if (active.current && seq === readSequence.current) setIsLoading(false);
     }
   };
 
   useEffect(() => {
+    active.current = true;
     setIsLoading(true);
-    fetchLinks();
+    void fetchLinks();
+    return () => { active.current = false; ++readSequence.current; };
   }, [slotIds.join(','), sessionDate]);
 
   // Realtime updates if link is created or updated
@@ -116,6 +139,9 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
 
   // Handle saving an individual class's link
   const handleSaveSlotLink = async (slot: ClassSlot) => {
+    if (saving.current || readError) return;
+    saving.current = true;
+    ++readSequence.current;
     const rawInput = inputs[slot.id] || '';
     const trimmed = rawInput.trim();
 
@@ -128,12 +154,11 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
     try {
       if (trimmed) {
         // Validate basic URL protocol if typed without https://
-        const finalUrl = trimmed.startsWith('http://') || trimmed.startsWith('https://')
-          ? trimmed
-          : `https://${trimmed}`;
+        const finalUrl = normalizeMeetingUrl(trimmed);
+        if (!finalUrl) throw new Error('Enter a valid meeting link.');
 
         // Save includes session_id (slot.id + sessionDate) and offering_id
-        await upsertSessionLink(
+        const saved = await upsertSessionLink(
           slot.id,
           sessionDate,
           finalUrl,
@@ -145,7 +170,9 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
           }
         );
 
-        setLinksMap((prev) => ({ ...prev, [slot.id]: finalUrl }));
+        if (!active.current) return;
+        linksMapRef.current = {...linksMapRef.current,[slot.id]:saved.link_url};
+        setLinksMap((prev) => ({ ...prev, [slot.id]: saved.link_url }));
         setInputs((prev) => ({ ...prev, [slot.id]: finalUrl }));
         setSuccessSlotMap((prev) => ({ ...prev, [slot.id]: 'Link active' }));
         toast.success(`Live link saved for ${subj}`);
@@ -153,6 +180,8 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
       } else {
         // If empty input submitted, remove link
         await deleteSessionLink(slot.id, sessionDate);
+        if (!active.current) return;
+        linksMapRef.current = {...linksMapRef.current,[slot.id]:null};
         setLinksMap((prev) => ({ ...prev, [slot.id]: null }));
         setInputs((prev) => ({ ...prev, [slot.id]: '' }));
         setSuccessSlotMap((prev) => ({ ...prev, [slot.id]: 'Link removed' }));
@@ -165,17 +194,23 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
       setErrorSlotMap((prev) => ({ ...prev, [slot.id]: errMsg }));
       toast.error(`Error saving ${subj}: ${errMsg}`);
     } finally {
-      setSavingSlotId(null);
+      saving.current = false;
+      if (active.current) {setSavingSlotId(null); void fetchLinks();}
     }
   };
 
   // Handle removing a link for a slot
   const handleRemoveSlotLink = async (slot: ClassSlot) => {
+    if (saving.current || readError) return;
+    saving.current = true;
+    ++readSequence.current;
     setSavingSlotId(slot.id);
     setErrorSlotMap((prev) => ({ ...prev, [slot.id]: null }));
     const subj = getSlotSubject(slot);
     try {
       await deleteSessionLink(slot.id, sessionDate);
+      if (!active.current) return;
+      linksMapRef.current = {...linksMapRef.current,[slot.id]:null};
       setLinksMap((prev) => ({ ...prev, [slot.id]: null }));
       setInputs((prev) => ({ ...prev, [slot.id]: '' }));
       toast.info(`Link removed for ${subj}`);
@@ -183,7 +218,8 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
     } catch (err: any) {
       toast.error(`Failed to remove link for ${subj}`);
     } finally {
-      setSavingSlotId(null);
+      saving.current = false;
+      if (active.current) {setSavingSlotId(null); void fetchLinks();}
     }
   };
 
@@ -198,6 +234,11 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
   // ───────────────────────────────────────────────────────────────────────────
   return (
     <div className="w-full mt-2.5 space-y-3">
+      {readError && (
+        <div role="alert" className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+          Meeting links could not be checked. <button type="button" className="underline font-bold" onClick={() => void fetchLinks()}>Retry</button>
+        </div>
+      )}
       {/* Informational Banner for Simultaneous Classes */}
       {isConcurrent && (
         <div className="flex items-center justify-between gap-2 p-3 bg-violet-50 border border-violet-200 rounded-xl text-violet-950">
@@ -324,7 +365,7 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
                     </div>
                     <button
                       onClick={() => handleRemoveSlotLink(slot)}
-                      disabled={isSlotSaving}
+                      disabled={savingSlotId !== null || readError}
                       className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer shrink-0"
                       title={`Remove link for ${subj}`}
                       aria-label={`Remove link for ${subj}`}
@@ -353,7 +394,7 @@ export const ConcurrentLiveLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> =
                   />
                   <button
                     onClick={() => handleSaveSlotLink(slot)}
-                    disabled={isSlotSaving}
+                    disabled={savingSlotId !== null || readError}
                     className="w-full min-[400px]:w-auto h-12 px-4 bg-violet-600 hover:bg-violet-700 active:scale-[0.98] text-white text-xs font-black rounded-xl transition-all shadow-xs cursor-pointer interactive disabled:opacity-50 shrink-0 flex items-center justify-center gap-1.5"
                     title={`Save link for ${subj}`}
                   >
