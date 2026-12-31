@@ -52,6 +52,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     link: string | null;
     teacher?: string | null;
     restricted?: boolean;
+    error?: string;
   }>();
   const requestId = useRef(0);
   const [isMarking, setIsMarking] = useState(false);
@@ -67,7 +68,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     setLocalAttendance(initialAttendance && !initialAttendance.id.startsWith('att-') ? initialAttendance : null);
   }, [initialAttendance]);
 
-  const key = [studentId, slot.id, effectiveSessionDate].join(':');
+  const key = [studentId, slot.id, slot.offering_id, effectiveSessionDate].join(':');
   const freshMeeting = meeting?.key === key ? meeting : undefined;
   const effectiveLink = freshMeeting?.link || null;
   const hasLink = Boolean(effectiveLink || freshMeeting?.hasLink);
@@ -117,7 +118,10 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     const n = ++requestId.current;
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session || session.user.id !== studentId) return;
+      if (!session || session.user.id !== studentId) {
+        if (n === requestId.current) setMeeting({ key, hasLink: false, link: null, error: 'Sign in again to check the meeting link.' });
+        return;
+      }
       const params = new URLSearchParams({ slot: slot.id, date: effectiveSessionDate });
       const res = await fetch('/api/student-class-meeting?' + params, {
         headers: { Authorization: 'Bearer ' + session.access_token },
@@ -127,7 +131,11 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       if (n !== requestId.current) return;
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
-          setMeeting({ key, hasLink: false, link: null, restricted: res.status === 403 });
+          setMeeting({ key, hasLink: false, link: null, restricted: res.status === 403, error: res.status === 401 ? 'Sign in again to check the meeting link.' : undefined });
+        } else if (res.status === 409) {
+          setMeeting({ key, hasLink: false, link: null, error: 'Meeting link needs correction by your teacher.' });
+        } else {
+          setMeeting(previous => previous?.key === key && previous.link ? previous : { key, hasLink: false, link: null, error: 'Could not verify the meeting link. Please retry.' });
         }
         return;
       }
@@ -142,7 +150,9 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
           restricted: false,
         });
       }
-    } catch { /* Keep the last verified link for this occurrence on a temporary failure. */ }
+    } catch {
+      if (n === requestId.current) setMeeting(previous => previous?.key === key && previous.link ? previous : { key, hasLink: false, link: null, error: 'Could not verify the meeting link. Please retry.' });
+    }
   };
   useEffect(() => {
     if (!studentId || !slot.id || slot.is_cancelled || isFinished) return;
@@ -323,6 +333,15 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
           </div>
         )}
 
+        {!isFinished && !effectiveLink && freshMeeting?.error && (
+          <div role="status" className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-xs font-semibold">
+            <span>{freshMeeting.error}</span>
+            <button type="button" className="shrink-0 underline" onClick={() => void fetchLink()}>Retry</button>
+          </div>
+        )}
+        {!isFinished && isOngoing && freshMeeting?.restricted && (
+          <p className="text-xs font-semibold text-amber-800 mb-2">Link locked — verify enrollment/fee status</p>
+        )}
         {/* State 2: Ongoing */}
         {isOngoing && (
           <div>
@@ -366,7 +385,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
                 ) : (
                   <>
                     <CheckCircle2 size={16} />
-                    <span>{isMarking ? 'Submitting...' : 'Mark Attendance (Link Pending)'}</span>
+                    <span>{isMarking ? 'Submitting...' : freshMeeting?.error || freshMeeting?.restricted ? 'Mark Attendance' : 'Mark Attendance (Link Pending)'}</span>
                   </>
                 )}
               </button>
@@ -410,7 +429,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
                   </span>
                 </div>
               </div>
-            ) : freshMeeting?.restricted ? (
+            ) : freshMeeting?.error ? null : freshMeeting?.restricted ? (
               <div
                 title="Your account fee status or class enrollment currently restricts live meeting link access."
                 className="min-h-[44px] min-w-[44px] w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between gap-2"
