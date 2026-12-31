@@ -7,8 +7,13 @@ import { ADMISSIONS_WHATSAPP_NUMBER, ADMISSIONS_WHATSAPP_DISPLAY, ADMISSIONS_WHA
  * index listing, registration consent record, and Tango reference updates automatically.
  */
 
-export const CURRENT_POLICY_VERSION = '2026.1';
-export const POLICIES_LAST_UPDATED = 'December 1, 2026';
+export const CURRENT_POLICY_VERSION = '2026.2';
+export const POLICIES_LAST_UPDATED = 'December 31, 2026';
+const ORIGINAL_POLICY_LAST_UPDATED = 'December 1, 2026';
+
+/** Shared pre-payment disclosure. This does not remove rights required by law. */
+export const FINAL_SALE_DISCLOSURE = 'Valid payments are final and non-refundable for voluntary cancellation or change of mind, including before access or delivery. Verified payment errors and remedies required by applicable law are handled separately.';
+export const FINAL_SALE_SCOPE = 'This policy applies to new payments made after the updated policy is published and disclosed before payment. Previous purchases and existing rights remain governed by the terms applicable when you paid.';
 
 export const POLICY_CONTACTS = {
   institutionName: 'SHS Virtual Academy',
@@ -102,7 +107,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Privacy Policy',
     category: 'Core Legal',
     icon: 'shield',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'Explains what student and guardian information SHS Virtual Academy collects on Scholario, how we use and protect it on Supabase, and how you can access, correct, or delete your data.',
     highlights: [
@@ -193,6 +198,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
       'Creating an account means you agree to follow all SHS Virtual Academy policies.',
       'Accounts are personal to one enrolled student and must not be shared.',
       'Paid portal access depends on approved monthly tuition verification.',
+      FINAL_SALE_DISCLOSURE,
       'We may update courses, schedules, or policies with notice on the portal.',
     ],
     sections: [
@@ -238,11 +244,21 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
         ],
       },
       {
+        id: 'final-sale',
+        heading: '5. Final Sale & Non-Refundable Payments',
+        paragraphs: [
+          FINAL_SALE_DISCLOSURE,
+          'This applies to voluntary withdrawal from tuition, admission and course bookings, digital booklets, physical booklet purchases through Scholario, and other paid academy services. Please confirm your course, grade, subject, format, amount and payment details before you pay.',
+          FINAL_SALE_SCOPE,
+          'For payment corrections, faulty or undelivered goods or services, and remedies required by law, see the Refund & Cancellation Policy at /refund.',
+        ],
+      },
+      {
         id: 'changes-service',
-        heading: '5. Changes to the Service & Policies',
+        heading: '6. Changes to the Service & Policies',
         paragraphs: [
           'SHS Virtual Academy may refine timetables, teaching faculty, platform features, fee tiers, or academy policies to maintain academic quality.',
-          'Material updates will be posted on Scholario with an updated "Last updated" date. Continued use of the platform after updates take effect means you accept the revised terms.',
+          'Material updates will be posted on Scholario with an updated "Last updated" date. Updated payment terms apply to future transactions only; they do not remove rights already acquired under prior terms.',
         ],
       },
     ],
@@ -257,7 +273,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Fee & Payment Policy',
     category: 'Fees & Refunds',
     icon: 'credit-card',
-    lastUpdated: 'December 27, 2026',
+    lastUpdated: POLICIES_LAST_UPDATED,
     summary:
       'Complete board-wise monthly tuition structure, individual and full-package pricing rules, accepted payment methods, manual verification statuses, and monthly access validity.',
     highlights: [
@@ -265,6 +281,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
       'Matric (Grades 9–10): PKR 3,000 (all subjects) or PKR 1,000 per subject.',
       'O Levels: PKR 5,000/subject · A Levels: PKR 6,500/subject.',
       'Individual tuition is the published monthly rate multiplied by the number of selected subjects.',
+      FINAL_SALE_DISCLOSURE,
     ],
     sections: [
       {
@@ -311,8 +328,18 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
         ],
       },
       {
+        id: 'final-sale-payments',
+        heading: '4. Final Sale — Read Before Transferring',
+        paragraphs: [
+          FINAL_SALE_DISCLOSURE,
+          'No voluntary refund or prorated tuition credit is offered for missed classes, non-attendance, change of mind or withdrawal, even before the first class or portal activation. Do not transfer until you have confirmed your enrollment and amount.',
+          FINAL_SALE_SCOPE,
+          'Report duplicate or excess transfers and other payment errors to the verification desk. For the full policy and applicable consumer remedies, see /refund.',
+        ],
+      },
+      {
         id: 'validity-expiry',
-        heading: '4. Monthly Access Validity & Expiry',
+        heading: '5. Monthly Access Validity & Expiry',
         paragraphs: [
           'Approved tuition grants active access for the corresponding monthly billing cycle (30 days / current academic fee month).',
           'Because we do not auto-charge bank accounts or wallets, students and parents are reminded before expiry to submit the next month’s payment proof. If a monthly cycle expires without renewal, paid classroom features pause until the new fee proof is approved while your profile and past records remain safely saved.',
@@ -332,44 +359,48 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     icon: 'refresh-cw',
     lastUpdated: POLICIES_LAST_UPDATED,
     summary:
-      'Outlines when a tuition payment is eligible for a refund, how wrong or duplicate transfers are handled, and how to submit a cancellation or refund request.',
+      'Our zero-refund policy for voluntary cancellations and change of mind, with payment-error corrections, statutory consumer remedies, and the process for ending future enrollment.',
     highlights: [
-      'Refunds may be requested before first live class or paid portal access is granted.',
-      'Once paid class/portal access has been activated, monthly fees are non-refundable.',
-      'Verified duplicate payments or accidental overpayments are refunded in full.',
-      'No automatic recurring charges — simply do not renew next month to cancel.',
+      FINAL_SALE_DISCLOSURE,
+      'No 48-hour voluntary refund window, including before a first class or paid portal access.',
+      'Verified duplicate or excess payments are corrected separately; statutory rights remain intact.',
+      'No automatic recurring tuition charges — simply do not renew next month to cancel.',
     ],
     sections: [
       {
         id: 'before-access',
-        heading: '1. Refund Window Before First Class Access',
+        heading: '1. Zero-Refund Policy — All Valid Payments Final',
         paragraphs: [
-          'If you have submitted a fee payment and decide to withdraw before your first live class access or paid portal access is granted, you may request a refund within 48 hours of payment (and prior to class activation).',
-          'Approved pre-access refunds are returned to the original Pakistani bank account, Easypaisa, or JazzCash wallet after verification.',
+          FINAL_SALE_DISCLOSURE,
+          'Tuition fees, admission and enrollment fees, course fees, assessments and other paid academy services are non-refundable for voluntary cancellation, change of mind, non-attendance or withdrawal, even before the first class or portal access is granted. There is no voluntary cooling-off refund window under this policy.',
+          'Review your selected board, grade, course, subjects, fee, and payment details before transferring funds.',
+          FINAL_SALE_SCOPE,
         ],
       },
       {
         id: 'after-access',
-        heading: '2. No Refund After Access Is Granted',
+        heading: '2. Booklets, Downloads & Cancellation',
         paragraphs: [
-          'Because digital seats, live faculty schedules, downloadable study notes, and recorded lectures become immediately available upon approval, tuition fees are non-refundable once paid portal access or live class access has been granted for that billing month.',
-          'Partial refunds are not issued for missed live sessions, voluntary mid-month withdrawal, or account suspension caused by violating the Code of Conduct or Account Sharing Policy.',
+          'Valid booklet payments through Scholario, including PDF and physical copies, are final for change of mind or voluntary cancellation, whether or not the PDF was downloaded or the order was delivered. Confirm the title, edition, format and total before ordering. For physical orders arranged separately, confirm the seller’s delivery and return terms before paying.',
+          'Tuition is not prorated or refunded for missed sessions, voluntary mid-cycle withdrawal, or account suspension for a proven violation of academy rules, subject to applicable law.',
+          'Nothing in this policy excludes mandatory remedies for defective, damaged, incorrect or undelivered products, failure to supply paid services, or other consumer rights under applicable law. Contact the academy if the product or service was not supplied as agreed.',
         ],
       },
       {
         id: 'duplicate-wrong',
-        heading: '3. Duplicate or Wrong Payments',
+        heading: '3. Payment Errors & Mandatory Remedies',
         paragraphs: [
-          'Accidental duplicate transfers or verified overpayments are always eligible for a refund (or, if you prefer, can be credited toward your next month’s tuition).',
-          'Please share both transaction IDs/receipts with our finance team so we can reconcile the bank statement and process the return promptly.',
+          'A verified duplicate transfer, excess amount, or mistaken payment received by the academy is not a second valid purchase. We will reconcile the transaction, return any amount not owed, or apply a credit only with your agreement.',
+          'Please share the relevant transaction IDs and receipts with the verification desk. Valid payments are not refundable simply because the payer changes their mind.',
+          'Any refund, replacement, repair, or other remedy required by applicable law remains available. This policy does not limit a consumer’s right to raise a complaint or seek lawful redress.',
         ],
       },
       {
         id: 'how-to-cancel',
-        heading: '4. Cancellation & How to Request a Refund',
+        heading: '4. Ending Future Enrollment & Payment Support',
         paragraphs: [
-          'Scholario never stores debit/credit cards for auto-billing. To cancel future enrollment, simply do not submit a renewal payment for the following month.',
-          'To request an eligible refund or report a duplicate transfer, contact us with your full name, registered email, payment date, amount, and transaction screenshot:',
+          'Scholario never stores debit/credit cards for auto-billing. To end future enrollment, simply do not submit the next renewal payment. Ending future enrollment does not create a refund for a valid payment already made under this policy.',
+          'To report a payment error, non-delivery, a defective product or service, or another legally eligible remedy, contact us with your full name, registered email or order reference, payment date, amount, and transaction receipt:',
         ],
         bullets: [
           `Admin Email: ${POLICY_CONTACTS.adminEmail}`,
@@ -377,8 +408,8 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
           `WhatsApp: ${POLICY_CONTACTS.whatsappRaw}`,
         ],
         callout: {
-          title: 'Processing Time',
-          body: 'Eligible refunds are reviewed within 2 business days and transferred back within 5–7 working days once verified.',
+          title: 'Payment Corrections & Support',
+          body: 'Eligible corrections and remedies are reviewed within 2 business days. Verified amount returns are normally processed within 5–7 working days, subject to applicable law.',
           tone: 'info',
         },
       },
@@ -393,7 +424,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Code of Conduct',
     category: 'Classes & Conduct',
     icon: 'users',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'Expected standards of respect, academic honesty, and positive behavior inside live classes, chats, and academy spaces.',
     highlights: [
@@ -453,7 +484,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Live Classes & Recordings',
     category: 'Classes & Conduct',
     icon: 'video',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'Rules covering official class recordings, prohibition on student screen-recording or sharing, class timings, late joining, and access to missed class recordings.',
     highlights: [
@@ -514,7 +545,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Attendance & Tests',
     category: 'Classes & Conduct',
     icon: 'clipboard-check',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'Explains attendance expectations, weekly assessment schedules, free-tier testing limits, and fair testing rules on Scholario.',
     highlights: [
@@ -580,7 +611,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     highlights: [
       'Strictly one account per enrolled student — no sharing logins with friends or classmates.',
       'Simultaneous multi-device abuse or password distribution is monitored.',
-      'Violations result in a formal warning, temporary suspension, or permanent ban without refund.',
+      'Violations result in a formal warning, temporary suspension, or permanent ban without voluntary refund, subject to applicable law.',
     ],
     sections: [
       {
@@ -608,7 +639,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
         bullets: [
           'First Offense (Minor): Formal written warning and mandatory password reset / session logout.',
           'Repeated or Clear Account Sharing: Temporary account suspension pending administrative review.',
-          'Severe or Commercial Sharing (e.g. group sharing or reselling access): Permanent account termination without refund.',
+          'Severe or Commercial Sharing (e.g. group sharing or reselling access): Permanent account termination without voluntary refund, subject to applicable law.',
         ],
       },
     ],
@@ -622,7 +653,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Content & Copyright',
     category: 'Core Legal',
     icon: 'copyright',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'Protects SHS Virtual Academy’s notes, recorded lectures, tests, and platform materials against unauthorized copying, redistribution, or resale.',
     highlights: [
@@ -668,7 +699,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'AI Usage Policy',
     category: 'Safety, AI & Support',
     icon: 'bot',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'Guidelines for safely using Tango (our public landing page guide) and Sage AI (our in-portal student study assistant).',
     highlights: [
@@ -720,7 +751,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Child Safety & Parents',
     category: 'Safety, AI & Support',
     icon: 'heart-handshake',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'Our commitment to safeguarding students under 18, involving parents and guardians, maintaining safe teacher-student communication, and reporting any concern.',
     highlights: [
@@ -779,7 +810,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Complaints & Support',
     category: 'Safety, AI & Support',
     icon: 'message-square-warning',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'How students and parents can report technical issues, fee disputes, academic concerns, or formal complaints, along with expected response times and official contacts.',
     highlights: [
@@ -842,7 +873,7 @@ export const ACADEMY_POLICIES: PolicyDefinition[] = [
     shortTitle: 'Cookies & Local Storage',
     category: 'Core Legal',
     icon: 'cookie',
-    lastUpdated: POLICIES_LAST_UPDATED,
+    lastUpdated: ORIGINAL_POLICY_LAST_UPDATED,
     summary:
       'A short notice explaining how Scholario uses essential browser cookies and local storage to keep you signed in and remember your interface preferences.',
     highlights: [

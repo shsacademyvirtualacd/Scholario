@@ -1,6 +1,7 @@
 import { GUEST_RECOVERY_DOWNLOAD_LIMIT, isPremiumBooklet, bookletGrades, bookletGradeLabel, physicalPriceLabel, bookletDownloadName, PDF_PRICE, pdfPrice, physicalListPrice, saleEligible, BOOKLET_DISCOUNT_PERCENT, formatBookletPrice, recordedBookletAmount, verifiedBookletQuote, type BookletQuote } from './bookletPolicy';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { FINAL_SALE_DISCLOSURE } from '../../config/policies';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -98,6 +99,10 @@ function Checkout({
       </div>
       <p>{book.description}</p>
       <p>This checkout is for the PDF only. A physical copy costs {physicalPriceLabel(book.sku)} and is ordered separately.</p>
+      <aside className="bs-refund-notice" style={{padding:12,border:'1px solid #e5d9ac',borderRadius:12,background:'#fff9e6',color:'#543b12'}}>
+        <strong>Final sale · zero voluntary refunds</strong>
+        <p>{FINAL_SALE_DISCLOSURE} <Link to="/refund" target="_blank" rel="noopener noreferrer" style={{textDecoration:'underline',fontWeight:700}}>Read the Refund &amp; Cancellation Policy</Link> before paying.</p>
+      </aside>
       <h3>1. Transfer {formatBookletPrice(price)} to one wallet</h3>
       <div className="bs-wallet">
         {accounts.map((a) => (
@@ -575,6 +580,7 @@ function StoreSession() {
           <p>
             All booklets require separate payment, even with paid tuition. Downloads unlock only after payment approval. Guests can buy without signing in.
           </p>
+          <p>Final sale for voluntary cancellations. {FINAL_SALE_DISCLOSURE} <Link to="/refund" className="underline">Refund &amp; Cancellation Policy</Link>. For physical copies, confirm delivery and seller terms before payment.</p>
         </div>
         <BookStack />
       </div>
