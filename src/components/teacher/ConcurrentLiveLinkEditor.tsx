@@ -29,7 +29,7 @@ import {
   upsertSessionLink,
   deleteSessionLink,
 } from '../../lib/db';
-import { normalizeMeetingUrl } from '../../lib/meetingLinkValidation';
+import { normalizeMeetingUrl, reconcileMeetingLinkDrafts, type MeetingLinkDrafts } from '../../lib/meetingLinkValidation';
 import { getSlotSubject, formatTime12h } from '../../lib/scheduleUtils';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import { toast } from 'sonner';
@@ -57,7 +57,8 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
 }) => {
   const [linksMap, setLinksMap] = useState<Record<string, string | null>>({});
   const linksMapRef = React.useRef<Record<string, string | null>>({});
-  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<MeetingLinkDrafts>({ inputs: {}, conflicts: {} });
+  const { inputs, conflicts } = drafts;
   const [savingSlotId, setSavingSlotId] = useState<string | null>(null);
   const [errorSlotMap, setErrorSlotMap] = useState<Record<string, string | null>>({});
   const [successSlotMap, setSuccessSlotMap] = useState<Record<string, string | null>>({});
@@ -83,7 +84,6 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
       if (!active.current || seq !== readSequence.current) return;
       setReadError(false);
       const newMap: Record<string, string | null> = {};
-      const newInputs: Record<string, string> = {};
 
       slotIds.forEach((id) => {
         const row = records[id];
@@ -92,25 +92,12 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
         const url = !conflict ? normalizeMeetingUrl(row?.link_url) : null;
         if (conflict || (row?.link_url && !url)) setErrorSlotMap(previous => ({...previous,[id]:'The saved link no longer matches this class. Verify and save the correct link.'}));
         newMap[id] = url;
-        newInputs[id] = url || '';
       });
 
       const prevLinks = linksMapRef.current;
       linksMapRef.current = newMap;
       setLinksMap(newMap);
-      setInputs((prevInputs) => {
-        const merged: Record<string, string> = { ...newInputs };
-        Object.keys(prevInputs).forEach((key) => {
-          // Only preserve unsaved typing if the slot previously had NO link and still has NO link on the server
-          const hadServerLink = Boolean(prevLinks[key]);
-          const hasServerLink = Boolean(newMap[key]);
-          const isUnsavedDraft = prevInputs[key] && prevInputs[key] !== (prevLinks[key] || '');
-          if (isUnsavedDraft && !hadServerLink && !hasServerLink) {
-            merged[key] = prevInputs[key];
-          }
-        });
-        return merged;
-      });
+      setDrafts(previous => reconcileMeetingLinkDrafts(previous, prevLinks, newMap));
 
       onLinkUpdated?.(newMap);
     } catch (err) {
@@ -139,7 +126,7 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
 
   // Handle saving an individual class's link
   const handleSaveSlotLink = async (slot: ClassSlot) => {
-    if (saving.current || readError) return;
+    if (saving.current || readError || conflicts[slot.id]) return;
     saving.current = true;
     ++readSequence.current;
     const rawInput = inputs[slot.id] || '';
@@ -173,7 +160,7 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
         if (!active.current) return;
         linksMapRef.current = {...linksMapRef.current,[slot.id]:saved.link_url};
         setLinksMap((prev) => ({ ...prev, [slot.id]: saved.link_url }));
-        setInputs((prev) => ({ ...prev, [slot.id]: finalUrl }));
+        setDrafts(prev => ({ inputs: { ...prev.inputs, [slot.id]: finalUrl }, conflicts: { ...prev.conflicts, [slot.id]: false } }));
         setSuccessSlotMap((prev) => ({ ...prev, [slot.id]: 'Link active' }));
         toast.success(`Live link saved for ${subj}`);
         onLinkUpdated?.({ ...linksMap, [slot.id]: finalUrl });
@@ -183,7 +170,7 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
         if (!active.current) return;
         linksMapRef.current = {...linksMapRef.current,[slot.id]:null};
         setLinksMap((prev) => ({ ...prev, [slot.id]: null }));
-        setInputs((prev) => ({ ...prev, [slot.id]: '' }));
+        setDrafts(prev => ({ inputs: { ...prev.inputs, [slot.id]: '' }, conflicts: { ...prev.conflicts, [slot.id]: false } }));
         setSuccessSlotMap((prev) => ({ ...prev, [slot.id]: 'Link removed' }));
         toast.info(`Live link removed for ${subj}`);
         onLinkUpdated?.({ ...linksMap, [slot.id]: null });
@@ -201,7 +188,7 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
 
   // Handle removing a link for a slot
   const handleRemoveSlotLink = async (slot: ClassSlot) => {
-    if (saving.current || readError) return;
+    if (saving.current || readError || conflicts[slot.id]) return;
     saving.current = true;
     ++readSequence.current;
     setSavingSlotId(slot.id);
@@ -212,7 +199,7 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
       if (!active.current) return;
       linksMapRef.current = {...linksMapRef.current,[slot.id]:null};
       setLinksMap((prev) => ({ ...prev, [slot.id]: null }));
-      setInputs((prev) => ({ ...prev, [slot.id]: '' }));
+      setDrafts(prev => ({ inputs: { ...prev.inputs, [slot.id]: '' }, conflicts: { ...prev.conflicts, [slot.id]: false } }));
       toast.info(`Link removed for ${subj}`);
       onLinkUpdated?.({ ...linksMap, [slot.id]: null });
     } catch (err: any) {
@@ -365,7 +352,7 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
                     </div>
                     <button
                       onClick={() => handleRemoveSlotLink(slot)}
-                      disabled={savingSlotId !== null || readError}
+                      disabled={savingSlotId !== null || readError || Boolean(conflicts[slot.id])}
                       className="p-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer shrink-0"
                       title={`Remove link for ${subj}`}
                       aria-label={`Remove link for ${subj}`}
@@ -386,15 +373,20 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
                     type="text"
                     placeholder={`Paste link for ${subj}...`}
                     value={inputValue}
-                    onChange={(e) =>
-                      setInputs((prev) => ({ ...prev, [slot.id]: e.target.value }))
-                    }
+                    disabled={isSlotSaving}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setDrafts(prev => ({
+                        inputs: { ...prev.inputs, [slot.id]: value },
+                        conflicts: { ...prev.conflicts, [slot.id]: Boolean(prev.conflicts[slot.id] && value !== (linksMapRef.current[slot.id] || '')) },
+                      }));
+                    }}
                     onKeyDown={(e) => e.key === 'Enter' && handleSaveSlotLink(slot)}
                     className="flex-1 h-12 text-xs sm:text-sm px-3 bg-white border border-violet-200 rounded-xl focus:outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-500/20 text-[#1E1B2E] placeholder:text-slate-400 font-medium"
                   />
                   <button
                     onClick={() => handleSaveSlotLink(slot)}
-                    disabled={savingSlotId !== null || readError}
+                    disabled={savingSlotId !== null || readError || Boolean(conflicts[slot.id])}
                     className="w-full min-[400px]:w-auto h-12 px-4 bg-violet-600 hover:bg-violet-700 active:scale-[0.98] text-white text-xs font-black rounded-xl transition-all shadow-xs cursor-pointer interactive disabled:opacity-50 shrink-0 flex items-center justify-center gap-1.5"
                     title={`Save link for ${subj}`}
                   >
@@ -411,6 +403,21 @@ const OccurrenceLinkEditor: React.FC<ConcurrentLiveLinkEditorProps> = ({
                     )}
                   </button>
                 </div>
+
+                {conflicts[slot.id] && (
+                  <div role="alert" className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                    <p>The saved link changed while you were editing. Your draft is preserved. Choose which to use before saving.</p>
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      <button type="button" className="font-bold underline" onClick={() => setDrafts(prev => ({
+                        inputs: { ...prev.inputs, [slot.id]: linksMapRef.current[slot.id] || '' },
+                        conflicts: { ...prev.conflicts, [slot.id]: false },
+                      }))}>Use saved link</button>
+                      <button type="button" className="font-bold underline" onClick={() => setDrafts(prev => ({
+                        ...prev, conflicts: { ...prev.conflicts, [slot.id]: false },
+                      }))}>Keep my draft</button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Inline Error / Success Messages */}
                 {slotError && (

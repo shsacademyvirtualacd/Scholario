@@ -28,3 +28,37 @@ export function validateMeetingSlot(slot: { id: string; offering_id?: string | n
   }
   return currentOffering;
 }
+
+export type MeetingLinkScope = 'both' | 'session_only' | 'slot_default';
+
+export function getMeetingLinkScope(scope: MeetingLinkScope) {
+  return {
+    applyToSessionDate: scope === 'both' || scope === 'session_only',
+    applyToRecurringSlot: scope === 'both' || scope === 'slot_default',
+  };
+}
+
+export interface MeetingLinkDrafts {
+  inputs: Record<string, string>;
+  conflicts: Record<string, boolean>;
+}
+
+/** Reconcile only the current occurrence. Never replace dirty typing on refresh. */
+export function reconcileMeetingLinkDrafts(
+  drafts: MeetingLinkDrafts,
+  previous: Record<string, string | null>,
+  current: Record<string, string | null>,
+): MeetingLinkDrafts {
+  const inputs: Record<string, string> = {};
+  const conflicts: Record<string, boolean> = {};
+  for (const [id, saved] of Object.entries(current)) {
+    const oldValue = previous[id] || '';
+    const newValue = saved || '';
+    const draft = drafts.inputs[id];
+    const dirty = draft !== undefined && draft !== oldValue;
+    const retain = dirty && draft !== newValue;
+    inputs[id] = retain ? draft : newValue;
+    if (retain && (drafts.conflicts[id] || oldValue !== newValue)) conflicts[id] = true;
+  }
+  return { inputs, conflicts };
+}
