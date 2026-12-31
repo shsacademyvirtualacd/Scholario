@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Shield, Scale, Calendar, Mail, Phone } from 'lucide-react';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
+import { FINAL_SALE_DISCLOSURE, FINAL_SALE_SCOPE, POLICIES_LAST_UPDATED } from '../../config/policies';
 
 interface LegalModalProps {
   type: 'privacy' | 'terms' | null;
@@ -101,7 +102,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ type, onClose }) => {
                 <Calendar size={12} />
                 <span>Effective: July 07, 2026</span>
                 <span className="text-[#D4D4D4]">•</span>
-                <span>Updated: July 06, 2026</span>
+                <span>Updated: {type === 'terms' ? POLICIES_LAST_UPDATED : 'July 06, 2026'}</span>
               </div>
             </div>
           </div>
@@ -543,7 +544,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ type, onClose }) => {
                     <li>Scholario currently supports a <strong>manual fee verification process</strong>: you make a payment via bank transfer or a mobile wallet (Easypaisa/JazzCash) directly to the Academy's designated account, then submit confirmation (e.g. a receipt or transaction reference) through the Platform for admin review.</li>
                     <li>Fee status shown on the Platform (paid, pending, overdue) reflects the Academy admin's verification of the payment, not an automated transaction. There may be a delay between your payment and its reflection on the Platform.</li>
                     <li>Scholario does not process, hold, or have custody of funds — all money moves directly between the payer and the Academy's bank/wallet account.</li>
-                    <li>Refunds, fee disputes, or payment corrections are governed by the Academy's own fee policy, not by Scholario as a platform.</li>
+                    <li><strong>Final sale:</strong> {FINAL_SALE_DISCLOSURE} This applies to tuition, academy services, and booklet purchases through Scholario. {FINAL_SALE_SCOPE} See the <a href="/refund" target="_blank" rel="noopener noreferrer" className="underline font-bold">Refund &amp; Cancellation Policy</a> for payment corrections and remedies.</li>
                     <li>A payment gateway (e.g. JazzCash/Easypaisa API integration) may be introduced in the future; these Terms will be updated accordingly when that occurs.</li>
                   </ul>
                 </section>
