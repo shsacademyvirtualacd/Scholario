@@ -2,6 +2,7 @@ import { subjectRate, monthlyDefaultFee } from './tuitionPolicy';
 import { readCompleteDirectory,mergeRosterDirectory } from './adminDirectory';
 import { resolveVerifiedPaymentDestination,checkoutWhatsAppNumber,parseWholeRupee } from './checkoutPresentation';
 import { noteDownloadName } from './noteDownloadName';
+import { normalizeMeetingUrl, validateMeetingSlot } from './meetingLinkValidation';
 import { captureSubmissionReview, submissionFileReviewKey, submissionFileReviewQuery, type SubmissionReview } from './submissionReview';
 // ─────────────────────────────────────────────────────────────────────────────
 // Central Data Service
@@ -838,77 +839,37 @@ export async function getSessionLinksForDates(sessionDates: string[]): Promise<C
 
 /** Get a specific session link for a given slot and date, with offeringId and live_sessions fallback */
 export async function getSessionLink(
-  slotId: string, 
+  slotId: string,
   sessionDate: string,
   offeringId?: string | null
 ): Promise<ClassSessionLink | null> {
-  try {
-    // 1. Direct query on class_session_links by slot_id + session_date (live columns: link_url, created_by)
-    const { data, error } = await (supabase as any)
-      .from('class_session_links')
-      .select('*')
-      .eq('slot_id', slotId)
-      .eq('session_date', sessionDate)
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      console.warn('[db:getSessionLink] slot query error:', error.message);
+  const { data, error } = await (supabase as any)
+    .from('class_session_links')
+    .select('*')
+    .eq('slot_id', slotId)
+    .eq('session_date', sessionDate)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error('Meeting link could not be checked. Please retry.');
+  if (data?.link_url) {
+    if ((offeringId !== undefined && data.offering_id && data.offering_id !== offeringId) || !normalizeMeetingUrl(data.link_url)) {
+      throw new Error('Saved link needs correction for this class.');
     }
-
-    if (data?.link_url && data.link_url.trim().length > 0) {
-      return data as ClassSessionLink;
-    }
-
-    // 2. Query by offering_id on class_session_links if available
-    if (offeringId) {
-      const { data: offData } = await (supabase as any)
-        .from('class_session_links')
-        .select('*')
-        .eq('offering_id', offeringId)
-        .eq('session_date', sessionDate)
-        .limit(1)
-        .maybeSingle();
-
-      if (offData?.link_url && offData.link_url.trim().length > 0) {
-        return offData as ClassSessionLink;
-      }
-    }
-
-    // 3. Check live_sessions table for active link
-    try {
-      let liveQuery = (supabase as any)
-        .from('live_sessions')
-        .select('*')
-        .eq('session_date', sessionDate);
-
-      if (offeringId) {
-        liveQuery = liveQuery.or(`slot_id.eq.${slotId},offering_id.eq.${offeringId},session_key.eq.${slotId}_${sessionDate}`);
-      } else {
-        liveQuery = liveQuery.or(`slot_id.eq.${slotId},session_key.eq.${slotId}_${sessionDate}`);
-      }
-
-      const { data: liveData } = await liveQuery.maybeSingle();
-      if (liveData?.class_link && liveData.class_link.trim().length > 0) {
-        return {
-          id: liveData.id || `live_${slotId}`,
-          slot_id: slotId,
-          offering_id: offeringId || liveData.offering_id,
-          session_date: sessionDate,
-          link_url: liveData.class_link.trim(),
-          created_at: liveData.created_at || new Date().toISOString(),
-          updated_at: liveData.updated_at || new Date().toISOString(),
-        } as ClassSessionLink;
-      }
-    } catch (liveErr) {
-      console.warn('[db:getSessionLink] live_sessions check warning:', liveErr);
-    }
-
-    return (data as ClassSessionLink) || null;
-  } catch (err) {
-    console.warn('[db:getSessionLink] catch error:', err);
-    return null;
+    return data as ClassSessionLink;
   }
+  const live = await (supabase as any).from('live_sessions').select('*')
+    .eq('session_date', sessionDate)
+    .or(`slot_id.eq.${slotId},session_key.eq.${slotId}_${sessionDate}`)
+    .neq('status','ended').order('updated_at',{ascending:false}).limit(1).maybeSingle();
+  if (live.error) throw new Error('Meeting link could not be checked. Please retry.');
+  const row=live.data;
+  if (row?.class_link && normalizeMeetingUrl(row.class_link) &&
+      (!row.slot_id || row.slot_id === slotId) &&
+      (offeringId === undefined || !row.offering_id || row.offering_id === offeringId)) {
+    return {id:row.id,slot_id:slotId,offering_id:row.offering_id,session_date:sessionDate,
+      link_url:row.class_link,created_at:row.created_at,updated_at:row.updated_at} as ClassSessionLink;
+  }
+  return null;
 }
 
 /** Get session links for multiple slots on a given date in a single query */
@@ -917,25 +878,17 @@ export async function getSessionLinksForSlots(
   sessionDate: string
 ): Promise<Record<string, ClassSessionLink>> {
   if (!slotIds || slotIds.length === 0) return {};
-  try {
-    const { data, error } = await (supabase as any)
-      .from('class_session_links')
-      .select('*')
-      .in('slot_id', slotIds)
-      .eq('session_date', sessionDate);
-    if (error) {
-      console.warn('[db:getSessionLinksForSlots] warning:', error.message);
-      return {};
-    }
-    const map: Record<string, ClassSessionLink> = {};
-    (data || []).forEach((row: ClassSessionLink) => {
-      map[row.slot_id] = row;
-    });
-    return map;
-  } catch (err) {
-    console.warn('[db:getSessionLinksForSlots] catch error:', err);
-    return {};
-  }
+  const { data, error } = await (supabase as any)
+    .from('class_session_links')
+    .select('*')
+    .in('slot_id', slotIds)
+    .eq('session_date', sessionDate);
+  if (error) throw new Error('Meeting links could not be checked. Please retry.');
+  const map: Record<string, ClassSessionLink> = {};
+  (data || []).forEach((row: ClassSessionLink) => {
+    if (slotIds.includes(row.slot_id) && row.session_date === sessionDate) map[row.slot_id] = row;
+  });
+  return map;
 }
 
 const isUuidValue = (val?: string | null): val is string =>
@@ -962,11 +915,15 @@ export async function upsertSessionLink(
     substituteTeacherName?: string | null;
   }
 ): Promise<ClassSessionLink> {
-  const trimmed = linkUrl.trim();
+  const trimmed = normalizeMeetingUrl(linkUrl);
+  if (!trimmed) throw new Error('Enter a valid meeting link (HTTP or HTTPS URL).');
+  const current = await (supabase as any).from('class_slots').select('id,offering_id,day_of_week,is_cancelled').eq('id',slotId).maybeSingle();
+  if (current.error) throw new Error('Class schedule could not be verified. Please retry.');
+  const verifiedOffering = validateMeetingSlot(current.data, slotId, sessionDate, offeringId);
   const nowIso = new Date().toISOString();
   const validCreatedBy = isUuidValue(createdBy) ? createdBy.trim() : null;
   const validUpdatedBy = isUuidValue(options?.updatedBy) ? options!.updatedBy!.trim() : validCreatedBy;
-  const validOfferingId = isUuidValue(offeringId) ? offeringId.trim() : null;
+  const validOfferingId = verifiedOffering;
   const validSubTeacherId = isUuidValue(options?.substituteTeacherId) ? options!.substituteTeacherId!.trim() : null;
 
   const basePayload: any = {
@@ -975,7 +932,7 @@ export async function upsertSessionLink(
     link_url: trimmed,
     updated_at: nowIso,
   };
-  if (validOfferingId) basePayload.offering_id = validOfferingId;
+  basePayload.offering_id = validOfferingId;
   if (validCreatedBy) basePayload.created_by = validCreatedBy;
 
   const fullPayload: any = {
@@ -1038,6 +995,7 @@ export async function upsertSessionLink(
   }
 
   const savedLink = throwOnError(data, error, 'upsertSessionLink') as ClassSessionLink;
+  if (savedLink.slot_id !== slotId || savedLink.session_date !== sessionDate || (savedLink.offering_id || null) !== validOfferingId || normalizeMeetingUrl(savedLink.link_url) !== trimmed) throw new Error('Meeting link save could not be verified. Reload the timetable.');
 
   await triggerLiveSession({slotId, sessionDate, linkUrl: trimmed, offeringId: validOfferingId, teacherId: validSubTeacherId || validCreatedBy});
   return savedLink;
@@ -1057,7 +1015,11 @@ export async function upsertSessionLinkBatch(
     substituteTeacherName?: string | null;
   }
 ): Promise<ClassSessionLink[]> {
-  const trimmed = linkUrl.trim();
+  if (!slotIds.length) return [];
+  const trimmed = normalizeMeetingUrl(linkUrl);
+  if (!trimmed) throw new Error('Enter a valid meeting link (HTTP or HTTPS URL).');
+  const current = await (supabase as any).from('class_slots').select('id,offering_id,day_of_week,is_cancelled').in('id',slotIds);
+  if (current.error) throw new Error('Class schedule could not be verified. Please retry.');
   const nowIso = new Date().toISOString();
   const metaMap = new Map(slotsMetadata.map(m => [m.slotId, m.offeringId]));
   const validCreatedBy = isUuidValue(createdBy) ? createdBy.trim() : null;
@@ -1065,14 +1027,16 @@ export async function upsertSessionLinkBatch(
   const validSubTeacherId = isUuidValue(options?.substituteTeacherId) ? options!.substituteTeacherId!.trim() : null;
 
   const basePayloads = slotIds.map(slotId => {
-    const offeringId = metaMap.get(slotId);
+    const slot = (current.data || []).find((row: any) => row.id === slotId);
+    const offeringId = validateMeetingSlot(slot, slotId, sessionDate, metaMap.get(slotId));
+    metaMap.set(slotId, offeringId);
     const payload: any = {
       slot_id: slotId,
       session_date: sessionDate,
       link_url: trimmed,
       updated_at: nowIso,
     };
-    if (isUuidValue(offeringId)) payload.offering_id = offeringId.trim();
+    payload.offering_id = offeringId;
     if (validCreatedBy) payload.created_by = validCreatedBy;
     return payload;
   });
@@ -1108,6 +1072,7 @@ export async function upsertSessionLinkBatch(
   }
 
   const savedLinks = throwOnError(data, error, 'upsertSessionLinkBatch') as ClassSessionLink[];
+  if (savedLinks.length !== slotIds.length || !slotIds.every(id => savedLinks.some(row => row.slot_id === id && row.session_date === sessionDate && (row.offering_id || null) === metaMap.get(id) && normalizeMeetingUrl(row.link_url) === trimmed))) throw new Error('One or more meeting link saves could not be verified. Reload the timetable.');
 
   await Promise.all(slotIds.map(slotId => triggerLiveSession({slotId, sessionDate, linkUrl: trimmed,
     offeringId: metaMap.get(slotId), teacherId: options?.substituteTeacherId || createdBy})));
@@ -1140,7 +1105,14 @@ export async function adminOverrideClassLink(params: {
   classId?: string | null;
   streamId?: string | null;
 }): Promise<{ sessionLink?: ClassSessionLink; slot?: ClassSlot }> {
-  const trimmed = params.linkUrl.trim();
+  const raw = params.linkUrl.trim();
+  const trimmed = raw ? normalizeMeetingUrl(raw) : '';
+  if (raw && !trimmed) throw new Error('Enter a valid meeting link (HTTP or HTTPS URL).');
+  if (params.applyToRecurringSlot && trimmed) {
+    const current = await (supabase as any).from('class_slots').select('id,offering_id,day_of_week,is_cancelled').eq('id',params.slotId).maybeSingle();
+    if (current.error || !params.sessionDate) throw new Error('Class schedule could not be verified. Please retry.');
+    validateMeetingSlot(current.data, params.slotId, params.sessionDate, params.offeringId);
+  }
   const nowIso = new Date().toISOString();
   let resultSessionLink: ClassSessionLink | undefined;
   let resultSlot: ClassSlot | undefined;
@@ -1182,11 +1154,10 @@ export async function adminOverrideClassLink(params: {
       .eq('id', params.slotId)
       .select()
       .single();
-    if (error) {
-      console.warn('[adminOverrideClassLink] slot update error:', error);
-    } else {
-      resultSlot = data as ClassSlot;
+    if (error || !data || data.id !== params.slotId || (data.room_or_link || null) !== (trimmed || null)) {
+      throw new Error('Recurring meeting link update could not be verified. Check the timetable before retrying.');
     }
+    resultSlot = data as ClassSlot;
   }
 
   // 3. Optional notification to students
@@ -1196,7 +1167,7 @@ export async function adminOverrideClassLink(params: {
       const timeInfo = params.slotTimeDisplay ? ` (${params.slotTimeDisplay})` : '';
       await createAnnouncement({
         title: `Class Link Updated: ${params.subjectName || 'Class'}`,
-        body: `The meeting link for ${params.subjectName || 'your class'}${timeInfo}${params.sessionDate ? ` on ${params.sessionDate}` : ''} has been updated by administration.${subInfo} Join here: ${trimmed}`,
+        body: `The meeting link for ${params.subjectName || 'your class'}${timeInfo}${params.sessionDate ? ` on ${params.sessionDate}` : ''} has been updated by administration.${subInfo} Open your class schedule to join at the scheduled time.`,
         severity: 'crucial',
         scope: params.classId ? 'class' : 'system',
         class_id: params.classId || null,

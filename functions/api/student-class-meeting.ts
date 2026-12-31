@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { normalizeMeetingUrl } from '../../src/lib/meetingLinkValidation';
+export { normalizeMeetingUrl } from '../../src/lib/meetingLinkValidation';
 
 export interface StudentClassMeetingEnv {
   SUPABASE_URL?: string;
@@ -12,24 +14,6 @@ export interface StudentClassMeetingEnv {
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function normalizeMeetingUrl(value: unknown): string | null {
-  const s = String(value || '').trim();
-  if (!s || /[\s\\]/.test(s)) return null;
-  try {
-    const candidate = /^https?:\/\//i.test(s)
-      ? s
-      : /^[a-z0-9.-]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(s)
-        ? `https://${s}`
-        : '';
-    if (!candidate) return null;
-    const href = new URL(candidate);
-    return /^https?:$/.test(href.protocol) && href.hostname && !href.username && !href.password
-      ? href.href
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function parseTimeSeconds(value: unknown): number {
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(String(value || '').trim());
@@ -213,6 +197,9 @@ export async function handleStudentClassMeeting(
     const start = parseTimeSeconds(slot.start_time);
     const end = parseTimeSeconds(slot.end_time);
 
+    const occurrenceDate = new Date(requestedDate + 'T00:00:00Z');
+    if (!Number.isFinite(occurrenceDate.getTime()) || occurrenceDate.toISOString().slice(0, 10) !== requestedDate || (occurrenceDate.getUTCDay() + 6) % 7 !== Number(slot.day_of_week)) return respond({}, 400);
+
     if (
       slot.is_cancelled ||
       requestedDate < todayDate ||
@@ -222,11 +209,11 @@ export async function handleStudentClassMeeting(
     }
 
     // Lookup saved link across class_session_links (slot_id -> authorized offering_id) -> live_sessions -> class_slots.room_or_link
-    let sessionRecord: { link_url?: string | null; substitute_teacher_name?: string | null } | null = null;
+    let sessionRecord: { offering_id?: string | null; link_url?: string | null; substitute_teacher_name?: string | null } | null = null;
     {
       const fullRes = await db
         .from('class_session_links')
-        .select('link_url,substitute_teacher_name')
+        .select('offering_id,link_url,substitute_teacher_name')
         .eq('slot_id', slotId)
         .eq('session_date', requestedDate)
         .limit(1)
@@ -237,7 +224,7 @@ export async function handleStudentClassMeeting(
       } else if (/substitute_teacher_name|42703|PGRST204/i.test(String(fullRes.error.message || fullRes.error.code || ''))) {
         const baseRes = await db
           .from('class_session_links')
-          .select('link_url')
+          .select('offering_id,link_url')
           .eq('slot_id', slotId)
           .eq('session_date', requestedDate)
           .limit(1)
@@ -249,54 +236,36 @@ export async function handleStudentClassMeeting(
       }
     }
 
-    // Safe fallback: if student is authorized for slot.offering_id and slot_id row is absent, check offering_id on same date
-    if (!normalizeMeetingUrl(sessionRecord?.link_url) && slot.offering_id) {
-      const offRes = await db
-        .from('class_session_links')
-        .select('link_url,substitute_teacher_name')
-        .eq('offering_id', slot.offering_id)
-        .eq('session_date', requestedDate)
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!offRes.error && offRes.data?.link_url) {
-        sessionRecord = offRes.data;
-      } else if (
-        offRes.error &&
-        /substitute_teacher_name|42703|PGRST204/i.test(String(offRes.error.message || offRes.error.code || ''))
-      ) {
-        const baseOffRes = await db
-          .from('class_session_links')
-          .select('link_url')
-          .eq('offering_id', slot.offering_id)
-          .eq('session_date', requestedDate)
-          .limit(1)
-          .maybeSingle();
-        if (!baseOffRes.error && baseOffRes.data?.link_url) {
-          sessionRecord = baseOffRes.data;
-        }
-      }
+    // An offering may have multiple separate classes on one date. Never
+    // substitute a different slot's link, or show a stale link after reassignment.
+    if (sessionRecord?.offering_id && sessionRecord.offering_id !== slot.offering_id) {
+      return respond({ hasLink: false, link: null, teacher: null, reason: 'schedule_conflict' }, 409);
     }
 
     let liveSessionUrl: string | null = null;
     const sessionLinkUrl = normalizeMeetingUrl(sessionRecord?.link_url);
+    if (sessionRecord?.link_url && !sessionLinkUrl) {
+      return respond({ hasLink: false, link: null, teacher: null, reason: 'invalid_link' }, 409);
+    }
     if (!sessionLinkUrl) {
-      const orFilter = slot.offering_id
-        ? `slot_id.eq.${slotId},offering_id.eq.${slot.offering_id},session_key.eq.${slotId}_${requestedDate}`
-        : `slot_id.eq.${slotId},session_key.eq.${slotId}_${requestedDate}`;
       const liveRes = await db
         .from('live_sessions')
-        .select('class_link,status')
+        .select('class_link,status,offering_id,slot_id')
         .eq('session_date', requestedDate)
-        .or(orFilter)
+        .or(`slot_id.eq.${slotId},session_key.eq.${slotId}_${requestedDate}`)
         .neq('status', 'ended')
+        .order('updated_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
-      if (!liveRes.error && liveRes.data?.class_link) {
-        liveSessionUrl = normalizeMeetingUrl(liveRes.data.class_link);
+      if (liveRes.error) throw liveRes.error;
+      if (liveRes.data?.offering_id && liveRes.data.offering_id !== slot.offering_id) {
+        return respond({ hasLink: false, link: null, teacher: null, reason: 'schedule_conflict' }, 409);
       }
+      if (liveRes.data?.slot_id && liveRes.data.slot_id !== slotId) {
+        return respond({ hasLink: false, link: null, teacher: null, reason: 'schedule_conflict' }, 409);
+      }
+      liveSessionUrl = normalizeMeetingUrl(liveRes.data?.class_link);
     }
 
     const slotFallbackUrl = normalizeMeetingUrl(slot.room_or_link);

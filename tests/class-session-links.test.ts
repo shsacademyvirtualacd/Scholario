@@ -7,7 +7,7 @@ import {
   normalizeMeetingUrl,
   type StudentClassMeetingEnv,
 } from '../functions/api/student-class-meeting';
-import { upsertSessionLink } from '../src/lib/db';
+import { adminOverrideClassLink, upsertSessionLink } from '../src/lib/db';
 
 const SUPABASE_URL = 'https://fixture.supabase.co';
 const STUDENT_ID = '11111111-1111-4111-8111-111111111111';
@@ -39,6 +39,7 @@ interface MockMeetingState {
   sessionLinks: Map<string, Record<string, any>>;
   liveSessions: Map<string, Record<string, any>>;
   missingAuditColumns?: boolean;
+  rejectSlotWrite?: boolean;
 }
 
 function setupMockFetch(t: TestContext, state: MockMeetingState) {
@@ -104,6 +105,7 @@ function setupMockFetch(t: TestContext, state: MockMeetingState) {
     }
 
     if (url.pathname === '/rest/v1/class_slots') {
+      if (method === 'PATCH' && state.rejectSlotWrite) return Response.json({code:'42501',message:'fixture denied write'},{status:403});
       return respondRest(state.slot ?? null);
     }
 
@@ -160,7 +162,9 @@ function setupMockFetch(t: TestContext, state: MockMeetingState) {
 
       const slotFilter = url.searchParams.get('slot_id')?.replace(/^eq\./, '') || '';
       const dateFilter = url.searchParams.get('session_date')?.replace(/^eq\./, '') || '';
-      const row = state.sessionLinks.get(`${slotFilter}:${dateFilter}`) || null;
+      const offeringFilter = url.searchParams.get('offering_id')?.replace(/^eq\./, '') || '';
+      const row = slotFilter ? state.sessionLinks.get(`${slotFilter}:${dateFilter}`) || null :
+        Array.from(state.sessionLinks.values()).find(item => item.session_date === dateFilter && item.offering_id === offeringFilter) || null;
       return respondRest(row);
     }
 
@@ -171,8 +175,10 @@ function setupMockFetch(t: TestContext, state: MockMeetingState) {
         return respondRest(first);
       }
       const dateFilter = url.searchParams.get('session_date')?.replace(/^eq\./, '') || '';
+      const or = url.searchParams.get('or') || '';
       const matching = Array.from(state.liveSessions.values()).find(
-        (item) => item.session_date === dateFilter && item.status !== 'ended'
+        item => item.session_date === dateFilter && item.status !== 'ended' &&
+          (or.includes(`slot_id.eq.${item.slot_id}`) || (item.session_key && or.includes(`session_key.eq.${item.session_key}`)) || (item.offering_id && or.includes(`offering_id.eq.${item.offering_id}`)))
       );
       return respondRest(matching || null);
     }
@@ -370,4 +376,63 @@ test('server.ts registers GET /api/student-class-meeting and StudentClassCard fe
   assert.ok(!cardSource.includes('if (!joinWindow || !studentId'), 'fetchLink must not abort before joinWindow');
   assert.match(cardSource, /body\.hasLink/);
   assert.match(cardSource, /else if|\) : hasLink \?/);
+});
+
+test('a stale teacher timetable cannot save a link against a different current offering', async t => {
+  const state = makeBaseState();
+  const { upsertPayloads } = setupMockFetch(t, state);
+  const wrongOffering = '99999999-9999-4999-8999-999999999999';
+  await assert.rejects(upsertSessionLink(SLOT_ID, '2026-12-16',
+    'https://meet.google.com/fixture-incorrect', wrongOffering, TEACHER_ID),
+    /schedule.*changed|offering/i);
+  assert.equal(upsertPayloads.length, 0);
+});
+
+test('a mismatched saved offering is a visible link conflict, never a join URL', async t => {
+  const state = makeBaseState();
+  state.sessionLinks.set(`${SLOT_ID}:2026-12-16`, {
+    slot_id: SLOT_ID, session_date: '2026-12-16',
+    offering_id: '99999999-9999-4999-8999-999999999999',
+    link_url: 'https://meet.google.com/fixture-incorrect',
+  });
+  setupMockFetch(t, state);
+  const response = await callMeeting('2026-12-16','2026-12-16T11:10:00.000Z');
+  assert.equal(response.status,409);
+  assert.equal((await response.json()).link,null);
+});
+
+test('malformed teacher input cannot be persisted as a supposedly ready link', async t=>{
+  const {upsertPayloads}=setupMockFetch(t,makeBaseState());
+  await assert.rejects(upsertSessionLink(SLOT_ID,'2026-12-16','https://not a URL',OFFERING_ID,TEACHER_ID),/valid.*link|URL/i);
+  assert.equal(upsertPayloads.length,0);
+});
+
+test('a distinct same-offering session does not replace an unpublished slot link', async t=>{
+  const state=makeBaseState();
+  const otherSlot='99999999-9999-4999-8999-999999999999';
+  state.sessionLinks.set(`${otherSlot}:2026-12-16`,{slot_id:otherSlot,offering_id:OFFERING_ID,session_date:'2026-12-16',link_url:'https://meet.google.com/fixture-other'});
+  state.liveSessions.set(`${otherSlot}:2026-12-16`,{slot_id:otherSlot,offering_id:OFFERING_ID,session_date:'2026-12-16',status:'live',session_key:`${otherSlot}_2026-12-16`,class_link:'https://meet.google.com/fixture-other'});
+  setupMockFetch(t,state);
+  const response=await callMeeting('2026-12-16','2026-12-16T11:10:00.000Z');
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{hasLink:false,link:null,teacher:null});
+});
+test('wrong date cannot be published and the correct occurrence still respects the join window',async t=>{
+  const state=makeBaseState();
+  const {upsertPayloads}=setupMockFetch(t,state);
+  await assert.rejects(upsertSessionLink(SLOT_ID,'2026-12-17','https://meet.google.com/fixture-next',OFFERING_ID,TEACHER_ID),/correct session date/i);
+  assert.equal(upsertPayloads.length,0);
+  await upsertSessionLink(SLOT_ID,'2026-12-16','https://meet.google.com/fixture-right',OFFERING_ID,TEACHER_ID);
+  const before=await callMeeting('2026-12-16','2026-12-16T10:49:59.000Z');
+  assert.deepEqual(await before.json(),{hasLink:true,link:null,teacher:null});
+  const live=await callMeeting('2026-12-16','2026-12-16T10:50:00.000Z');
+  assert.equal((await live.json()).link,'https://meet.google.com/fixture-right');
+  const end=await callMeeting('2026-12-16','2026-12-16T12:00:00.000Z');
+  assert.equal((await end.json()).link,null);
+});
+
+test('admin recurring link write failure is not reported as successful',async t=>{
+  const state=makeBaseState({rejectSlotWrite:true});
+  setupMockFetch(t,state);
+  await assert.rejects(adminOverrideClassLink({slotId:SLOT_ID,sessionDate:'2026-12-16',linkUrl:'https://meet.google.com/fixture-admin',applyToRecurringSlot:true,offeringId:OFFERING_ID}),/could not be verified/i);
 });

@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import PortalModal from '../../common/PortalModal';
 import { useAuth } from '../../../features/auth/AuthContext';
 import { adminOverrideClassLink, getSessionLink, deleteSessionLink } from '../../../lib/db';
+import { normalizeMeetingUrl } from '../../../lib/meetingLinkValidation';
 import { formatTime12h, getPKTNow, getClosestDateForDayOfWeek } from '../../../lib/scheduleUtils';
 import type { ClassSlot, ClassSessionLink, Teacher } from '../../../types';
 
@@ -58,6 +59,8 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
   const [notifyStudents, setNotifyStudents] = useState<boolean>(true);
 
   const [isLoadingSessionLink, setIsLoadingSessionLink] = useState(false);
+  const [linkReadError,setLinkReadError]=useState('');
+  const [readRevision,setReadRevision]=useState(0);
   const [existingSessionLink, setExistingSessionLink] = useState<ClassSessionLink | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
@@ -80,8 +83,11 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
 
     let isMounted = true;
     setIsLoadingSessionLink(true);
+    setLinkReadError('');
+    setExistingSessionLink(null);
+    setLinkUrl('');
 
-    getSessionLink(slot.id, sessionDate)
+    getSessionLink(slot.id, sessionDate, slot.offering_id || null)
       .then((rec) => {
         if (!isMounted) return;
         setExistingSessionLink(rec);
@@ -97,7 +103,8 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
         }
       })
       .catch((err) => {
-        console.warn('[AdminClassLinkModal] fetch session link error:', err);
+        if (!isMounted) return;
+        setLinkReadError(err instanceof Error ? err.message : 'Could not check the meeting link.');
       })
       .finally(() => {
         if (isMounted) setIsLoadingSessionLink(false);
@@ -106,7 +113,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [open, slot?.id, sessionDate]);
+  }, [open, slot?.id, slot?.offering_id, sessionDate, readRevision]);
 
   if (!open || !slot) return null;
 
@@ -136,14 +143,16 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!slot.id) return;
+    if (!slot.id || isLoadingSessionLink) return;
 
-    const trimmedLink = linkUrl.trim();
-    if (trimmedLink && !trimmedLink.startsWith('http://') && !trimmedLink.startsWith('https://')) {
-      toast.error('Please enter a valid URL starting with https:// or http://');
+    const raw = linkUrl.trim();
+    const trimmedLink = raw ? normalizeMeetingUrl(raw) : '';
+    if (raw && !trimmedLink) {
+      toast.error('Please enter a valid meeting URL.');
       return;
     }
 
+    if (linkReadError && !trimmedLink) { toast.error('Verify the current meeting link before clearing it.'); return; }
     setIsSaving(true);
     try {
       const substituteTeacher = teachers.find((t) => t.id === substituteTeacherId);
@@ -152,7 +161,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
       const res = await adminOverrideClassLink({
         slotId: slot.id,
         sessionDate,
-        linkUrl: trimmedLink,
+        linkUrl: trimmedLink || '',
         applyToSessionDate: applyScope === 'both' || applyScope === 'session_only',
         applyToRecurringSlot: applyScope === 'both' || applyScope === 'slot_default',
         offeringId: slot.offering_id || slot.offering?.id,
@@ -367,6 +376,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
                 </span>
               )}
             </label>
+            {linkReadError && <div role="alert" className="text-xs text-amber-800 bg-amber-50 rounded-lg p-2">{linkReadError} <button type="button" className="underline" onClick={()=>setReadRevision(value=>value+1)}>Retry</button></div>}
             <div className="relative">
               <input
                 type="text"
@@ -541,7 +551,7 @@ export const AdminClassLinkModal: React.FC<AdminClassLinkModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSaving || isRemoving}
+                disabled={isSaving || isRemoving || isLoadingSessionLink}
                 className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-black text-[#111111] bg-[#F4C430] hover:bg-[#E5B520] rounded-xl shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {isSaving ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={14} />}
