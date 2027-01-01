@@ -14,8 +14,6 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import {
-  getPKTNow,
-  timeStrToMins,
   formatTime12h,
   calcDuration,
   getSlotSubject,
@@ -25,6 +23,9 @@ import { getSubjectCardClasses } from '../../../lib/scheduleCardTheme';
 import { markStudentSelfAttendance } from '../../../lib/db';
 import { supabase } from '../../../lib/supabase';
 import { useRealtimeTable } from '../../../hooks/useRealtimeTable';
+import { useClassClock } from '../../../hooks/useClassClock';
+import { classOccurrence, classPhase, formatClassOccurrence, viewerTimeZone } from '../../../lib/classTime';
+import { serverClassNow } from '../../../lib/classClock';
 import type { ClassSlot, Attendance } from '../../../types';
 import { formatProperName, formatBoardLabel } from '../../../utils/studentFormatting';
 
@@ -45,7 +46,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   onAttendanceMarked,
   isNextOrLive = false,
 }) => {
-  const [pktnow, setPktnow] = useState(getPKTNow);
+  const { pktnow, ready: clockReady, nowMs } = useClassClock();
   const [meeting, setMeeting] = useState<{
     key: string;
     hasLink: boolean;
@@ -55,6 +56,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     error?: string;
   }>();
   const requestId = useRef(0);
+  const pending = useRef<string | null>(null);
   const [isMarking, setIsMarking] = useState(false);
   const [localAttendance, setLocalAttendance] = useState<Attendance | null>(initialAttendance && !initialAttendance.id.startsWith('att-') ? initialAttendance : null);
 
@@ -93,28 +95,20 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
     '';
   const boardLabel = formatBoardLabel(rawBoard);
 
-  const startMins = slot.start_time ? timeStrToMins(slot.start_time) : 0;
-  const endMins = slot.end_time ? timeStrToMins(slot.end_time) : startMins + 60;
-
+  const occurrence = classOccurrence(effectiveSessionDate, slot.start_time, slot.end_time);
+  const phase = clockReady ? classPhase(occurrence, nowMs) : 'unknown';
   const isToday = effectiveSessionDate === pktnow.dateString;
-  const isPastDate = effectiveSessionDate < pktnow.dateString;
-  const isFutureDate = effectiveSessionDate > pktnow.dateString;
-
-  const currentTotalSec = pktnow.totalMins * 60 + (pktnow.second || 0);
-  const targetStartSec = startMins * 60;
-  const targetEndSec = endMins * 60;
-
-  const isOngoing = isToday && currentTotalSec >= targetStartSec && currentTotalSec < targetEndSec;
-  const isFinished = isPastDate || (isToday && currentTotalSec >= targetEndSec);
-  const isUpcoming = isFutureDate || (isToday && currentTotalSec < targetStartSec);
-
-  const secsUntilStart = isToday ? Math.max(0, targetStartSec - currentTotalSec) : 999999;
+  const isPastDate = clockReady && effectiveSessionDate < pktnow.dateString;
+  const isOngoing = phase === 'live' && !slot.is_cancelled;
+  const isFinished = phase === 'ended' || Boolean(slot.is_cancelled);
+  const isUpcoming = phase === 'scheduled' || phase === 'joining';
+  const secsUntilStart = occurrence ? Math.max(0, Math.ceil((occurrence.startMs - nowMs) / 1000)) : 0;
   const minsUntilStart = Math.floor(secsUntilStart / 60);
-
-  const joinWindow = !slot.is_cancelled && isToday &&
-    currentTotalSec >= targetStartSec - 600 && currentTotalSec < targetEndSec;
+  const joinWindow = !slot.is_cancelled && (phase === 'joining' || phase === 'live');
+  const localTime = occurrence ? formatClassOccurrence(occurrence, viewerTimeZone()) : null;
   const fetchLink = async () => {
-    if (!studentId || !slot.id || slot.is_cancelled || isFinished) return;
+    if (!clockReady || document.hidden || !studentId || !slot.id || slot.is_cancelled || isFinished || pending.current === key) return;
+    pending.current = key;
     const n = ++requestId.current;
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -135,7 +129,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
         } else if (res.status === 409) {
           setMeeting({ key, hasLink: false, link: null, error: 'Meeting link needs correction by your teacher.' });
         } else {
-          setMeeting(previous => previous?.key === key && previous.link ? previous : { key, hasLink: false, link: null, error: 'Could not verify the meeting link. Please retry.' });
+          setMeeting({ key, hasLink: false, link: null, error: 'Could not verify the meeting link. Please retry.' });
         }
         return;
       }
@@ -151,41 +145,30 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
         });
       }
     } catch {
-      if (n === requestId.current) setMeeting(previous => previous?.key === key && previous.link ? previous : { key, hasLink: false, link: null, error: 'Could not verify the meeting link. Please retry.' });
+      if (n === requestId.current) setMeeting({ key, hasLink: false, link: null, error: 'Could not verify the meeting link. Please retry.' });
+    } finally {
+      if (n === requestId.current) pending.current = null;
     }
   };
   useEffect(() => {
+    if (!clockReady) { setMeeting(undefined); return; }
     if (!studentId || !slot.id || slot.is_cancelled || isFinished) return;
     void fetchLink();
-    if (!isToday) {
-      return () => { ++requestId.current; };
-    }
-    const timer = setInterval(fetchLink, joinWindow ? 15_000 : 30_000);
-    return () => { ++requestId.current; clearInterval(timer); };
-  }, [key, joinWindow, isToday, isFinished, slot.is_cancelled]);
-  useRealtimeTable({
-    table: 'class_session_links',
-    filter: 'slot_id=eq.' + slot.id,
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-  useRealtimeTable({
-    table: 'class_slots',
-    filter: 'id=eq.' + slot.id,
-    debounceMs: 500,
-    onAny: fetchLink,
-  });
-
-
-  // Ticker: update once a minute normally, or every 1 second in the last 10 minutes
-  useEffect(() => {
-    const isUnder10Min = isToday && minsUntilStart <= 10 && minsUntilStart >= 0;
-    const intervalMs = isUnder10Min ? 1000 : 60_000;
-    const timer = setInterval(() => {
-      setPktnow(getPKTNow());
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [isToday, minsUntilStart]);
+    // A five-second fallback also catches link updates when Realtime is offline.
+    const timer = joinWindow ? setInterval(fetchLink, 5000) : null;
+    const resume = () => { if (!document.hidden) void fetchLink(); };
+    window.addEventListener('online', resume);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      ++requestId.current; pending.current = null;
+      if (timer) clearInterval(timer);
+      window.removeEventListener('online', resume);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [key, joinWindow, clockReady, isFinished, slot.is_cancelled]);
+  useRealtimeTable({ table: 'class_session_links', filter: 'slot_id=eq.' + slot.id, debounceMs: 250, onAny: fetchLink });
+  useRealtimeTable({ table: 'class_slots', filter: 'id=eq.' + slot.id, debounceMs: 250, onAny: fetchLink });
+  useRealtimeTable({ table: 'live_sessions', filter: 'slot_id=eq.' + slot.id, debounceMs: 250, onAny: fetchLink });
 
   const handleMarkAttendance = async () => {
     if (!studentId || !isOngoing || isMarking) return;
@@ -203,7 +186,8 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
   };
 
   const handleJoinClass = () => {
-    if (!joinWindow || !targetUrl) return;
+    const authoritativeNow = serverClassNow();
+    if (authoritativeNow === null || !occurrence || !['joining', 'live'].includes(classPhase(occurrence, authoritativeNow)) || !joinWindow || !targetUrl) return;
     if (isOngoing && (!localAttendance || (localAttendance.status === 'absent' && !['teacher','admin'].includes(localAttendance.marked_by || '')))) {
       handleMarkAttendance();
     }
@@ -218,7 +202,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
 
   // Formatted countdown string
   const renderCountdown = () => {
-    if (!isToday || isPastDate || isFinished) return null;
+    if (!clockReady || !occurrence || isPastDate && !joinWindow || isFinished) return null;
     if (minsUntilStart <= 10) {
       const mins = Math.floor(secsUntilStart / 60);
       const secs = secsUntilStart % 60;
@@ -276,10 +260,10 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
 
         {/* Status Pill */}
         <div className="shrink-0">
-          {isOngoing ? (
+          {(!clockReady || !occurrence) ? <span className="text-xs text-neutral-500">{clockReady ? "Time unavailable" : "Syncing time…"}</span> : isOngoing ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-full animate-pulse">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-              Live Now
+              {effectiveLink ? "Live Now" : "Class in progress"}
             </span>
           ) : isFinished ? (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-2.5 py-1 rounded-full border border-neutral-200 dark:border-neutral-700">
@@ -302,14 +286,17 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
       <div className="sch-class-time flex items-center gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800/80 text-xs text-neutral-600 dark:text-neutral-400">
         <Clock size={14} className={isOngoing ? 'text-emerald-500' : 'text-neutral-400'} />
         <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-          {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)}
+          {formatTime12h(slot.start_time)} – {formatTime12h(slot.end_time)} PKT
         </span>
         <span>•</span>
         <span>{calcDuration(slot.start_time, slot.end_time) || '1 hr'}</span>
       </div>
 
+      {localTime && <p className="text-xs text-neutral-600 dark:text-neutral-400" data-local-class-time>Your time: {localTime}</p>}
+
       {/* Single State Action / Badge Slot */}
       <div className="sch-class-action pt-1">
+        {!clockReady && <p role="status" className="text-xs text-neutral-500">Synchronizing with Scholario time. Joining will be available when connected.</p>}
         {/* State 1: Finished */}
         {isFinished && (
           <div className="flex items-center justify-between p-2.5 rounded-xl bg-neutral-100/70 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 text-xs">
@@ -333,7 +320,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
           </div>
         )}
 
-        {!isFinished && !effectiveLink && freshMeeting?.error && (
+        {clockReady && !isFinished && !effectiveLink && freshMeeting?.error && (
           <div role="status" className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 p-3 text-xs font-semibold">
             <span>{freshMeeting.error}</span>
             <button type="button" className="shrink-0 underline" onClick={() => void fetchLink()}>Retry</button>
@@ -345,7 +332,8 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
         {/* State 2: Ongoing */}
         {isOngoing && (
           <div>
-            {effectiveLink ? (
+            {!effectiveLink && !freshMeeting?.error && !freshMeeting?.restricted && <p role="status" className="text-xs text-neutral-600 mb-2">Waiting for teacher link. This updates automatically.</p>}
+            {effectiveLink && joinWindow ? (
               <button
                 type="button"
                 onClick={handleJoinClass}
@@ -448,7 +436,7 @@ export const StudentClassCard: React.FC<StudentClassCardProps> = ({
                   <VideoOff size={14} className="text-slate-400 shrink-0" />
                   <span>Waiting for teacher link</span>
                 </div>
-                {isToday && renderCountdown() && (
+                {(isToday || joinWindow) && renderCountdown() && (
                   <span className="text-[11px] font-semibold text-violet-700">
                     Starts in {renderCountdown()}
                   </span>

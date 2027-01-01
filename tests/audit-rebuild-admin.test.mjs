@@ -59,7 +59,7 @@ test('student attendance requires persisted exact claim and final record overrid
  const second={...record,id:'other-claim',slot_id:'other-slot'};
  assert.deepEqual(db.mergeAttendanceClaims([final],[record,second,second]),[final,second]);
  for (const file of ['src/components/student/ClassSlotCard.tsx','src/components/student/MultiClassLiveCard.tsx','src/components/student/shared/StudentClassCard.tsx']){
-   const src=fs.readFileSync(file,'utf8');assert.doesNotMatch(src,/fallbackRec/);assert.match(src,/toast.error/);
+   const src=fs.readFileSync(file,'utf8');assert.doesNotMatch(src,/fallbackRec/);if(file.includes('/shared/'))assert.match(src,/toast.error/);else assert.match(src,/<StudentClassCard/);
  }
 });
 test('bulk schedule and notifications reject partial confirmations',async()=>{

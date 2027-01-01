@@ -12,6 +12,7 @@ import TeacherShell from '../../components/teacher/TeacherShell';
 import StatusPill from '../../components/ui/StatusPill';
 import ConfirmModal from '../../components/common/ConfirmModal';
 import StaffAttendanceWidget from '../../components/staff/StaffAttendanceWidget';
+import { useClassClock } from '../../hooks/useClassClock';
 import { useAuth } from '../../features/auth/AuthContext';
 import {
   getOfferingsForTeacher,
@@ -56,14 +57,10 @@ export const LiveLinkEditor: React.FC<{
 
 // ─── Live Next Class Countdown Widget for Teacher ──────────────────
 const TeacherNextClassWidget: React.FC<{ slots: ClassSlot[]; teacherId?: string; onAttendance: () => void }> = ({ slots, teacherId, onAttendance }) => {
-  const [pktnow, setPktnow] = useState(getPKTNow);
-
-  useEffect(() => {
-    const id = setInterval(() => setPktnow(getPKTNow()), 60_000);
-    return () => clearInterval(id);
-  }, []);
+  const {pktnow,ready:clockReady} = useClassClock();
 
   const state = classWidgetState(slots, pktnow);
+  if (!clockReady) return <p role="status">Syncing class time…</p>;
 
   // ── State B: end-of-day with no next class scheduled at all ────────
   if (state.type === 'end-of-day' && !state.nextSlot) {
@@ -317,13 +314,7 @@ export const TeacherDashboardPage: React.FC = () => {
   });
 
   // ── Auto-Detect Today's Real Schedule & Active/Upcoming Class ─────────
-  const [pktnow, setPktnow] = useState(getPKTNow);
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setPktnow(getPKTNow());
-    }, 15000);
-    return () => clearInterval(interval);
-  }, []);
+  const {pktnow,ready:clockReady} = useClassClock();
 
   const currentDayIndex = pktnow.dayIndex; // 0 for Mon ... 5 for Sat, 6 for Sun
   const todayDateStr = pktnow.dateString; // e.g. "2026-08-22"
@@ -341,7 +332,7 @@ export const TeacherDashboardPage: React.FC = () => {
   // 3. All finished today -> show the last completed class of today
   // 4. No class today -> null
   const activeTodaySlot = useMemo(() => {
-    if (todayClasses.length === 0) return null;
+    if (!clockReady || todayClasses.length === 0) return null;
 
     // 1. Currently in session?
     const ongoing = todayClasses.find(s => {
@@ -360,7 +351,7 @@ export const TeacherDashboardPage: React.FC = () => {
 
     // 3. End of day: All sessions today completed -> show last session today
     return todayClasses[todayClasses.length - 1];
-  }, [todayClasses, currentMins]);
+  }, [todayClasses, currentMins, clockReady]);
 
   const isClassOngoing = useMemo(() => {
     if (!activeTodaySlot) return false;

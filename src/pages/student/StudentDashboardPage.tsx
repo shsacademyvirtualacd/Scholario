@@ -26,6 +26,7 @@ import StudentShell from '../../components/student/StudentShell';
 import PremiumBookletShelf from '../../components/student/PremiumBookletShelf';
 import { SectionErrorBoundary } from '../../components/common/ErrorBoundary';
 import StudentAndroidAppCard from '../../components/common/StudentAndroidAppCard';
+import { useClassClock } from '../../hooks/useClassClock';
 import { useAuth } from '../../features/auth/AuthContext';
 import {
   getSlotsForStudent,
@@ -45,7 +46,6 @@ import {assessmentTimePKT} from '../../lib/testDeadline';
 import {nextDashboardAssessment} from '../../lib/dashboardHomePresentation';
 import {advanceFocusTimer, initialFocusTimer, resetFocusTimer, selectFocusMode, toggleFocusTimer} from '../../lib/focusTimer';
 import {
-  getPKTNow,
   classWidgetState,
   getSlotSubject,
   formatTime12h,
@@ -222,7 +222,7 @@ export const StudentDashboardPage: React.FC = () => {
   const [offerings, setOfferings] = useState<ClassOffering[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<Attendance[]>([]);
   const [recentNotes, setRecentNotes] = useState<Note[]>([]);
-  const [pktnow, setPktnow] = useState(getPKTNow);
+  const { pktnow, ready: clockReady, nowMs: classNowMs } = useClassClock();
   const grade = profile?.class?.grade || (profile as any)?.grade || '';
   const {enqueue,remove}=useDashboardFloatingAlerts();
   const [timedSnapshot,setTimedSnapshot]=useState<{owner:string;papers:TestPaper[]}>({owner:'',papers:[]});
@@ -250,14 +250,6 @@ export const StudentDashboardPage: React.FC = () => {
     enqueue({id:examAlertId,kind:'test',title:live?'Test is live: '+test.title:'Upcoming test: '+test.title,body:'Starts '+assessmentTimePKT(window.start)+' · Closes '+assessmentTimePKT(window.end),deadline:live?window.end:window.start,deadlineLabel:live?'Closes in':'Starts in',actionLabel:'View Assessment Centre',onAction:()=>navigate('/student/tests'),persistent:true,onDismiss:()=>{dismissedExam.current=examAlertId;}});
   },[examAlertId,examChoice?.window?.start,examChoice?.window?.end,examChoice?.test.title,enqueue,remove,navigate]);
 
-
-  // Sync clock every 30 seconds
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPktnow(getPKTNow());
-    }, 30_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const fetchSchedule = async () => {
     if (!studentId) return;
@@ -397,7 +389,7 @@ export const StudentDashboardPage: React.FC = () => {
               ? 'afternoon'
               : 'evening'
           }, ${studentFirstName}`}
-          description={[grade ? `Grade ${String(grade).replace(/^grade\s+/i, '')}` : 'Student workspace', formatPKTDate(new Date(), 'full') + ' · PKT'].join(' · ')}
+          description={[grade ? `Grade ${String(grade).replace(/^grade\s+/i, '')}` : 'Student workspace', formatPKTDate(new Date(classNowMs), 'full') + ' · PKT'].join(' · ')}
           action={
             <button
               type="button"
@@ -412,7 +404,7 @@ export const StudentDashboardPage: React.FC = () => {
 
         <div className={`sch-student-overview ${activeOrNextSlot ? "sch-student-overview--hero" : ""}`}>
         {/* Next Class Hero Section */}
-        {activeOrNextSlot && (
+        {clockReady && activeOrNextSlot && (
           <div className="dashboard-student-hero dashboard-illustrated-class space-y-2">
             <div className="flex items-center justify-between">
               <span className="dashboard-hero-kicker">
@@ -545,7 +537,7 @@ export const StudentDashboardPage: React.FC = () => {
                 </span>
               </div>
 
-              {loading ? (
+              {loading || !clockReady ? (
                 <div className="space-y-3">
                   <StudentClassCardSkeleton />
                   <StudentClassCardSkeleton />

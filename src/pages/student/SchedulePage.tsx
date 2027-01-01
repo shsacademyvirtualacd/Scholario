@@ -9,13 +9,13 @@ import { StudentPageHeader } from '../../components/student/shared/StudentPageHe
 import { StudentClassCard } from '../../components/student/shared/StudentClassCard';
 import { StudentEmptyState } from '../../components/student/shared/StudentEmptyState';
 import { StudentClassCardSkeleton } from '../../components/student/shared/StudentSkeleton';
+import { useClassClock } from '../../hooks/useClassClock';
 import { useAuth } from '../../features/auth/AuthContext';
 import { getSlotsForStudent, getAttendanceForStudent, getSessionLink } from '../../lib/db';
 import { pageCache } from '../../lib/pageCache';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import type { ClassSlot, Attendance } from '../../types';
 import {
-  getPKTNow,
   classWidgetState,
   formatCountdown,
   getSlotSubject,
@@ -48,13 +48,7 @@ export const SchedulePage: React.FC = () => {
   const loadOwner = useRef(studentId);
   loadOwner.current = studentId;
   const scheduleRequest = useRef(0), attendanceRequest = useRef(0);
-  const [pktnow, setPktnow] = useState(getPKTNow);
-
-  // Sync clock every 30s
-  useEffect(() => {
-    const timer = setInterval(() => setPktnow(getPKTNow()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const { pktnow, ready: clockReady } = useClassClock();
 
   // Initial day selection
   const getInitialDay = () => {
@@ -67,6 +61,8 @@ export const SchedulePage: React.FC = () => {
   };
 
   const [activeDay, setActiveDay] = useState<number>(getInitialDay);
+
+  useEffect(() => { if (clockReady && searchParams.get('day') === null) setActiveDay(pktnow.dayIndex); }, [clockReady, pktnow.dayIndex, searchParams]);
 
   // Sync day if query param changes
   useEffect(() => {
@@ -151,7 +147,7 @@ export const SchedulePage: React.FC = () => {
         {/* Header */}
         <StudentPageHeader
           title="Weekly Schedule"
-          description="View your full weekly lecture timetable, room links, and class timings in Pakistan Standard Time (PKT)."
+          description="View your full weekly lecture timetable, room links, and class times in Pakistan Standard Time (PKT) and your local time."
           action={
             <button
               type="button"
@@ -188,7 +184,7 @@ export const SchedulePage: React.FC = () => {
 
           {attendanceError && !fetchError && <div className="workspace-schedule-error" role="status">Attendance status is temporarily unavailable. Your class schedule is independent. <button type="button" onClick={fetchAttendance}>Retry attendance</button></div>}
 
-          {loading ? (
+          {loading || !clockReady ? (
             <div className="space-y-3">
               <StudentClassCardSkeleton />
               <StudentClassCardSkeleton />

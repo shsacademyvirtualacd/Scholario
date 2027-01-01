@@ -7,6 +7,7 @@ import AppRouter from "./app/router";
 import ErrorBoundary from "./components/common/ErrorBoundary";
 import NetworkStatus from "./components/common/NetworkStatus";
 import UpdatePrompt from "./components/common/UpdatePrompt";
+import { startClassClock } from "./lib/classClock";
 import { registerServiceWorker } from "./lib/serviceWorkerRegistration";
 
 // Ignore preferences saved by versions that supported site-wide themes.
@@ -21,6 +22,7 @@ try {
 
 // Initialize service worker with update detection & stale-cache protection
 registerServiceWorker();
+startClassClock();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

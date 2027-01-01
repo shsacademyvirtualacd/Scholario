@@ -7,11 +7,12 @@ import { workspaceScheduleDays, formatWorkspaceDate } from '../../lib/workspaceS
 import TeacherShell from '../../components/teacher/TeacherShell';
 import StatusPill from '../../components/ui/StatusPill';
 import { getSlotsForTeacher } from '../../lib/db';
+import { useClassClock } from '../../hooks/useClassClock';
 import { useAuth } from '../../features/auth/AuthContext';
 import { useRealtimeTable } from '../../hooks/useRealtimeTable';
 import type { ClassSlot } from '../../types';
 import {
-  getPKTNow, classWidgetState, formatCountdown, getSlotSubject,
+  classWidgetState, formatCountdown, getSlotSubject,
   formatTime12h, calcDuration, getClosestDateForDayOfWeek
 } from '../../lib/scheduleUtils';
 import { getSubjectCardClasses } from '../../lib/scheduleCardTheme';
@@ -35,12 +36,7 @@ export const TeacherSchedulePage: React.FC = () => {
   const isMobile = useMobile();
   const teacherId = profile?.id || 't1';
 
-  // PKT-aware next-class banner state (re-ticks every 60s)
-  const [pktnow, setPktnow] = useState(getPKTNow);
-  useEffect(() => {
-    const id = setInterval(() => setPktnow(getPKTNow()), 60_000);
-    return () => clearInterval(id);
-  }, []);
+  const {pktnow, ready: clockReady} = useClassClock();
 
   // Active tab defaults to today in PKT
   const getInitialDay = () => {
@@ -49,11 +45,12 @@ export const TeacherSchedulePage: React.FC = () => {
       const parsed = parseInt(urlDay, 10);
       if (!isNaN(parsed) && parsed >= 0 && parsed <= 6) return parsed;
     }
-    const todayIdx = getPKTNow().dayIndex;
+    const todayIdx = pktnow.dayIndex;
     return todayIdx <= 6 ? todayIdx : 0;
   };
 
   const [activeDay, setActiveDay] = useState<number>(getInitialDay());
+  useEffect(() => { if (clockReady && searchParams.get('day') === null) setActiveDay(pktnow.dayIndex); }, [clockReady,pktnow.dayIndex,searchParams]);
   const [scheduleSlots, setScheduleSlots] = useState<ClassSlot[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -134,7 +131,7 @@ export const TeacherSchedulePage: React.FC = () => {
 
       <NotificationPermissionBanner role="teacher" />
 
-      {loading ? (
+      {loading || !clockReady ? (
         <div className="space-y-4 animate-pulse">
           {[1, 2, 3].map((n) => (
             <div key={n} className="bg-white border rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-[#E5E5E5] border-l-4 border-l-gray-200">

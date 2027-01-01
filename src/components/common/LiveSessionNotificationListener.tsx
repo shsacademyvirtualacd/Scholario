@@ -4,6 +4,7 @@ import { useDashboardFloatingAlerts } from './DashboardFloatingAlerts';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { useAuth } from '../../features/auth/AuthContext';
 import { getEnrollmentsForStudent } from '../../lib/db';
+import { formatClassOccurrence, CLASS_TIME_ZONE, viewerTimeZone } from '../../lib/classTime';
 import type { LiveSession, Enrollment } from '../../types';
 import {
   isStudentEnrolledInLiveSession,
@@ -108,7 +109,7 @@ export const LiveSessionNotificationListener: React.FC = () => {
           schema: 'public',
           table: 'live_sessions',
         },
-        (payload: any) => {
+        async (payload: any) => {
           const newRow = payload.new as Partial<LiveSession> | undefined;
           const oldRow = payload.old as Partial<LiveSession> | undefined;
 
@@ -151,20 +152,33 @@ export const LiveSessionNotificationListener: React.FC = () => {
             return;
           }
 
-          // Valid new transition to 'live' for an enrolled class
+          // Realtime is a signal, not permission to expose a meeting link.
+          // Verify the dated slot against the same server UTC window and access rules as the cards.
+          const date = payload.new?.session_date;
+          if (!newRow.slot_id || typeof date !== 'string') return;
+          let timingLabel = '';
+          try {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session || session.user.id !== user.id || !isMounted) return;
+            const params = new URLSearchParams({ slot: newRow.slot_id, date });
+            const response = await fetch('/api/student-class-meeting?' + params, {
+              headers: { Authorization: 'Bearer ' + session.access_token }, cache: 'no-store',
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!response.ok || !(await response.json()).link || !isMounted) return;
+            const startMs = Number(response.headers.get('X-Class-Start-Ms')), endMs = Number(response.headers.get('X-Class-End-Ms'));
+            if (startMs > 0 && endMs > startMs) {
+              const occurrence = {startMs,endMs,joinMs:startMs-600000,dayIndex:0};
+              timingLabel = formatClassOccurrence(occurrence, CLASS_TIME_ZONE) + ' PKT · Your time: ' + formatClassOccurrence(occurrence, viewerTimeZone());
+            }
+          } catch { return; }
+          if (!isMounted || knownLiveSessionIdsRef.current.has(sessionId) || isSessionAlreadyNotified(sessionId)) return;
           const liveSessionObj: LiveSession = {
-            id: sessionId,
-            subject_id: newRow.subject_id || '',
-            grade_id: newRow.grade_id || '',
-            class_link: newRow.class_link || '',
-            status: 'live',
-            started_at: newRow.started_at || new Date().toISOString(),
-            ended_at: newRow.ended_at,
-            teacher_id: newRow.teacher_id,
-            teacher_name: newRow.teacher_name,
-            subject_name: newRow.subject_name,
-            slot_id: newRow.slot_id,
-            offering_id: newRow.offering_id,
+            id: sessionId, subject_id: newRow.subject_id || '', grade_id: newRow.grade_id || '',
+            class_link: '', status: 'live',
+            started_at: newRow.started_at || '',
+            ended_at: newRow.ended_at, teacher_id: newRow.teacher_id, teacher_name: newRow.teacher_name,
+            subject_name: newRow.subject_name, slot_id: newRow.slot_id, offering_id: newRow.offering_id,
           };
 
           // Mark known and fire browser notification
@@ -179,9 +193,9 @@ export const LiveSessionNotificationListener: React.FC = () => {
           });
           if (verified) enqueue({ id: `student-live:${user.id}:${sessionId}`,
             title: liveSessionObj.subject_name ? `${liveSessionObj.subject_name} class is live` : 'Your class is live',
-            body: 'Open your schedule to join the class.', kind: 'class',
+            body: timingLabel || 'Open your schedule to join the class.', kind: 'class',
             actionLabel: 'Open schedule', onAction: () => navigateRef.current('/student/schedule') });
-          fireLiveClassNotification(liveSessionObj);
+          fireLiveClassNotification(liveSessionObj, timingLabel);
         }
       )
       .subscribe((status) => {

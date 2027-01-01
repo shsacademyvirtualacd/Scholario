@@ -2,7 +2,8 @@ import '../dashboard-workspace.css';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { attendanceWeek } from '../../lib/dashboardHomePresentation';
-import { getPKTNow, getSlotSubject, timeStrToMins, formatTime12h } from '../../lib/scheduleUtils';
+import { useClassClock } from '../../hooks/useClassClock';
+import { getSlotSubject, timeStrToMins, formatTime12h } from '../../lib/scheduleUtils';
 import {
   Users,
   GraduationCap,
@@ -74,8 +75,7 @@ const AdminDashboardPage: React.FC = () => {
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
   const [staleSessionCount, setStaleSessionCount] = useState<number>(0);
   const [attendanceRows, setAttendanceRows] = useState<Attendance[]>([]);
-  const [clock, setClock] = useState(getPKTNow);
-  useEffect(() => { const timer = setInterval(() => setClock(getPKTNow()), 60000); return () => clearInterval(timer); }, []);
+  const {pktnow:clock} = useClassClock();
 
   // Teacher Workload table state
   const [workloadSearch, setWorkloadSearch] = useState('');

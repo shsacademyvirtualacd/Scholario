@@ -159,7 +159,7 @@ export function isStudentEnrolledInLiveSession(
 /**
  * Fires a desktop browser Notification for a live session.
  */
-export function fireLiveClassNotification(session: LiveSession): Notification | null {
+export function fireLiveClassNotification(session: LiveSession, timingLabel = ''): Notification | null {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return null;
   }
@@ -176,7 +176,7 @@ export function fireLiveClassNotification(session: LiveSession): Notification | 
   const teacherName = (session.teacher_name || 'Your teacher').trim();
 
   const title = `${subjectName} class is live`;
-  const body = `${teacherName} started the class — tap to join`;
+  const body = timingLabel || `${teacherName} started the class — tap to join`;
   const tag = `live-session-${session.id}`;
 
   try {
@@ -194,10 +194,8 @@ export function fireLiveClassNotification(session: LiveSession): Notification | 
         console.warn('[Notification] window.focus error:', err);
       }
 
-      if (session.class_link) {
-        const link = session.class_link.trim();
-        window.open(link, '_blank');
-      }
+      // Re-open the protected schedule instead of a possibly expired meeting URL.
+      window.location.assign('/student/schedule');
 
       notification.close();
     };
