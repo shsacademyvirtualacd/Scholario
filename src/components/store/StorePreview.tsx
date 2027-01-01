@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, ShoppingBag } from 'lucide-react';
 import { books } from './catalog';
-import { BOOKLET_DISCOUNT_PERCENT, PDF_PRICE, ACADEMY_PHYSICAL_PRICE, pdfPrice, physicalPrice, formatBookletPrice } from './bookletPolicy';
+import { BOOKLET_DISCOUNT_PERCENT, PDF_PRICE, ACADEMY_PHYSICAL_PRICE, ENGLISH_GRAMMAR_SKU, pdfPrice, physicalPrice, physicalListPrice, formatBookletPrice } from './bookletPolicy';
 import './store.css';
 export function BookStack() {
   return (
@@ -12,14 +12,15 @@ export function BookStack() {
     </div>
   );
 }
-export function BookletSaleOffer({compact=false}:{compact?:boolean}) {
+export function BookletSaleOffer({compact=false,premiumOnly=false}:{compact?:boolean;premiumOnly?:boolean}) {
   return <div className={'bs-sale-offer'+(compact?' bs-sale-compact':'')}>
     <span className="bs-sale-pill">{BOOKLET_DISCOUNT_PERCENT}% OFF</span>
     <div className="bs-sale-price-grid">
       <div><span>PDF booklet</span><del>{formatBookletPrice(PDF_PRICE)}</del><strong>{formatBookletPrice(pdfPrice('physics'))}</strong></div>
-      <div><span>Physical copy</span><del>{formatBookletPrice(ACADEMY_PHYSICAL_PRICE)}</del><strong>{formatBookletPrice(physicalPrice('physics'))}</strong></div>
+      {!premiumOnly && <div><span>Academy physical copy</span><del>{formatBookletPrice(ACADEMY_PHYSICAL_PRICE)}</del><strong>{formatBookletPrice(physicalPrice('physics'))}</strong></div>}
+      <div style={premiumOnly ? undefined : {gridColumn:'1 / -1'}}><span>Creator physical copy · delivery included</span><del>{formatBookletPrice(physicalListPrice(ENGLISH_GRAMMAR_SKU))}</del><strong>{formatBookletPrice(physicalPrice(ENGLISH_GRAMMAR_SKU))}</strong></div>
     </div>
-    <p>On Scholario &amp; SHS Virtual Academy-owned booklets only. Third-party titles excluded.</p>
+    <p>On all booklets, including independently published creator titles. Sale prices rounded to whole rupees.</p>
   </div>;
 }
 export default function StorePreview() {
