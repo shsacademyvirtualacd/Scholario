@@ -565,7 +565,7 @@ function StoreSession() {
           </Link>
         </header>
       )}
-      <div className={`bs-hero ${premiumOnly || purchasedOnly || reviewing ? '' : 'bs-sale-hero'}`}>
+      <div className={`bs-hero ${purchasedOnly || reviewing ? '' : 'bs-sale-hero'}`}>
         <div>
           <span className="bs-kicker">
             <ShoppingBag size={15} /> SCHOLARIO STORE
@@ -575,8 +575,8 @@ function StoreSession() {
           <strong>
             {access?.admin || (admin && profile?.role === 'admin') ? 'Administrator access' : 'PDF and physical copies available'}
           </strong>
-          {premiumOnly ? <p>These independently priced titles are excluded from the academy-owned booklet sale.</p> : !purchasedOnly && !reviewing && <BookletSaleOffer />}
-          <p>Physical copies ordered separately.{!premiumOnly && !purchasedOnly && !reviewing && ' Sale prices rounded to whole rupees.'}</p>
+          {!purchasedOnly && !reviewing && <BookletSaleOffer premiumOnly={premiumOnly} />}
+          <p>Physical copies ordered separately.</p>
           <p>
             All booklets require separate payment, even with paid tuition. Downloads unlock only after payment approval. Guests can buy without signing in.
           </p>

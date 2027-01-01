@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, ShoppingBag } from 'lucide-react';
+import { ArrowUpRight, ShoppingBag, Sparkles } from 'lucide-react';
 import { books } from './catalog';
-import { BOOKLET_DISCOUNT_PERCENT, PDF_PRICE, ACADEMY_PHYSICAL_PRICE, pdfPrice, physicalPrice, formatBookletPrice } from './bookletPolicy';
+import { BOOKLET_DISCOUNT_PERCENT, PDF_PRICE, ACADEMY_PHYSICAL_PRICE, ENGLISH_GRAMMAR_SKU, pdfPrice, physicalPrice, physicalListPrice, formatBookletPrice } from './bookletPolicy';
 import './store.css';
 export function BookStack() {
   return (
@@ -12,14 +12,22 @@ export function BookStack() {
     </div>
   );
 }
-export function BookletSaleOffer({compact=false}:{compact?:boolean}) {
+export function NewYearSaleBanner() {
+  return <section className="bs-newyear-banner" aria-label="New Year 2027 booklet sale">
+    <div className="bs-newyear-symbol" aria-hidden="true"><Sparkles size={24} /></div>
+    <div className="bs-newyear-copy"><strong>New Year 2027 Sale</strong><span>{BOOKLET_DISCOUNT_PERCENT}% off all booklets · Tuition fees unchanged</span></div>
+    <Link className="bs-newyear-link" to="/store">Shop the sale <ArrowUpRight size={16} aria-hidden="true" /></Link>
+  </section>;
+}
+export function BookletSaleOffer({compact=false,premiumOnly=false}:{compact?:boolean;premiumOnly?:boolean}) {
   return <div className={'bs-sale-offer'+(compact?' bs-sale-compact':'')}>
-    <span className="bs-sale-pill">{BOOKLET_DISCOUNT_PERCENT}% OFF</span>
+    <span className="bs-sale-pill"><Sparkles size={14} aria-hidden="true" /> NEW YEAR 2027 · {BOOKLET_DISCOUNT_PERCENT}% OFF</span>
     <div className="bs-sale-price-grid">
       <div><span>PDF booklet</span><del>{formatBookletPrice(PDF_PRICE)}</del><strong>{formatBookletPrice(pdfPrice('physics'))}</strong></div>
-      <div><span>Physical copy</span><del>{formatBookletPrice(ACADEMY_PHYSICAL_PRICE)}</del><strong>{formatBookletPrice(physicalPrice('physics'))}</strong></div>
+      {!premiumOnly && <div><span>Academy physical copy</span><del>{formatBookletPrice(ACADEMY_PHYSICAL_PRICE)}</del><strong>{formatBookletPrice(physicalPrice('physics'))}</strong></div>}
+      <div style={premiumOnly ? undefined : {gridColumn:'1 / -1'}}><span>Creator physical copy · delivery included</span><del>{formatBookletPrice(physicalListPrice(ENGLISH_GRAMMAR_SKU))}</del><strong>{formatBookletPrice(physicalPrice(ENGLISH_GRAMMAR_SKU))}</strong></div>
     </div>
-    <p>On Scholario &amp; SHS Virtual Academy-owned booklets only. Third-party titles excluded.</p>
+    <p>On all booklets, including independently published creator titles. Tuition fees unchanged. Sale prices rounded to whole rupees.</p>
   </div>;
 }
 export default function StorePreview() {
