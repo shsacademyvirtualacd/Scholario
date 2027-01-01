@@ -105,6 +105,42 @@
   </head>
   <body>
     <style id="winter-art">
+/* Winter workspace — shared by student, teacher and admin routes. */
+.frost27 #root .portal-workspace{--winter-line:#c1d9f5;--winter-sheet:linear-gradient(125deg,#fff 38%,#f3f9ff 78%,#e2f3ff);background:linear-gradient(145deg,#eef6ff,#e1eefe 60%,#f4f1ff)!important}
+.frost27 #root .portal-workspace .portal-content-shell{background:radial-gradient(ellipse at top right,#b5e8ff87,transparent 44%),linear-gradient(135deg,#ecf5ff,#f5f6ff)!important}
+.frost27 #root .portal-workspace .portal-page-content{background:var(--winter-crystal) right -22px top 30px/112px auto no-repeat,var(--village) center bottom/auto 62px repeat-x,transparent!important;padding-bottom:max(88px,env(safe-area-inset-bottom))!important}
+.frost27 #root .portal-desktop-sidebar{background:linear-gradient(176deg,#f9fcff 10%,#e5f1ff 68%,#d4eaff)!important;border-color:#bed4ef!important;box-shadow:4px 0 18px #1a477a0a}
+.frost27 #root .portal-desktop-sidebar>nav:before{content:'';display:block;flex:none;width:100%;aspect-ratio:304/108;background:var(--winter-crest) center/contain no-repeat;margin-bottom:14px}
+.frost27 #root .portal-desktop-sidebar>nav{scrollbar-width:thin}
+.frost27 #root .portal-desktop-nav-item{border:1px solid transparent}
+.frost27 #root .portal-desktop-nav-item:hover{box-shadow:inset 0 0 0 1px #6ba4e7}
+.frost27 #root .portal-desktop-nav-item[aria-current=page]{box-shadow:inset 4px 0 #3086d9,0 4px 14px #11416213}
+.frost27 #root .portal-workspace-header{background:linear-gradient(115deg,#fff,#e6f6ff 62%,#f6f3ff)!important;box-shadow:0 4px 15px #1c45880f;border-bottom:1px solid #bcd5ee!important}
+.frost27 #root .portal-workspace-header:after{content:'';position:absolute;inset:auto 0 -12px;height:13px;background:var(--lamps) center top/104px 13px repeat-x;pointer-events:none;opacity:.83}
+.frost27 #root .scholario-dashboard-workspace :is(.dashboard-content-card,.dashboard-admin-metric,.dashboard-attendance-ring-card,.dashboard-student-metrics>button,.dashboard-compact-timecard,.dashboard-teacher-quick-review){background:var(--winter-crystal) right -10px bottom -10px/55px 55px no-repeat,var(--winter-sheet)!important;border:1px solid var(--winter-line)!important;border-radius:21px;box-shadow:0 8px 22px #1845750b,inset 0 3px 0 white}
+.frost27 #root .scholario-dashboard-workspace :is(.dashboard-admin-metric,.dashboard-student-metrics>button):nth-child(2n){--winter-sheet:linear-gradient(145deg,#fff,#e4faf7)}
+.frost27 #root .scholario-dashboard-workspace :is(.dashboard-admin-metric,.dashboard-student-metrics>button):nth-child(3n){--winter-sheet:linear-gradient(145deg,#fff,#eeebff)}
+.frost27 #root .dashboard-illustrated-class{background:var(--lamps) top center/300px 38px repeat-x,var(--village) center bottom/auto 73px repeat-x,var(--stars) center/365px auto,var(--sky)!important;border:1px solid #7ba0eb!important;border-radius:25px;box-shadow:0 10px 26px #11245b27;padding-top:46px!important;padding-bottom:83px!important}
+.frost27 #root .dashboard-illustrated-class .dashboard-hero-kicker{color:#ffecae;background:#11214f;border:1px solid #ffd97a66}
+.frost27 #root .dashboard-illustrated-class .dashboard-hero-kicker:after{content:'  ✦  2027';color:#ffdb87;white-space:pre}
+.frost27 #root .portal-workspace :is(.dashboard-section-heading,.dashboard-card-heading h2):after{content:' ❄';color:#438acc;font-size:.86em}
+.frost27 #root .portal-workspace :is(.dashboard-list-icon,.dashboard-attendance-ring){box-shadow:0 0 0 3px white,0 0 0 4px #acd8f7}
+.frost27 #root .dashboard-chart-bar{background:linear-gradient(#6ce6f0,#4947b2)!important}
+.frost27 #root .portal-inner-page :is(.admin-card,.teacher-card,.student-card,section.rounded-2xl,div.rounded-2xl.bg-white){border-color:#bcd6ef!important;box-shadow:0 7px 20px #1b467311,inset 0 3px #ecfaff}
+.frost27 #root .portal-inner-page h1:first-child:after{content:'   ❄ 2027';color:#3972ae;white-space:pre;font:800 12px system-ui}
+.frost27 #root .page-transition:has(form)>div.hidden.relative:has(h2){background:var(--lamps) top center/360px 46px repeat-x,var(--village) center bottom/auto 118px repeat-x,var(--stars) center/375px auto,var(--sky)!important;padding-bottom:134px!important}
+.frost27 #root .page-transition:has(form)>div:first-child{background:var(--winter-crystal) left -20px top 105px/110px auto no-repeat,var(--winter-crystal) right -15px bottom 100px/84px auto no-repeat,linear-gradient(150deg,#f8fcff,#eaf3ff)}
+.frost27 #root .page-transition form input:not([type=checkbox]){border-color:#b0cbe5}
+.frost27 #root .page-transition:has(form) div:has(>h1):before{content:'';display:block;width:142px;height:51px;background:var(--winter-crest) center/contain no-repeat;margin-bottom:14px}
+.frost27 #root .bs-info{background:var(--winter-crystal) right -15px top -12px/56px auto no-repeat,linear-gradient(#fff,#f2f8ff)}
+.frost27 #root .bs-store .bs-tools{border-color:#bed9ef;background-color:#edf6ff}
+.frost27 #root .bs-grid article .bs-cover{border-bottom:3px solid #c2e8ff}
+.frost27 #root .bs-grid article .bs-cover:after{content:'❄ 2027';position:absolute;right:9px;bottom:7px;background:#132457e8;color:white;font:800 11px/1.3 system-ui;padding:4px 8px;border-radius:10px;pointer-events:none}
+.frost27 #root main.relative>section:not(.polar27):not(.bs-preview){border-color:#c7dcf4}
+.frost27 #root main.relative>section:not(.polar27) .rounded-3xl.bg-white{border-color:#c1d8f0;box-shadow:0 10px 22px #24468212}
+@media(max-width:1023px){.frost27 #root .portal-workspace .scholario-dashboard-workspace:before{content:'';display:block;width:172px;height:61px;background:var(--winter-crest) center/contain no-repeat;margin:5px auto 12px}.frost27 #root .portal-workspace-header:after{height:10px;bottom:-9px;background-size:90px 10px}}
+@media print{.frost27 #root .portal-workspace-header:after,.frost27 #root .portal-workspace .scholario-dashboard-workspace:before{display:none}}
+
 html.frost27{--ice:#68e8fa;--gold:#ffdc86;--night:#100f3e;--glow:#6240a4;--dawn:#115b87;--sky:radial-gradient(ellipse at 75% 35%,#49e9e438 0%,transparent 36%),radial-gradient(ellipse at 18% 88%,var(--glow),transparent 65%),linear-gradient(153deg,var(--night) 12%,#182768 59%,var(--dawn))}
 .frost27 #root .polar27{position:relative;isolation:isolate;background:var(--lamps) center top/460px 58px repeat-x,var(--village) center bottom/auto 146px repeat-x,var(--stars) 0 0/430px 266px repeat,var(--sky)!important;padding-bottom:162px!important;box-shadow:0 20px 48px -32px #2e59b58c}
 .frost27 #root .polar27:has(.hero-stagger-2){padding-top:146px!important;background-position:center 73px,center bottom,0 0,center,center,center!important}
@@ -189,6 +225,10 @@ html.paused27 #blizzard27{display:none}html.paused27 .ny-boom{animation:none;opa
   };
   const bookLink='<a class="ny-link" href="https://scholario.me/store">10% off all books ↗</a>';
   const planLink='<a class="ny-link" href="https://boardly.cfd/pricing">10% off paid plans ↗</a>';
+  // Reusable illustrated winter badge and snow crystal for navigation and content cards.
+  const crest27=svg(304,108,'<rect x="2" y="2" width="300" height="104" rx="24" fill="#122651"/><clipPath id="edge"><rect x="2" y="2" width="300" height="104" rx="24"/></clipPath><g clip-path="url(#edge)">'+wrap(0,0,.72,stars)+wrap(0,0,.66,lamps)+wrap(-17,60,.35,village)+wrap(35,95,.69,pine)+wrap(256,93,.67,lodge)+wrap(74,91,.66,mascot)+'<text x="151" y="70" font-family="system-ui,sans-serif" font-size="52" font-weight="900" text-anchor="middle" letter-spacing="-2" fill="#ffe1a1">2027</text></g>');
+  const ice27=svg(80,80,wrap(40,40,1,series(6,i=>'<path transform="rotate('+i*60+')" d="M0 0V-35M-10-27L0-18L10-27M-7-15L0-9L7-15" fill="none" stroke="#7abfee" opacity=".48" stroke-width="3.2" stroke-linecap="round"/>')));
+  for(const [key,picture] of [['winter-crest',crest27],['winter-crystal',ice27]]) root.style.setProperty('--'+key,'url("data:image/svg+xml,'+encodeURIComponent(picture)+'")');
   const snow=document.createElement('div');snow.id='blizzard27';snow.setAttribute('aria-hidden','true');
   snow.innerHTML=series(50,i=>'<i style="left:'+((i*47)%101)+'%;width:'+(2+i%4)+'px;height:'+(2+i%4)+'px;animation-duration:'+(9+i%11)+'s;animation-delay:-'+(i*3.7%19)+'s"></i>');
   const toggle=document.createElement('button');toggle.type='button';toggle.id='quiet27';
