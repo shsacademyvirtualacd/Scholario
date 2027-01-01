@@ -120,7 +120,7 @@ html.frost27{--ice:#68e8fa;--gold:#ffdc86;--night:#100f3e;--glow:#6240a4;--dawn:
 .frost27 .bs-sale-hero:before{display:none}
 .frost27 .bs-sale-hero .bs-stack{align-self:end;margin-bottom:20px}
 .frost27 .bs-sale-hero.polar27>.ny-scene{position:absolute;right:3%;top:9%;width:44%;z-index:1}
-.frost27 .bs-preview.bs-sale-hero.polar27>.ny-scene{top:8%;width:39%;right:6%}
+.frost27 .bs-preview.bs-sale-hero.polar27>.ny-scene{top:8%;width:31%;right:10%}
 .frost27 .bs-sale-hero .bs-sale-price-grid>div{border:1px solid #d6f4ff70!important;background:linear-gradient(130deg,#5dbbfc30,#1e18535e)!important;border-radius:16px!important}
 .frost27 .bs-sale-hero .bs-sale-pill{background:var(--gold)!important;color:#221849!important;box-shadow:0 0 22px #ffdf7340}
 .frost27 body:has(.bs-store:not(.portal-workspace *)){background:#e9f3ff}
@@ -147,7 +147,7 @@ html.frost27{--ice:#68e8fa;--gold:#ffdc86;--night:#100f3e;--glow:#6240a4;--dawn:
 @keyframes drift27{0%{transform:translate3d(-22px,0,0);opacity:0}10%{opacity:.9}50%{transform:translate3d(18px,53vh,0)}100%{transform:translate3d(-8px,106vh,0);opacity:.15}}
 #quiet27{position:fixed;right:8px;bottom:calc(98px + env(safe-area-inset-bottom,0px));background:#111d4eec;color:white;box-shadow:0 3px 16px #13265a35;border:1px solid #a5eaff99;border-radius:50%;padding:0;width:36px;height:36px;font:18px/1 system-ui;cursor:pointer;z-index:28}
 #quiet27:hover,#quiet27:focus-visible{background:#304e92}
-html.paused27 #blizzard27,html.paused27 .ny-boom{display:none}html.paused27 .ny-star{animation:none}
+html.paused27 #blizzard27{display:none}html.paused27 .ny-boom{animation:none;opacity:.7}html.paused27 .ny-star{animation:none}
 @media(hover:hover){.frost27 #root .bs-grid article:hover{translate:0 -5px;box-shadow:0 14px 34px #223b7626}}
 @media(max-width:1023px){.frost27 #root .polar27:has(.hero-stagger-2){padding-top:114px!important}.frost27 .polar27 .ny-scene{max-width:410px}.frost27 .polar27>div.relative>div:first-child>div:first-child{padding-top:0}.frost27 .polar27 .hero-stagger-2{font-size:clamp(26px,6.8vw,42px)}}
 @media(max-width:900px){.frost27 #root .bs-sale-hero.polar27{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:18px!important;padding-top:44px!important}.frost27 #root .bs-sale-hero.polar27>.ny-scene{position:relative;inset:auto;width:100%;max-width:350px;order:-1;margin-bottom:0}.frost27 .bs-sale-hero .bs-stack{align-self:center}.frost27 #root .polar27{background-size:325px 41px,auto 95px,320px auto,cover!important;padding-bottom:120px!important}}
@@ -199,7 +199,7 @@ html.paused27 #blizzard27,html.paused27 .ny-boom{display:none}html.paused27 .ny-
   const mobile=matchMedia('(max-width:1023px)');
   function decorate(){
     const $=s=>document.querySelector(s);
-    const busy=/\/(admin|exam|test|attempt|quiz|checkout|payment|assessment|live)(\/|$)/i.test(location.pathname)||!!$('dialog[open],[role="dialog"][aria-modal=true]');
+    const busy=/\/(admin|exam|test|attempt|quiz|checkout|payment|assessment|live)(\/|$)/i.test(location.pathname)||Array.from(document.querySelectorAll('dialog[open],[role="dialog"][aria-modal=true]')).some(d=>d.offsetHeight>0 && getComputedStyle(d).visibility==='visible');
     toggle.hidden=snow.hidden=busy;
     const title=$('.hero-stagger-2');
     if(title){
