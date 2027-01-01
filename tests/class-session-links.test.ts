@@ -522,3 +522,36 @@ test('teacher editor reconciles exact occurrence drafts, blocks conflicted write
   assert.match(src, /Keep my draft/);
   assert.match(src, /disabled=\{isSlotSaving\}/);
 });
+
+test('same backend UTC join window for world time zones, late publication and updated link', async t => {
+  const state = makeBaseState();
+  state.slot!.start_time='17:00:00';state.slot!.end_time='17:30:00';
+  setupMockFetch(t,state);
+  const savedTZ=process.env.TZ;
+  try {
+    for (const zone of ['Asia/Karachi','Asia/Dubai','Asia/Riyadh','Europe/London','America/New_York','America/Los_Angeles','Australia/Sydney','Pacific/Auckland','Pacific/Honolulu','Asia/Kathmandu']) {
+      process.env.TZ=zone;
+      state.sessionLinks.clear();
+      const missing=await callMeeting('2026-12-16','2026-12-16T12:00:00Z');
+      assert.equal((await missing.json()).link,null,zone);
+      state.sessionLinks.set(SLOT_ID+':2026-12-16',{offering_id:OFFERING_ID,link_url:'https://zoom.us/j/1234567890'});
+      assert.equal((await (await callMeeting('2026-12-16','2026-12-16T11:49:59Z')).json()).link,null,zone);
+      assert.equal((await (await callMeeting('2026-12-16','2026-12-16T11:50:00Z')).json()).link,'https://zoom.us/j/1234567890',zone);
+      assert.equal((await (await callMeeting('2026-12-16','2026-12-16T12:00:00Z')).json()).link,'https://zoom.us/j/1234567890',zone);
+      state.sessionLinks.set(SLOT_ID+':2026-12-16',{offering_id:OFFERING_ID,link_url:'https://zoom.us/j/1234567891'});
+      assert.equal((await (await callMeeting('2026-12-16','2026-12-16T12:00:05Z')).json()).link,'https://zoom.us/j/1234567891',zone);
+      assert.equal((await (await callMeeting('2026-12-16','2026-12-16T12:30:00Z')).json()).link,null,zone);
+    }
+  } finally { if(savedTZ===undefined)delete process.env.TZ;else process.env.TZ=savedTZ; }
+});
+
+test('10 minute early opening of a midnight Pakistan occurrence on the previous date', async t => {
+  const state=makeBaseState();
+  state.slot!.start_time='00:05:00';state.slot!.end_time='00:35:00';
+  state.sessionLinks.set(SLOT_ID+':2026-12-16',{offering_id:OFFERING_ID,link_url:'https://zoom.us/j/1234567890'});
+  setupMockFetch(t,state);
+  assert.equal((await (await callMeeting('2026-12-16','2026-12-15T18:54:59Z')).json()).link,null);
+  assert.equal((await (await callMeeting('2026-12-16','2026-12-15T18:55:00Z')).json()).link,'https://zoom.us/j/1234567890');
+  state.slot!.is_deleted=true;
+  assert.equal((await (await callMeeting('2026-12-16','2026-12-15T19:05:00Z')).json()).link,null);
+});
