@@ -15,8 +15,7 @@ export function tuitionIncludes(_sku: string, _grades: readonly number[] = []) {
   return false;
 }
 export function isStudyGuide(sku: string) { return /^g(?:9|10|11)-toppers-study-notes-2027$/.test(sku); }
-// The sale is limited to the exact academy-owned catalog. A new or unrecognized
-// SKU never inherits the sale automatically, and creator-set prices stay intact.
+// Only recognized store SKUs receive the sale. Tuition is priced separately.
 export const BOOKLET_DISCOUNT_PERCENT = 10;
 export const ACADEMY_PHYSICAL_PRICE = 3999;
 export const ACADEMY_BOOKLET_SKUS = [
@@ -26,7 +25,7 @@ export const ACADEMY_BOOKLET_SKUS = [
   'g9-toppers-study-notes-2027','g10-toppers-study-notes-2027','g11-toppers-study-notes-2027',
 ] as const;
 const academyBooklets: ReadonlySet<string> = new Set(ACADEMY_BOOKLET_SKUS);
-export function saleEligible(sku: string): boolean { return academyBooklets.has(sku); }
+export function saleEligible(sku: string): boolean { return academyBooklets.has(sku) || isPremiumBooklet(sku); }
 const discounted = (price: number) => Math.round(price * (100 - BOOKLET_DISCOUNT_PERCENT) / 100);
 export function pdfPrice(sku: string) { return saleEligible(sku) ? discounted(PDF_PRICE) : PDF_PRICE; }
 export function physicalListPrice(sku: string) { return isPremiumBooklet(sku) ? 1099 : ACADEMY_PHYSICAL_PRICE; }
