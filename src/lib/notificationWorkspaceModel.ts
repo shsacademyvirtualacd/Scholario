@@ -1,3 +1,4 @@
+import { classClockNow } from './classClock';
 import type {NotificationRow} from './db';
 export type NotificationRole='admin'|'teacher'|'student';
 export type InboxFilter='all'|'unread'|'classes'|'announcements';
@@ -28,13 +29,13 @@ function pkDate(value:string|number|Date){
   const date=value instanceof Date?value:new Date(value);if(!Number.isFinite(date.getTime()))return null;
   return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
 }
-export function groupInbox(rows:NotificationRow[],now=Date.now()){
+export function groupInbox(rows:NotificationRow[],now=classClockNow()){
  const today:NotificationRow[]=[],earlier:NotificationRow[]=[];
  const day=pkDate(now);
  for(const row of rows)(day&&pkDate(row.created_at)===day?today:earlier).push(row);
  return {today,earlier};
 }
-export function notificationTime(value:string,now=Date.now()){
+export function notificationTime(value:string,now=classClockNow()){
   const ms=Date.parse(value);if(!Number.isFinite(ms))return 'Time unavailable';
   const minutes=Math.floor((now-ms)/60000);
   if(minutes>=0&&minutes<1)return 'Just now';
@@ -45,6 +46,7 @@ export function notificationTime(value:string,now=Date.now()){
 export function notificationDestination(row:NotificationRow,role:NotificationRole):{kind:'internal'|'external';url:string}{
   const category=notificationCategory(row);
   const fallback={kind:'internal' as const,url:category==='announcement'?(role==='admin'?'/admin/notices':'/'+role+'/announcements'):category==='test'?'/'+role+'/tests':category==='payment'?(role==='admin'?'/admin/fees':role==='student'?'/student/checkout':'/teacher/profile'):category==='privacy'?(role==='admin'?'/admin/visibility-requests':'/'+role+'/profile'):/attendance/i.test(row.type)?'/'+role+'/attendance':'/'+role+'/schedule'};
+  if(role==='student' && category==='class') return fallback;
   const raw=row.url;
   // Teacher class notifications must not send faculty to the admin portal.
   if(role==='teacher'&&raw?.startsWith('/admin/schedule'))return {kind:'internal',url:'/teacher/schedule'};

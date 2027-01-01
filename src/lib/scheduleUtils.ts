@@ -15,6 +15,7 @@
  */
 
 import type { ClassSlot } from '../types';
+import { classClockNow } from './classClock';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -46,8 +47,8 @@ export interface PKTNow {
  * Uses Intl.DateTimeFormat with hourCycle: 'h23' to extract wall-clock parts — 
  * no manual UTC offset arithmetic, making it independent of the user's local device clock timezone.
  */
-export function getPKTNow(): PKTNow {
-  const now = new Date();
+export function getPKTNow(nowMs = classClockNow()): PKTNow {
+  const now = new Date(nowMs);
 
   const fmt = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Karachi',
