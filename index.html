@@ -106,6 +106,7 @@
   <body>
     <aside id="winter27" aria-label="New Year store offer" dir="ltr">
 <style>
+#winter27 ~ #root header.fixed:has(> nav){margin-top:var(--winter-offset,0px)}
 #winter27{position:relative;background:radial-gradient(ellipse at 68% 140%,#0e998e,transparent 58%),linear-gradient(115deg,#04273b,#07505c 55%,#051b46);color:white;text-align:center;font:600 15px/1.35 system-ui,sans-serif}
 #winter27 a{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px 18px;padding:14px 44px;color:white;text-decoration:none;position:relative}
 #winter27 strong{color:#ffe4a0;letter-spacing:.03em;font-weight:800}
@@ -129,7 +130,19 @@
   const key = 'winter27-dismissed';
   try { if (sessionStorage.getItem(key)) { bar.remove(); return; } } catch {}
   bar.querySelector('svg').after(bar.querySelector('svg').cloneNode(true));
+  // Let the fixed public nav follow the ribbon until it scrolls out of view.
+  const syncOffset = () => {
+    const height = Math.max(0, bar.getBoundingClientRect().bottom);
+    document.documentElement.style.setProperty('--winter-offset', height + 'px');
+  };
+  const observer = new ResizeObserver(syncOffset);
+  observer.observe(bar);
+  window.addEventListener('scroll', syncOffset, { passive: true });
+  syncOffset();
   bar.querySelector('button').onclick = () => {
+    observer.disconnect();
+    window.removeEventListener('scroll', syncOffset);
+    document.documentElement.style.removeProperty('--winter-offset');
     bar.remove();
     try { sessionStorage.setItem(key,'1'); } catch {}
   };
