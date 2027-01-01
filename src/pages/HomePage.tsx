@@ -1,5 +1,5 @@
 import React from 'react';
-import StorePreview from '../components/store/StorePreview';
+import StorePreview, { NewYearSaleBanner } from '../components/store/StorePreview';
 import HeroSection from '../components/home/HeroSection';
 import LandingAndroidPromoCard from '../components/home/LandingAndroidPromoCard';
 import RevisionTestSession from '../components/home/RevisionTestSession';
@@ -19,6 +19,7 @@ const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   return (
     <main className="relative">
       <HeroSection onNavigate={onNavigate} />
+      <NewYearSaleBanner />
       <LandingAndroidPromoCard />
       <RevisionTestSession />
       <StorePreview />
