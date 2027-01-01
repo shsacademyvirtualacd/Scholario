@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { classOccurrence, classPhase } from '../../src/lib/classTime';
 import { normalizeMeetingUrl } from '../../src/lib/meetingLinkValidation';
 export { normalizeMeetingUrl } from '../../src/lib/meetingLinkValidation';
 
@@ -14,16 +15,6 @@ export interface StudentClassMeetingEnv {
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-
-function parseTimeSeconds(value: unknown): number {
-  const match = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(String(value || '').trim());
-  if (!match) return NaN;
-  const hh = Number(match[1]);
-  const mm = Number(match[2]);
-  const ss = Number(match[3] || 0);
-  if (hh > 23 || mm > 59 || ss > 59) return NaN;
-  return hh * 3600 + mm * 60 + ss;
-}
 
 function extractSubjectName(offering: any, slot: any): string {
   const subjObj = Array.isArray(offering?.subject) ? offering.subject[0] : offering?.subject;
@@ -41,8 +32,9 @@ export async function handleStudentClassMeeting(
   now = new Date(),
   createSupabaseClient: typeof createClient = createClient
 ): Promise<Response> {
+  let timing: ReturnType<typeof classOccurrence> = null;
   const respond = (data: unknown, status = 200) =>
-    Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
+    Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', 'CDN-Cache-Control': 'no-store', ...(timing ? { 'X-Class-Start-Ms': String(timing.startMs), 'X-Class-End-Ms': String(timing.endMs) } : {}) } });
 
   if (request.method !== 'GET') return respond({}, 405);
 
@@ -106,7 +98,7 @@ export async function handleStudentClassMeeting(
       read(
         db
           .from('class_slots')
-          .select('id,offering_id,class_id,stream_id,custom_title,day_of_week,start_time,end_time,is_cancelled,room_or_link,substitute_teacher_name')
+          .select('id,offering_id,class_id,stream_id,custom_title,day_of_week,start_time,end_time,is_cancelled,is_deleted,room_or_link,substitute_teacher_name')
           .eq('id', slotId)
           .maybeSingle()
       ),
@@ -187,27 +179,15 @@ export async function handleStudentClassMeeting(
       if (!allowed) return respond({}, 403);
     }
 
-    // PKT clock check
-    const pktNow = new Date(now.getTime() + 5 * 3600000);
-    const todayDate = pktNow.toISOString().slice(0, 10);
-    const todayDayIndex = (pktNow.getUTCDay() + 6) % 7;
-    const currentSec =
-      pktNow.getUTCHours() * 3600 + pktNow.getUTCMinutes() * 60 + pktNow.getUTCSeconds();
-
-    const start = parseTimeSeconds(slot.start_time);
-    const end = parseTimeSeconds(slot.end_time);
-
-    const occurrenceDate = new Date(requestedDate + 'T00:00:00Z');
-    if (!Number.isFinite(occurrenceDate.getTime()) || occurrenceDate.toISOString().slice(0, 10) !== requestedDate || (occurrenceDate.getUTCDay() + 6) % 7 !== Number(slot.day_of_week)) return respond({}, 400);
-
-    if (
-      slot.is_cancelled ||
-      requestedDate < todayDate ||
-      (requestedDate === todayDate && Number.isFinite(end) && currentSec >= end)
-    ) {
+    // The same absolute UTC window is shared with the client. No viewer date or
+    // device clock may decide when an authorized meeting URL is released.
+    const occurrence = classOccurrence(requestedDate, slot.start_time, slot.end_time);
+    if (!occurrence || occurrence.dayIndex !== Number(slot.day_of_week)) return respond({}, 400);
+    timing = occurrence;
+    const phase = classPhase(occurrence, now.getTime());
+    if (slot.is_cancelled || slot.is_deleted || phase === 'ended') {
       return respond({ hasLink: false, link: null, teacher: null });
     }
-
     // Lookup saved link across class_session_links (slot_id -> authorized offering_id) -> live_sessions -> class_slots.room_or_link
     let sessionRecord: { offering_id?: string | null; link_url?: string | null; substitute_teacher_name?: string | null } | null = null;
     {
@@ -277,15 +257,7 @@ export async function handleStudentClassMeeting(
           : slot.substitute_teacher_name || null)
       : null;
 
-    const inJoinWindow =
-      requestedDate === todayDate &&
-      Number(slot.day_of_week) === todayDayIndex &&
-      !slot.is_cancelled &&
-      Number.isFinite(start) &&
-      Number.isFinite(end) &&
-      end > start &&
-      currentSec >= start - 600 &&
-      currentSec < end;
+    const inJoinWindow = phase === 'joining' || phase === 'live';
 
     if (!inJoinWindow) {
       // Do not reveal the meeting URL before T-10m, but tell the card whether a link has been added
