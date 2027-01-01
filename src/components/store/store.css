@@ -639,7 +639,7 @@ body:has(.portal-workspace) .bs-preview p { color:#43546b; }
 body:has(.portal-workspace) .bs-button:hover { background:#115e59; }
 body:has(.portal-workspace) .bs-store nav button[aria-pressed='true'] { border-color:var(--gold); }
 
-/* Academy-owned booklet sale: navy and warm gold with teal accents, consistent
+/* New Year booklet sale: navy and warm gold with teal accents, consistent
    at responsive widths and with the signed-in dashboard. */
 .bs-hero.bs-sale-hero,.bs-preview.bs-sale-hero,body:has(.portal-workspace) .bs-preview.bs-sale-hero {
   background:linear-gradient(125deg,#112238 0%,#172f46 62%,#0f625c 100%);
@@ -653,8 +653,18 @@ body:has(.portal-workspace) .bs-store nav button[aria-pressed='true'] { border-c
 .bs-sale-hero .bs-stack {filter:drop-shadow(0 12px 18px #0004);}
 .bs-sale-hero .bs-button {background:#f4c430;color:#132032;}
 .bs-sale-hero .bs-button:hover {background:#ffdf79;color:#132032;}
+.bs-newyear-banner {display:flex;flex-wrap:wrap;align-items:center;gap:12px;max-width:1120px;margin:12px auto 24px;padding:14px 20px;border-radius:18px;border:1px solid #e3c365;background:radial-gradient(circle at 4% 15%,#f4cc5b1c,transparent 42%),linear-gradient(115deg,#16283e,#194b4a);color:#fff;}
+.bs-newyear-symbol {color:#f4cc5b;background:#f4cc5b18;border:1px solid #f4cc5b55;padding:10px;border-radius:14px;display:grid;place-items:center;flex:0 0 auto;}
+.bs-newyear-copy {display:grid;gap:3px;flex:1 1 240px;min-width:0;}
+.bs-newyear-copy strong {color:#f4cc5b;font-weight:850;font-size:17px;line-height:1.35;}
+.bs-newyear-copy span {font-size:12px;color:#f0f5f9;line-height:1.45;}
+.bs-newyear-link {display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;min-height:44px;border-radius:999px;background:#f4cc5b;color:#172333;font-size:13px;font-weight:850;text-decoration:none;}
+.bs-newyear-link:hover {background:#ffdf79;}
+.bs-newyear-link:focus-visible {outline:3px solid white;outline-offset:3px;}
+@media(max-width:1180px){.bs-newyear-banner{margin-inline:16px;}}
+@media(max-width:520px){.bs-newyear-banner{padding:12px;gap:10px;}.bs-newyear-copy{flex-basis:calc(100% - 66px);}.bs-newyear-link{width:100%;}}
 .bs-sale-offer {margin:17px 0 12px; padding:16px; border:1px solid #d9b95b69;border-radius:19px;background:rgba(255,255,255,.07); max-width:420px;}
-.bs-sale-pill {display:inline-flex;align-items:center;letter-spacing:.06em;font-weight:850;font-size:12px;color:#172333;background:#f4cc5b;border-radius:999px;padding:6px 10px;}
+.bs-sale-pill {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;letter-spacing:.06em;font-weight:850;font-size:12px;color:#172333;background:#f4cc5b;border-radius:999px;padding:6px 10px;}
 .bs-sale-price-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:11px;}
 .bs-sale-price-grid>div {background:#ffffff10;border-radius:12px;padding:10px;display:grid;gap:3px;min-width:0;}
 .bs-sale-price-grid span {font-size:10px;font-weight:750;letter-spacing:.03em;color:#e1ebef;}
