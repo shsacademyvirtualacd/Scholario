@@ -17,9 +17,9 @@ export function BookletSaleOffer({compact=false}:{compact?:boolean}) {
     <span className="bs-sale-pill">{BOOKLET_DISCOUNT_PERCENT}% OFF</span>
     <div className="bs-sale-price-grid">
       <div><span>PDF booklet</span><del>{formatBookletPrice(PDF_PRICE)}</del><strong>{formatBookletPrice(pdfPrice('physics'))}</strong></div>
-      <div><span>Physical copy</span><del>{formatBookletPrice(ACADEMY_PHYSICAL_PRICE)}</del><strong>{formatBookletPrice(physicalPrice('physics'))}</strong></div>
+      <div><span>Academy physical copy</span><del>{formatBookletPrice(ACADEMY_PHYSICAL_PRICE)}</del><strong>{formatBookletPrice(physicalPrice('physics'))}</strong></div>
     </div>
-    <p>On Scholario &amp; SHS Virtual Academy-owned booklets only. Third-party titles excluded.</p>
+    <p>All booklets, including third-party titles. Premium physical copies are PKR 989 including delivery. Tuition fees are unchanged.</p>
   </div>;
 }
 export default function StorePreview() {

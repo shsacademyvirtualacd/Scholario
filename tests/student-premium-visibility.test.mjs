@@ -6,7 +6,7 @@ const out=await build({stdin:{contents:"export * from './src/components/store/bo
 const mod=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
 const skus=[mod.URDU_GRAMMAR_SKU,mod.ENGLISH_GRAMMAR_SKU,mod.ENGLISH_LITERATURE_SKU];
 test('all three premium booklets are priced separately across every tuition grade, and standard books also require purchase',()=>{
- for(const sku of skus){assert.equal(mod.isPremiumBooklet(sku),true);assert.equal(mod.tuitionIncludes(sku,[9,10,11,12]),false);assert.equal(mod.tuitionIncludes(sku,[]),false);assert.equal(mod.physicalPrice(sku),1099);}
+ for(const sku of skus){assert.equal(mod.isPremiumBooklet(sku),true);assert.equal(mod.tuitionIncludes(sku,[9,10,11,12]),false);assert.equal(mod.tuitionIncludes(sku,[]),false);assert.equal(mod.physicalPrice(sku),989);}
  assert.equal(mod.PDF_PRICE,999);assert.equal(mod.tuitionIncludes('g10-english',[10]),false);assert.equal(mod.GUEST_RECOVERY_DOWNLOAD_LIMIT,5);
 });
 test('unpaid student store remains independently accessible from every granted or restricted landing page',()=>{
