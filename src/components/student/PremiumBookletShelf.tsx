@@ -12,7 +12,7 @@ export default function PremiumBookletShelf() {
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="student-premium-booklets" className="flex items-center gap-2 text-base font-extrabold"><ShoppingBag size={19} className="shrink-0 text-teal-700" aria-hidden="true" /> Premium booklets</h2>
-          <p className="mt-1 text-sm text-slate-600">Every store booklet requires a separate purchase, even with paid tuition. These independently published titles also qualify for {BOOKLET_DISCOUNT_PERCENT}% off.</p>
+          <p className="mt-1 text-sm text-slate-600">Every store booklet requires a separate purchase, even with paid tuition. New Year 2027 sale: these independently published titles also qualify for {BOOKLET_DISCOUNT_PERCENT}% off. Tuition fees unchanged.</p>
         </div>
         <Link to={premiumStore} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-teal-700 hover:underline">
           Browse premium <ArrowRight size={16} aria-hidden="true" />
