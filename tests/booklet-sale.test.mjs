@@ -6,14 +6,14 @@ const out=await build({stdin:{contents:"export {storeApi} from './src/storeApi.t
 const {storeApi,books,ACADEMY_BOOKLET_SKUS,saleEligible,bookletQuote,pdfPrice,physicalPrice,physicalListPrice,verifiedBookletQuote,recordedBookletAmount,isPremiumBooklet}=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
 const prefix='private-bookstore/v1/';
 const secret='b'.repeat(64);
-test('exact academy sale scope, 30 eligible of 33, creator prices unchanged',()=>{
+test('all 33 booklets receive 10% off their respective list prices',()=>{
  assert.equal(books.length,33);assert.equal(new Set(ACADEMY_BOOKLET_SKUS).size,30);
- assert.equal(books.filter(b=>saleEligible(b.sku)).length,30);assert.equal(books.filter(b=>isPremiumBooklet(b.sku)).length,3);
+ assert.equal(books.filter(b=>saleEligible(b.sku)).length,33);assert.equal(books.filter(b=>isPremiumBooklet(b.sku)).length,3);
  for(const b of books){
-  const owned=saleEligible(b.sku);
-  assert.equal(owned,!isPremiumBooklet(b.sku));
-  assert.deepEqual(bookletQuote(b.sku),{pdf:owned?899:999,physical:owned?3599:1099,originalPdf:999,originalPhysical:owned?3999:1099,discountPercent:owned?10:0});
-  assert.equal(pdfPrice(b.sku),owned?899:999);assert.equal(physicalPrice(b.sku),owned?3599:1099);
+  const owned=!isPremiumBooklet(b.sku);
+  assert.equal(saleEligible(b.sku),true);
+  assert.deepEqual(bookletQuote(b.sku),{pdf:899,physical:owned?3599:989,originalPdf:999,originalPhysical:owned?3999:1099,discountPercent:10});
+  assert.equal(pdfPrice(b.sku),899);assert.equal(physicalPrice(b.sku),owned?3599:989);
   assert.equal(physicalListPrice(b.sku),owned?3999:1099);
   assert.equal(verifiedBookletQuote(b.sku,bookletQuote(b.sku)),true);
   assert.equal(verifiedBookletQuote(b.sku,{...bookletQuote(b.sku),pdf:1}),false);
@@ -58,7 +58,7 @@ test('all 33 guest checkout orders record exact server-computed prices; forged q
  }
  const before=f.writes().orderWrites;
  const tamper=await f.order('physics','FORGED001',1);assert.equal(tamper.status,409);assert.equal(f.writes().orderWrites,before);
- const excluded=await f.order('english-grammar-composition-2027','FORGED002',899);assert.equal(excluded.status,409);assert.equal(f.writes().orderWrites,before);
+ const excluded=await f.order('english-grammar-composition-2027','FORGED002',999);assert.equal(excluded.status,409);assert.equal(f.writes().orderWrites,before);
  // Old clients without a quote still receive the authoritative current price.
  const legacy=await f.order('physics','LEGACY01');assert.equal((await legacy.json()).amount,899);
 });
@@ -71,7 +71,8 @@ test('legacy pending orders keep frozen PKR 999 and same transaction retry never
 test('discounted admin approval requires confirmation of exact recorded amount, legacy still valid',async()=>{
  const f=fixture();
  const a=await (await f.order('physics','APPROVE001',899)).json();
- const b=await (await f.order('english-grammar-composition-2027','APPROVE002',999)).json();
+ const b=await (await f.order('english-grammar-composition-2027','APPROVE002',899)).json();
+ f.storage.get(prefix+'orders/'+b.ref).customMetadata.amount='999';
  const original=globalThis.fetch;
  globalThis.fetch=async u=>String(u).includes('/auth/v1/user')?Response.json({id:'admin-fixture'}):String(u).includes('/profiles?')?Response.json([{role:'admin'}]):Promise.reject(Error('unexpected'));
  try{
@@ -91,6 +92,6 @@ test('store displays offer, verifies price before purchase, and review uses reco
  assert.match(page,/confirmedAmount: orderAmount/);
  assert.match(page,/recordedPriceLabel\(o.amount\)/);
  assert.match(page,/recordedPriceLabel\(c.amount\)/);
- assert.match(preview,/Third-party titles excluded/);
+ assert.match(preview,/All booklets, including third-party titles/);
  assert.match(page,/physicalPriceLabel\(b.sku\)/);assert.doesNotMatch(page,/Transfer PKR 999|Verified PKR 999/);
 });
