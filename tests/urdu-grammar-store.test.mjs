@@ -28,7 +28,7 @@ globalThis.fetch=async input=>{
 };
 const request=(action,book=sku,signed=true,body={})=>storeApi(new Request('https://scholario.me/api/store/'+action+'?book='+book,{method:'POST',headers:{...(signed?{Authorization:'Bearer synthetic'}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)}),env);
 test('separate purchase: no grade receives premium booklet, both grade filters, physical including delivery, names and prices',()=>{
- assert.deepEqual(bookletGrades(sku),[9,10]);assert.equal(physicalPrice(sku),1099);assert.match(physicalPriceLabel(sku),/1,099 including delivery/);
+ assert.deepEqual(bookletGrades(sku),[9,10]);assert.equal(physicalPrice(sku),989);assert.match(physicalPriceLabel(sku),/989 including delivery/);
  assert.equal(physicalPrice('urdu'),3599);assert.match(bookletDownloadName(sku),/Classes 9 and 10/);
  assert.equal(tuitionIncludes(sku,[9,10,11,12]),false);assert.equal(tuitionIncludes('urdu',[9]),false);assert.equal(tuitionIncludes('g10-urdu',[10]),false);
 });
