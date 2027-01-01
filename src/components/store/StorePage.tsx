@@ -575,7 +575,7 @@ function StoreSession() {
           <strong>
             {access?.admin || (admin && profile?.role === 'admin') ? 'Administrator access' : 'PDF and physical copies available'}
           </strong>
-          {premiumOnly ? <p>These independently priced titles are excluded from the academy-owned booklet sale.</p> : !purchasedOnly && !reviewing && <BookletSaleOffer />}
+          {premiumOnly ? <p>New Year sale · 10% off every premium PDF and physical copy.</p> : !purchasedOnly && !reviewing && <BookletSaleOffer />}
           <p>Physical copies ordered separately.{!premiumOnly && !purchasedOnly && !reviewing && ' Sale prices rounded to whole rupees.'}</p>
           <p>
             All booklets require separate payment, even with paid tuition. Downloads unlock only after payment approval. Guests can buy without signing in.
