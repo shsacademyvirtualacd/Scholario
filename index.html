@@ -104,59 +104,122 @@
     <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <aside id="winter27" aria-label="New Year store offer" dir="ltr">
-<style>
-#winter27 ~ #root header.fixed:has(> nav){margin-top:var(--winter-offset,0px)}
-#winter27{position:relative;background:radial-gradient(ellipse at 68% 140%,#0e998e,transparent 58%),linear-gradient(115deg,#04273b,#07505c 55%,#051b46);color:white;text-align:center;font:600 15px/1.35 system-ui,sans-serif}
-#winter27 a{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px 18px;padding:14px 44px;color:white;text-decoration:none;position:relative}
-#winter27 strong{color:#ffe4a0;letter-spacing:.03em;font-weight:800}
-#winter27 button{position:absolute;inset:50% 0 auto auto;transform:translateY(-50%);background:transparent;color:white;border:0;font:24px system-ui;cursor:pointer;width:44px;height:44px}
-#winter27 svg{position:absolute;bottom:0;left:3%;height:100%;max-width:18%;width:auto;opacity:.95}
-#winter27 svg+svg{left:auto;right:4%;transform:scaleX(-1)}
-#winter27 .snow{position:fixed;inset:0;pointer-events:none;z-index:12;overflow:hidden}
-#winter27 i{position:absolute;top:-24px;color:#68b9ec;font:normal 16px/1 system-ui;animation:winterfall 13s linear infinite}
-@keyframes winterfall{from{transform:translateY(0);opacity:.7}to{transform:translate(24px,108vh) rotate(220deg);opacity:.12}}
-@media(max-width:740px){#winter27 a{font-size:13px;flex-direction:column;gap:2px;padding:9px 38px}#winter27 svg{left:0;max-width:11%}#winter27 svg+svg{display:none}}
-@media print{#winter27{display:none}}
-@media(prefers-reduced-motion:reduce){#winter27 .snow{display:none}}
+    <style id="winter-art">
+html.frost27{--ice:#68e8fa;--gold:#ffdc86;--night:#100f3e;--glow:#6240a4;--dawn:#115b87;--sky:radial-gradient(ellipse at 75% 35%,#49e9e438 0%,transparent 36%),radial-gradient(ellipse at 18% 88%,var(--glow),transparent 65%),linear-gradient(153deg,var(--night) 12%,#182768 59%,var(--dawn))}
+.frost27 #root .polar27{position:relative;isolation:isolate;background:var(--lamps) center top/460px 58px repeat-x,var(--village) center bottom/auto 146px repeat-x,var(--stars) 0 0/430px 266px repeat,var(--sky)!important;padding-bottom:162px!important;box-shadow:0 20px 48px -32px #2e59b58c}
+.frost27 #root .polar27:has(.hero-stagger-2){padding-top:146px!important;background-position:center 73px,center bottom,0 0,center!important}
+.frost27 .polar27>.absolute[aria-hidden=true]{display:none}
+.frost27 .polar27 .hero-stagger-2,.frost27 .polar27 .hero-stagger-3 strong{color:#fff!important}
+.frost27 .polar27 .hero-stagger-2 span{color:var(--gold)!important}
+.frost27 .polar27 .hero-stagger-3,.frost27 .polar27 .hero-stagger-5,.frost27 .polar27 .hero-stagger-5 *{color:#e1efff!important}
+.frost27 .polar27 .hero-stagger-4 button:first-child{background:#ffdb80!important;color:#171738!important;box-shadow:0 6px 26px #ffce6140}
+.frost27 .polar27 .hero-stagger-2{font-size:clamp(28px,4vw,52px);letter-spacing:-.035em}
+.frost27 .polar27>div.relative>div:first-child{align-items:start!important}
+.frost27 .polar27>div.relative>div:first-child>div:first-child{padding-top:26px}
+.frost27 #root .bs-sale-hero{padding-top:72px!important;border:1px solid #82d7fc66!important;border-radius:30px;overflow:hidden}
+.frost27 .bs-sale-hero:before{display:none}
+.frost27 .bs-sale-hero .bs-stack{align-self:end;margin-bottom:20px}
+.frost27 .bs-sale-hero.polar27>.ny-scene{position:absolute;right:3%;top:9%;width:44%;z-index:1}
+.frost27 .bs-preview.bs-sale-hero.polar27>.ny-scene{top:8%;width:39%;right:6%}
+.frost27 .bs-sale-hero .bs-sale-price-grid>div{border:1px solid #d6f4ff70!important;background:linear-gradient(130deg,#5dbbfc30,#1e18535e)!important;border-radius:16px!important}
+.frost27 .bs-sale-hero .bs-sale-pill{background:var(--gold)!important;color:#221849!important;box-shadow:0 0 22px #ffdf7340}
+.frost27 body:has(.bs-store:not(.portal-workspace *)){background:#e9f3ff}
+.frost27 #root .bs-grid article{border-radius:22px;border:1px solid #bcd3ed;box-shadow:0 8px 24px #163f8110;transition:translate .24s,box-shadow .24s}
+.frost27 #root .bs-grid .bs-cover{background:var(--lamps) center -5px/250px 32px repeat-x,var(--village) center bottom/auto 44px repeat-x,var(--stars) center/280px auto,var(--sky)!important;isolation:isolate}
+.frost27 .bs-grid article:nth-child(3n+2){--glow:#1e858d;--night:#062c47}
+.frost27 .bs-grid article:nth-child(3n){--glow:#8b487f;--night:#22164a}
+.frost27 #root .bs-card-sale{background:#ffdf8c;color:#1f1948;box-shadow:0 3px 12px #11143b44;border:1px solid #fff6d5;border-radius:9px;transform:rotate(-5deg)}
+.frost27 #root .bs-grid .bs-cover img{filter:drop-shadow(0 7px 7px #080e3670)}
+.frost27 #root .bs-grid .bs-info button:not(:disabled){background:#273571;color:white}
+.frost27 #root main.relative > section.bg-white:nth-of-type(odd),.frost27 #root .portal-page-content{background:radial-gradient(ellipse at 84% 0,#c7ecff6b,transparent 45%),linear-gradient(145deg,#fafcff,#edf2ff)}
+.frost27 main.relative>section:not(.polar27) h2:after{content:' ✦';color:#9770eb}
+.frost27 #root header.fixed:has(>nav)>nav{border-color:#aeeaff!important;box-shadow:0 7px 25px #07194520,0 2px 0 #fff inset}
+.frost27 .ny-scene{display:block;position:relative;width:100%;max-width:560px;margin:0 auto 20px;isolation:isolate;text-align:center;font:700 14px/1.3 system-ui,sans-serif;direction:ltr;min-width:0}
+.frost27 .ny-scene svg{display:block;width:100%;height:auto;overflow:visible}
+.frost27 .ny-scene .ny-link{display:inline-flex;justify-content:center;align-items:center;padding:13px 19px;min-height:44px;border-radius:100px;background:linear-gradient(#fff2ad,#ffcd61);font:800 15px/1.25 system-ui,sans-serif;color:#172049!important;text-decoration:none;box-shadow:0 3px 0 #cf8c39,0 12px 30px #04102b55;position:relative;margin:-10px 4px 12px}
+.frost27 .ny-scene .ny-link:hover{transform:translateY(-2px)}
+.frost27 .ny-boom{animation:burst27 4.6s infinite ease-out;transform-box:fill-box;transform-origin:center}
+.frost27 .ny-star{animation:shine27 2.7s ease-in-out infinite alternate}
+@keyframes burst27{0%{transform:scale(.15);opacity:0}14%{opacity:1}48%{transform:scale(1);opacity:.93}86%,100%{transform:translateY(14px) scale(1.12);opacity:0}}
+@keyframes shine27{from{opacity:.38}to{opacity:1}}
+#blizzard27{position:fixed;inset:0;pointer-events:none;z-index:32;overflow:hidden}
+#blizzard27 i{position:absolute;top:-24px;background:white;border-radius:50%;box-shadow:0 0 4px #89ccff85;animation:drift27 linear infinite}
+@keyframes drift27{0%{transform:translate3d(-22px,0,0);opacity:0}10%{opacity:.9}50%{transform:translate3d(18px,53vh,0)}100%{transform:translate3d(-8px,106vh,0);opacity:.15}}
+#quiet27{position:fixed;right:8px;bottom:calc(98px + env(safe-area-inset-bottom,0px));background:#111d4eec;color:white;box-shadow:0 3px 16px #13265a35;border:1px solid #a5eaff99;border-radius:50%;padding:0;width:36px;height:36px;font:18px/1 system-ui;cursor:pointer;z-index:28}
+#quiet27:hover,#quiet27:focus-visible{background:#304e92}
+html.paused27 #blizzard27,html.paused27 .ny-boom{display:none}html.paused27 .ny-star{animation:none}
+@media(hover:hover){.frost27 #root .bs-grid article:hover{translate:0 -5px;box-shadow:0 14px 34px #223b7626}}
+@media(max-width:1023px){.frost27 #root .polar27:has(.hero-stagger-2){padding-top:114px!important}.frost27 .polar27 .ny-scene{max-width:410px}.frost27 .polar27>div.relative>div:first-child>div:first-child{padding-top:0}.frost27 .polar27 .hero-stagger-2{font-size:clamp(26px,6.8vw,42px)}}
+@media(max-width:900px){.frost27 #root .bs-sale-hero.polar27{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:18px!important;padding-top:44px!important}.frost27 #root .bs-sale-hero.polar27>.ny-scene{position:relative;inset:auto;width:100%;max-width:350px;order:-1;margin-bottom:0}.frost27 .bs-sale-hero .bs-stack{align-self:center}.frost27 #root .polar27{background-size:325px 41px,auto 95px,320px auto,cover!important;padding-bottom:120px!important}}
+@media(prefers-reduced-motion:reduce){#blizzard27,#quiet27{display:none}.frost27 .ny-boom,.frost27 .ny-star{animation:none}.frost27 #root .bs-grid article{transition:none;translate:none}}
+@media print{#blizzard27,#quiet27,.ny-scene{display:none!important}.frost27 #root .polar27{background:white!important;padding:0!important}.frost27 #root .polar27 *{color:black!important}}
+
+.frost27 .polar27>div.relative>div:last-child>div{color:white!important}
+.frost27 #root .polar27 .ny-scene svg{max-width:100%;height:auto}
+#quiet27[hidden],#blizzard27[hidden]{display:none!important}
+.frost27 .polar27 .hero-stagger-6>div{border-bottom:4px solid #a7dcff;box-shadow:0 6px 17px #07092a44}
+.frost27 .portal-page-content:not(:has(.bs-store)){background-image:var(--village),linear-gradient(#eef7ff,#fafaff)!important;background-repeat:repeat-x,no-repeat!important;background-position:center bottom,center!important;background-size:auto 60px,cover!important}
+@media(min-width:1024px){.frost27 .polar27>div.relative>div:first-child>div:has(>.ny-scene)>div.w-full{zoom:.78}}
 </style>
-<svg aria-hidden="true" viewBox="0 0 104 52"><path fill="#69bfd7" d="M5 52L26 14l21 38M52 52L68 20l18 32"/><path fill="#dbf7ff" d="M22 52L36 34h-9l12-16h-6L45 1l12 17h-6l12 16h-9l15 18M0 52l12-20 12 20M70 52l14-25 14 25"/><path fill="#ffdf86" d="M79 2l2 7 7 2-7 2-2 7-7-2 7-2z"/></svg>
-<a href="/store"><strong>❄ Happy New Year 2027</strong><span>10% off all store books →</span></a>
-<button type="button" aria-label="Dismiss New Year offer and snow">×</button><div class="snow" aria-hidden="true"></div>
-</aside>
+    <div id="root"></div>
 <script>
 (() => {
-  const bar = document.getElementById('winter27');
-  const key = 'winter27-dismissed';
-  try { if (sessionStorage.getItem(key)) { bar.remove(); return; } } catch {}
-  bar.querySelector('svg').after(bar.querySelector('svg').cloneNode(true));
-  // Let the fixed public nav follow the ribbon until it scrolls out of view.
-  const syncOffset = () => {
-    const height = Math.max(0, bar.getBoundingClientRect().bottom);
-    document.documentElement.style.setProperty('--winter-offset', height + 'px');
+  const root=document.documentElement;
+  
+  const svg=(w,h,body)=>'<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'">'+body+'</svg>';
+  const wrap=(x,y,s,body)=>'<g transform="translate('+x+' '+y+') scale('+s+')">'+body+'</g>';
+  const series=(count,fn)=>Array.from({length:count},(_,i)=>fn(i)).join('');
+  const dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>';
+  const sparkle='<path d="M0-11Q1-1 8 0Q1 1 0 11Q-1 1-8 0Q-1-1 0-11" fill="#ffefbc"/>';
+  const stars=series(64,i=>wrap((i*83)%429,(i*i*7+43*i)%265,.25+(i%6)*.08,i%7?dot(0,0,2,'#fff9'):sparkle));
+  const lamps='<path d="M-4 0Q115 50 230 0Q345 50 464 0" stroke="#031329" stroke-width="3" fill="none"/>'+series(18,i=>{
+    const f=(i%9+.5)/9,y=100*f*(1-f),color=['#ffcd57','#a1f8ff','#ff7493','#91ffca'][i%4];
+    return wrap((i+.5)*460/18,y,1,'<g transform="rotate('+((i%3-1)*15)+')"><path d="M0 0v8" stroke="#18203b" stroke-width="4"/>'+dot(0,14,15,color+'25')+dot(0,14,9,color+'44')+'<ellipse cy="13" rx="4.6" ry="7" fill="'+color+'"/>'+dot(-1,11,2,'white')+'</g>');
+  });
+  const pine='<path fill="#103360" d="M0-92L-17-52H-10L-26-28H-17L-33 0H32L17-28H25L10-52H17Z"/>'+series(3,i=>wrap(0,-92+i*25,.6+i*.22,'<path fill="#ccedff" d="M0 0L-30 52L-12 45L-5 49L11 40L29 52Z"/><path fill="#ffffff" d="M0 0L-30 52L-12 41L-6 43L3 26Z"/>'));
+  const lodge='<path fill="#944455" d="M-46 0V-45L0-83L46-45V0Z"/><path d="M-46-45H46V0H-46Z" fill="#702e47"/><path d="M22-62v-24h12v36" fill="#a35a60"/><path d="M21-86h14" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M-54-42L0-87L54-42" fill="none" stroke="#312343" stroke-width="13"/><path d="M-54-48L0-93L54-48" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="#fff" stroke-width="10"/>'+dot(0,-59,9,'#ffd16a')+'<path fill="#362346" d="M-8 0V-28Q0-35 8-28V0"/>'+[-26,26].map(x=>wrap(x,-22,1,dot(0,0,18,'#ffcf5222')+'<rect x="-9" y="-11" width="18" height="22" rx="2" fill="#ffcd56"/><path d="M0-11V11M-9 0H9" stroke="#924338" stroke-width="2"/>')).join('')+series(12,i=>dot(-43+i*8,-44+Math.sin(i*.85)*3,2.2,['#fc6','#ff9fbb','#98f5ff'][i%3]));
+  const village='<path fill="#668bcb" d="M0 104L90 38L141 75L218 12L315 89L449 35L508 84L628 20L756 98L873 29L960 104V146H0Z"/><path fill="#cde5ff" d="M174 48L218 12L265 50L225 33L219 42L209 31ZM574 49L628 20L683 53L631 37L618 47L614 38Z"/>'+series(42,i=>wrap(i*23,120-(i%5)*5,.33+(i*13%9)/19,pine))+'<path fill="#bbddff" d="M0 104Q150 77 330 106T670 99T960 104V146H0Z"/>'+wrap(172,114,.94,lodge)+wrap(752,108,.68,lodge)+[30,73,101,242,298,582,651,690,822,872,932].map((x,i)=>wrap(x,125,(i%4)*.21+.66,pine)).join('')+'<path fill="#ebf7ff" d="M0 122Q135 92 323 121T674 119T960 122V146H0Z"/><path d="M0 132Q240 146 480 125T960 132V146H0Z" fill="white"/>';
+  for(const [name,img] of [['stars',svg(430,266,stars)],['lamps',svg(460,58,lamps)],['village',svg(960,146,village)]])root.style.setProperty('--'+name,'url("data:image/svg+xml,'+encodeURIComponent(img)+'")');
+  const burst=(x,y,size,color,delay)=>wrap(x,y,size,'<g class="ny-boom" style="animation-delay:-'+delay+'s">'+series(24,i=>'<g transform="rotate('+i*15+')"><path d="M0 14V'+(i%2?38:53)+'" stroke="'+color+'" stroke-width="2.5" stroke-linecap="round"/>'+dot(0,i%2?46:64,2.7,i%3?color:'#fff')+'</g>')+'</g>');
+  const year='<text x="278" y="200" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="1000" letter-spacing="-8" font-size="145" textLength="336" lengthAdjust="spacingAndGlyphs" ';
+  const mascot=dot(0,-24,25,'#d7f3ff')+dot(0,-52,18,'#fff')+'<path d="M-21-66H20M-12-67V-82H11V-67" stroke="#192949" fill="#192949" stroke-width="6" stroke-linecap="round"/><path d="M-13-72H12M-16-39Q0-33 16-39L19-21" stroke="#fd485d" fill="none" stroke-width="7"/>'+dot(-6,-55,2,'#092046')+dot(6,-55,2,'#092046')+dot(0,-22,2.5,'#123')+'<path d="M0-52L14-49L0-47Z" fill="#ff8826"/>';
+  const artwork=svg(560,320,burst(79,84,.98,'#ffb4cf',1.65)+burst(474,76,1.05,'#ffdc85',3.3)+burst(356,36,.48,'#a4ffff',.9)+'<g class="ny-star">'+[131,40,502,396,163,462,310].map((x,i)=>wrap(x,[33,154,141,92,76,187,12][i],1,sparkle)).join('')+'</g><text x="280" y="78" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="41" fill="white">Happy New Year</text>'+year+'fill="#ac583c" stroke="#72354e" stroke-width="5" transform="translate(0 8)">2027</text>'+year+'fill="#ffce5c" stroke="#ffecaa" stroke-width="3">2027</text>'+wrap(7,197,.57,village)+wrap(93,261,1.23,pine)+wrap(470,262,1.21,pine)+wrap(389,272,1.1,lodge)+wrap(174,274,.86,mascot)+'<path d="M7 272Q147 285 264 269T554 271Q422 307 241 299T7 272" fill="#e4f5ff"/><path fill="#fff" d="M7 267Q161 253 304 272T554 267Q269 322 7 267"/>');
+  const scene=(links)=>{
+    const el=document.createElement('div');el.className='ny-scene';el.dir='ltr';el.setAttribute('role','group');el.setAttribute('aria-label','Happy New Year 2027');el.innerHTML=artwork+links;return el;
   };
-  const observer = new ResizeObserver(syncOffset);
-  observer.observe(bar);
-  window.addEventListener('scroll', syncOffset, { passive: true });
-  syncOffset();
-  bar.querySelector('button').onclick = () => {
-    observer.disconnect();
-    window.removeEventListener('scroll', syncOffset);
-    document.documentElement.style.removeProperty('--winter-offset');
-    bar.remove();
-    try { sessionStorage.setItem(key,'1'); } catch {}
-  };
-  for (let n = 0; n < 20; n++) {
-    const flake = document.createElement('i');
-    flake.textContent = n % 3 ? '•' : '❄';
-    flake.style.left = (n%2 ? 90 : 0) + (n*7.31)%9 + '%';
-    flake.style.animationDuration = (10+n%7)+'s';
-    flake.style.animationDelay = (-n*2.37)+'s';
-    bar.querySelector('.snow').append(flake);
+  const bookLink='<a class="ny-link" href="https://scholario.me/store">10% off all books ↗</a>';
+  const planLink='<a class="ny-link" href="https://boardly.cfd/pricing">10% off paid plans ↗</a>';
+  const snow=document.createElement('div');snow.id='blizzard27';snow.setAttribute('aria-hidden','true');
+  snow.innerHTML=series(50,i=>'<i style="left:'+((i*47)%101)+'%;width:'+(2+i%4)+'px;height:'+(2+i%4)+'px;animation-duration:'+(9+i%11)+'s;animation-delay:-'+(i*3.7%19)+'s"></i>');
+  const toggle=document.createElement('button');toggle.type='button';toggle.id='quiet27';
+  function motion(paused){root.classList.toggle('paused27',paused);toggle.textContent=paused?'❄':'Ⅱ';toggle.title=paused?'Resume winter animation':'Pause winter animation';toggle.setAttribute('aria-label',toggle.title)}
+  toggle.onclick=()=>{motion(!root.classList.contains('paused27'));try{sessionStorage.setItem('quiet27',String(root.classList.contains('paused27')))}catch{}};
+  motion(false);try{motion(sessionStorage.getItem('quiet27')==='true')}catch{}
+  root.classList.add('frost27');document.body.append(snow,toggle);
+  const mobile=matchMedia('(max-width:1023px)');
+  function decorate(){
+    const $=s=>document.querySelector(s);
+    const busy=/\/(admin|exam|test|attempt|quiz|checkout|payment|assessment|live)(\/|$)/i.test(location.pathname)||!!$('dialog[open],[role="dialog"][aria-modal=true]');
+    toggle.hidden=snow.hidden=busy;
+    const title=$('.hero-stagger-2');
+    if(title){
+      const hero=title.closest('section'),left=title.parentElement,right=left.nextElementSibling;
+      if(hero && right){
+        hero.classList.add('polar27');const target=mobile.matches?left:right;
+        const panel=hero.querySelector('.ny-scene')||scene(bookLink);
+        if(panel.parentElement!==target)target.prepend(panel);
+      }
+    }
+    document.querySelectorAll('.bs-sale-hero').forEach(hero=>{
+      if(!hero.querySelector('.ny-scene')){hero.classList.add('polar27');hero.append(scene(''))}
+    });
   }
+  let pending=false;
+  const request=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;decorate()})}};
+  new MutationObserver(request).observe(document.getElementById('root'),{subtree:true,childList:true});
+  mobile.addEventListener('change',request);window.addEventListener('popstate',request);request();
 })();
 </script>
-    <div id="root"></div>
     <noscript>
       <!-- Pre-rendered semantic HTML copy for SEO crawlers and search indexers -->
       <header>
