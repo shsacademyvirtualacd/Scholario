@@ -31,6 +31,7 @@ import { handleAuthEmail } from './functions/api/auth-email';
 import { handleManualStudent } from './functions/api/admin/manual-student';
 import { handleWrittenTestsRequest } from './functions/_lib/writtenTestsHandler';
 import { handleStudentSections } from './functions/api/admin/student-sections';
+import { handleClassClock } from './functions/api/class-clock';
 import { handleStudentClassMeeting } from './functions/api/student-class-meeting';
 import { handleStudentDataRights } from './functions/api/student-data-rights';
 import { onRequestPost as submissionGradeHandler } from './functions/api/submissions/grade';
@@ -347,6 +348,10 @@ async function startServer() {
   app.all('/api/admin/student-sections', async (req, res) => {
     const webRes = await handleStudentSections(toWebRequest(req), getNodeHandlerEnv());
     await sendWebResponse(webRes, res);
+  });
+
+  app.get('/api/class-clock', async (req, res) => {
+    await sendWebResponse(handleClassClock(toWebRequest(req)), res);
   });
 
   app.get('/api/student-class-meeting', async (req, res) => {
