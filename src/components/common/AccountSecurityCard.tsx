@@ -664,7 +664,7 @@ export const AccountSecurityCard: React.FC = () => {
                   </div>
 
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    Use 8+ characters with a mix of letters, numbers, and symbols.
+                    Use at least 8 characters. A mix of letters, numbers and symbols is optional.
                   </p>
                 </>
               )}
