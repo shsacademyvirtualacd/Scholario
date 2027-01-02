@@ -80,7 +80,7 @@ export function mapAuthError(err: any): {
   ) {
     return {
       message:
-        'Password is too weak. Please use at least 8 characters with a mix of letters, numbers, and symbols.',
+        'Password was rejected. Use at least 8 characters and avoid commonly used passwords.',
     };
   }
 
