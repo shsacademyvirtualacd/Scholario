@@ -34,7 +34,7 @@ async function getKey(env: ManualStudentEnv) {
 }
 
 function getPassword(value: unknown) {
-  return typeof value === 'string' && value.length >= 12 && encoder.encode(value).length <= 72 &&
+  return typeof value === 'string' && value.length >= 8 && encoder.encode(value).length <= 72 &&
     !/[\r\n\x00]/.test(value) && value.trim() === value ? value : null;
 }
 
@@ -89,7 +89,7 @@ export async function handleManualStudent(request: Request, env: ManualStudentEn
       }
       const data = await body(request);
       const password = getPassword(data?.password);
-      if (!password) return json({ error: 'Use at least 12 characters (at most 72 bytes), without leading or trailing spaces.' }, 400);
+      if (!password) return json({ error: 'Use at least 8 characters (at most 72 bytes), without leading or trailing spaces.' }, 400);
       const encoded = user.app_metadata.scholario_temporary_password_tag;
       if (typeof encoded !== 'string') return json({ error: 'Ask the site owner for help updating your password.' }, 409);
       const signature = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
