@@ -320,7 +320,7 @@ export const ResetPasswordPage: React.FC = () => {
                       ))}
                     </div>
                     <p className="text-[11px] text-[#737373]">
-                      Must contain at least 8 characters with numbers or symbols.
+                      Use at least 8 characters. A mix of letters, numbers and symbols is optional.
                     </p>
                   </div>
                 )}

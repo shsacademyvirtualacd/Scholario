@@ -491,7 +491,7 @@ export const RegisterPage: React.FC = () => {
                       <p className="text-[10px] text-[#737373]">
                         {password.length < 8
                           ? 'Needs at least 8 characters.'
-                          : 'Tip: Combine letters, numbers, and symbols.'}
+                          : 'Minimum met. A mix of letters, numbers and symbols is optional.'}
                       </p>
                     </div>
                   )}

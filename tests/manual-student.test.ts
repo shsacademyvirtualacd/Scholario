@@ -141,3 +141,23 @@ test('forged course identifiers and failed assignments never activate a password
   assert.equal((await handleManualStudent(request(fixture), env, 'create')).status, 503);
   assert.equal(failed.some(c => c.method === 'PUT'), false);
 });
+
+test('new and rotated passwords accept eight characters without a character-mix requirement', async t => {
+  for (const password of ['abcdefgh', '12345678', 'a12b34c5', '!@#$%^&*']) {
+    const calls = mock(t);
+    assert.equal((await handleManualStudent(request({ ...fixture, password }), env, 'create')).status, 201);
+    assert.equal(calls.at(-1)?.body?.password, password);
+    t.mock.restoreAll();
+    const rotated = mock(t, { id: student, hasTemporaryPassword: true });
+    assert.equal((await handleManualStudent(request({ password }), env, 'rotate')).status, 200);
+    assert.equal(rotated.at(-1)?.body?.password, password);
+    t.mock.restoreAll();
+  }
+  const calls = mock(t, { id: student, hasTemporaryPassword: true });
+  assert.equal((await handleManualStudent(request({ password: 'abcdefg' }), env, 'rotate')).status, 400);
+  assert.equal(calls.some(c => c.method === 'PUT'), false);
+  t.mock.restoreAll();
+  const created = mock(t);
+  assert.equal((await handleManualStudent(request({ ...fixture, password: 'abcdefg' }), env, 'create')).status, 400);
+  assert.equal(created.some(c => c.path.startsWith('/auth/v1/admin/users')), false);
+});

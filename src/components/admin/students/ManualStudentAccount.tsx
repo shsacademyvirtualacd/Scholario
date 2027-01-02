@@ -82,8 +82,8 @@ export default function ManualStudentAccount({ offerings }: { offerings: ClassOf
         </label>
         <label className="block text-sm font-semibold">Temporary password
           <input className={field} type="password" value={password} onChange={e => setPassword(e.target.value)}
-            required minLength={12} maxLength={72} autoComplete="new-password" />
-          <span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">At least 12 characters. Share it privately with the student; Scholario won’t email it.</span>
+            required minLength={8} maxLength={72} autoComplete="new-password" />
+          <span className="text-xs font-normal text-neutral-500 dark:text-neutral-400">At least 8 characters. Share it privately with the student; Scholario won’t email it.</span>
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input className="mt-1" type="checkbox" checked={verifiedAddress} onChange={e => setVerifiedAddress(e.target.checked)} required />

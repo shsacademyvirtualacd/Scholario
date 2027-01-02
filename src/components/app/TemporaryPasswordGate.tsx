@@ -52,13 +52,13 @@ export default function TemporaryPasswordGate({ children }: { children: ReactNod
         {changed ? 'Sign in again using your new password.' : 'You signed in with a temporary password. Choose a new one before continuing to Scholario.'}
       </p>
       {!changed && <>
-        <label className="block text-sm">New password (at least 12 characters)
+        <label className="block text-sm">New password (at least 8 characters)
           <input className="mt-1 w-full rounded-lg border border-neutral-400 bg-transparent px-3 py-2" type="password" autoComplete="new-password"
-            required minLength={12} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} />
+            required minLength={8} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} />
         </label>
         <label className="block text-sm">Confirm new password
           <input className="mt-1 w-full rounded-lg border border-neutral-400 bg-transparent px-3 py-2" type="password" autoComplete="new-password"
-            required minLength={12} maxLength={72} value={again} onChange={e => setAgain(e.target.value)} />
+            required minLength={8} maxLength={72} value={again} onChange={e => setAgain(e.target.value)} />
         </label>
       </>}
       {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
